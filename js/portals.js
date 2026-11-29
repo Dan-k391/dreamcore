@@ -119,7 +119,7 @@ function drawPocket(e, mat, cam, level) {
 // the other face of its opening: the eye taken through stands in front of that face, whose picture would cover this one)
 function pass(cam, level, lim, rt, out) {
   const at = _at.setFromMatrixPosition(cam.matrixWorld), list = [], near = []; // near: a door whose opening is off screen but whose leaf, swung through its plane, may be on it (by you, facing away): drawn face by face all the same // not _p: rectOf() writes the corners there, and every end after the first was tested against one
-  for (const e of ends) if (!(out && e.p.distanceToSquared(out.p) < 1e-6) && live(e) && (side(e, at.x, at.z) > 1e-3 || side(e, at.x, at.z) > -1e-3 && Math.abs(across(e, at.x, at.z)) < e.w / 2) /* on its plane (to a millimetre: float32 matrices) only from inside its opening; another opening in the same wall is edge-on */ && (cam.layers.mask & e.bit) && (level || e.p.distanceToSquared(at) < REACH * REACH)) { const r = rectOf(e, cam, lim); if (r) list.push([e.p.distanceToSquared(at), e, r]); else if (e.door && e.to.door && Math.abs(side(e, at.x, at.z)) < e.w) near.push([0, e]); }
+  for (const e of ends) if (!(out && e.p.distanceToSquared(out.p) < 1e-6) && live(e) && (side(e, at.x, at.z) > 1e-3 || side(e, at.x, at.z) >= (e.twin ? 0 : -1e-3) && Math.abs(across(e, at.x, at.z)) < e.w / 2) /* on its plane (to a millimetre: float32 matrices) only from inside its opening; another opening in the same wall is edge-on; one face of a two-faced opening only from its own side */ && (cam.layers.mask & e.bit) && (level || e.p.distanceToSquared(at) < REACH * REACH)) { const r = rectOf(e, cam, lim); if (r) list.push([e.p.distanceToSquared(at), e, r]); else if (e.door && e.to.door && Math.abs(side(e, at.x, at.z)) < e.w) near.push([0, e]); }
   list.sort((a, b) => a[0] - b[0]); const cut = new Set(); // nearest first: a nearer opening overlapping a farther one keeps its pixels
   for (const [, e, r] of list) {
     scissor(rt, r);
@@ -157,9 +157,12 @@ function doorsIn(ds, cam, level, lim, rt) {
 // Which of a copy's leaf meshes (props/metalwork.js: userData.face) face the room in front of end f, whatever side the eye is on: a face by its
 // normal (it never turns past square, so its sign holds); the edges by where the leaf stands, on f's side of the plane (shut: the original's).
 const _z = new THREE.Vector3();
+// A leaf swung clearly to one side (its middle 5 cm or more past the plane) stands wholly in that room and takes its light whole, every face: the
+// face toward this side of a leaf swung away into a room under another sky was lit by this side's (dusk on a door standing in daylight).
 function faces(m, f, d) {
-  if (m.userData.face) return _z.setFromMatrixColumn(m.matrixWorld, 2).dot(f.n) * m.userData.face > 0;
-  const c = d.k[0][6], s = side(f, c[0], c[1]); return Math.abs(s) > 1e-3 ? s > 0 : !d.of;
+  const c = d.k[0][6], s = side(f, c[0], c[1]);
+  if (m.userData.face && Math.abs(s) < .05) return _z.setFromMatrixColumn(m.matrixWorld, 2).dot(f.n) * m.userData.face > 0;
+  return Math.abs(s) > 1e-3 ? s > 0 : !d.of;
 }
 const one = new THREE.Scene(), rc = new THREE.PerspectiveCamera(); one.matrixWorldAutoUpdate = false; rc.layers.enableAll(); let lamps = null; // the doors' own draw: their meshes and the scene's lamps
 // The hook: right after the scene is drawn from the main camera (any pass: colour, or the AO pass's normals with its override material).

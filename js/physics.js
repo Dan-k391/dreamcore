@@ -8,7 +8,7 @@ import { renderer, camera, uTime, WY, inR } from './core.js';
 import { colliders, flats, loose, rings, doors, clear, out } from './build.js';
 import { ponds } from './water.js';
 import { lights } from './lights.js';
-import { sun } from './sky.js';
+import { sun, shown as skyShown } from './sky.js';
 
 const h = 1 / 60, G = 9.8;
 const pondAt = (x, z) => ponds.find(w => inR(x, z, w.rect.x, w.rect.y, w.rect.z, w.rect.w));
@@ -75,7 +75,8 @@ SM.render = function (ls, scene, cam) {
   if (full.length) { // in full: everything but the loose things, kept
     const shown = kids.map(m => m.visible); kids.forEach(m => m.visible = false);
     for (const l of full) l.shadow.needsUpdate = true;
-    drawShadows.call(SM, ls, scene, cam); SM.needsUpdate = true;
+    const sk = l => l.e?.zone.sky || 'day'; // each lamp under its own place's sky: a lamp ranked through a portal into a place under another sky drew its map with that place hidden (no shadows in the picture through)
+    for (const k of new Set(full.map(sk))) { const back = skyShown(k); try { drawShadows.call(SM, full.filter(l => sk(l) === k), scene, cam); } finally { back?.(); } SM.needsUpdate = true; }
     kids.forEach((m, i) => m.visible = shown[i]);
     for (const { shadow: s } of full) { let c = cache.get(s); if (!c) { cache.set(s, c = new THREE.WebGLRenderTarget(s.map.width, s.map.height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })); renderer.initRenderTarget(c); } blit(s.map, c, [0, 0, s.map.width, s.map.height]); }
   }

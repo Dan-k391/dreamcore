@@ -1,8 +1,8 @@
 // Test hooks, only with ?dev in the address (see AGENTS.md).
 import * as THREE from 'three';
-import { renderer, scene, camera, uTime, zones, WY } from './core.js';
+import { renderer, scene, camera, uTime, zones, WY, inR } from './core.js';
 import { colliders, emitters, floorH } from './build.js';
-import { skyNow } from './sky.js';
+import { skyNow, under } from './sky.js';
 import { vel, eye, o, zone, feet, air, frame, place, looseCost, resetAll } from './player.js';
 import { groups, floaters } from './physics.js';
 import { composer, look as mood } from './post.js';
@@ -43,9 +43,10 @@ if (new URLSearchParams(location.search).has('dev')) {
         rings: floaters.map(f => ({ x: r2(f.x), y: +f.y.toFixed(3), z: r2(f.z), tilt: +Math.hypot(f.ax, f.az).toFixed(3), v: +Math.hypot(f.vx, f.vz).toFixed(3), pool: [f.w.rect.x, f.w.rect.y, f.w.rect.z, f.w.rect.w] })) };
     },
     balls: (k = 0) => groups[k].p, // one group's ball positions, x y z each
+    under: (x, z) => under(Object.values(zones).find(q => inR(x, z, ...q.box))?.sky || 'day'), // draw as from (x, z): its place's sky if not this one's (sky.js under), returning the way back
     view(x, y, z, yaw, pitch = 0) { // draw one picture from somewhere else without moving the player (for photos of what the player does)
       const p = camera.position.clone(), q = camera.quaternion.clone(); camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld();
-      camera.userData.cut = true; composer.render(0); camera.position.copy(p); camera.quaternion.copy(q); camera.userData.cut = true; }, // cut: a picture of its own, the same each time (js/ao.js keeps no history across it)
+      camera.userData.cut = true; const back = dev.under(x, z); try { composer.render(0); } finally { back?.(); } camera.position.copy(p); camera.quaternion.copy(q); camera.userData.cut = true; }, // cut: a picture of its own, the same each time (js/ao.js keeps no history across it)
     physics(n = 60) { let t = 0; for (let i = 0; i < n; i++) { frame(1 / 60); t += looseCost.ms; } return +(t / n).toFixed(3); }, // ms a frame the loose things cost, over n frames
     // the effects: render({ secs, path, at, music }) offline (audio.js); start() the live sound without the click; play(name, x, y, z) and
     // loop(name, x, y, z) through the live one (doors: play('door.wood.open', x, y, z)); voices: the one-shot writers (voices.js)

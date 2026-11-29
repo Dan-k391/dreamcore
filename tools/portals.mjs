@@ -65,7 +65,7 @@ async function page(o) {
       // each crossing frame (and the 3 before and after it) replayed: the walk again from the start, the pose of frame k drawn with the state after k - 1
       let around = 0, jump = 0, pre = 0; const want = new Set(xs.flatMap(c => [-3, -2, -1, 0, 1, 2, 3].map(i => c + i))), shot = new Map();
       if (xs.length) { const shoot = ([q, r, fov]) => { const P = camera.position.clone(), Q = camera.quaternion.clone(), F = camera.fov; camera.position.copy(q); camera.quaternion.copy(r); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-          dev.composer.render(0); const g = grab(); camera.position.copy(P); camera.quaternion.copy(Q); camera.fov = F; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return g; };
+          const back = dev.under(q.x, q.z); dev.composer.render(0); back?.(); const g = grab(); camera.position.copy(P); camera.quaternion.copy(Q); camera.fov = F; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return g; };
         replay(k => want.has(k) && shot.set(k, shoot(poses[k]))); }
       for (const c of xs) { around = Math.max(around, diff(pics[c], pics[c - 1])); for (const k of [c, c + 1, c + 2, c + 3]) if (shot.has(k)) jump = Math.max(jump, diff(shot.get(k), pics[k]));
         for (const k of [c - 3, c - 2, c - 1]) if (shot.has(k) && !xs.includes(k)) pre = Math.max(pre, diff(shot.get(k), pics[k])); }
@@ -76,13 +76,14 @@ async function page(o) {
     dev.reset(e.p.x + e.n.x * .6, e.p.z + e.n.z * .6, e.ry, 0); dev.step(20);
     const y = 1.62 + e.p.y, [fx, fz] = B.carry(e, e.p.x, e.p.z);
     if (o.modes.includes('same')) {
-      dev.view(e.p.x, y, e.p.z, e.ry, -.05); const A = grab(); dev.view(fx, y + e.to.p.y - e.p.y, fz, e.ry + e.turn, -.05); const F = grab();
+      const [gx, gz] = B.carry(e, e.p.x - e.n.x * 1e-3, e.p.z - e.n.z * 1e-3); // a millimetre either side, where a body stands (a two-faced opening's plane is both its faces)
+      dev.view(e.p.x + e.n.x * 1e-3, y, e.p.z + e.n.z * 1e-3, e.ry, -.05); const A = grab(); dev.view(gx, y + e.to.p.y - e.p.y, gz, e.ry + e.turn, -.05); const F = grab();
       dev.view(e.p.x + e.n.x * .02, y, e.p.z + e.n.z * .02, e.ry, -.05); const A2 = grab();
       out.push({ name, m: 'same', mean: +diff(A, F).toFixed(2), move2cm: +diff(A, A2).toFixed(2), ok: diff(A, F) < 1.5 }); }
     if (o.modes.includes('leak') && e.door) { // the owner's 307-then-308: the doors behind the eye, opened, must not change the picture through this one, looked at from its threshold, turned 0.3 rad either way (another opening behind the eye once took the whole screen and drew over this one's picture)
       const ex = e.p.x + e.n.x * .25, ez = e.p.z + e.n.z * .25; let worst = 0, n = 0;
       for (const t of [-.3, 0, .3]) { const yw = e.ry + t, dx = -Math.sin(yw), dz = -Math.cos(yw); // this room's doors onto other rooms, wholly behind the eye: they must add nothing
-        const others = B.ends.filter(f => f !== e && f.door && f.zone === e.zone && f.to.zone !== e.to.zone && Math.hypot(f.p.x - ex, f.p.z - ez) < 80 && (f.p.x - ex) * dx + (f.p.z - ez) * dz < -.6), set = v => others.forEach(g => swing(g, v));
+        const others = B.ends.filter(f => f !== e && f.door && (f.door.of || f.door) !== (e.door.of || e.door) && f.zone === e.zone && f.to.zone !== e.to.zone && Math.hypot(f.p.x - ex, f.p.z - ez) < 80 && (f.p.x - ex) * dx + (f.p.z - ez) * dz < -.6), set = v => others.forEach(g => swing(g, v));
         const look = () => { dev.view(ex, y, ez, yw, 0); return grab(); }; set(0); const A = look(); set(1); worst = Math.max(worst, diff(look(), A)); set(0); n += others.length; }
       swing(e, 1); out.push({ name, m: 'leak', worst: +worst.toFixed(3), n, ok: worst < .1 }); }
     if (o.modes.includes('clip')) {
