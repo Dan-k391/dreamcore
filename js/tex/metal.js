@@ -118,6 +118,9 @@ set('bollardPaint', 1, 1024, 1024, .3, .3, PAINT + `
 mat('chrome', 'smudge', { dirt: .2, dirtCol: [.7, .68, .64] });
 mat('brushedSteel', 'brushed', { dirt: .2, macro: .05 });
 mat('galvanised', 'galvanised', { detail: .1, dirt: .5, dirtCol: [.72, .7, .64], vary: 1 });
+// wire meshes (mat.js, mesh: no texture, the wires worked out per pixel): 50 mm galvanised chain-link of 3.2 mm wire; a net's 45 mm square of 3 mm cord
+mat('chainLink', 'galvanised', { mesh: [.05, .0032], roughness: .42, detail: 0, macro: 0, dirt: 0 });
+mat('netCord', 'galvanised', { mesh: [-.045, .003], color: 0x2a2a28, metalness: 0, roughness: .85, detail: 0, macro: 0, dirt: 0 });
 mat('anodised', 'anodised', { color: 0x7f9cc4, roughness: .36, dirt: .2, wear: .6, edgeCol: [.8, .8, .82] });
 mat('brass', 'brass', { color: 0xf0d48c, macro: .1, dirt: .6, dirtCol: [.5, .42, .3] });
 mat('castIron', 'castIron', { detail: .2, macro: .06, dirt: .5, dirtCol: [.9, .55, .35], wear: .4, edgeCol: [.2, .19, .18], vary: 1 });
