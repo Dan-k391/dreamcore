@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { scene, uTime, sunDir, dry, zones, defZone } from '../core.js';
 import { hash, noise, fbm, ss, makeTex, concrete } from '../tex.js';
 import { M, P, wallMat, paintedBall } from '../mat.js';
-import { colliders, flats, seeThrough, skyOnly, onSun, loose, add, block, box } from '../build.js';
+import { colliders, flats, seeThrough, skyOnly, onSun, loose, add, block, box, portal } from '../build.js';
 import { streetLamp } from '../props/lights.js';
 import { doorway } from '../props/metalwork.js';
 import { swingSet, slide, roundabout, springRider } from '../props/play.js';
 import { parkBench, picnicTable, fence } from '../props/garden.js';
 import { kerb, steps } from '../props/structure.js';
 
-defZone('fD', { music: 'field', ...dry, step: 'grass', amb: { wind: 1, grass: 1 }, sky: 'hill', air: 1, grp: 'f', k: 1, exp: .3, fog: [.72, .82, .95, .002], sat: 1.15, bloom: .07, shaft: .04, wet: 0, box: [-50, 665.6, 58, 760], probe: [4, 6, 690] });
+defZone('fD', { music: 'field', ...dry, step: 'grass', amb: { wind: 1, grass: 1 }, sky: 'hill', air: 1, grp: 'f', k: 1, exp: .3, fog: [.72, .82, .95, .002], sat: 1.15, bloom: .07, shaft: .04, wet: 0, box: [-50, 665.2, 58, 760], probe: [4, 6, 690] });
 // ---------- the field: reached through the dark passage at the end of the hotel hallway ----------
 // Rolling ground, written once for the walking floor and once for the shaders that plant grass on it. Flat at the door and at the playground, rising to a rim all round.
 const hill = (x, z) => { const h = (3 + 2.2 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 1.4 * Math.sin(x * .13 + z * .11) + .5 * Math.sin(x * .31) * Math.cos(z * .27) + 12 * ss(40, 62, Math.hypot(x - 4, z - 712)) ** 2) * ss(5, 22, Math.hypot(x - 3.8, z - 665.6));
@@ -26,11 +26,14 @@ let updateGrass;
   };
   G.customProgramCacheKey = () => groundProgram + '|field-turf-diffuse';
   const g = new THREE.PlaneGeometry(180, 180, 240, 240).rotateX(-Math.PI / 2).translate(4, 0, 712), q = g.attributes.position;
-  for (let i = 0; i < q.count; i++) { const x = q.getX(i), zz = q.getZ(i); q.setY(i, zz < 665.2 && Math.abs(x - 3.8) < 3 ? -5 : hill(x, zz)); g.attributes.uv.setXY(i, x, zz); } // sunk under the passage behind the end wall: it has its own floor
+  for (let i = 0; i < q.count; i++) { const x = q.getX(i), zz = q.getZ(i); q.setY(i, zz < 665.2 && Math.abs(x - 3.8) < 3 ? -5 : hill(x, zz)); g.attributes.uv.setXY(i, x, zz); } // sunk behind the end wall's doorway, where the hotel is seen (the portal below)
   g.computeVertexNormals(); const land = new THREE.Mesh(g, G); land.castShadow = land.receiveShadow = true; scene.add(land);
   flats.push([-60, 665.6, 70, 790, hill]); colliders.push([-46, 665, -44, 760], [52, 665, 54, 760], [-46, 757, 54, 759], [-90, 665.2, 2.8, 665.65], [4.8, 665.2, 98, 665.65]); // the hills climb higher than the end wall either side of the door: it stops you at any height
-  box(W, -90, -3, 665.2, 2.8, 9, 665.65); box(W, 4.8, -3, 665.2, 98, 9, 665.65); box(W, 2.8, 2.4, 665.2, 4.8, 9, 665.65); // one long white wall across the hills, and the door you came through
-  block(stone, 2, -.2, 665.2, 5.6, .03, 668.6); // the hardstanding runs back through the doorway as its threshold
+  box(W, -90, -3, 665.2, 2.8, 9, 665.65); box(W, 4.8, -3, 665.2, 98, 9, 665.65); box(W, 2.8, 2.4, 665.2, 4.8, 9, 665.65); // one long white wall across the hills, and its doorway onto the hotel
+  block(stone, 2.8, -.2, 665.2, 4.8, .03, 665.65); block(stone, 2, -.2, 665.65, 5.6, .03, 668.6); // the hardstanding runs back through the doorway as its threshold
+  // The doorway is the hotel hallway's north end (zones/hotel.js), threshold to threshold: a portal between the two walls' back faces, two skies
+  // (sky.js under), so each side is seen live in its own light and walked through with nothing between
+  portal([3.8, 0, 51.75, Math.PI], [3.8, 0, 665.2, 0], 2, 2.4);
   // a tarmac path from the door down to the playground, draped on the hill: straight runs with round joins (the grass below keeps off the same shape)
   { const pts = [[3.8, 668.3], [2.6, 672.2], [-11.9, 697.6], [-11.9, 706.6]], hw = .7, st = [], pos = [], idx = [];
     for (let i = 0; i + 1 < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[i + 1], L = Math.hypot(x2 - x1, z2 - z1), n = Math.ceil(L / .4), nx = -(z2 - z1) / L, nz = (x2 - x1) / L;

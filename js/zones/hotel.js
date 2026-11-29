@@ -51,7 +51,7 @@ const moulding = (mat, prof, f, y, z1, z2, k) => {
 const DADO = [[0, -.035], [.011, -.035], [.016, -.028], [.016, -.018], [.012, -.012], [.02, -.004], [.024, .006], [.02, .016], [.012, .02], [.012, .026], [0, .03]];
 const PICTURE = [[0, -.022], [.006, -.022], [.016, -.012], [.02, -.002], [.017, .006], [.012, .008], [.012, .016], [0, .02]];
 
-defZone('hT', { music: 'hotel', ...dry, step: 'carpet', grp: 'm', k: 1, exp: .34, fog: [.3, .2, .12, .004], bloom: .3, wet: .1, hum: .3, box: [2.4, 21.4, 5.2, 51.6], probe: [3.8, 1.5, 36], env: [[2.4, 0, 21.4], [5.2, 2.8, 51.6]] });
+defZone('hT', { music: 'hotel', ...dry, step: 'carpet', grp: 'm', k: 1, exp: .34, fog: [.3, .2, .12, .004], bloom: .3, wet: .1, hum: .3, box: [2.4, 21.4, 5.2, 51.75], probe: [3.8, 1.5, 36], env: [[2.4, 0, 21.4], [5.2, 2.8, 51.75]] });
 const gates = {}; // the hallway's two openable doors onto the vestibule, by wall (1 west, -1 east)
 const links = {}; // its openable doors onto the gallery and the lift lobby (below), by wall times z: 27.6 the west door 27.6, -27.6 the east
 const LINK = { 1: [27.6, 31.2, 38.4], '-1': [27.6] }; // west 27.6 and east 27.6 open on the gallery, west 38.4 and 31.2 on the lift lobby
@@ -62,7 +62,8 @@ const LINK = { 1: [27.6, 31.2, 38.4], '-1': [27.6] }; // west 27.6 and east 27.6
   const Rl = M(z, 'gelcoat', { color: 0x4a2c1e, wear: 0, roughness: .3, macro: .05 }), Br = M(z, 'brass', { roughness: .3, dirt: .6 }), K = P(z, { color: 0x050403, roughness: 1 });
   const OPEN = [42, 45.6, 49], LEAF = 1.5, GATE = { 1: 34.8, '-1': 38.4 }; // the room doors standing open on the passages to the far-off places (zones/passages.js), and how far; GATE: the west and east doors open on the vestibule
   const nums = [], txt = lettering(z, Array.from({ length: 13 }, (_, i) => String(301 + i)));
-  box(C, 2.2, -.2, 21.4, 5.4, 0, 51.6); box(Pl, 2.2, h, 21.4, 5.4, h + .2, 51.6); box(W, 2.6, 2.24, 51.55, 5, h, 51.75);
+  box(C, 2.2, -.2, 21.4, 5.4, 0, 51.6); box(Pl, 2.2, h, 21.4, 5.4, h + .2, 51.6); box(W, 2.6, 2.4, 51.55, 5, h, 51.75); // the north end: a 2 x 2.4 m doorway straight onto the field (a portal, zones/field.js), the plane at its back face
+  for (const [a, b] of [[2.6, 2.8], [4.8, 5]]) box(W, a, 0, 51.55, b, 2.4, 51.75); box(Wd, 2.8, -.2, 51.55, 4.8, .012, 51.75); // its jambs, and a hardwood sill in the reveal
   const later = [];
   for (const [x1, x2, f, k, gap, doors] of [[2.2, 2.6, 2.6, 1, 45, [24, 27.6, 31.2, 34.8, 38.4, 49]], [5, 5.4, 5, -1, 31, [24, 27.6, 34.8, 38.4, 42, 45.6, 49]]]) { // west wall (way to the mall), east wall (way to the cinema)
     const ry = k * Math.PI / 2, ops = [...doors.map(d => [d, 1]), [gap, 0]].sort((a, b) => a[0] - b[0]);

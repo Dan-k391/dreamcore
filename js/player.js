@@ -194,7 +194,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
     if (!gate && (gate = ends.find(e => { const a = side(e, sx, sz), b = side(e, p.x, p.z), y = feet + 1.62 + eye.lift - e.p.y; if (!(a >= 0 && b < 0) || y < 0 || y > e.h) return false;
       const t = a / (a - b); return Math.abs(across(e, sx + (p.x - sx) * t, sz + (p.z - sz) * t)) < e.w / 2; }))) {
       [p.x, p.z] = carry(gate, p.x, p.z); [ox, oz] = carry(gate, ox, oz); [mx, mz] = spin(gate, mx, mz); const [vx, vz] = spin(gate, vel.x, vel.y); vel.set(vx, vz);
-      camera.rotateOnWorldAxis(UP, gate.turn); feet += gate.to.p.y - gate.p.y; cutBy(gate.M); if (!ends.includes(gate.to)) settle = 3; } // a way out only: no opening back to blend the look across, so it eases in over about 3 s
+      camera.rotateOnWorldAxis(UP, gate.turn); feet += gate.to.p.y - gate.p.y; cutBy(gate.M); }
     if (stop) break; }
   if (hang) { // held between the rails: within 10 cm of the ladder's middle, and inside its zone
     const cx = (lad[0] + lad[2]) / 2, cz = (lad[1] + lad[3]) / 2, [dx, dz] = [lad[4], lad[5]], a0 = (p.x - cx) * -dz + (p.z - cz) * dx, a = a0 - (a0 - Math.max(-.1, Math.min(.1, a0))) * Math.min(1, dt * 8), b = Math.max(-.6, Math.min(.6, (p.x - cx) * dx + (p.z - cz) * dz));
@@ -257,13 +257,13 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   }
   if (me.shoved) { const sx = p.x, sz = p.z; p.x = me.x; p.z = me.z; if (!collide(p, feet)) { p.x = sx; p.z = sz; } } // a ring or ball held against something stops the body
   looseCost.ms = drawLoose(wts.map(q => q[0].id));
-  mood(wts, 1 - Math.exp(-dt * (settle > 0 ? .5 + 7.5 * (1 - settle / 3) ** 2 : 8))); settle -= dt;
+  mood(wts, 1 - Math.exp(-dt * 8));
   composer.render(dt);
 };
 // The look is where you stand: each zone in weights() has a share, eased toward it in time (about 0.12 s) so a teleport or the small
 // steps where several openings meet never show as a one-frame jump (a: share of the way this frame, 1 = at once). Exposure mixes on
 // a log scale; the fog is not mixed as numbers but as pictures (post.js), up to the three largest shares.
-const tint = new THREE.Vector3(); let settle = 0; // seconds left of the slow ease after stepping out of a one-way link
+const tint = new THREE.Vector3();
 function mood(wts, a) {
   const m = look.w; let sum = 0, e = 0, sh = 0, sa = 0, bl = 0, con = 0, vig = 0, sn = 0;
   for (const [z] of wts) if (!m.has(z)) m.set(z, 0);

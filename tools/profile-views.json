@@ -109,9 +109,9 @@
   "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
  },
  {
-  "name": "dark-passage",
-  "hash": "3.8,53.5,3.14159,-0.1",
-  "zone": "t0",
+  "name": "hotel-field-door",
+  "hash": "3.8,47,3.14159,-0.05",
+  "zone": "hT",
   "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
  },
  {
@@ -302,15 +302,15 @@
   "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
  },
  {
-  "name": "passage-t0",
-  "hash": "3.800,52.600,0,0",
-  "zone": "t0",
+  "name": "field-door-hotel-threshold",
+  "hash": "3.800,51.300,3.14159,0",
+  "zone": "hT",
   "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
  },
  {
-  "name": "passage-u0",
-  "hash": "3.800,664.600,3.14159,0",
-  "zone": "u0",
+  "name": "field-door-from-field",
+  "hash": "3.800,672.000,0,0",
+  "zone": "fD",
   "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
  },
  {

@@ -127,8 +127,8 @@ function pass(cam, level, lim, rt, out) {
     const v = cams[level]; v.projectionMatrix.copy(cam.projectionMatrix); v.projectionMatrixInverse.copy(cam.projectionMatrixInverse); v.near = cam.near; v.far = cam.far;
     v.matrixWorld.multiplyMatrices(e.M, cam.matrixWorld); v.matrixWorld.decompose(v.position, v.quaternion, v.scale); v.updateMatrixWorld(true); v.userData.mask = e.to.mask;
     const was = clip.clone(); clip.normal.copy(e.to.n); clip.constant = -e.to.n.dot(e.to.p) + 1e-3; // keep what lies in front of the far end
-    const back = under(e.to.zone.sky || 'day'); // a far place under another sky: its sun, dome and shadow map for its picture and those inside it (sky.js)
-    ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse); deep = depthOf(e.to, v, r); draw(scene, v); crop = null; ref = -1; if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
+    deep = depthOf(e.to, v, r); const back = under(e.to.zone.sky || 'day', v, e.to, deep); // a far place under another sky: its sun, dome and shadow map for its picture and those inside it (sky.js), only what this opening shows
+    ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse); draw(scene, v); crop = null; ref = -1; if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
     pass(v, level + 1, r, rt, e.to);
     clip.copy(was); back?.();
     scissor(rt, r); take.material.stencilRef = TAKEN | level; draw(taking, cam);

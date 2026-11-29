@@ -87,7 +87,7 @@ const jobs = [];
 if (only.includes('steps')) jobs.push({ steps: 1 });
 if (only.includes('doors')) jobs.push({ doors: 1 });
 if (only.includes('places')) jobs.push({ places: 1, ids: arg('ids')?.split(',') });
-if (only.includes('walks')) jobs.push({ walks: [['bA', 'pH'], ['u0', 'fD'], ['mL', 'cN']] });
+if (only.includes('walks')) jobs.push({ walks: [['bA', 'pH'], ['hT', 'cN'], ['mL', 'cN']] });
 if (only.includes('space')) jobs.push({ space: 1 });
 if (only.includes('sheet')) jobs.push({ sheet: 1 });
 const all = {};

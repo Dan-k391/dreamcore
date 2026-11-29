@@ -60,10 +60,6 @@ defZone('sK', { music: 'terrace', ...dry, amb: { wind: 1.1, crickets: .6, sea: [
     const [a] = portal([CD[0], 0, CD[1], -PI / 2], [X, Y, Z, PI / 2], 1, 2.24, courtDoor);
     a.to.door = door(z, ...via(a, CD[0], 0, CD[1], PI / 2), { ...BLUE, copy: courtDoor, shade: O });
   }
-  // The same door's east face is a way out to the field (js/zones/field.js): in at it walking west, out of the doorway in the long white wall at
-  // the top of the path, walking down the path, the field seen from that doorway through it. One way (build.js portal(), one): that doorway
-  // still leads into the dark passage, with no leaf in it and nothing of the court to see or reach. 1 m of its 2 m, on its field face.
-  portal([CD[0], 0, CD[1], PI / 2], [3.8, 0, 665.65, 0], 1, 2.24, courtDoor, null, true);
   // The ashlar and the cast steps are greyer than the white plaster this place was built in; lift them back to sunlit white stone
   // (the same keys the kit asks for, so its piers, columns and steps share them: at the court, the lookout and under the cloud)
   for (const o of [{ floor: 0 }, { floor: 5 }, { floor: -8 }]) M(z, 'limestone', { color: 0xffffff, wear: 0, ...o }).color.setScalar(1.3);

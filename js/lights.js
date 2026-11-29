@@ -374,7 +374,7 @@ const BAND = 2.5, openings = []; // BAND: metres either side of an opening over 
   // the band must end before any passage warp and where it lands: there both twins must show the passage's own mood, or the move would show
   console.assert(openings.every(o => warps.every(w => [0, 1].every(c => { const [x1, x2, z1, z2] = o.ax ? [o.lo, o.hi, o.at, o.at] : [o.at, o.at, o.lo, o.hi];
     return Math.max(w[0] + c * w[4] - x2, x1 - w[2] - c * w[4], w[1] + c * w[5] - z2, z1 - w[3] - c * w[5]) > BAND; }))), 'a passage warp or its landing lies within an opening band');
-  for (const [i, e] of ends.entries()) { const j = ends.indexOf(e.to); if (j >= 0 && j < i) continue; const o = { p: e.zone, q: e.to.zone, e: [e, e.to] }; o.p.openings.push(o); if (o.q !== o.p && j >= 0) o.q.openings.push(o); } // portals (build.js): an opening each pair; a one-way link's only on its way in
+  for (const [i, e] of ends.entries()) { const j = ends.indexOf(e.to); if (j >= 0 && j < i) continue; const o = { p: e.zone, q: e.to.zone, e: [e, e.to] }; o.p.openings.push(o); if (o.q !== o.p) o.q.openings.push(o); } // portals (build.js): an opening each pair
 }
 const agJob = agRows ? ambientGrid() : null; // workers work them out while the GPU compiles
 libBaked.then(() => { if (!agJob) return; const t0 = performance.now(); agJob.send(agPalette(agJob.mats)); performance.measure('load: ambient grids, colours', { start: t0 }); }); // the materials' colours, for the bounces, as soon as the library is baked

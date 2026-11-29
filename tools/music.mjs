@@ -73,9 +73,9 @@ if (only.some(k => k !== 'wav')) { const r = run(page, { ...job, wav: undefined 
   if (r.pairs) { console.log('crossfades (zone a until 20 s, then b; law = largest |dB| of the summed power of the fade gains; bump/dip = 3 s level beyond both sides; jump = largest sample step in the fade vs elsewhere; out% in the overlap vs each alone)'); table(r.pairs); } }
 if (wav) { mkdirSync(wav, { recursive: true }); // with room tone, as you would hear it (before the master compressor)
   const places = [['backrooms', 'bA'], ['poolhall', 'pH'], ['arcade', 'pC'], ['gallery', 'pG'], ['nighthall', 'pN'], ['vault', 'pV'], ['hotel', 'hT'], ['mall', 'mL'], ['softplay', 'sP'], ['cinema', 'cN'],
-    ['parking', 'pK'], ['field', 'fD'], ['carpark-night', 'nL'], ['terrace', 'sK'], ['laundromat', 'lW'], ['metro', 'mT'], ['glasshouse', 'gH'], ['passage', 't0']].map(([n, z]) => [n, [[0, z]], 40]);
+    ['parking', 'pK'], ['field', 'fD'], ['carpark-night', 'nL'], ['terrace', 'sK'], ['laundromat', 'lW'], ['metro', 'mT'], ['glasshouse', 'gH'], ['passage', 't1']].map(([n, z]) => [n, [[0, z]], 40]);
   const moves = [['x-backrooms-poolhall', [[0, 'bA'], [15, 'pH']], 35], ['x-poolhall-arcade-nighthall', [[0, 'pH'], [12, 'pC'], [26, 'pN']], 42], ['x-backrooms-gallery-vault', [[0, 'bC'], [12, 'pG'], [26, 'pV']], 42],
-    ['x-hotel-mall-softplay', [[0, 'hT'], [12, 'mL'], [26, 'sP']], 42], ['x-hotel-cinema', [[0, 'hT'], [15, 'cN']], 32], ['x-hotel-passage-field', [[0, 'hT'], [12, 't0'], [17, 'u0'], [19, 'fD']], 38],
+    ['x-hotel-mall-softplay', [[0, 'hT'], [12, 'mL'], [26, 'sP']], 42], ['x-hotel-cinema', [[0, 'hT'], [15, 'cN']], 32], ['x-hotel-field', [[0, 'hT'], [12, 'fD']], 32],
     ['x-laundromat-outside', [[0, 'lW'], [15, 'lX']], 32], ['x-doorway-back-and-forth', [[0, 'bA'], [12, 'pH'], [14, 'bA'], [15.5, 'pH'], [17, 'bA'], [20, 'pH'], [21, 'bA']], 34]];
   const all = [...places, ...moves]; for (let i = 0; i < all.length; i += 4) for (const [n, b64] of run(page, { wav: all.slice(i, i + 4) })?.wav || []) writeFileSync(join(wav, n + '.wav'), Buffer.from(b64, 'base64'));
   console.log(`${all.length} WAVs in ${wav}`); }

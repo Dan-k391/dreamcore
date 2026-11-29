@@ -38,12 +38,12 @@ const rings = []; // floating rings: bob on the water (see frame)
 // the other's); zone (its front's zone) and mask (the layers drawn looking out of it) once merge() runs. js/portals.js draws what is seen
 // through; player.js walks and collides through; lights.js blends the mood and ranks the lamps through.
 const ends = [];
-function portal(a, b, w = 1, h = 2.24, da = null, db = null, one = false) { // da, db: the openable door() in the opening seen from each end (db: da's copy through the link, door(..., { copy: da })); one: a way out only, b not an end (nothing walks, sees, lights or sounds in at it)
+function portal(a, b, w = 1, h = 2.24, da = null, db = null) { // da, db: the openable door() in the opening seen from each end (db: da's copy through the link, door(..., { copy: da }))
   const mk = ([x, y, z, ry]) => ({ p: V(x, y, z), ry, n: V(Math.sin(ry), 0, Math.cos(ry)), r: V(Math.cos(ry), 0, -Math.sin(ry)), w, h }), A = mk(a), B = mk(b); A.door = da; B.door = db;
   for (const e of [A, B]) { const f = ends.find(f => f.p.distanceToSquared(e.p) < 1e-6); if (f) { e.back = true; e.twin = f; f.twin = e; } } // the other face of an opening that already has an end (a free-standing door linked both ways: one end a face, one leaf)
   for (const [e, f] of [[A, B], [B, A]]) { e.to = f; e.turn = f.ry - e.ry + Math.PI; e.c = Math.cos(e.turn); e.s = Math.sin(e.turn);
     e.M = new THREE.Matrix4().makeTranslation(f.p.x, f.p.y, f.p.z).multiply(new THREE.Matrix4().makeRotationY(e.turn)).multiply(new THREE.Matrix4().makeTranslation(-e.p.x, -e.p.y, -e.p.z)); }
-  ends.push(...one ? [A] : [A, B]); return [A, B];
+  ends.push(A, B); return [A, B];
 }
 const keyOf = e => [e.p.x, e.p.y, e.p.z].map(c => +c.toFixed(2)).join() + (e.back ? 'b' : ''); // an end's row in seen.js's `through` (tools/pvs.mjs)
 const side = (e, x, z) => (x - e.p.x) * e.n.x + (z - e.p.z) * e.n.z, across = (e, x, z) => (x - e.p.x) * e.r.x + (z - e.p.z) * e.r.z; // metres in front of its plane; along it from its middle

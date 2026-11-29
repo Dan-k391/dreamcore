@@ -17,7 +17,7 @@
  {"name": "soft-play", "hash": "-28,36,1.5708,-0.15"},
  {"name": "cinema", "hash": "6.2,31,-1.5708,-0.1"},
  {"name": "parking-level", "hash": "38,11,-1.4,0"},
- {"name": "dark-passage", "hash": "3.8,53.5,3.14159,-0.1"},
+ {"name": "hotel-field-door", "hash": "3.8,47,3.14159,-0.05"},
  {"name": "field", "hash": "3.8,667,3.14159,0.1"},
  {"name": "field-playground", "hash": "-8,698,1.9,0"},
  {"name": "car-park", "hash": "684,12,-2.3,0.02"},
