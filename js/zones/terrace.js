@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, uTime, sunDir, dry, zones, defZone } from '../core.js';
 import { P, M } from '../mat.js';
-import { flats, seeThrough, skyOnly, block, box, solid, slab, portal, via } from '../build.js';
+import { flats, seeThrough, skyOnly, block, box, solid, slab, portal, via, doors } from '../build.js';
 import { globeLamp } from '../props/lights.js';
 import { door, doorway, railing } from '../props/metalwork.js';
 import { column, pier, steps } from '../props/structure.js';
@@ -59,6 +59,14 @@ defZone('sK', { music: 'terrace', ...dry, amb: { wind: 1.1, crickets: .6, sea: [
     solid(X - .05, y0, Z - 1.03, X + .03, y1, Z - .55); solid(X - .05, y0, Z + .55, X + .03, y1, Z + 1.03); // to the jambs, either side of the door
     const [a] = portal([CD[0], 0, CD[1], -PI / 2], [X, Y, Z, PI / 2], 1, 2.24, courtDoor);
     a.to.door = door(z, ...via(a, CD[0], 0, CD[1], PI / 2), { ...BLUE, copy: courtDoor, shade: O });
+  }
+  { // Its east face opens out of the blue door standing on the field's grass (js/zones/field.js builds it there, openable, on its level pad; found in
+    // build.js's doors, places never import each other): a second portal on the one opening (twins, docs/building.md), that door the leaf's third
+    // copy, so E works at either and one leaf swings in both. The field door's other face is a plain frame. The pair starts open, the leaf on that door's old side.
+    const fd = doors.find(d => d.zone === zones.fD);
+    portal([CD[0], 0, CD[1], PI / 2], [fd.at[0], fd.y, fd.at[1], fd.ry + PI], 1, 2.24, courtDoor, fd);
+    fd.of = courtDoor; let t = courtDoor; while (t.copy) t = t.copy; t.copy = fd;
+    courtDoor.u = courtDoor.to = 1; courtDoor.set(1, 1);
   }
   // The ashlar and the cast steps are greyer than the white plaster this place was built in; lift them back to sunlit white stone
   // (the same keys the kit asks for, so its piers, columns and steps share them: at the court, the lookout and under the cloud)

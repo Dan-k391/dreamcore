@@ -172,7 +172,7 @@ function door(z, x, y, zc, ry = 0, o = {}) {
     const leaf = [], LP = (m, g, own = false) => leaf.push([m, g, own]), out = [], KP = (m, g, own = false) => out.push([m, g, own]);
     LP(Lf, rbox(LW, LH, LT, .004, 2).translate(x0 + LW / 2, .006 + LH / 2, 0));
     if (piv) { LP(Lf, cyl(LT / 2, LH, 24).translate(AX, .006 + LH / 2, 0)); // the radiused hinge stile: the leaf turns in its own outline, 4 mm off the jamb
-      LP(St, rbox(.055, .012, LT + .003, .002, 2).translate(AX + .012, .006 + LH - .006, 0)); // the top pivot's strap round the corner
+      LP(St, rbox(.055, .012, LT + .003, .002, 2).translate(AX + .012, .006 + LH - .0045, 0)); // the top pivot's strap round the corner, 1.5 mm proud of the leaf's top (flush, the two faces fought)
       LP(St, rbox(.075, .032, LT + .003, .003, 2).translate(AX + .022, .005 + .016, 0)); // its underside 1 mm below the leaf's (one plane, two materials, would flicker) // the bottom shoe on the floor spring's spindle
       for (const sd of [1, -1]) for (const [px, py] of [[AX + .03, .006 + LH - .006], [AX + .045, .022]]) LP(St, screw(.0025, false).rotateX(sd * Math.PI / 2).translate(px, py, sd * (LT / 2 + .0015))); }
     LP(St, rbox(.0025, .235, .024, .0008).translate(x0 + LW + .0007, 1.05, 0)); // lock face plate on the leaf edge

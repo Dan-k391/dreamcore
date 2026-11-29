@@ -31,7 +31,7 @@ const aoSize = ao.setSize.bind(ao); ao.setSize = (w, h) => { aoSize(Math.round(w
   aoTargets(ao.normalRenderTarget.width, ao.normalRenderTarget.height, quality.ao >= 1 ? 2 : 1); }; // the AO at half the render's size whatever the depth's
 const aoRender = () => { ao.overrideVisibility(); ao.renderOverride(renderer, ao.normalMaterial, ao.normalRenderTarget, 0x7777ff, 1); ao.restoreVisibility(); atmos.uniforms.tAO.value = aoTemporal(ao); }; // the AO pass sees the water's surface: occlusion worked out from the pool floor would darken the water where
 const noAO = seeThrough; // the floor lies unbent, a ghost under what the water shows bent (water.js skips its pictures for that pass). The rest see-through is left out
-ao.render = (...a) => { const on = noAO.map(w => w.visible); for (const w of noAO) w.visible = false; aoRender(...a); noAO.forEach((w, i) => w.visible = on[i]); };
+ao.render = (...a) => { const on = noAO.map(w => w.visible); for (const w of noAO) w.visible = false; noAO.off = true; try { aoRender(...a); } finally { noAO.off = false; noAO.forEach((w, i) => w.visible = on[i]); } }; // off: sky.js shown() keeps them hidden in the far pictures
 const ahead = []; // programs compiling in parallel, awaited together once the passes are set up
 { // the AO pass draws every mesh in its normal material: compile that now in each kind of mesh there is (plain, instanced, instanced
   // with colours), not on the frame the ball pit first comes into view

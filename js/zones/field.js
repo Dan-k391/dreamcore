@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { scene, uTime, sunDir, dry, zones, defZone } from '../core.js';
 import { hash, noise, fbm, ss, makeTex, concrete } from '../tex.js';
 import { M, P, wallMat, paintedBall } from '../mat.js';
-import { colliders, flats, seeThrough, skyOnly, onSun, loose, add, block, box, portal } from '../build.js';
+import { colliders, flats, seeThrough, skyOnly, onSun, loose, add, block, box, portal, RoundedBoxGeometry } from '../build.js';
 import { streetLamp } from '../props/lights.js';
-import { doorway } from '../props/metalwork.js';
+import { door, doorway } from '../props/metalwork.js';
 import { swingSet, slide, roundabout, springRider } from '../props/play.js';
 import { parkBench, picnicTable, fence } from '../props/garden.js';
 import { kerb, steps } from '../props/structure.js';
@@ -13,8 +13,13 @@ import { kerb, steps } from '../props/structure.js';
 defZone('fD', { music: 'field', ...dry, step: 'grass', amb: { wind: 1, grass: 1 }, sky: 'hill', air: 1, grp: 'f', k: 1, exp: .3, fog: [.72, .82, .95, .002], sat: 1.15, bloom: .07, shaft: .04, wet: 0, box: [-50, 665.2, 58, 760], probe: [4, 6, 690] });
 // ---------- the field: reached through the dark passage at the end of the hotel hallway ----------
 // Rolling ground, written once for the walking floor and once for the shaders that plant grass on it. Flat at the door and at the playground, rising to a rim all round.
-const hill = (x, z) => { const h = (3 + 2.2 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 1.4 * Math.sin(x * .13 + z * .11) + .5 * Math.sin(x * .31) * Math.cos(z * .27) + 12 * ss(40, 62, Math.hypot(x - 4, z - 712)) ** 2) * ss(5, 22, Math.hypot(x - 3.8, z - 665.6));
+const rise = (x, z) => { const h = (3 + 2.2 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 1.4 * Math.sin(x * .13 + z * .11) + .5 * Math.sin(x * .31) * Math.cos(z * .27) + 12 * ss(40, 62, Math.hypot(x - 4, z - 712)) ** 2) * ss(5, 22, Math.hypot(x - 3.8, z - 665.6));
   return 3.2 + (h - 3.2) * ss(10, 18, Math.hypot(x + 18, z - 705)); };
+// The blue door on the grass (below) is the terrace court door's far copy (js/zones/terrace.js): it stands on a level precast pad, the turf
+// graded to it over 1.2 m (2.5 cm under its top), so you step through on the level either way. FD: its place [x, y, z, ry]; padAt: in the pad (door's own axes)
+const FD = [-30, rise(-30, 728), 728, -.9], FDc = Math.cos(FD[3]), FDs = Math.sin(FD[3]), PAD = [.75, 1.05];
+const padOff = (x, z) => { const dx = x - FD[0], dz = z - FD[2]; return [Math.abs(dx * FDc - dz * FDs) - PAD[0], Math.abs(dx * FDs + dz * FDc) - PAD[1]]; };
+const hill = (x, z) => { const h = rise(x, z), [a, n] = padOff(x, z); if (a > 1.2 || n > 1.2) return h; const lv = FD[1] - .025; return lv + (h - lv) * ss(0, 1.2, Math.hypot(Math.max(a, 0), Math.max(n, 0))); };
 const grass = [];
 let updateGrass;
 { const z = zones.fD, W = wallMat(z, 0xf4f1ea), G = M(z, 'fieldTurf'), stone = P(z, { ...concrete, color: 0xd8d2c4 }),
@@ -55,13 +60,18 @@ let updateGrass;
   picnicTable(z, -16.5, hill(-16.5, 712.6), 712.6, .15);
   // a white stair that climbs to nothing, two doors standing open on the grass
   steps(z, 22, 1.24, 697.2, Math.PI, { n: 16, r: .25, g: .4, w: 2, color: 0xece8e0 });
-  doorway(W, red, 14, hill(14, 716), 716, .5); doorway(W, blue, -30, hill(-30, 728), 728, -.9, 1.2);
+  doorway(W, red, 14, hill(14, 716), 716, .5);
+  // the blue one is the terrace court's door seen from here (js/zones/terrace.js links it through its east face and starts the pair open, at its full 1.5 rad: at 1.2, as this door stood, the leaf stood in the walking line):
+  // the same double-acting leaf as there, so one leaf swings in both places; this frame and leaf keep their white and blue. Its pad: the frame's feet and the leaf's whole swing
+  door(z, FD[0], FD[1], FD[2], FD[3], { openable: true, frame: W.color.getHex(), color: blue.color.getHex() });
+  add(stone, new RoundedBoxGeometry(2 * PAD[0], .225, 2 * PAD[1], 2, .012).rotateY(FD[3]).translate(FD[0], FD[1] - .1125, FD[2]));
+  flats.push([FD[0] - 1.3, FD[2] - 1.3, FD[0] + 1.3, FD[2] + 1.3, (x, z) => { const [a, n] = padOff(x, z); return a < 0 && n < 0 ? FD[1] : hill(x, z); }]);
   { const x = -8.2, zc = 702.5, r = .17; // a rubber ball left on the grass by the playground: red, with a darker seam round it each way
     loose.push({ mesh: paintedBall(z, r, (a, b, c) => Math.abs(b) < .045 || Math.abs(a) < .045 ? 0x7a1a14 : 0xc8322c, { roughness: .55 }), r, pos: [x, hill(x, zc) + r, zc], region: [-44, 665.7, 52, 757], bounce: .45, grip: 1.3, spin: 1, solid: 1, slope: 1 }); }
   const tileSize = 4, tileCache = new Map(), grassCamera = new THREE.Vector3(), lastPosition = new THREE.Vector3(Infinity, Infinity, Infinity), lastDirection = new THREE.Vector3(), direction = new THREE.Vector3(), frustum = new THREE.Frustum(), last = Array.from({ length: 6 }, () => new THREE.Vector4()), projection = new THREE.Matrix4(), lastProjection = new THREE.Matrix4();
   const pathSegments = [[3.8, 668.3, 2.6, 672.2], [2.6, 672.2, -11.9, 697.6], [-11.9, 697.6, -11.9, 706.6]];
   const grassCoverage = (rootX, rootZ) => {
-    if (rootZ < 665.8 || rootX < -86 || rootX > 94 || rootZ > 802 || Math.abs(rootX - 3.8) < 1.9 && rootZ < 668.7 || Math.abs(rootX + 18) < 5.66 && Math.abs(rootZ - 705) < 4.16 || Math.abs(rootX - 22) < 1.05 && rootZ > 693.95 && rootZ < 700.45 || rootX > -11.15 && rootX < -9.9 && rootZ > 704.15 && rootZ < 706.65) return 0;
+    if (rootZ < 665.8 || rootX < -86 || rootX > 94 || rootZ > 802 || Math.abs(rootX - 3.8) < 1.9 && rootZ < 668.7 || Math.abs(rootX + 18) < 5.66 && Math.abs(rootZ - 705) < 4.16 || Math.abs(rootX - 22) < 1.05 && rootZ > 693.95 && rootZ < 700.45 || rootX > -11.15 && rootX < -9.9 && rootZ > 704.15 && rootZ < 706.65 || Math.max(...padOff(rootX, rootZ)) < .03) return 0;
     let distance = Infinity;
     for (const [startX, startZ, endX, endZ] of pathSegments) {
       const deltaX = endX - startX, deltaZ = endZ - startZ, along = Math.max(0, Math.min(1, ((rootX - startX) * deltaX + (rootZ - startZ) * deltaZ) / (deltaX * deltaX + deltaZ * deltaZ)));
