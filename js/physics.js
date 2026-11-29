@@ -298,6 +298,11 @@ function stepRing(f, me) {
   for (const g of floaters) if (g !== f && g.w.sheet === f.w.sheet) { const ex = f.x - g.x, ez = f.z - g.z, l = Math.hypot(ex, ez);
     if (l < 2 * RO && l > 1e-6) { const nx = ex / l, nz = ez / l, s = (2 * RO - l) / 2, vn = (f.vx - g.vx) * nx + (f.vz - g.vz) * nz;
       f.x += nx * s; f.z += nz * s; g.x -= nx * s; g.z -= nz * s; if (vn < 0) { const j = -.65 * vn; f.vx += nx * j; f.vz += nz * j; g.vx -= nx * j; g.vz -= nz * j; } } }
+  for (const g of groups) if (g.n === 1) { const { p, v, r } = g, ex = p[0] - f.x, ez = p[2] - f.z, l = Math.hypot(ex, ez); if (l > RO + r) continue; // a big ball against the ring's tube (its centre circle, RO - RT out): beside it, on it or in its hole
+    const cx = f.x + ex / (l || 1) * (RO - RT), cz = f.z + ez / (l || 1) * (RO - RT), dx = p[0] - cx, dy = p[1] - f.y, dz = p[2] - cz, d = Math.hypot(dx, dy, dz), e = RT + r - d; if (e <= 0 || d < 1e-6) continue;
+    const nx = dx / d, ny = dy / d, nz = dz / d, vn = (v[0] - f.vx) * nx + v[1] * ny + (v[2] - f.vz) * nz; wake(g, 0);
+    p[0] += nx * e * .6; p[1] += ny * e; p[2] += nz * e * .6; f.x -= nx * e * .4; f.z -= nz * e * .4; // the ball, lighter, gives way more; the ring's height is the water's
+    if (vn < 0) { const j = -.65 * vn; v[0] += nx * j; v[1] += ny * j; v[2] += nz * j; f.vx -= nx * j * .6; f.vz -= nz * j * .6; } }
   if (wet) { const ex = f.x - me.x, ez = f.z - me.z, l = Math.hypot(ex, ez); if (l < RO + .3) { const k = (RO + .3 - l) / (l || 1); me.x -= ex * k; me.z -= ez * k; me.shoved = true; } } // held by a wall: the body stops
   const sp = Math.hypot(f.vx, f.vz) + Math.abs(f.vy) * 2;
   if (sp > .04) wakes.push([f.w, f.x + f.vx / sp * .4, f.z + f.vz / sp * .4, Math.min(sp, 1.5) * .0012]); // it leaves its own small ripples
