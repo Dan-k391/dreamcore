@@ -15,8 +15,8 @@ import { volume, stepLight } from '../props/lights.js';
 import { palmPlanter, pottedPlant } from '../props/garden.js';
 
 const PI = Math.PI, X0 = 1400, Z0 = -1400, W = 22, D = 18, HC = 3, PY = -.54; // the room's corner, size, the slats' underside, the pit floor
-const OX = 11, OZ = 9, OR = 1.05; // the oculus: its middle and radius (local)
-defZone('lG', { music: 'radio', amb: { hum: .3, vent: .12, ventF: 140 }, step: 'carpet', sky: 'lounge', air: 0, grp: 'lg', k: 1.1, exp: .62, fog: [.14, .09, .05, .004], tint: [1.03, 1, .95], sat: 1.06, bloom: .3,
+const OX = 11, OZ = 9, OR = 2.45, SUN = [3, 3.94, -2]; // SUN: toward the sun (sky.js lounge.dir, the same) // the oculus: its middle and radius (local)
+defZone('lG', { music: 'radio', amb: { hum: .3, vent: .12, ventF: 140 }, step: 'carpet', sky: 'lounge', air: 0, grp: 'lg', k: 1.5, exp: .7, fog: [.14, .09, .05, .004], tint: [1.03, 1, .95], sat: 1.06, bloom: .3,
   shaft: 3, hum: .3, water: 0, wet: .06, box: [X0 - .3, Z0 - .3, X0 + W + .3, Z0 + D + .3], probe: [X0 + 11, 1.4, Z0 + 15.5], env: [[X0, PY, Z0], [X0 + W, HC, Z0 + D]] });
 const z = zones.lG;
 
@@ -26,7 +26,7 @@ const CarP = M(z, 'loopCarpet', { color: 0xa06a2a, sheen: .4, macro: .15, grime:
 const Ter = M(z, 'terrazzo', { color: 0xcdb898 }); // the border round the walls
 const Wal = M(z, 'veneer', { swap: 1 }), WalH = M(z, 'veneer', {}); // walnut: upright grain (wall boards, fascia), level grain (sideboard, caps, cases)
 const WalD = M(z, 'veneer', { color: 0x6a5040 }); // darker stained: plinths, the seats' decks
-const Slat = M(z, 'hardwood', { color: 0x8e6442, roughness: .55 }); // ceiling slats, oiled dark
+const Slat = M(z, 'hardwood', { color: 0xa07250, roughness: .5 }); // ceiling slats, oiled dark
 const Back = M(z, 'plaster', { color: 0x231710, wear: 0, dirt: 0 }); // the dark behind the slats and the wall boards
 const Pl = M(z, 'stucco', { color: 0xe2c69c }); // rough plaster, east and west
 const Roof = M(z, 'plaster', { color: 0xead9bc, wear: .2 }); // the roof's underside in the coffer and the oculus's light well
@@ -91,7 +91,7 @@ for (const [zf, n] of [[0, 1], [D, -1]]) for (let x = 0; x < W - .01; x += .2) {
 door(z, X0 + 11, 0, Z0 + D + .065, PI, { frame: 0x4a3426, color: 0x5a3a24, leafMat: M(z, 'veneer', { swap: 1 }) }); // the doorway: shut, facing north into the room
 
 // ---------- ceiling: dark oiled slats on a dark ground, a square walnut-framed coffer round the oculus ----------
-const C1 = [OX - 1.4, OZ - 1.4], C2 = [OX + 1.4, OZ + 1.4]; // the coffer
+const C1 = [OX - 3, OZ - 3], C2 = [OX + 3, OZ + 3]; // the coffer
 for (let i = 0; i < 180; i++) { const zc = .05 + i * .1, inC = zc > C1[1] - .04 && zc < C2[1] + .04;
   for (const [x1, x2] of inC ? [[0, C1[0] - .03], [C2[0] + .03, W]] : [[0, W]]) add(Slat, new THREE.BoxGeometry(x2 - x1, .06, .045).translate(X0 + (x1 + x2) / 2, HC + .03, Z0 + zc)); }
 K(Back, 0, 3.062, 0, W, 3.096, C1[1] - .02); K(Back, 0, 3.062, C2[1] + .02, W, 3.096, D); K(Back, 0, 3.062, C1[1] - .02, C1[0] - .02, 3.096, C2[1] + .02); K(Back, C2[0] + .02, 3.062, C1[1] - .02, W, 3.096, C2[1] + .02);
@@ -100,9 +100,9 @@ K(Wal, C1[0] - .04, 2.96, C1[1], C1[0], 3.098, C2[1]); K(Wal, C2[0], 2.96, C1[1]
 S(0, HC, 0, W, 3.6, D); // the ceiling stops a jump
 { // the roof slab with the round hole in it (it casts the sun's shadow; its plaster underside is the coffer's ceiling), and the light well's lining
   const s = new THREE.Shape(); s.moveTo(-.3, .3); s.lineTo(W + .3, .3); s.lineTo(W + .3, -D - .3); s.lineTo(-.3, -D - .3); s.lineTo(-.3, .3);
-  const h = new THREE.Path(); h.absarc(OX, -OZ, OR + .012, 0, 2 * PI, true); s.holes.push(h);
-  add(Roof, new THREE.ExtrudeGeometry(s, { depth: .4, bevelEnabled: false, curveSegments: 64 }).rotateX(-PI / 2).translate(X0, 3.1, Z0));
-  add(Roof, lathe([[OR + .2, 3.5], [OR + .2, 3.62], [OR, 3.62], [OR, 3.1], [OR - .03, 3.08]], 96).translate(X0 + OX, 0, Z0 + OZ)); // the upstand and the well, the lip rolled at the bottom
+  const h = new THREE.Path(); h.absarc(OX, -OZ, OR, 0, 2 * PI, true); s.holes.push(h);
+  add(Roof, new THREE.ExtrudeGeometry(s, { depth: 1.2, bevelEnabled: false, curveSegments: 128 }).rotateX(-PI / 2).translate(X0, 3.1, Z0));
+  add(Roof, lathe([[OR, 3.1], [OR - .02, 3.098], [OR - .05, 3.083], [OR - .06, 3.06], [OR + .003, 3.06]], 128).translate(X0 + OX, 0, Z0 + OZ)); // the upstand and the well, the lip rolled at the bottom
 }
 
 // ---------- the pit's built-in seating: a low walnut-capped parapet round three sides, banquettes against it ----------
@@ -224,26 +224,43 @@ const cord = (pts, sw) => { add(Rub, at(tube(pts, .0032, pts.length * 10, 6), 0,
 // ---------- plants: palms in the north corners, potted canes in the south ----------
 palmPlanter(z, X0 + 1.15, 0, Z0 + 1.15, .3, { trunk: 1.45, radius: .5, height: .46 });
 palmPlanter(z, X0 + W - 1.15, 0, Z0 + 1.15, 2.2, { trunk: 1.65, radius: .5, height: .46 });
-pottedPlant(z, X0 + 1.1, 0, Z0 + D - 1.1, .7); pottedPlant(z, X0 + W - 1.1, 0, Z0 + D - 1.1, 2.1); pottedPlant(z, X0 + 17.1, 0, Z0 + 3.2, 1.2);
+pottedPlant(z, X0 + 1.1, 0, Z0 + D - 1.1, .7); pottedPlant(z, X0 + W - 1.1, 0, Z0 + D - 1.1, 2.1); pottedPlant(z, X0 + 17.1, 0, Z0 + 3.2, 1.2); palmPlanter(z, X0 + 5.15, 0, Z0 + 13.75, 1.1, { trunk: 1.5, radius: .45, height: .44 }); pottedPlant(z, X0 + 6.6, 0, Z0 + 13.55, .4); // two in the edge of the sun
 
 // ---------- the sunbeam seen in the air: a soft additive volume along the shaft, thickest down its middle, with slow faint motes ----------
-{ const d = V(.6, 3.85, 2.3).normalize(), top = V(X0 + OX, 3.2, Z0 + OZ), L = (3.2 - PY) / d.y, mid = top.clone().addScaledVector(d, -L / 2);
-  const g = new THREE.CylinderGeometry(.78, .78, L, 48, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d)).translate(mid.x, mid.y, mid.z);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, clipping: true, uniforms: { t: uTime },
+{ const d = V(...SUN).normalize(), top = V(X0 + OX, 3.4, Z0 + OZ), L = (3.4 - PY) / d.y, mid = top.clone().addScaledVector(d, -L / 2);
+  const g = new THREE.CylinderGeometry(1.75, 1.75, L, 64, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d)).translate(mid.x, mid.y, mid.z);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, clipping: true, uniforms: { t: uTime, uD: { value: V(...SUN).normalize() } },
     vertexShader: `#include <clipping_planes_pars_vertex>
 varying vec3 vW, vN; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
 #include <clipping_planes_vertex>
 }`,
     fragmentShader: `#include <clipping_planes_pars_fragment>
-varying vec3 vW, vN; uniform float t;
+varying vec3 vW, vN; uniform float t; uniform vec3 uD;
       float h(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       void main() {
 #include <clipping_planes_fragment>
 
         vec3 v = normalize(cameraPosition - vW); float c = abs(dot(normalize(vN), v)), th = pow(c, 1.6); // thickness through the round shaft
-        float f = smoothstep(${PY.toFixed(2)}, ${(PY + .5).toFixed(2)}, vW.y) * smoothstep(3.25, 2.7, vW.y);
-        vec3 q = vW * 9. + vec3(0., t * .05, t * .03), i = floor(q); float mote = step(.985, h(i)) * smoothstep(.45, .1, length(fract(q) - .5)) * c; // a few still motes, drifting slowly
-        gl_FragColor = vec4(vec3(1., .84, .6) * (.08 * th + .5 * mote) * f, 1.); }` }));
-  fixture(z, X0 + OX - .2, PY + .5, Z0 + 6.6, 10); // the sunlit carpet's warm bounce round the pit
+        float f = smoothstep(${PY.toFixed(2)}, ${(PY + .5).toFixed(2)}, vW.y) * smoothstep(3.4, 2.6, vW.y), fw = 1. + 4. * pow(max(dot(-v, uD), 0.), 6.); // brighter looking along it toward the sun
+        vec3 q = vW * 9. + vec3(0., t * .05, t * .03), i = floor(q); float mote = step(.965, h(i)) * smoothstep(.4, .05, length(fract(q) - .5 + .2 * sin(t * .07 + i.yzx * 3.))) * c; // a few still motes, drifting slowly
+        gl_FragColor = vec4(vec3(1., .84, .6) * (.1 * th * fw + .45 * mote) * f, 1.); }` }));
+  fixture(z, X0 + 8.2, PY + .45, Z0 + 10.9, 60, [-1, 0, .67]); fixture(z, X0 + OX, 2.4, Z0 + OZ, 8); // the sunlit carpet's warm bounce: low along the patch, and its glow up round the oculus
   m.renderOrder = 2; m.castShadow = false; scene.add(m); seeThrough.push(m);
+}
+
+// ---------- a reading chair by the floor lamp, turned to the fire: a walnut shell on a sled, deep brown velvet cushions ----------
+{ const cx = 1.75, cz = 12.65, ry = 2.9, P = (g, m) => add(m, put(g, X0 + cx, 0, Z0 + cz, ry));
+  P(new THREE.BoxGeometry(.6, .1, .6).translate(0, .05, 0), WalD); P(RB(.84, .16, .84, .02).translate(0, .18, 0), WalH);
+  P(RB(.84, .58, .07, .02).rotateX(-.3).translate(0, .52, -.41), WalH);
+  for (const [m, g] of cushion(Vb, .62, .15, .68, .025)) P(g.translate(0, .335, .05), m);
+  for (const [m, g] of cushion(Vb, .62, .2, .56, .025)) P(g.rotateX(PI / 2 - .3).translate(0, .66, -.27), m);
+  for (const sx of [-1, 1]) for (const [m, g] of cushion(Vb, .1, .2, .78, .01)) P(g.translate(sx * .36, .36, 0), m);
+  solidAt(X0 + cx, 0, Z0 + cz, ry, 0, .21, 0, .84, .42, .84); solidAt(X0 + cx, 0, Z0 + cz, ry, 0, .6, -.36, .84, .76, .16);
+}
+// ---------- on the bar: bottles at the back, tumblers and a brass ice bucket ----------
+{ const G = c => M(z, 'glass', { color: c }), T = 1.05;
+  for (const [x, zc, c, h] of [[21.72, 7.55, 0x6a3a0c, .3], [21.74, 7.72, 0x2a4a22, .33], [21.7, 7.9, 0x8a5a18, .27], [21.73, 8.06, 0x3a2410, .31]])
+    add(G(c), at(lathe([[0, 0], [.04, 0], [.042, .01], [.042, h * .62], [.03, h * .72], [.014, h * .8], [.013, h], [.015, h + .006], [0, h + .006]], 32), x, T, zc));
+  for (const [x, zc] of [[21.08, 6.9], [21.12, 7.12], [21.06, 9.6]]) add(G(0xd8c8a8), at(lathe([[0, 0], [.036, 0], [.038, .09], [.034, .09], [.032, .006], [0, .006]], 32), x, T, zc));
+  add(Brs, at(lathe([[0, 0], [.08, 0], [.095, .16], [.1, .17], [.09, .17], [.085, .03], [0, .03]], 40), 21.5, T, 9.0));
 }
