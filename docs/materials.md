@@ -91,6 +91,8 @@ Cost, measured at 2560x1440 (`tools/profile.mjs`, the `water.sim` row: simulatio
 
 The water keeps absorption `(.42, .085, .06)`, scatter extinction `.3`, every basin's scatter colour, the air/water refraction ratio `.75`, and Fresnel `.02 + .98 * (1 - cosine)^5`. Reflection retains its four-tap capture lookup with a `.0007` UV radius. Its first surface is found using 24 quadratically spaced mirror-depth samples within 9 m and seven refinement steps. The existing mirror capture retains a 1280-square float depth texture (6.25 MiB, replacing its depth renderbuffer): one more water sampler, no extra pass. The unlit water shader uses one sampler fewer than with the ripple film (10 declared); lit library materials retain their separate 16-sampler ceiling. This remains a single-view approximation: geometry missing from the capture, thin geometry between trace samples, and misses beyond 9 m are not full scene ray tracing. See `tools/water-optics.js` for GPU field, colour-domain and sampler checks, and `tools/water-reflection.js` for the opaque-wall/exposed-window regression.
 
+A pool seen through a doorway is shaded the same way, from pictures made for the eye taken through it (docs/building.md, Pool pictures).
+
 ## Limits
 
 - 16 texture units per material, 10 of them taken by shadow maps: a library material uses 4 (its two maps, the shared detail, env), pool tiles 5.

@@ -30,10 +30,15 @@ const OVER = 1.45;
 // camera, changed the lights, or changed the scene (dev.waterCheck does all three). reuse false (every pool
 // captures again) stays for diagnostic A/B pictures and timings.
 const waterViews = { reuse: true, cull: true, depth: true, mask: true, cutCull: true }; // cull false (?dev): pictures every frame, unscissored, for the no-pop A/B (tools/pool-skip.js); depth false: no lens pre-pass; mask false: the deep picture shaded whole
-let captured = false, frameNo = 0, epoch = 0;
+let captured = false, frameNo = 0, epoch = 0, farTaken = false;
+// An eye the pools make their pictures for: the main camera, and the eye taken through a doorway (js/portals.js), whose far picture is drawn
+// with the same projection, so a pool seen through an opening is the pool seen after stepping through. Its pictures are cut to the opening's
+// screen rectangle (c.userData.rect) and made again for each far picture that holds a pool, after the main view's water is drawn.
+const eyeOf = c => c === camera || !!c.userData.portal;
 const beforeScene = scene.onBeforeRender;
 scene.onBeforeRender = function (r, s, c, ...args) {
   if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; fit(); }
+  else if (c.userData.portal && !s.overrideMaterial) captured = false; // a far picture: its own captures
   beforeScene.call(this, r, s, c, ...args);
 };
 // One mirror/lens pair for every pool: they share a plane, so a capture made for one is right for all (below the plane each pool
@@ -136,14 +141,15 @@ const wideCam = new THREE.PerspectiveCamera(), gl = renderer.getContext(), P = n
 // covers only what was on screen: unless the whole proxy was, the view must not have turned, zoomed or changed shape since (even narrower: an edge sliver under a pixel moves with the projection). Anything else is
 // unknown, which counts as seen. Rendered in one task (dev.step(n), tools/shots.mjs) no result is ever ready, so nothing is skipped.
 const hidden = (w, c) => {
-  const e = w.q.last;
-  if (!waterViews.cull || !e?.hidden || e.epoch !== epoch || frameNo - e.frame > 4 || P.setFromMatrixPosition(c.matrixWorld).distanceTo(e.pos) > .15) return false;
+  const e = w.q.last; // after a far picture's captures the shared pictures hold that eye's view: nothing is skipped until the main view makes them again
+  if (c !== camera || farTaken || !waterViews.cull || !e?.hidden || e.epoch !== epoch || frameNo - e.frame > 4 || P.setFromMatrixPosition(c.matrixWorld).distanceTo(e.pos) > .15) return false;
   const p = c.projectionMatrix.elements;
   return (e.inside || (e.quat.angleTo(c.quaternion) < 1e-5 && p[0] === e.p0 && p[5] === e.p5))
     && !colliders.some(k => Math.hypot(Math.max(k[0] - P.x, 0, P.x - k[2]), Math.max(k[4] - P.y, 0, P.y - k[5]), Math.max(k[1] - P.z, 0, P.z - k[3])) < .4);
 };
 const FACES = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]], CV = Array.from({ length: 8 }, () => new THREE.Vector4()), EYE = new THREE.Vector3();
-const NEAR = [[0, 0, 1, -.01]], WIDE = [...NEAR, [-1, 0, OVER, 0], [1, 0, OVER, 0], [0, -1, OVER, 0], [0, 1, OVER, 0]], SCREEN = [...NEAR, [-1, 0, 1, 0], [1, 0, 1, 0], [0, -1, 1, 0], [0, 1, 1, 0]]; // (x, y, w, 1) in clip space: in front of the eye, inside the wide pictures, on the screen
+const NEAR = [[0, 0, 1, -.01]], WIDE = [...NEAR, [-1, 0, OVER, 0], [1, 0, OVER, 0], [0, -1, OVER, 0], [0, 1, OVER, 0]], SCREEN = [...NEAR, [-1, 0, 1, 0], [1, 0, 1, 0], [0, -1, 1, 0], [0, 1, 1, 0]];
+const screenOf = c => { const r = c.userData.rect; return r ? [...NEAR, [1, 0, -r[0], 0], [-1, 0, r[2], 0], [0, 1, -r[1], 0], [0, -1, r[3], 0]] : SCREEN; }; // a far picture's screen: its opening's rectangle (NDC) // (x, y, w, 1) in clip space: in front of the eye, inside the wide pictures, on the screen
 const clip = (poly, planes) => { // a convex polygon of [x, y, w, ...] (clip space, then anything carried along) cut to the kept side of every plane (Sutherland-Hodgman)
   for (const [a, b, k, d] of planes) {
     const out = [], s = q => a * q[0] + b * q[1] + k * q[2] + d;
@@ -181,7 +187,7 @@ const reach = (o, c, floor, squash, r) => { // widen r by every point a ray from
   const e = m.elements, cl = (x, y, z) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[3] * x + e[7] * y + e[11] * z + e[15]];
   const put = (x, y, z) => { const [X, Y, w] = cl(x, WY - (WY - y) * squash, z); if (w < .01) return false; // y squashed toward the surface
     const u = X / w * .5 / OVER + .5, v = Y / w * .5 / OVER + .5; r[0] = Math.min(r[0], u); r[1] = Math.min(r[1], v); r[2] = Math.max(r[2], u); r[3] = Math.max(r[3], v); return true; };
-  const poly = clip([[o.x, o.y], [o.z, o.y], [o.z, o.w], [o.x, o.w]].map(([x, z]) => [...cl(x, WY, z), x, z]), SCREEN);
+  const poly = clip([[o.x, o.y], [o.z, o.y], [o.z, o.w], [o.x, o.w]].map(([x, z]) => [...cl(x, WY, z), x, z]), screenOf(c));
   if (!poly.length) return true; // none of it on screen
   const hy = c.matrixWorld.elements[13] - WY, D = Math.hypot(A0(.3, hy) + SLACK[0], SLACK[1]) * H + .02; // right under the eye the outward direction is any: a square that holds every way
   if (Math.min(...poly.map(p => p[3])) < ex + .3 && Math.max(...poly.map(p => p[3])) > ex - .3 && Math.min(...poly.map(p => p[4])) < ez + .3 && Math.max(...poly.map(p => p[4])) > ez - .3)
@@ -475,8 +481,8 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
   };
   proxy.onAfterRender = () => { if (open) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); w.q.pending.push(open); open = null; } };
   w.onBeforeRender = (r, s, c) => {
-    U.uMain.value = +(c === camera);
-    if (c !== camera || s.overrideMaterial) return; // only the main view makes the two pictures (not the AO pass's normals, drawn from the same camera)
+    U.uMain.value = +eyeOf(c);
+    if (!eyeOf(c) || s.overrideMaterial) return; // only the main view makes the two pictures (not the AO pass's normals, drawn from the same camera)
     // Three skips a plane's captures from its back side. There each pool captures for itself just before it draws rather
     // than trust a capture made for another (also covers noclip and near-coplanar diagnostic views).
     const reuse = waterViews.reuse && c.matrixWorld.elements[13] > WY + .001;
@@ -488,6 +494,7 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
     if (hidden(w, c) && !(reuse && ponds.some(q => q !== w && q.visible && frustum.intersectsObject(q) && !hidden(q, c)))) return;
     fit(); scissors(reuse ? ponds.filter(q => q.visible && frustum.intersectsObject(q)) : [w], c); // a pool judged hidden still counts: the pair is made anyway
     wideCam.copy(c); wideCam.projectionMatrix.elements[0] /= OVER; wideCam.projectionMatrix.elements[5] /= OVER; wideCam.projectionMatrixInverse.copy(wideCam.projectionMatrix).invert();
+    for (const k of [mirror.camera, lens.camera, deepCam]) k.userData.mask = c.userData.mask; // a far eye's captures draw its far zone's layers: their cameras stand behind the far doorway, where no zone's box would pick them (build.js maskAt: every zone)
     const on = ponds.map(q => q.visible); // every pool is at the same level, so none belongs in another's mirror or underwater picture
     for (const q of ponds) q.visible = false;
     mirror.matrixWorld.copy(w.matrixWorld); captureUnder(() => mirror.onBeforeRender(r, s, wideCam));
@@ -497,7 +504,7 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
     const skyVisible = sky.visible;
     sky.visible = false; lens.matrixWorld.copy(w.matrixWorld); captureUnder(() => { lens.onBeforeRender(r, s, wideCam); drawDeep(wideCam); }); sky.visible = skyVisible; // the sky ignores the clip and would fill the gaps
     ponds.forEach((q, i) => q.visible = on[i]);
-    captured = true;
+    captured = true; farTaken = c !== camera;
   };
   return w;
 });
