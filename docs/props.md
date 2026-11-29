@@ -79,6 +79,8 @@ Every function takes the zone `z` first; "(x, y, zc, ry, o)" below means `z, x, 
 | `signPost` | (x, y, zc, ry, o: w, ph, top, color) | post with a blank aluminium plate on channel rails and band clamps |
 | `bin` | (x, y, zc, ry, o: color) | round wire-mesh litter basket on three legs |
 
+The terrace court's blue sky door (`js/zones/terrace.js`) is one `door(..., { openable: true })` with copies in a chain (`copy:`): its west face links to the court's other door, its east face to a freestanding copy on the grass by the field's playground at (-17.5, 696.8), facing north, on a precast pad flush in the turf (`js/zones/field.js`, grass kept off it). One leaf, three copies; `stepDoors` swings, reshades and blocks on every copy, and the notice and sounds use the copy nearest the eye (`mine()` in `player.js`). The link joins two skies (docs/building.md, portals).
+
 ### garden (`js/props/garden.js`)
 
 | Function | Arguments | Builds |

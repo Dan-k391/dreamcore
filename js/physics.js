@@ -58,6 +58,7 @@ function cover(o, s) { // the texels o can be drawn to in shadow s's map (its ca
   return x0 < x1 && y0 < y1 ? [x0, y0, x1, y1] : null;
 }
 const pose = o => [o.visible, o.count, o.instanceMatrix?.version, ...o.matrixWorld.elements]; // what decides what o draws
+sun.shadow.record = () => new Map(looseRoot.children.map(o => [o, [pose(o), cover(o, sun.shadow)]])); // where each loose thing stood and drew, in the map just drawn (sky.js keeps the far map's)
 SM.render = function (ls, scene, cam) {
   if (!SM.enabled || !SM.needsUpdate) return;
   const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel(); // the blits rebind: put back what three was drawing to
@@ -69,7 +70,7 @@ SM.render = function (ls, scene, cam) {
         m.scissor.set(u[0], u[1], u[2] - u[0], u[3] - u[1]); m.scissorTest = true; const x0 = u[0] / W * 2 - 1, x1 = u[2] / W * 2 - 1, y0 = u[1] / H * 2 - 1, y1 = u[3] / H * 2 - 1;
         s.getFrustum = function () { _m.set(2 / (x1 - x0), 0, 0, -(x1 + x0) / (x1 - x0), 0, 2 / (y1 - y0), 0, -(y1 + y0) / (y1 - y0), 0, 0, 1, 0, 0, 0, 0, 1).multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse); return _f.setFromProjectionMatrix(_m); }; }
       try { drawShadows.call(SM, [sun], scene, cam); } finally { m.scissorTest = false; delete s.getFrustum; }
-      SM.needsUpdate = true; s.drawn = new Map(looseRoot.children.map(o => [o, [pose(o), cover(o, s)]])); }
+      SM.needsUpdate = true; s.drawn = s.record(); }
     s.loose = s.needsUpdate = false; }
   const all = ls.filter(l => l !== sun && (l.shadow.needsUpdate || l.shadow.loose)), full = all.filter(l => l.shadow.needsUpdate || !cache.has(l.shadow)), kids = looseRoot.children;
   if (full.length) { // in full: everything but the loose things, kept

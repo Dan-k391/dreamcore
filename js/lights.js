@@ -22,10 +22,11 @@ const lights = Array.from({ length: 9 }, () => {
 // count from, and the shares do not move when `zone` flips; a neighbour's doors count only near the door into it (nothing through a wall).
 function weights(x, z, zone, open) { // open(e): count the portal end e as open whatever its leaf (the lamp ranking, below)
   // a portal's opening (o.e: its end on each side) is measured in the space of the side you count from, and the zone behind it is
-  // counted from your place taken through it, so the mood crosses a portal exactly as it crosses a doorway
+  // counted from your place taken through it, so the mood crosses a portal exactly as it crosses a doorway; behind one face of a two-faced
+  // opening is in front of the other: none of the first's far zone there (the field's mood stood at the court door's west face)
   const r = new Map([[zone, 1]]), reach = (from, f, x, z) => { const got = [];
     for (const o of from.openings) { const n = o.p === from ? o.q : o.p, e = o.e?.[o.p === from ? 0 : 1];
-      const t = e ? side(e, x, z) < -.5 ? -1e9 : -side(e, x, z) : ((o.ax ? z : x) - o.at) * (o.p === from ? 1 : -1), s = e ? Math.abs(across(e, x, z)) : o.ax ? x : z, a = e ? Math.max(s - e.w / 2, 0) : Math.max(o.lo - s, s - o.hi, 0);
+      const t = e ? side(e, x, z) < (e.twin ? 0 : -.5) ? -1e9 : -side(e, x, z) : ((o.ax ? z : x) - o.at) * (o.p === from ? 1 : -1), s = e ? Math.abs(across(e, x, z)) : o.ax ? x : z, a = e ? Math.max(s - e.w / 2, 0) : Math.max(o.lo - s, s - o.hi, 0);
       const k = Math.min(.99, Math.max(0, .5 + .5 * t / BAND)) * Math.max(0, 1 - a / BAND) * (e ? open?.(e) ? 1 : gap(e) : 1), w = f * k / (1 - k);
       if (w > 0 && n !== zone) { got.push([n, w, ...(e ? carry(e, x, z) : [x, z])]); if (w > (r.get(n) || 0)) r.set(n, w); } } // reached two ways: the larger
     return got; };
