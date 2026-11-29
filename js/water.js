@@ -30,14 +30,14 @@ const OVER = 1.45;
 // camera, changed the lights, or changed the scene (dev.waterCheck does all three). reuse false (every pool
 // captures again) stays for diagnostic A/B pictures and timings.
 const waterViews = { reuse: true, cull: true, depth: true, mask: true, cutCull: true }; // cull false (?dev): pictures every frame, unscissored, for the no-pop A/B (tools/pool-skip.js); depth false: no lens pre-pass; mask false: the deep picture shaded whole
-let captured = false, frameNo = 0, epoch = 0, farTaken = false;
+let captured = false, frameNo = 0, epoch = 0, farTaken = false, madeAt = -Infinity;
 // An eye the pools make their pictures for: the main camera, and the eye taken through a doorway (js/portals.js), whose far picture is drawn
 // with the same projection, so a pool seen through an opening is the pool seen after stepping through. Its pictures are cut to the opening's
 // screen rectangle (c.userData.rect) and made again for each far picture that holds a pool, after the main view's water is drawn.
 const eyeOf = c => c === camera || !!c.userData.portal;
 const beforeScene = scene.onBeforeRender;
 scene.onBeforeRender = function (r, s, c, ...args) {
-  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; fit(); }
+  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; fit(performance.now() - madeAt < 1000); } // no pool picture made for a second: its targets freed (at 2160 lines about 480 MB)
   else if (c.userData.portal && !s.overrideMaterial) captured = false; // a far picture: its own captures
   beforeScene.call(this, r, s, c, ...args);
 };
@@ -128,13 +128,13 @@ const drawDeep = c => { // c: the wide camera. Its projection times the squash (
     renderer.setRenderTarget(deep); renderer.setClearColor(0, 0); renderer.clear(); maskQuad.render(renderer); renderer.render(scene, deepCam);
   } finally { renderer.setClearColor(CLEAR, al); renderer.autoClear = ac; renderer.setRenderTarget(t); renderer.shadowMap.autoUpdate = au; }
 };
-const BUF = new THREE.Vector2(), fit = () => { // follow the drawing buffer (resize, pixel ratio, render scale): three resizes the depth texture with the target
-  renderer.getDrawingBufferSize(BUF); const w = Math.ceil(BUF.x * OVER), h = Math.ceil(BUF.y * OVER);
+const BUF = new THREE.Vector2(), fit = (on = true) => { // follow the drawing buffer (resize, pixel ratio, render scale): three resizes the depth texture with the target; off: 1 x 1
+  renderer.getDrawingBufferSize(BUF); const w = on ? Math.ceil(BUF.x * OVER) : 1, h = on ? Math.ceil(BUF.y * OVER) : 1;
   if (under.width !== w || under.height !== h) { under.setSize(w, h); deep.setSize(w, h); deepZ.setSize(w, h); renderer.initRenderTarget(deep); renderer.initRenderTarget(deepZ); const t = renderer.getRenderTarget(); renderer.initRenderTarget(under); renderer.setRenderTarget(t); } // init leaves no framebuffer bound, and this runs inside the frame's render
 };
 const wideCam = new THREE.PerspectiveCamera(), gl = renderer.getContext(), P = new THREE.Vector3(), M4 = new THREE.Matrix4(), frustum = new THREE.Frustum(), LO = new THREE.Vector3(), HI = new THREE.Vector3();
 // Is this pool certainly hidden? Each frame its proxy, the water widened 1.5 m and raised 3 m, is drawn invisibly after everything opaque
-// inside an occlusion query. A result arrives a frame or more late, so it is trusted only while fresh (4 frames, no dev.reset since) and
+// inside an occlusion query. A result arrives a frame or more late, so it is trusted only while fresh (8 frames, no dev.reset since; at 2160 lines the GPU runs 5 or more behind) and
 // while the eye has moved under 15 cm since (a run at 60 fps: 10 cm a frame). The proxy is that large because an edge near the eye (a lintel mid-jump) sweeps a wide band of
 // a far room for a few cm of movement: with 1 m it reported hidden while the far end of the pool hall showed under a lintel. Nothing is
 // trusted while the eye is within 40 cm of a solid (the body is 30 cm round): jumping into a door head opens metres of a far room per cm. A result
@@ -142,7 +142,7 @@ const wideCam = new THREE.PerspectiveCamera(), gl = renderer.getContext(), P = n
 // unknown, which counts as seen. Rendered in one task (dev.step(n), tools/shots.mjs) no result is ever ready, so nothing is skipped.
 const hidden = (w, c) => {
   const e = w.q.last; // after a far picture's captures the shared pictures hold that eye's view: nothing is skipped until the main view makes them again
-  if (c !== camera || farTaken || !waterViews.cull || !e?.hidden || e.epoch !== epoch || frameNo - e.frame > 4 || P.setFromMatrixPosition(c.matrixWorld).distanceTo(e.pos) > .15) return false;
+  if (c !== camera || farTaken || !waterViews.cull || !e?.hidden || e.epoch !== epoch || frameNo - e.frame > 8 || P.setFromMatrixPosition(c.matrixWorld).distanceTo(e.pos) > .15) return false;
   const p = c.projectionMatrix.elements;
   return (e.inside || (e.quat.angleTo(c.quaternion) < 1e-5 && p[0] === e.p0 && p[5] === e.p5))
     && !colliders.some(k => Math.hypot(Math.max(k[0] - P.x, 0, P.x - k[2]), Math.max(k[4] - P.y, 0, P.y - k[5]), Math.max(k[1] - P.z, 0, P.z - k[3])) < .4);
@@ -484,7 +484,7 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
     if (c !== camera || s.overrideMaterial) return;
     const q = w.q; // take what has arrived, oldest first
     while (q.pending.length && gl.getQueryParameter(q.pending[0].query, gl.QUERY_RESULT_AVAILABLE)) { const e = q.pending.shift(); e.hidden = !gl.getQueryParameter(e.query, gl.QUERY_RESULT); gl.deleteQuery(e.query); q.last = e; }
-    if (q.pending.length > 3) return;
+    if (q.pending.length >= 8) return;
     LO.copy(proxy.geometry.boundingBox.min).applyMatrix4(proxy.matrixWorld); HI.copy(proxy.geometry.boundingBox.max).applyMatrix4(proxy.matrixWorld);
     const r4 = [1, 1, 0, 0], inside = project(P.copy(LO).min(HI), HI.max(LO), c, r4) && r4[0] >= .5 - .5 / OVER && r4[1] >= .5 - .5 / OVER && r4[2] <= .5 + .5 / OVER && r4[3] <= .5 + .5 / OVER;
     const p = c.projectionMatrix.elements;
@@ -501,10 +501,10 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
     if (reuse && captured) return;
     frustum.setFromProjectionMatrix(M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     // a pool judged hidden skips the pair only if no other pool in view makes it this frame: drawn first (the pool hall is, before its channel's pools), a stray pixel
-    // of it (its occlusion result is up to 4 frames old, and from another heading when the whole proxy was on screen) would sample last frame's pictures, while the
+    // of it (its occlusion result is up to 8 frames old, and from another heading when the whole proxy was on screen) would sample last frame's pictures, while the
     // pair is made anyway, after it. Under GPU load the results arrive later, and tools/pool-skip.mjs once saw that pixel (pC|pN spin, the pool hall drawn hidden).
     if (hidden(w, c) && !(reuse && ponds.some(q => q !== w && q.visible && frustum.intersectsObject(q) && !hidden(q, c)))) return;
-    fit(); scissors(reuse ? ponds.filter(q => q.visible && frustum.intersectsObject(q)) : [w], c); // a pool judged hidden still counts: the pair is made anyway
+    fit(); madeAt = performance.now(); scissors(reuse ? ponds.filter(q => q.visible && frustum.intersectsObject(q)) : [w], c); // a pool judged hidden still counts: the pair is made anyway
     wideCam.copy(c); wideCam.projectionMatrix.elements[0] /= OVER; wideCam.projectionMatrix.elements[5] /= OVER; wideCam.projectionMatrixInverse.copy(wideCam.projectionMatrix).invert();
     for (const k of [mirror.camera, lens.camera, deepCam]) k.userData.mask = c.userData.mask; // a far eye's captures draw its far zone's layers: their cameras stand behind the far doorway, where no zone's box would pick them (build.js maskAt: every zone)
     const on = ponds.map(q => q.visible); // every pool is at the same level, so none belongs in another's mirror or underwater picture
