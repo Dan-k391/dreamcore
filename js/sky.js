@@ -126,7 +126,7 @@ const matSky = new Map(), ownSky = new WeakMap(), bb = new THREE.Box3();
 for (const z of Object.values(zones)) for (const m of z.mats) matSky.set(m, matSky.has(m) && matSky.get(m) !== (z.sky || 'day') ? null : z.sky || 'day');
 function skyOfMesh(o) {
   if (!ownSky.has(o)) {
-    let k = matSky.get(o.material);
+    let k = matSky.get(Array.isArray(o.material) ? o.material[0] : o.material); // a loose thing's mesh has a list (play.js partsMesh) and stands at the origin until physics.js places it: its box would name the wrong sky
     if (k === undefined) { k = null; bb.setFromObject(o);
       if (!bb.isEmpty()) for (const z of Object.values(zones)) { const [x1, z1, x2, z2] = z.box;
         if (bb.max.x > x1 && bb.min.x < x2 && bb.max.z > z1 && bb.min.z < z2) { if (k === null) k = z.sky || 'day'; else if (k !== (z.sky || 'day')) { k = false; break; } } } }
