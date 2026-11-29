@@ -386,6 +386,7 @@ if (agJob) { const t0 = performance.now(), res = await agJob.done; performance.m
 bake({ probe: V(-200, 3, -12) }, [seaMat], 1); bakingU.value = 1;
 for (let pass = 0; pass < 2; pass++) for (const z of Object.values(zones)) { // second pass picks up the first bounce, including through doorways
   if (z.mats.length) bake(z); // a zone with nothing of its own has nothing to light
+  if (z.nook) { const p = z.probe; z.probe = z.nook.probe; bake(z, z.nook.mats, z.nook.k); z.probe = p; } // a roofed corner of an open place: its own materials lit from a probe inside it (an outdoor zone has no ambient grid to shade it)
   if (pass && z.mats.length) for (const w of ponds) w.drawPlan(z); // each pool's plan, the part in this room
 }
 bakingU.value = 0; env0.dispose(); performance.mark('load: zones baked'); // every material has its bake's now
