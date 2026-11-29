@@ -22,7 +22,7 @@ poolMats(z); z.tile.color.set(0x52c4d2); // deep turquoise glaze, so the water r
 const T = z.tile, B = (m, x1, y1, z1, x2, y2, z2) => box(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2);
 const Ls = M(z, 'limestone', { color: 0xffffff, wear: 0, floor: 0 }); Ls.color.setRGB(1.42, 1.32, 1.16); // paving, coping and steps: warm pale stone, pale in shade too
 const Pl = M(z, 'stucco', { color: 0xfff8ee }); // the loggia's outside
-const Cc = M(z, 'concreteWall', { color: 0xd2cec6, wear: 0 }), Cw = M(z, 'concreteWall', { color: 0x86837c, wear: 0 }); // the pillars: board-marked grey concrete, darker where the water wets it
+const Cc = M(z, 'plaster', { color: 0xfff6ea, floor: WY, dirt: .8, wear: 0 }), Cw = M(z, 'plaster', { color: 0xb3a998, floor: WY, wear: 0 }); // the pillars: rendered and painted warm white, dirt gathered above the waterline; the tide band a stained, wet buff
 const Li = M(z, 'stucco', { color: 0xfff1e0 }); // the loggia's inside: its ends, back, piers and ceiling (its floor is the deck's stone, pale in shade)
 z.nook.mats.push(Li);
 
