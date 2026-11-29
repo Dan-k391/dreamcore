@@ -38,12 +38,12 @@ const rings = []; // floating rings: bob on the water (see frame)
 // the other's); zone (its front's zone) and mask (the layers drawn looking out of it) once merge() runs. js/portals.js draws what is seen
 // through; player.js walks and collides through; lights.js blends the mood and ranks the lamps through.
 const ends = [];
-function portal(a, b, w = 1, h = 2.24, da = null, db = null) { // da, db: the openable door() in the opening seen from each end (db: da's copy through the link, door(..., { copy: da }))
+function portal(a, b, w = 1, h = 2.24, da = null, db = null, one = false) { // da, db: the openable door() in the opening seen from each end (db: da's copy through the link, door(..., { copy: da })); one: a way out only, b not an end (nothing walks, sees, lights or sounds in at it)
   const mk = ([x, y, z, ry]) => ({ p: V(x, y, z), ry, n: V(Math.sin(ry), 0, Math.cos(ry)), r: V(Math.cos(ry), 0, -Math.sin(ry)), w, h }), A = mk(a), B = mk(b); A.door = da; B.door = db;
   for (const e of [A, B]) { const f = ends.find(f => f.p.distanceToSquared(e.p) < 1e-6); if (f) { e.back = true; e.twin = f; f.twin = e; } } // the other face of an opening that already has an end (a free-standing door linked both ways: one end a face, one leaf)
   for (const [e, f] of [[A, B], [B, A]]) { e.to = f; e.turn = f.ry - e.ry + Math.PI; e.c = Math.cos(e.turn); e.s = Math.sin(e.turn);
     e.M = new THREE.Matrix4().makeTranslation(f.p.x, f.p.y, f.p.z).multiply(new THREE.Matrix4().makeRotationY(e.turn)).multiply(new THREE.Matrix4().makeTranslation(-e.p.x, -e.p.y, -e.p.z)); }
-  ends.push(A, B); return [A, B];
+  ends.push(...one ? [A] : [A, B]); return [A, B];
 }
 const keyOf = e => [e.p.x, e.p.y, e.p.z].map(c => +c.toFixed(2)).join() + (e.back ? 'b' : ''); // an end's row in seen.js's `through` (tools/pvs.mjs)
 const side = (e, x, z) => (x - e.p.x) * e.n.x + (z - e.p.z) * e.n.z, across = (e, x, z) => (x - e.p.x) * e.r.x + (z - e.p.z) * e.r.z; // metres in front of its plane; along it from its middle
@@ -234,7 +234,7 @@ function merge() { // once every place is built (level.js)
   // would lack every wall that zone cannot see, and its light would pour through them once you walk round (the backrooms' sun wedge).
   const sm = renderer.shadowMap, drawShadows = sm.render;
   sm.render = (lights, s, cam) => { const m = cam.layers.mask; cam.layers.enableAll(); drawShadows.call(sm, lights, s, cam); cam.layers.mask = m; };
-  for (const e of ends) { const f = e.p.clone().addScaledVector(e.n, .3); e.zone = zoneAt(f.x, f.z); e.mask = maskAt(f.x, f.z); e.bit = bits.has(e.zone?.id) ? 1 << bits.get(e.zone.id) : 1; }
+  for (const e of new Set(ends.flatMap(e => [e, e.to]))) { const f = e.p.clone().addScaledVector(e.n, .3); e.zone = zoneAt(f.x, f.z); e.mask = maskAt(f.x, f.z); e.bit = bits.has(e.zone?.id) ? 1 << bits.get(e.zone.id) : 1; }
   console.assert(ends.every(e => e.zone && e.w === e.to.w && e.h === e.to.h), 'a portal end outside every zone, or its two ends of different sizes');
   scene.onBeforeRender = (r, s, cam) => {
     if (!cam.isPerspectiveCamera) cam.layers.enableAll();

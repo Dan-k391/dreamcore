@@ -215,17 +215,9 @@ function door(z, x, y, zc, ry = 0, o = {}) {
     const sx = mirror ? -1 : 1, at = a => { const c = V3(x0 + LW / 2 - AX, 0, -AZ).applyAxisAngle(V3(0, 1, 0), a).add(V3(AX, 0, AZ)); return spot(x, zc, ry, sx * c.x, c.z); };
     const k = turned(...at(open), LW / 2, LT / 2, ry + sx * open, y + .03, y + 2.23); // the leaf is solid where it stands
     if (D) { // openable: the leaf (about its hinge axis) and the arm's links are meshes of their own, moved by D.set
-      const mesh = (m, gs, face = 0) => { const q = new THREE.Mesh(merge(gs.map(g => mirror ? flip(g) : g)), m); q.castShadow = q.receiveShadow = true; q.matrixAutoUpdate = false; q.userData.face = face; D.meshes.push(q); scene.add(q); return q; };
-      // the leaf's triangles in three meshes by the face they belong to (face: 1 the +z face and what stands on it, -1 the -z, 0 its edges), so a
-      // door in a portal can light each face from the copy on the side it faces (js/portals.js); no triangle in two, so a face is drawn once
-      const faces = g => { const p = g.attributes.position, n = g.attributes.normal, t = [[], [], []];
-        for (let i = 0; i < p.count; i += 3) { const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3, nz = n.getZ(i) + n.getZ(i + 1) + n.getZ(i + 2);
-          t[Math.abs(cz) > LT / 2 - .001 ? (cz > 0 ? 0 : 1) : nz > 1.5 ? 0 : nz < -1.5 ? 1 : 2].push(i); }
-        return t.map(ix => { if (!ix.length) return null; const o = new THREE.BufferGeometry();
-          for (const [k, a] of Object.entries(g.attributes)) { const w = a.itemSize, A = new a.array.constructor(ix.length * 3 * w); ix.forEach((i, j) => A.set(a.array.subarray(i * w, (i + 3) * w), j * 3 * w)); o.setAttribute(k, new THREE.BufferAttribute(A, w)); }
-          return o; }); };
+      const mesh = (m, gs) => { const q = new THREE.Mesh(merge(gs.map(g => mirror ? flip(g) : g)), m); q.castShadow = q.receiveShadow = true; q.matrixAutoUpdate = false; D.meshes.push(q); scene.add(q); return q; };
       const by = new Map(); for (const [m, g, own] of leaf) { const n = g.index ? g.toNonIndexed() : g; if (!own) boxUV(n); n.translate(-AX, 0, -AZ); by.has(m) ? by.get(m).push(n) : by.set(m, [n]); }
-      const lm = [...by].flatMap(([m, gs]) => { const g = merge(gs); return faces(g).flatMap((f, i) => f ? [mesh(m, [f], [1, -1, 0][i])] : []); }), am = piv ? null : mesh(Al, arm(0).map(([, g]) => boxUV(g.index ? g.toNonIndexed() : g)));
+      const lm = [...by].map(([m, gs]) => mesh(m, gs)), am = piv ? null : mesh(Al, arm(0).map(([, g]) => boxUV(g.index ? g.toNonIndexed() : g)));
       const base = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, zc), hinge = base.clone().multiply(new THREE.Matrix4().makeTranslation(sx * AX, 0, AZ)), R = new THREE.Matrix4();
       D.leaves.push(a => {
         R.makeRotationY(sx * a); for (const q of lm) { q.matrix.multiplyMatrices(hinge, R); q.matrixWorld.copy(q.matrix); }

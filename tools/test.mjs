@@ -14,7 +14,7 @@ const run = (url, expr, ...opt) => { // -> {result, errors}; browse.mjs exits 1 
 const AREAS = { // area: [check count (a full run warns when it differs), runs alone, what it covers]
   perf: [5, 1, 'checks that measure time: library bake, ready, first sign, openings, physics budgets'],
   seen: [1, 0, 'js/seen.js covers what each zone can see (tools/pvs.mjs --check, the longest single check)'],
-  move: [52, 0, 'walks between places, jumping and hopping, ladders, passage warps, portals, doors, noclip, the flume'],
+  move: [54, 0, 'walks between places, jumping and hopping, ladders, passage warps, portals, doors, noclip, the flume'],
   load: [12, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
   water: [11, 0, 'pool pictures, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [11, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
@@ -148,10 +148,27 @@ const solids = [
   // pools that touch are one sheet of water (js/water.js): the arcade channel ran into an unseen wall at the night hall, and a ripple stopped dead at the join
   ['a ring pushed across the arcade / night hall join floats on into the night hall, and a ripple runs across the join at one height', 'const W = await import("/js/water.js"), f = (await import("/js/physics.js")).floaters.find(q => q.w.zone.id === "pC"), was = { ...f }; dev.go(14, -12, -P / 2); Object.assign(f, { x: 23.2, z: -12, vx: 1.5, vz: 0 }); dev.step(240); const ring = [f.x, f.y, f.w.zone.id]; Object.assign(f, was); const S = W.ponds.find(w => w.zone.id === "pC").sheet, R = S.rect, b = new Uint16Array(4); W.ripple(S, [[23.4, -12, .02]]); dev.step(15); const h = x => { dev.renderer.readRenderTargetPixels(S.sim[0], Math.floor((x - R.x) * 20), Math.floor((-12 - R.y) * 20), 1, 1, b); return dev.THREE.DataUtils.fromHalfFloat(b[0]); }; return [ring, h(23.975), h(24.025)]', ([r, a, b]) => r[0] > 24.2 && r[1] > -.1 && r[1] < .05 && r[2] === 'pN' && Math.abs(a) > .002 && Math.abs(b - a) < .2 * Math.abs(a)],
   ['the court door opens onto the sky stair and back; the stair holds a running, jumping body at its far end and sides', 'dev.go(672.9, 649.4, -P / 2); dev.key("KeyE", true); dev.step(2); dev.key("KeyE", false); dev.step(60); const t = dev.go(672.9, 649.4, -P / 2, ["KeyW"], 1.2), b = dev.go(733.6, 635, P / 2, ["KeyW"], 1); let low = 99, x0 = 999, x1 = 0, z1 = 0; for (const yaw of [0, P, -P / 2, -P / 4]) { dev.go(738.9, 635, yaw); for (const k of ["KeyW", "ShiftLeft", "Space"]) dev.key(k, true); for (let f = 0; f < 90; f++) { dev.step(1); const q = dev.state(); low = Math.min(low, q.y); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z1 = Math.max(z1, Math.abs(q.z - 635)); } for (const k of ["KeyW", "ShiftLeft", "Space"]) dev.key(k, false); dev.step(30); } return { t, b, low, x0, x1, z1 }', r => r.t.x > 732.8 && r.t.y > 13 && r.b.x < 674 && near(r.b.y, 0, .01) && r.low >= 10.99 && r.x0 > 732.8 && r.x1 < 739.8 && r.z1 < 1],
+  ['out of the court door’s east face into the field’s white-wall doorway, one way: stopped on the threshold, backing, turning back (on through the passage as ever), strafing, running and jumping keep you in the field or its passage, on the floor', 'const B = await import("/js/build.js"), d = B.doors.find(d => Math.hypot(d.at[0] - 674, d.at[1] - 649.4) < .1); d.set(1, 1); d.u = d.to = 1; const K = (ks, v) => ks.forEach(k => dev.key(k, v)), out = {}, arrive = () => { dev.go(675.4, 649.4, P / 2); dev.key("KeyW", true); for (let n = 0; n < 200 && dev.state().zone !== "fD"; n++) dev.step(1); dev.key("KeyW", false); return dev.state(); }, run = (name, ks, secs, yaw) => { out[name + "0"] = arrive(); if (yaw !== undefined) dev.camera.rotation.set(0, yaw, 0, "YXZ"); K(ks, true); let low = 9; for (let i = 0; i < secs * 60; i++) { dev.step(1); low = Math.min(low, dev.state().y); } K(ks, false); dev.step(60); out[name] = { ...dev.state(), low }; }; run("stand", ["Space"], 2); run("back", ["KeyS"], 2); run("turn", ["KeyW", "ShiftLeft", "Space"], 2, 0); run("left", ["KeyA", "Space"], 2); run("right", ["KeyD", "ShiftLeft"], 2); run("on", ["KeyW", "ShiftLeft", "Space"], 2); d.set(0, 1); d.u = d.to = 0; return out', r => ["stand", "back", "turn", "left", "right", "on"].every(k => r[k + "0"].zone === "fD" && near(r[k + "0"].x, 3.8, .05) && r[k + "0"].z > 665.6 && r[k + "0"].z < 665.8 && ["fD", "u0", "t0"].includes(r[k].zone) && r[k].low > -.01) && ["back", "turn"].every(k => ["u0", "t0"].includes(r[k].zone) && r[k].x > 2.8 && r[k].x < 4.8 && near(r[k].y, 0, .01)) && r.stand.zone === "fD" && r.on.z > 668],
+  ['a door leaf in a portal is lit by the place each copy stands in: seen past its opening (not through it), each copy looks as with the portal shut, from both faces, after walking through each end', `const B = await import("/js/build.js"), T = dev.THREE, gl = dev.renderer.getContext(), cam = dev.camera, px = new Uint8Array(1600), bad = [], ok = [];
+    const mid = d => { const m = d.meshes[0]; m.geometry.computeBoundingBox(); return [m.geometry.boundingBox.getCenter(new T.Vector3()).applyMatrix4(m.matrixWorld), new T.Vector3().setFromMatrixColumn(m.matrixWorld, 2).normalize()]; };
+    const thru = (a, b) => B.ends.some(e => { const sa = B.side(e, a.x, a.z), sb = B.side(e, b.x, b.z); if (!(sa > 0 && sb < 0)) return false; const t = sa / (sa - sb); return Math.abs(B.across(e, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) < e.w / 2 + .1; });
+    const shot = (p, c) => { const P0 = cam.position.clone(), Q0 = cam.quaternion.clone(); cam.position.copy(p); cam.lookAt(c); cam.updateMatrixWorld(); cam.userData.cut = true; dev.composer.render(0);
+      const q = c.clone().project(cam), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight; gl.readPixels(Math.round((q.x * .5 + .5) * W) - 10, Math.round((q.y * .5 + .5) * H) - 10, 20, 20, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      cam.position.copy(P0); cam.quaternion.copy(Q0); cam.userData.cut = true; const s = [0, 0, 0]; for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) s[k] += px[i + k] / 400; return s; };
+    for (const head of B.doors.filter(d => d.copy && !d.of)) for (const dir of [1, -1]) { head.set(1, dir); head.u = head.to = 1;
+      const chain = []; for (let q = head; q; q = q.copy) chain.push(q);
+      for (const e of B.ends.filter(e => chain.includes(e.door))) {
+        dev.go(e.p.x + e.n.x * 1.5, e.p.z + e.n.z * 1.5, Math.atan2(e.n.x, e.n.z)); dev.key("KeyW", true); dev.step(80); dev.key("KeyW", false); dev.step(30); const here = dev.state().zone;
+        for (let d = head; d; d = d.copy) { if (d.zone.id !== here) continue; const [c, n] = mid(d), f = B.ends.find(f => f.door === d);
+          for (const sd of [1, -1]) for (const fw of [1.5, -1.5]) { const p = c.clone().addScaledVector(n, 2 * sd).addScaledVector(f.n, fw); if (thru(p, c)) continue;
+            const a = shot(p, c), was = []; for (let q = head; q; q = q.copy) { was.push(q.f); q.f = 0; } const b = shot(p, c); for (let q = head, i = 0; q; q = q.copy) q.f = was[i++];
+            const diff = Math.max(...a.map((v, k) => Math.abs(v - b[k]))); (diff > 12 ? bad : ok).push([d.zone.id, dir, sd, fw, B.ends.indexOf(e), Math.round(diff)]); } } }
+      head.set(0, 1); head.u = head.to = 0; }
+    return { bad, n: ok.length + bad.length }`, r => r.n >= 8 && !r.bad.length],
 ];
 // The area of each solids entry, in order: m move, s solid, l loose, p perf (wall-clock budgets, run alone). Entries of one area share a page, in this order: a
 // ball test leaves the pit and the rings as it found them for the next, so the loose ones stay together.
-const solidArea = 'mmsssssllllpllpsllllmmmmmmllsmslmlm', AN = { m: 'move', s: 'solid', l: 'loose', p: 'perf' };
+const solidArea = 'mmsssssllllpllpsllllmmmmmmllsmslmlmmm', AN = { m: 'move', s: 'solid', l: 'loose', p: 'perf' };
 if (solidArea.length !== solids.length) throw new Error(`solidArea has ${solidArea.length} letters for ${solids.length} entries`);
 const mine = solids.filter((_, k) => AN[solidArea[k]] === A);
 if (mine.length) {
@@ -283,11 +300,11 @@ catch (e) { check('js/seen.js covers what each zone can see (tools/pvs.mjs --che
 if (on('move')) { const q = 'portals: walk and hop through both ways, one picture either side of the plane, the far side clipped at its plane (tools/portals.mjs)';
   try { execFileSync(process.execPath, [fileURLToPath(new URL('./portals.mjs', import.meta.url)), '--port', base.split(':')[2].slice(0, -1), '--only', '0,1', '--modes', 'walk,hop,same,sweep,clip,leak,deep'], { encoding: 'utf8' }); check(q, true); }
   catch (e) { check(q, false, String(e.stdout || e.message).split('\n').filter(l => !l.startsWith('ok')).join('\n').slice(0, 600)); } }
-// The court door's east face and the playground door (a link between two skies, on an opening with a link on each face): walking through
-// either way, and backing out, ends on the line taken through, facing right, in the right zone, with no jump of the picture on the crossing
-// frames (the far place drawn under its own sky must be what you get once there: its sun's map was once drawn with no casters in it).
-if (on('move')) { const q = 'sky door: walk and back through the court door’s east face and the playground door both ways, no picture jump (tools/portals.mjs --only 14,15)';
-  try { execFileSync(process.execPath, [fileURLToPath(new URL('./portals.mjs', import.meta.url)), '--port', base.split(':')[2].slice(0, -1), '--only', '14,15', '--modes', 'walk,back'], { encoding: 'utf8' }); check(q, true); }
+// The court door's east face, one way out to the field's white-wall doorway (a link between two skies, on an opening with a link on each face):
+// walking and hopping through ends on the line taken through, facing right, in the field, with no jump of the picture on the crossing frames
+// (the far place drawn under its own sky must be what you get once there: its sun's map was once drawn with no casters in it).
+if (on('move')) { const q = 'sky door: walk and hop out of the court door’s east face into the field doorway, no picture jump (tools/portals.mjs --only 14)';
+  try { execFileSync(process.execPath, [fileURLToPath(new URL('./portals.mjs', import.meta.url)), '--port', base.split(':')[2].slice(0, -1), '--only', '14', '--modes', 'walk,hop'], { encoding: 'utf8' }); check(q, true); }
   catch (e) { check(q, false, String(e.stdout || e.message).split('\n').filter(l => !l.startsWith('ok')).join('\n').slice(0, 600)); } }
 // A room's lamps are on as you step in (tools/probe.mjs): opening the lift lobby's and the baths passage's doors from the hallway and walking
 // through, every lamp the game lights in the room entered is fully on from 10 frames before the crossing to 30 after (they were still coming up at it).

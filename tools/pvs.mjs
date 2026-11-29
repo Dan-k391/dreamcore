@@ -61,7 +61,8 @@ const sample = res => `(async () => {
     // puts the far draw's far plane there). Eyes over the opening, 2 cm in front, looking forward through it (what is behind its plane is never met), each opaque face coloured by its distance from the eye; the openable doors' leaves hidden (they swing open); see-through
     // things hide nothing (as above), so anything that can show lies nearer than what is recorded. NB x NB bins of (atan2(d.r, d.n), asin(d.y)),
     // each the largest distance in 0.25 m steps + 1 (255: none, open sky or past 63 m)
-    for (const e of B.ends) if (e.zone === z && out[z.id].length) { const t = new Uint8Array(NB * NB);
+    // a one-way link's way out too (the far draw through its way in reads that row)
+    for (const e of new Set(B.ends.flatMap(e => [e, e.to]))) if (e.zone === z && out[z.id].length) { const t = new Uint8Array(NB * NB);
       scene.overrideMaterial = far; // front faces only: a back face hides nothing, so what is recorded can only be farther
       const leaves = B.doors.flatMap(d => d.meshes).filter(m => m.visible); leaves.forEach(m => m.visible = false);
       for (let u = -.45; u < .46; u += .15) for (let v = .05; v < e.h; v += .2) for (const rg of rigs) deep(t, e, e.p.x + e.r.x * u * e.w + e.n.x * .02, e.p.y + v, e.p.z + e.r.z * u * e.w + e.n.z * .02, rg);

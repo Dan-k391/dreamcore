@@ -38,7 +38,7 @@ async function page(o) {
   const out = [], only = o.only ? o.only.split(',').map(Number) : null, keysAll = ['KeyW', 'KeyS', 'ShiftLeft', 'Space'];
   for (const [i, e] of B.ends.entries()) { if (only && !only.includes(i)) continue;
     const name = `${i}:${e.zone.id}>${e.to.zone.id}`; swing(e, 1);
-    for (const m of o.modes.filter(m => !['same', 'sweep', 'clip', 'leak'].includes(m))) {
+    for (const m of o.modes.filter(m => !['same', 'sweep', 'clip', 'leak'].includes(m) && !(m === 'back' && !B.ends.includes(e.to)))) { // a one-way link (build.js portal(), one) has no way back to back out through
       const dt = m === 'hop' ? .05 : 1 / 60, sp = m === 'run' ? 6 : m === 'hop' ? 7.2 : 2.85, a = m === 'diag' ? .2 : 0, L = 2; // L: the run-up and run-out, inside the hallway's 2.4 m (2.5 began on the facing door's plane, in its shut leaf, and ran out through it)
       const dir = [-e.n.x * Math.cos(a) + e.r.x * Math.sin(a), -e.n.z * Math.cos(a) + e.r.z * Math.sin(a)], sx = e.p.x - dir[0] * L, sz = e.p.z - dir[1] * L, yaw = Math.atan2(-dir[0], -dir[1]);
       const walk = hook => { // hook(k): called with the state the frame before picture k left, just before stepping to it
@@ -75,7 +75,7 @@ async function page(o) {
     // same: the eye on the plane in the opening, looking through, drawn from both sides (the player's state held, so mood and lamps are one)
     dev.reset(e.p.x + e.n.x * .6, e.p.z + e.n.z * .6, e.ry, 0); dev.step(20);
     const y = 1.62 + e.p.y, [fx, fz] = B.carry(e, e.p.x, e.p.z);
-    if (o.modes.includes('same')) {
+    if (o.modes.includes('same') && B.ends.includes(e.to)) { // not for a one-way link: it lets out into another opening (the field's 2 m doorway in a wall, not the 1 m door's frame), so just past its far end the sides differ by design
       const [gx, gz] = B.carry(e, e.p.x - e.n.x * 1e-3, e.p.z - e.n.z * 1e-3); // a millimetre either side, where a body stands (a two-faced opening's plane is both its faces)
       dev.view(e.p.x + e.n.x * 1e-3, y, e.p.z + e.n.z * 1e-3, e.ry, -.05); const A = grab(); dev.view(gx, y + e.to.p.y - e.p.y, gz, e.ry + e.turn, -.05); const F = grab();
       dev.view(e.p.x + e.n.x * .02, y, e.p.z + e.n.z * .02, e.ry, -.05); const A2 = grab();
