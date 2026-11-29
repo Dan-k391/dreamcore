@@ -15,7 +15,7 @@ import { parkBench, mallBench } from '../props/garden.js';
 
 const PI = Math.PI, X0 = 1380, Z0 = -1440, W = 56, D = 40, FH = 3.6; // the enclosure's corner and size, the fence's height
 defZone('cT', { music: 'lot', step: 'concrete', hum: 0, water: 0, shaft: 0, sat: 1.05, tint: [1, 1, 1], amb: { crickets: .8, wind: .3, hum: .5 }, sky: 'courts', air: .6, grp: 'ct', k: 1,
-  exp: .34, fog: [.018, .024, .055, .0014], bloom: .3, wet: .1, box: [X0 - .5, Z0 - .5, X0 + W + .5, Z0 + D + .5], probe: [X0 + 28, 2.5, Z0 + 20] });
+  exp: .27, fog: [.012, .02, .06, .0008], bloom: .1, wet: .1, box: [X0 - .5, Z0 - .5, X0 + W + .5, Z0 + D + .5], probe: [X0 + 28, 2.5, Z0 + 20] });
 const z = zones.cT;
 const B = (m, x1, y1, z1, x2, y2, z2) => box(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2), K = (m, x1, y1, z1, x2, y2, z2) => block(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2);
 const A = (m, g, own) => add(m, g.translate(X0, 0, Z0), own); // geometry built in local coordinates
@@ -26,7 +26,7 @@ const rod = (a, b, r, s = 8) => { const d = new THREE.Vector3(...b).sub(V(...a))
 const rng = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(91);
 
 // ---------- materials ----------
-const Gs = M(z, 'courtAcrylic', { color: 0x2b5a40 }), Bl = M(z, 'courtAcrylic', { color: 0x284c80 }), Wl = M(z, 'courtAcrylic', { color: 0xe6e2d6, roughness: .5 });
+const Gs = M(z, 'courtAcrylic', { color: 0x22603a, macro: .05 }), Bl = M(z, 'courtAcrylic', { color: 0x1d4596, macro: .05 }), Wl = M(z, 'courtAcrylic', { color: 0xe6e2d6, roughness: .5 });
 const Gv = M(z, 'galvanised'), Pn = M(z, 'paintedSteel', { color: 0x1d3529, roughness: .45, wear: .25, edgeCol: [.5, .52, .5], dirt: .3 }), Ch = M(z, 'chainLink'), Nt = M(z, 'netCord');
 const Hb = M(z, 'vinylFoam', { color: 0xeeece4, roughness: .5, dirt: .3, side: THREE.DoubleSide }), Cn = M(z, 'concreteWall', { dirt: .5 }), As = M(z, 'asphalt'), Gr = M(z, 'grassGround', { color: 0x7d8a62 });
 const Cw = M(z, 'plaster', { color: 0xe2d6bc, dirt: .6 }), Cf = M(z, 'concreteFloor', { color: 0xb8b2a6 }), Tw = M(z, 'benchWood', { color: 0x8a6a4a }), Dk = M(z, 'paintedSteel', { color: 0x2f3332, roughness: .5, wear: .3 });
@@ -102,7 +102,7 @@ A(Gv, rod([GA, 2.5, D], [GB, 2.5, D], .021, 12)); // the gate's head rail
   A(Gv, cyl(.009, .5, 8).translate(m - .1, .3, D + .03)); A(Gv, rb(.03, .02, .03, .003).translate(m - .1, .45, D + .03)); // the drop bolt down into its socket
   solid(X0 + GA, 0, Z0 + D - .04, X0 + GB, FH + .1, Z0 + D + .04);
 }
-{ const g = new THREE.Mesh(mergeGeometries(panels).translate(X0, 0, Z0), Ch); g.castShadow = g.receiveShadow = true; scene.add(g); seeThrough.push(g); } // one mesh, out of the AO pass (its wires are not a wall)
+{ const g = new THREE.Mesh(mergeGeometries(panels).translate(X0, 0, Z0), Ch); g.castShadow = g.receiveShadow = true; g.customDepthMaterial = Ch.userData.depth; scene.add(g); seeThrough.push(g); } // one mesh, out of the AO pass (its wires are not a wall)
 A(Gv, mergeGeometries(ties));
 // keeping you in: the fence's line, unseen, as tall as the fence (no jump reaches its top)
 solid(X0 - .06, -1, Z0 - .06, X0 + W + .06, FH + .1, Z0 + .01); solid(X0 - .06, -1, Z0 + D - .01, X0 + W + .06, FH + .1, Z0 + D + .06);
@@ -118,21 +118,22 @@ function mast(x, zc, aims) {
   A(Gv, cyl(.075, H - .42, 8, .14).rotateY(PI / 8).translate(x, .42 + (H - .42) / 2, zc)); A(Gv, cyl(.155, .12, 8).rotateY(PI / 8).translate(x, .48, zc)); // the mast, its welded collar
   A(Gv, rb(.1, .4, .012, .003).translate(x, 1.1, zc + .135)); A(Dk, rb(.2, .28, .12, .008).translate(x, 1.7, zc - .2)); A(Gv, rod([x, 1.55, zc - .2], [x, .45, zc - .13], .012)); // access door; control box and its conduit
   const mid = aims.reduce((s, [ax, az]) => s + Math.atan2(ax - x, az - zc), 0) / aims.length, c = Math.cos(mid), s = Math.sin(mid); // the headframe across the mean aim
-  A(Gv, cyl(.06, .4, 12).translate(x, H + .2, zc)); A(Gv, rod([x - c * .85, H + .35, zc + s * .85], [x + c * .85, H + .35, zc - s * .85], .045, 12));
-  aims.forEach(([ax, az, pw], i) => { const k = i ? 1 : -1, hx = x - c * .6 * k + s * .1, hz = zc + s * .6 * k + c * .1, hy = H + .1;
+  const fx = x + s * 1.05, fz = zc + c * 1.05; // the headframe on an arm 1.05 m forward: a head beside the pole had the pole shadow a wedge across the court
+  A(Gv, cyl(.06, .4, 12).translate(x, H + .2, zc)); A(Gv, rod([x, H + .35, zc], [fx, H + .35, fz], .05, 12)); A(Gv, rod([x, H + .05, zc], [fx - s * .3, H + .33, fz - c * .3], .03, 10)); A(Gv, rod([fx - c * .85, H + .35, fz + s * .85], [fx + c * .85, H + .35, fz - s * .85], .045, 12));
+  aims.forEach(([ax, az, pw], i) => { const k = i ? 1 : -1, hx = fx - c * .6 * k + s * .1, hz = fz + s * .6 * k + c * .1, hy = H + .1;
     const o = new THREE.Matrix4().lookAt(V(ax, 0, az), V(hx, hy, hz), V(0, 1, 0)).setPosition(hx, hy, hz), T = g => g.applyMatrix4(o);
     A(Hs, T(rb(.62, .5, .22, .03, 3))); A(Hs, T(rb(.66, .03, .3, .01).translate(0, .27, .06))); // the housing, its visor
     for (let f = -2; f <= 2; f++) A(Hs, T(rb(.012, .42, .08, .004).translate(f * .11, 0, -.15))); // cooling fins behind
     A(Lens, T(new THREE.PlaneGeometry(.54, .42).translate(0, 0, .1115)), true); // the lens, 1.5 mm proud of the housing's face
     for (const sx of [-1, 1]) { A(Gv, T(rb(.02, .1, .1, .004).translate(sx * .33, 0, 0))); A(Gv, T(cyl(.025, .02, 12).rotateZ(PI / 2).translate(sx * .345, 0, 0))); } // the yoke's cheeks, pivot bolts
     A(Gv, rod([hx, H + .35, hz], [hx, hy + .2, hz], .02));
-    const f = V(ax - hx, -hy, az - hz).normalize().multiplyScalar(.3); lit(z, X0 + hx + f.x, hy + f.y, Z0 + hz + f.z, pw, [X0 + ax, 0, Z0 + az], 1.0, 46, 0xffbf74);
+    const f = V(ax - hx, -hy, az - hz).normalize().multiplyScalar(.3); lit(z, X0 + hx + f.x, hy + f.y, Z0 + hz + f.z, pw, [X0 + ax, 0, Z0 + az], .82, 40, 0xffbf74);
   });
   solid(X0 + x - .35, 0, Z0 + zc - .35, X0 + x + .35, .4, Z0 + zc + .35); round(X0 + x, Z0 + zc, .14, .4, H);
 }
 // each mast's [x, z, power] of each projector's aim, in place coordinates
 for (const [x, zc, aims] of [[1.1, 12.5, [[7.5, 11, 7000], [12, 22, 7000]]], [1.1, 27.5, [[7.5, 29, 7000], [12, 18, 7000]]],
-  [35.2, 12.5, [[28, 12, 7000], [44, 11, 4000]]], [35.2, 27.5, [[28, 27, 7000], [45, 30, 6500]]]]) mast(x, zc, aims);
+  [35.2, 12.5, [[28, 12, 7000], [44, 11, 3000]]], [35.2, 27.5, [[28, 27, 7000], [45, 30, 6500]]]]) mast(x, zc, aims);
 
 // ---------- nets: posts with a winder, the cord net, a white headband on its cable, the centre strap ----------
 const netTop = d => .914 + .156 * Math.pow(Math.min(1, Math.abs(d) / 6.4), 1.3); // the cable's sag, post to centre strap
@@ -140,7 +141,7 @@ for (const cx of [9.5, 26]) {
   const N = 48, net = new THREE.BufferGeometry(), pos = [], uv = [], idx = [];
   for (let i = 0; i <= N; i++) { const x = cx - 6.32 + 12.64 * i / N, t = netTop(x - cx) - .045; pos.push(x, .03, NZ, x, t, NZ); uv.push(x, .03, x, t); if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i); }
   net.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); net.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); net.setIndex(idx); net.computeVertexNormals();
-  const nm = new THREE.Mesh(net.translate(X0, 0, Z0), Nt); nm.castShadow = nm.receiveShadow = true; scene.add(nm); seeThrough.push(nm);
+  const nm = new THREE.Mesh(net.translate(X0, 0, Z0), Nt); nm.castShadow = nm.receiveShadow = true; nm.customDepthMaterial = Nt.userData.depth; scene.add(nm); seeThrough.push(nm);
   { const p = [], ix = []; // the headband: a 6 cm vinyl band folded over the cable, both faces and its rounded top
     for (let i = 0; i <= N; i++) { const x = cx - 6.34 + 12.68 * i / N, t = netTop(x - cx); for (const [dy, dz] of [[-.06, -.007], [0, -.007], [.008, -.004], [.011, 0], [.008, .004], [0, .007], [-.06, .007]]) p.push(x, t + dy, NZ + dz); }
     for (let i = 0; i < N; i++) for (let j = 0; j < 6; j++) { const a = i * 7 + j, b = a + 7; ix.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -182,12 +183,12 @@ loose.push({ mesh: paintedBall(z, .12, (x, y, q) => Math.abs(x) < .03 || Math.ab
 { const px = BX, pz = 37.55, by = 3.05;
   A(Gv, cyl(.08, 3.6, 16).translate(px, 1.8, pz)); A(M(z, 'vinylFoam', { color: 0x1f3d6a }), rb(.26, 1.8, .26, .03).translate(px, .95, pz)); A(Cn, cyl(.25, .02, 20).translate(px, .005, pz));
   A(Gv, rod([px, 3.5, pz], [px, 3.4, 34.9], .05, 12)); A(Gv, rod([px, 2.6, pz], [px, 3.0, 34.9], .035, 12));
-  const Bd = M(z, 'hardPlastic', { color: 0xeeeeea, roughness: .25, wear: .1 }); A(Bd, rb(1.8, 1.05, .03, .01).translate(px, 3.35, 34.83));
+  const Bd = M(z, 'hardPlastic', { color: 0xcfc6b2, roughness: .3, wear: .1 }); A(Bd, rb(1.8, 1.05, .03, .01).translate(px, 3.35, 34.83));
   for (const [w, h, x, y] of [[.59, .05, 0, 3.05 + .15], [.59, .05, 0, 3.05 + .58], [.05, .45, -.27, 3.42], [.05, .45, .27, 3.42], [1.8, .05, 0, 2.85], [1.8, .05, 0, 3.85], [.05, 1., -.875, 3.35], [.05, 1., .875, 3.35]])
     A(M(z, 'hardPlastic', { color: 0xb8401e, roughness: .4 }), new THREE.PlaneGeometry(w, h).rotateY(PI).translate(px + x, y, 34.8135));
   const Rim = M(z, 'paintedSteel', { color: 0xd0501c, roughness: .35, wear: .4 }); A(Rim, new THREE.TorusGeometry(.225, .009, 8, 48).rotateX(PI / 2).translate(px, by, BZ)); A(Rim, rb(.12, .02, .16, .004).translate(px, by - .01, 34.72));
   const cone = new THREE.CylinderGeometry(.225, .15, .42, 24, 1, true), u = cone.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 1.32, u.getY(i) * .42);
-  const nm = new THREE.Mesh(cone.translate(X0 + px, by - .21, Z0 + BZ), Nt); nm.castShadow = true; scene.add(nm); seeThrough.push(nm);
+  const nm = new THREE.Mesh(cone.translate(X0 + px, by - .21, Z0 + BZ), Nt); nm.castShadow = true; nm.customDepthMaterial = Nt.userData.depth; scene.add(nm); seeThrough.push(nm);
   round(X0 + px, Z0 + pz, .14, 0, 3.6); }
 
 // ---------- court number plates on the north fence, a bench between the courts ----------

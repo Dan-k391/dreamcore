@@ -167,7 +167,7 @@ function libCompile(s) {
     #endif
     vLW = (modelMatrix * lw).xyz${this.userData.envU.uShade ? ' - uShade' : ''}; vLN = normalize(mat3(modelMatrix) * ln); vLUv = uv; }`);
   if (this.defines?.MESH !== undefined) s.fragmentShader = meshGLSL + s.fragmentShader // the wires' share is the alpha; their round section bends the normal
-    .replace('#include <alphatest_fragment>', `vec2 mQ = vLUv * uL2.zw; vec3 mC = meshCov(mQ, uL4.z, uL4.w, 3.); diffuseColor.a = mC.x;`)
+    .replace('#include <alphatest_fragment>', `vec2 mQ = vLUv * uL2.zw; vec3 mC = meshCov(mQ, uL4.z, uL4.w, 1.5); diffuseColor.a = mC.x;`)
     .replace('#include <clearcoat_normal_fragment_begin>', `{ vec2 r = meshR(mQ, uL4.z), o = (fract(r) - .5) / (.5 * mC.z); bool ax = abs(o.x) < abs(o.y); float sx = clamp(ax ? o.x : o.y, -1., 1.), rr = ax ? r.x : r.y;
         vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), g = cross(py, normal) * dFdx(rr) + cross(normal, px) * dFdy(rr); float det = dot(px, cross(py, normal));
         if (abs(det) > 1e-12 && dot(g, g) > 0.) { g = normalize(g / det); normal = normalize(mix(normal, normal * sqrt(1. - sx * sx) + g * sx, 1. - smoothstep(.15, .4, mC.y))); } }
@@ -222,8 +222,9 @@ function libMat(name, o = {}) {
   if (o.shade) { m.userData.envU.uShade = { value: V(...o.shade) }; m.defines = { SHADE: '' }; } // its own program (three keys programs by defines)
   if (o.mesh) { m.defines = { ...m.defines, MESH: '' }; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; // one more program, for every wire mesh; blended, not by coverage (its 4 steps beat against the wires in arcs)
     // its shadow: the same wires at the shadow map's own footprint, the share of each 4 x 4 block of texels set by an ordered dither, so a
-    // map too coarse for the wires (most of them) casts an even part shadow through its filter, and one fine enough casts the diamonds
-    const d = m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), u = m.userData.libU;
+    // map too coarse for the wires (most of them) casts an even part shadow through its filter, and one fine enough casts the diamonds.
+    // three reads it from the mesh: give each mesh in this material mesh.customDepthMaterial = m.userData.depth (else it casts solid)
+    const d = m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), u = m.userData.libU;
     d.onBeforeCompile = s => { s.uniforms.uL2 = u.uL2; s.uniforms.uL4 = u.uL4;
       s.vertexShader = 'varying vec2 vMU;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMU = uv;');
       s.fragmentShader = 'varying vec2 vMU; uniform vec4 uL2, uL4;\n' + meshGLSL + s.fragmentShader.replace('#include <alphatest_fragment>', `{ ivec2 b = ivec2(gl_FragCoord.xy) & 3;
