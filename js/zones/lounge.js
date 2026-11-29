@@ -3,18 +3,18 @@
 // into it, everything else dim and lit by its own lamps. Round the pit on the upper level: a dark timber-slat ceiling, walnut-panelled
 // north and south walls and rough plaster east and west, carpet with a terrazzo border, a long low sideboard with a hi-fi and records,
 // a hanging hood fireplace on a round hearth, a bar ledge with stools, an arc lamp over the pit, plants in the corners.
-// It stands at ground level far out at x 1400, z -1400 (local x 0..22, z 0..18 from there), under its own sky ('lounge'). The one
-// doorway is in the south wall at local x 11, shut, facing north into the room (a later job links it).
+// It stands at ground level far out at x 1400, z 1400 (local x 0..22, z 0..18 from there), under its own sky ('lounge'). The one
+// doorway is in the south wall at local x 11, facing north into the room: the hotel hallway's west room door 49 opens into it (a portal).
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scene, uTime, V, zones, defZone } from '../core.js';
 import { M, neon } from '../mat.js';
-import { flats, seeThrough, add, block, box, solid, round, turned, put, solidAt, lit, fixture, RoundedBoxGeometry } from '../build.js';
+import { flats, seeThrough, portal, via, doors, add, block, box, solid, round, turned, put, solidAt, lit, fixture, RoundedBoxGeometry } from '../build.js';
 import { door } from '../props/metalwork.js';
 import { volume, stepLight } from '../props/lights.js';
 import { palmPlanter, pottedPlant } from '../props/garden.js';
 
-const PI = Math.PI, X0 = 1400, Z0 = -1400, W = 22, D = 18, HC = 3, PY = -.54; // the room's corner, size, the slats' underside, the pit floor
+const PI = Math.PI, X0 = 1400, Z0 = 1400, W = 22, D = 18, HC = 3, PY = -.54; // the room's corner, size, the slats' underside, the pit floor
 const OX = 11, OZ = 9, OR = 2.45, SUN = [3, 3.94, -2]; // SUN: toward the sun (sky.js lounge.dir, the same) // the oculus: its middle and radius (local)
 defZone('lG', { music: 'radio', amb: { hum: .3, vent: .12, ventF: 140 }, step: 'carpet', sky: 'lounge', air: 0, grp: 'lg', k: 1.5, exp: .7, fog: [.14, .09, .05, .004], tint: [1.03, 1, .95], sat: 1.06, bloom: .3,
   shaft: 3, hum: .3, water: 0, wet: .06, box: [X0 - .3, Z0 - .3, X0 + W + .3, Z0 + D + .3], probe: [X0 + 11, 1.4, Z0 + 15.5], env: [[X0, PY, Z0], [X0 + W, HC, Z0 + D]] });
@@ -82,13 +82,16 @@ fixture(z, X0 + 6.12, -.16, Z0 + 12.8, 1.6); fixture(z, X0 + 15.88, -.16, Z0 + 1
 // walls: north and south (walnut boards over a dark core), east and west rough plaster; 3.5 m to the roof's top
 B(Back, -.3, -.6, -.3, W + .3, 3.5, 0); B(Pl, -.3, -.6, 0, 0, 3.5, D); B(Pl, W, -.6, 0, W + .3, 3.5, D);
 B(Back, -.3, -.6, D, 10.5, 3.5, D + .3); B(Back, 11.5, -.6, D, W + .3, 3.5, D + .3); B(Back, 10.5, 2.24, D, 11.5, 3.5, D + .3); B(Ter, 10.5, -.6, D, 11.5, 0, D + .3); // the doorway, 1 x 2.24 m clear
-S(10.5, 0, D + .16, 11.5, 2.3, D + .3); // behind the shut leaf
 for (const [zf, n] of [[0, 1], [D, -1]]) for (let x = 0; x < W - .01; x += .2) { // upright boards, 4 mm joints showing the dark core, a 2 cm shadow gap above the floor
   const x1 = x + .002, x2 = Math.min(W, x + .2) - .002, zm = zf + n * .011, A = 10.38, Bx = 11.62; // A..Bx: the door's frame
   const pcs = n > 0 || x2 <= A || x1 >= Bx ? [[x1, x2, .02]] : [[Math.max(x1, A), Math.min(x2, Bx), 2.36], ...(x1 < A ? [[x1, A, .02]] : []), ...(x2 > Bx ? [[Bx, x2, .02]] : [])];
   for (const [a, b, y1] of pcs) add(Wal, new THREE.BoxGeometry(b - a, HC - y1, .02).translate(X0 + (a + b) / 2, (y1 + HC) / 2, Z0 + zm));
 }
-door(z, X0 + 11, 0, Z0 + D + .065, PI, { frame: 0x4a3426, color: 0x5a3a24, leafMat: M(z, 'veneer', { swap: 1 }) }); // the doorway: shut, facing north into the room
+// the doorway is the hotel hallway's west room door 49 (zones/hotel.js, found in build.js's doors): a portal from that frame's middle (x 2.55) to this
+// wall's back face; the door's copy stands in the reveal (one leaf in both spaces, docs/building.md, Portals), open into the room; a plain frame cased round this face
+door(z, X0 + 11, 0, Z0 + D + .065, PI, { leaf: false, pivot: true, frame: 0x4a3426 });
+{ const d = doors.find(d => d.zone === zones.hT && d.at[0] < 4 && d.at[1] === 49), [h] = portal([2.55, 0, 49, PI / 2], [X0 + 11, 0, Z0 + D + .3, PI], 1, 2.24, d);
+  h.to.door = door(z, ...via(h, 2.55, 0, 49, -PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d }); d.u = d.to = 1; d.set(1, -1); }
 
 // ---------- ceiling: dark oiled slats on a dark ground, a square walnut-framed coffer round the oculus ----------
 const C1 = [OX - 3, OZ - 3], C2 = [OX + 3, OZ + 3]; // the coffer

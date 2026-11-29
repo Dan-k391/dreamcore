@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { renderer, scene, camera, V, sunDir, uTime, zones, inR } from './core.js';
-import { skyOnly, onSun, sea, seeThrough, spots } from './build.js';
+import { skyOnly, onSun, sea, seeThrough, spots, ends } from './build.js';
 import { bakingU } from './mat.js';
 
 import './level.js';
@@ -112,7 +112,7 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   dusk: { dir: [.8, .1, .55], light: 9, color: 0xffb27a, at: [695, 650], r: [60, 16], sky: [[.3, .32, .85], [2.3, 1.05, .7], [3, 1.5, .7], .25], show: [dome, ...skyOnly.dusk] },
   lido: { dir: [.22, .5, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.04, .17, .95], [.55, .78, 1.15], [1.9, 1.7, 1.4], 0, [.5, .9999, .99996, 18]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
   courts: { dir: [-.86, -.2, -.5], light: 0, color: 0x8090c0, at: [1408, -1420], r: [36, 28], sky: [[.008, .04, .26], [.07, .1, .3], [2.4, .95, .3], .35, [0, .99955, .9998, 0]], show: [dome, ...skyOnly.courts] }, // the floodlit courts at blue hour: the sun just under the west horizon (no sunlight, its afterglow a band), deep blue overhead, the first stars
-  lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, -1390.3], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
+  lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, 1409.7], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
 };
 // Optional enclosed reference room: its own native sun/shadow volume and sky.
@@ -146,11 +146,12 @@ function aim(k, o = null) { // the sun, its shadow camera and the dome as sky k 
   sun.color.set(s.color); sun.position.copy(sunDir).multiplyScalar(d).add(sun.target.position.set(at[0], 2, at[1]));
   Object.assign(sun.shadow.camera, { left: -r[0], right: r[0], top: r[1], bottom: -r[1], near: 1, far: Math.max(90, 2.2 * d) }); sun.shadow.camera.updateProjectionMatrix();
 }
-function setSky(k, p = camera.position) { // p: the eye it is for (a spot's ground)
-  const o = spotOf(k, p);
-  // A sky's clouds are baked the first time it is the live sky (about .7-.9 s at 2560 wide on this GPU, too long for every load); the load's
-  // probe bakes (bakingU) see it without them. shortcut: a portal's far picture of a cloud sky not yet baked shows none; bake on its first under() when a door leads to one.
-  if (!bakingU.value && skies[k]?.sky?.[4] && !skies[k].clouds) { skies[k].clouds = bakeClouds(skies[k]); if (k === skyNow) aim(k, o); }
+// A sky's clouds are baked the first time it is the live sky or a zone with a portal onto it is entered (about .5-.9 s at 2560 wide on this GPU,
+// too long for every load): the step through a doorway hides the hitch, where the first frame the far door is in view would show it; under() bakes
+// any still missing (a teleport). The load's probe bakes (bakingU) see a sky without them.
+const cloud = k => { if (!bakingU.value && skies[k]?.sky?.[4] && !skies[k].clouds) { skies[k].clouds = bakeClouds(skies[k]); if (k === skyNow) aim(k, aimed); } };
+function setSky(k, p = camera.position, z = null) { // p: the eye it is for (a spot's ground); z: the zone entered (its portals' far skies baked now)
+  const o = spotOf(k, p); cloud(k); if (z) for (const e of ends) if (e.zone === z && e.to?.zone) cloud(e.to.zone.sky);
   if (k === skyNow) { if (o !== aimed) { aim(k, o); sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true; } return; } // the same sky, another spot of it: aimed there and drawn again
   const old = skyNow, was = aimed, sh = sun.shadow; skyNow = cur = k; const s = skies[k];
   aim(k, o); sun.intensity = sun.userData.light = s.light;
@@ -215,7 +216,7 @@ function shown(k) { // what sky k shows visible, what the one put now shows hidd
 }
 function under(k, v, f, deep) { // v, f, deep: the eye taken through, the far end it looks out of and how deep it sees (none: the whole map)
   if (!k || k === cur || !skies[k]) return null;
-  const s = sun.shadow, SM = renderer.shadowMap, b = back[depth] ||= { m: new THREE.Matrix4() };
+  cloud(k); const s = sun.shadow, SM = renderer.shadowMap, b = back[depth] ||= { m: new THREE.Matrix4() };
   Object.assign(b, { k: cur, o: aimed, i: sun.intensity, l: sun.userData.light, map: s.map, nu: s.needsUpdate, up: SM.needsUpdate, unshow: shown(k) }); (b.size ||= new THREE.Vector2()).copy(s.mapSize); b.m.copy(s.matrix); depth++;
   if (cur === skyNow) { near.map = s.map; near.matrix.copy(s.matrix); near.o = aimed; }
   const o = k === skyNow ? near.o : spotOf(k, v?.position); aim(k, o); cur = k; sun.intensity = skies[k].light * (b.l ? b.i / b.l : 1); sun.userData.light = skies[k].light; sun.updateMatrixWorld(); sun.target.updateMatrixWorld();

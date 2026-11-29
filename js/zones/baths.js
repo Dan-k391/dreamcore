@@ -183,7 +183,7 @@ const Glow = M(null, 'opalPanel');
   // the hallway's east door 24 (room 307) is this doorway's door: the portal's plane through the hallway frame's middle (x 5.05) and here
   // the reveal's outer end; the door's copy stands in it (one leaf in both spaces, docs/building.md, Portals), a plain frame cased round this face.
   // The hallway's door is found in build.js's doors (places never import each other; hotel.js is built first, js/level.js)
-  const d24 = doors.find(d => d.zone === zones.hT && d.at[1] === 24), [pA] = portal([5.05, 0, 24, -PI / 2], [X0 - 8.2, 0, Z0 + 24.35, PI], 1, 2.24, d24);
+  const d24 = doors.find(d => d.zone === zones.hT && d.at[0] > 4 && d.at[1] === 24), [pA] = portal([5.05, 0, 24, -PI / 2], [X0 - 8.2, 0, Z0 + 24.35, PI], 1, 2.24, d24);
   pA.to.door = door(e, ...via(pA, 5.05, 0, 24, PI / 2), { openable: true, leafMat: M(e, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d24 });
   door(e, X0 - 8.2, 0, Z0 + 24.05, 0, { leaf: false, pivot: true, frame: 0xd8ccb4 });
   opalPanel(e, X0 - 8.2, h, Z0 + 20.6, 0, { w: .6, l: 1.2, power: 22 }); opalPanel(e, X0 - 8.2, h, Z0 + 16, 0, { w: .6, l: .6, power: 14 }); opalPanel(e, X0 - 3.6, h, Z0 + 16, PI / 2, { w: .6, l: 1.2, power: 22 });

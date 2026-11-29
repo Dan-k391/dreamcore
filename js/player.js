@@ -236,7 +236,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
 
   stepDoors(dt, k('KeyE') && !eWas); eWas = k('KeyE');
   const here = ends.find(e => reveal(e, p.x, p.z))?.zone || Object.values(zones).find(z => inR(p.x, p.z, ...z.box)); // in a portal's reveal: its zone, whichever box holds it (or weights() would measure from the wrong space)
-  if (here && here !== zone) { zone = here; sfx?.zone(zone); setSky(zone.sky || 'day'); }
+  if (here && here !== zone) { zone = here; sfx?.zone(zone); setSky(zone.sky || 'day', undefined, zone); }
   const wts = weights(p.x, p.z, zone);
   aheadOf(p, 1);
   relight(p, zone, dt * 3, wts, ahead);
@@ -284,7 +284,7 @@ function resetAll(x, z, yaw, pitch) {
   place(x, z, yaw, pitch); stride = foot = vy = drop = simT = hitP = fallP = coy = buf = spaceWas = 0; grip = splashP = false; vel.set(0, 0);
   zone = ends.find(e => reveal(e, x, z))?.zone || Object.values(zones).find(q => inR(x, z, ...q.box)) || zones.bA; // as lights.js picks zone0
   resetWater(); resetLoose();
-  const wts = weights(x, z, zone); setSky(zone.sky || 'day'); relight(camera.position, zone, 1, wts); relight(camera.position, zone, 1, wts);
+  const wts = weights(x, z, zone); setSky(zone.sky || 'day', undefined, zone); relight(camera.position, zone, 1, wts); relight(camera.position, zone, 1, wts);
   for (const l of lights) l.shadow.needsUpdate = true; sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true; // the loose things moved: every shadow is drawn again
   mood(wts, 1);
 }

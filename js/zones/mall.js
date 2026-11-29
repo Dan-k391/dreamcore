@@ -79,7 +79,7 @@ defZone('mL', { music: 'mall', ...dry, amb: { vent: 1.3, ventF: 260 }, grp: 'm',
     let xa = -27; const [v1, v2] = k > 0 ? [21.45, 24] : [50, 52.6];
     for (let i = 0; i < 5; i++) if (isOpen(i, k)) { const x0 = -25.6 + 5.4 * i;
       box(W, xa, 0, a, x0, h, b); box(W, x0, 3.3, a, x0 + 4.6, h, b); solid(xa === -27 ? -27 : xa + .2, -1, v1, x0 - .2, 10, v2); xa = x0 + 4.6; }
-    box(W, xa, 0, a, 2.2, h, b); solid(xa + .2, -1, v1, 2.25, 10, v2); // the space behind the walls filled, so nothing samples the outside (tools/pvs.mjs)
+    box(W, xa, 0, a, 2.2, h, b); solid(xa + .2, -1, v1, 2.2, 10, v2); // the space behind the walls filled, so nothing samples the outside (tools/pvs.mjs); to the hotel wall's face, not into it (5 cm in, it stood behind the hallway's west door 24, a portal, and stopped a body crossing)
   }
   box(W, 1.8, 0, 24.4, 2.2, h, 44.5); box(W, 1.8, 0, 45.5, 2.2, h, 49.6); box(W, 1.8, 2.24, 44.5, 2.2, h, 45.5); // east, door to the hotel hallway: the
   // same 1 x 2.24 m hole as the hotel's side of the wall, so the passage's reveals are one face each side (the hotel's side owns x > 2.2)

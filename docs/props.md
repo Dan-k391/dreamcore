@@ -134,7 +134,7 @@ Built in the place file to the kit convention (own frame, front +z, `put()`): `l
 
 ### The sky lido (`js/zones/lido.js`)
 
-Zone `sL`, sky `lido`, x -1400..-1352, z -1400..-1364: four pools (two sheets) stepping down to a submerged weir, the far water past it to the horizon, 14 plaster pillars with tiled feet, a pavilion deck with a loggia (its shut doorway at x -1376, z -1399.7, facing south), a causeway, a sunning platform with three `lounger`s, two `mallBench`es and two `sconce`s in the loggia, `poolLadder`s, `railing`s down the wading steps, `drain` gutters. Stand in it: `?dev#-1376,-1388,0,0`.
+Zone `sL`, sky `lido`, x -1400..-1352, z -1400..-1364: four pools (two sheets) stepping down to a submerged weir, the far water past it to the horizon, 14 plaster pillars with tiled feet, a pavilion deck with a loggia (its doorway at x -1376, z -1399.7, facing south: the hotel hallway's east room door 34.8, a portal), a causeway, a sunning platform with three `lounger`s, two `mallBench`es and two `sconce`s in the loggia, `poolLadder`s, `railing`s down the wading steps, `drain` gutters. Stand in it: `?dev#-1376,-1388,0,0`.
 
 ### The floodlit courts (`js/zones/courts.js`)
 
@@ -142,5 +142,5 @@ Zone `cT`, sky `courts` (blue hour: the sun under the west horizon, no sunlight,
 
 ### The sunken lounge (`js/zones/lounge.js`)
 
-Zone `lG`, sky `lounge`, x 1400..1422, z -1400..-1382: a carpeted conversation pit three steps down (floor -0.54) with built-in banquettes (`cushion()`: crowned, piped, built in the place file to the kit convention) round three sides, a travertine table, an oculus at x 1411, z -1391 letting one sun shaft in (plus a soft additive volume for it in the air, and a fixture for its bounce), globe pendants, an arc lamp, a table lamp and a floor lamp built in the place file, a hanging hood fireplace, a sideboard with a hi-fi and records, a bar ledge with stools, `palmPlanter`s, `pottedPlant`s, two `stepLight`s and a shut `door` in the south wall at x 1411, z -1382, facing north into the room. Stand in it: `?dev#1411,-1382.7,0,-0.08`.
+Zone `lG`, sky `lounge`, x 1400..1422, z 1400..1418: a carpeted conversation pit three steps down (floor -0.54) with built-in banquettes (`cushion()`: crowned, piped, built in the place file to the kit convention) round three sides, a travertine table, an oculus at x 1411, z -1391 letting one sun shaft in (plus a soft additive volume for it in the air, and a fixture for its bounce), globe pendants, an arc lamp, a table lamp and a floor lamp built in the place file, a hanging hood fireplace, a sideboard with a hi-fi and records, a bar ledge with stools, `palmPlanter`s, `pottedPlant`s, two `stepLight`s and a doorway in the south wall at x 1411, z 1418, facing north into the room: the hotel hallway's west room door 49 (a portal). Stand in it: `?dev#1411,1417.3,0,-0.08`.
 

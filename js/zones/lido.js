@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { scene, V, WY, zones, defZone } from '../core.js';
 import { M, poolMats } from '../mat.js';
-import { flats, pools, rings, loose, skyOnly, add, box, solid, RoundedBoxGeometry } from '../build.js';
+import { flats, pools, rings, loose, skyOnly, portal, via, doors, add, box, solid, RoundedBoxGeometry } from '../build.js';
 import { railing, drain, door, poolLadder } from '../props/metalwork.js';
 import { sconce } from '../props/lights.js';
 import { lounger, mallBench } from '../props/garden.js';
@@ -66,7 +66,11 @@ B(Li, 17, .9, 0, 23.5, 5.4, .36); B(Li, 24.5, .9, 0, 31, 5.4, .36); B(Li, 23.5, 
 B(Li, 17, .9, .36, 17.7, 5.4, 6.3); B(Li, 30.3, .9, .36, 31, 5.4, 6.3); // closed ends
 for (const x of [21.433, 25.867]) B(Li, x, .9, 5.6, x + .7, 5.4, 6.3);
 B(Pl, 16.8, 5.4, -.002, 31.2, 6, 6.5); B(Li, 17.7, 5.3, .36, 30.3, 5.4, 5.6); // the roof slab and the ceiling under it
-door(z, X0 + 24, .9, Z0 + .295, 0, { frame: 0xe4dccb, color: 0x2f5f86 }); // the place's doorway: shut, facing south into the loggia (a later job links it)
+// the place's doorway, facing south into the loggia, is the hotel hallway's east room door 34.8 (zones/hotel.js, found in build.js's doors): a portal from that
+// frame's middle (x 5.05) to the back wall's back face; the door's copy stands in the reveal (one leaf in both spaces), open into the loggia; a plain frame cased round this face
+door(z, X0 + 24, .9, Z0 + .295, 0, { leaf: false, pivot: true, frame: 0xe4dccb });
+{ const d = doors.find(d => d.zone === zones.hT && d.at[0] > 4 && d.at[1] === 34.8), [h] = portal([5.05, 0, 34.8, -PI / 2], [X0 + 24, .9, Z0, 0], 1, 2.24, d);
+  h.to.door = door(z, ...via(h, 5.05, 0, 34.8, PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d }); d.u = d.to = 1; d.set(1, -1); }
 for (const x of [22.3, 25.7]) sconce(z, X0 + x, 2.75, Z0 + .36, 0, { power: 14 }); // warm lamps either side of it
 mallBench(z, X0 + 20, .9, Z0 + 3.2, 0); mallBench(z, X0 + 28, .9, Z0 + 3.2, 0); // benches in the shade, facing the water
 
@@ -84,4 +88,5 @@ loose.push({ mesh: beachBall(z), r: .25, pos: [X0 + 29, WY + .21, Z0 + 21], regi
 
 // ---------- keeping you in: unseen panes round the court's edge, over the weir and off the decks' ends ----------
 solid(X0 - .05, -3, Z0 - .05, X0 + .003, 9, Z0 + D + .05); solid(X0 + W - .003, -3, Z0 - .05, X0 + W + .05, 9, Z0 + D + .05);
-solid(X0, -3, Z0 - .05, X0 + W, 9, Z0 + .003); solid(X0, -3, Z0 + D - .003, X0 + W, 9, Z0 + D + .05);
+solid(X0, -3, Z0 - .05, X0 + W, 9, Z0); // the north one ends at the doorway portal's plane (any further in front, it stood in a body crossing it)
+ solid(X0, -3, Z0 + D - .003, X0 + W, 9, Z0 + D + .05);

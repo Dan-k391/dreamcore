@@ -15,7 +15,7 @@ import { parkBench, mallBench } from '../props/garden.js';
 
 const PI = Math.PI, X0 = 1380, Z0 = -1440, W = 56, D = 40, FH = 3.6; // the enclosure's corner and size, the fence's height
 defZone('cT', { music: 'lot', step: 'concrete', hum: 0, water: 0, shaft: 0, sat: 1.05, tint: [1, 1, 1], amb: { crickets: .8, wind: .3, hum: .5 }, sky: 'courts', air: .6, grp: 'ct', k: 1,
-  exp: .27, fog: [.012, .02, .06, .0008], bloom: .1, wet: .1, box: [X0 - .5, Z0 - .5, X0 + W + .5, Z0 + D + .5], probe: [X0 + 28, 2.5, Z0 + 20] });
+  exp: .27, fog: [.012, .02, .06, .0008], bloom: .16, wet: .1, box: [X0 - .5, Z0 - .5, X0 + W + .5, Z0 + D + .5], probe: [X0 + 28, 2.5, Z0 + 20] });
 const z = zones.cT;
 const B = (m, x1, y1, z1, x2, y2, z2) => box(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2), K = (m, x1, y1, z1, x2, y2, z2) => block(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2);
 const A = (m, g, own) => add(m, g.translate(X0, 0, Z0), own); // geometry built in local coordinates
@@ -109,7 +109,7 @@ solid(X0 - .06, -1, Z0 - .06, X0 + W + .06, FH + .1, Z0 + .01); solid(X0 - .06, 
 solid(X0 - .06, -1, Z0, X0 + .01, FH + .1, Z0 + D); solid(X0 + W - .01, -1, Z0, X0 + W + .06, FH + .1, Z0 + D);
 
 // ---------- floodlight masts: a tapered octagonal mast on a plinth, a headframe with two projectors, each one of the place's lamps ----------
-const Hs = M(z, 'paintedSteel', { color: 0x3a3d3c, roughness: .4, wear: .3, dirt: .3 }), Lens = M(null, 'opalPanel', { emit: [0xffb35e, 9], color: 0x8a7a60 });
+const Hs = M(z, 'paintedSteel', { color: 0x3a3d3c, roughness: .4, wear: .3, dirt: .3 }), Lens = M(null, 'opalPanel', { emit: [0xffb35e, 40], color: 0x8a7a60 });
 noCast.add(Hs); // the projectors' housings: each lamp's map would hold its twin's housing beside it, a wedge of shadow across the court
 function mast(x, zc, aims) {
   const H = 12;

@@ -98,7 +98,7 @@ spots.push(['dusk', 820, -612, 860, -588, [X0, Z0], [15, 8]]);
   block(K, 828.4, -.1, -600.62, 829.65, 0, -599.38); block(K, 828.4, 2.24, -600.62, 829.65, 2.4, -599.38); block(K, 828.4, 0, -600.7, 829.65, 2.4, -600.5); block(K, 828.4, 0, -599.5, 829.65, 2.4, -599.3);
   solid(828.4, 0, -601, 829.66, 3, -600.5); solid(828.4, 0, -599.5, 829.66, 3, -599); solid(828.4, 2.24, -600.6, 829.66, 3, -599.4);
   // a portal from the hotel door's frame middle (x 5.05) to the recess's far end at x 828.4, no turn; the door's copy stands open into the recess (as the laundromat's)
-  { const d = doors.find(d => d.zone === zones.hT && d.at[1] === 49), [h] = portal([5.05, 0, 49, -PI / 2], [828.4, 0, Z0, PI / 2], 1, 2.24, d);
+  { const d = doors.find(d => d.zone === zones.hT && d.at[0] > 4 && d.at[1] === 49), [h] = portal([5.05, 0, 49, -PI / 2], [828.4, 0, Z0, PI / 2], 1, 2.24, d);
     h.to.door = door(z, ...via(h, 5.05, 0, 49, PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d }); d.u = d.to = 1; d.set(1, -1); }
   // the shell's solids: the back wall either side of and over the door, the side walls and their glass, the gable and its shut door
   solid(829.6, 0, -604.5, 830, 8, -600.5); solid(829.6, 0, -599.5, 830, 8, -595.5); solid(829.6, 2.24, -600.6, 830, 8, -599.4);
