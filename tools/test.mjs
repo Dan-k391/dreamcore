@@ -14,12 +14,12 @@ const run = (url, expr, ...opt) => { // -> {result, errors}; browse.mjs exits 1 
 const AREAS = { // area: [check count (a full run warns when it differs), runs alone, what it covers]
   perf: [5, 1, 'checks that measure time: library bake, ready, first sign, openings, physics budgets'],
   seen: [1, 0, 'js/seen.js covers what each zone can see (tools/pvs.mjs --check, the longest single check)'],
-  move: [55, 0, 'walks between places, jumping and hopping, ladders, passage warps, portals, doors, noclip, the flume'],
+  move: [55, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
   load: [12, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
   water: [11, 0, 'pool pictures, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [11, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
   light: [2, 0, 'shadow maps: every caster, the loose-things cache'],
-  look: [11, 0, 'zone culling, mood at openings and passages, settings panel, grass viewport, look layer, tuning workspace'],
+  look: [11, 0, 'zone culling, mood at openings, settings panel, grass viewport, look layer, tuning workspace'],
   loose: [14, 0, 'balls, rings, the pit and what they do'],
   sound: [1, 0, 'music'],
 };
@@ -59,30 +59,26 @@ const walks = [
   ['pitOut', [-36, 34, -P / 2, R, 2], { zone: 'sP', x: -30.1, y: 0 }],
   ['softWall', [-30, 37, -P / 2, R, 3], { zone: 'mL', x: -19.37 }],
   ['toGarage', [35, 10.9, -P / 2, R, 1.5], { zone: 'pK', x: 41 }],
-  ['toLot', [64, 14, -P / 2, R, 5.5], { zone: 'nL', sky: 'night', x: 686 }],
-  ['lotBack', [683, 14, P / 2, R, 5], { zone: 'pK', sky: 'day', x: 63 }],
-  ['toTerrace', [33, 49.4, -P / 2, R, 7], { zone: 'sK', sky: 'dusk', x: 659.2, y: 0 }],
-  ['terraceBack', [652, 649.4, P / 2, R, 5], { zone: 'pV', sky: 'day', x: 32.5, y: -.6 }],
+  ['toLot', [64, 14, -P / 2, R, 5.5], { zone: 'nL', sky: 'night', x: 699.28 }],
+  ['lotBack', [683, 14, P / 2, R, 5], { zone: 'pK', sky: 'day', x: 61.56 }],
+  ['toTerrace', [33, 49.4, -P / 2, R, 7], { zone: 'sK', sky: 'dusk', x: 666.65, y: 0 }],
+  ['terraceBack', [652, 649.4, P / 2, R, 5], { zone: 'pV', sky: 'day', x: 25.35, y: -.6 }],
   ['lookout', [683, 649.4, -P / 2, R, 4], { zone: 'sK', y: 5, x: 699 }],
   ['fieldStairs', [22, 692, P, R, 2.5], { zone: 'fD', z: 703.3 }], // runs up the stair and off its top (the jump off it keeps its speed in the air: was 702.55 when the air dragged)
   ['poolSteps', [.5, -5, 0, R, 2], { zone: 'pH', y: -1.2, z: -9.3 }],
   ['poolOut', [.5, -9, P, R, 2.5], { zone: 'pH', y: 0, z: -1.26 }],
   ['poolWall', [0, -12, -P / 2, R, 2.5], { x: 4.7, y: -1.2 }], // the pool side blocks
-  ['vaultSteps', [33, 49.4, -P / 2, R, 2], { zone: 't2', x: 39.2, y: 0 }],
+  ['vaultSteps', [33, 49.4, -P / 2, R, 2], { zone: 'sK', sky: 'dusk', x: 652.7, y: 0 }],
   ['fieldEdge', [40, 700, -P / 2, R, 6], { x: 51.7 }], // boundary blocks
   ['terraceRail', [670, 641, 0, R, 2], { z: 639.7 }], // rail blocks
   ['softArch', [-37, 38.8, P, "['KeyW']", 2], { zone: 'sP', z: 40.8 }], // through a 2.05 m arch of the soft play wall
   ['softArchSide', [-36.62, 38.8, P, "['KeyW']", 2], { zone: 'sP', z: 40.8, x: -36.77 }], // off-centre: the arch's curve guides you in toward its middle
   ['fieldWall', [-27, 668, 0, "['KeyW']", 2], { zone: 'fD', z: 665.95 }], // the end wall stops you where the hill is higher than it
-  // the hotel's three open doors (east wall, z 42, 45.6, 49): run in, through the dark passage (its turn, for the two that have one), into the place and back out of the same door
-  ['toLaundromat', [3.8, 42, -P / 2, R, 2.5], { zone: 'j3', sky: 'night', x: 597.4, z: -608.55 }],
-  ['laundromatIn', [597, -608.55, P, R, 1.5], { zone: 'lW', sky: 'night', x: 597, z: -602.6 }],
-  ['laundromatOut', [597, -603, 0, R, 2], { zone: 'j3', sky: 'night', z: -608.55 }],
-  ['laundromatBack', [597, -608.55, P / 2, R, 3], { zone: 'hT', sky: 'day', x: 2.9, z: 42 }],
-  ['toMetro', [3.8, 45.6, -P / 2, R, 2.5], { zone: 'j4', sky: 'night', x: 702.5, z: -593 }],
-  ['metroIn', [702, -593, 0, R, 1], { zone: 'mT', sky: 'night', x: 702, z: -597, y: 0 }],
-  ['metroOut', [702, -597, P, R, 1.5], { zone: 'j4', sky: 'night', z: -593 }],
-  ['metroBack', [702, -593, P / 2, R, 3], { zone: 'hT', sky: 'day', x: 2.9, z: 45.6 }],
+  // the hotel's three open doors (east wall, z 42, 45.6, 49): run in, through the door (a portal, turned a quarter for the two whose doorways face along z), into the place and back out of the same door
+  ['toLaundromat', [3.8, 42, -P / 2, R, 1.2], { zone: 'lW', sky: 'night', x: 597, z: -604.47 }],
+  ['laundromatBack', [597, -603, 0, R, 2], { zone: 'hT', sky: 'day', x: 2.9, z: 42 }],
+  ['toMetro', [3.8, 45.6, -P / 2, R, .9], { zone: 'mT', sky: 'night', x: 702, z: -595.88, y: 0 }],
+  ['metroBack', [702, -597, P, R, 1.5], { zone: 'hT', sky: 'day', x: 2.9, z: 45.6 }],
   ['toGlasshouse', [3.8, 49, -P / 2, R, 4], { zone: 'gH', sky: 'dusk', z: -600 }],
   ['glasshouseBack', [837, -600, P / 2, R, 5], { zone: 'hT', sky: 'day', x: 2.9, z: 49 }],
 ];
@@ -108,11 +104,9 @@ const seal = (tr, dt, top) => { const a = tr.slice(), g = (a.at(-3) - 2 * a.at(-
 // the night hall's flume: hold keys, turn to face a point every step; up its stair (south from the east deck) to the platform at 3.6 m
 const FLUME = 'const F = (await import("/js/zones/nighthall.js")).flume, face = (x, z) => { const p = dev.camera.position; dev.camera.rotation.set(0, Math.atan2(-(x - p.x), -(z - p.z)), 0, "YXZ"); }, hold = (yaw, t) => { dev.camera.rotation.set(0, yaw, 0, "YXZ"); dev.key("KeyW", true); dev.step(t * 40); dev.key("KeyW", false); dev.step(10); return dev.state(); }, steer = (x, z, n = 600) => { dev.key("KeyW", true); for (let i = 0; i < n; i++) { face(x, z); dev.step(1); const p = dev.camera.position; if (Math.hypot(p.x - x, p.z - z) < .2) break; } dev.key("KeyW", false); dev.step(10); return dev.state(); }; dev.go(42.9, -8.6, P);';
 const solids = [
-  ['walk straight back from the laundromat and the metro: out of the recess to the far wall, turn, and on through the open door without a sidestep', 'const W = ["KeyW", "ShiftLeft"], back = (x, z, yaw, t) => { const s = dev.go(x, z, yaw, W, t); return dev.go(s.x, s.z, P / 2, W, 2); }; return [back(597, -602.6, 0, 1.33), back(702, -597, P, 1)]', ([l, m]) => l.zone === 'hT' && near(l.x, 2.9, .35) && near(l.z, 42, .1) && m.zone === 'hT' && near(m.x, 2.9, .35) && near(m.z, 45.6, .1)],
   ['jump onto the mall bench: standing on its seat (a short tap of W: the air keeps what the jump left with, it no longer slows when W is let go)', 'dev.go(-18, 33.9, P, ["KeyW", "Space"], .05); dev.step(20, .05); return dev.state()', s => near(s.y, .45, .02) && !s.air && near(s.z, 34.6, .2)],
   ['walk into the bench from the front, west and east', 'return [dev.go(-18, 33.4, P, ["KeyW"], 1.5).z, dev.go(-20.2, 34.7, -P / 2, ["KeyW"], 1.5).x, dev.go(-15.8, 34.7, P / 2, ["KeyW"], 1.5).x]', ([s, w, e]) => near(s, 34.18) && near(w, -19.3) && near(e, -16.7)],
   ['walk into the field bench from behind: its back stops you', 'return dev.go(-9.5, 705.4, P / 2, ["KeyW"], 1.5)', s => near(s.x, -9.88) && s.y < 3.3],
-  ['the leaf of an open hotel door, swung into its passage, stops you (the passage wall is 0.3 m further)', 'return dev.go(5.7, 41.7, P, ["KeyW"], 1.5)', s => s.z < 42.25 && s.zone === 't3'], // it stands along the north side
   ['walk under the bus shelter roof to its bench', 'return dev.go(688, 31.6, 0, ["KeyW"], 2)', s => near(s.z, 30.15) && near(s.y, 0, .01)],
   ['a jump under the shelter roof stops at it', 'dev.go(688, 30.4, 0); dev.key("Space", true); dev.step(1); dev.key("Space", false); let hi = 0; for (let i = 0; i < 60; i++) { dev.step(1); hi = Math.max(hi, dev.state().y); } return hi', hi => hi > .5 && hi <= 2.4 - 1.75 + .01],
   ['wading through a ring pushes it and it stays in its pool', 'const a = dev.bodies().rings[0]; dev.go(-1.6, -7.2, 0, ["KeyW"], 2.2); dev.step(300); return [a, dev.bodies().rings[0]]', ([a, b]) => Math.hypot(b.x - a.x, b.z - a.z) > .3 && b.x - .55 >= b.pool[0] - 1e-3 && b.x + .55 <= b.pool[2] + 1e-3 && b.z - .55 >= b.pool[1] - 1e-3 && b.z + .55 <= b.pool[3] + 1e-3 && b.y > -.2 && b.y < .1],
@@ -134,7 +128,7 @@ const solids = [
   ['a running jump lands at take-off speed, keys held or let go mid-air, and held Space hops on at it', 'const v = () => Math.hypot(dev.vel.x, dev.vel.y), K = d => ["KeyW", "ShiftLeft"].forEach(k => dev.key(k, d)), out = []; for (const rel of [0, 1]) { dev.go(682, 20, -P / 2); K(true); dev.step(60); dev.key("Space", true); dev.step(2); dev.key("Space", false); if (rel) K(false); while (dev.state().air) dev.step(1); out.push(v()); K(false); } dev.go(682, 20, -P / 2); K(true); dev.step(60); dev.key("Space", true); let n = 0, was = 0; while (n < 5) { dev.step(1); const a = dev.state().air; if (was && !a) { n++; out.push(v()); } was = a; } K(false); dev.key("Space", false); return out', v => v.every(x => near(x, 6, 1e-3))],
   ['strafe-turning hops from walking speed build to the 7.2 m/s cap and never past it', 'const v = () => Math.hypot(dev.vel.x, dev.vel.y), K = d => ["KeyW", "KeyD", "Space"].forEach(k => dev.key(k, d)); dev.go(700, 30, 0); K(true); let yaw = 0, top = 0; for (let i = 0; i < 240; i++) { yaw -= .07; dev.camera.rotation.set(0, yaw, 0, "YXZ"); dev.step(1, 1 / 30); top = Math.max(top, v()); } K(false); return top', top => top > 7.19 && top <= 7.2 + 1e-9],
   ['a hop chain in the water, arriving at 7.2 m/s, never beats the old water speeds: 6 m/s in the shallows, wading 3.3 in the deep (the air eases to it at rate 3 as it always did: under 3.9 after 0.6 s)', 'const v = () => Math.hypot(dev.vel.x, dev.vel.y), K = d => ["KeyW", "ShiftLeft", "Space"].forEach(k => dev.key(k, d)), chain = (x, z, yaw, n, dt) => { dev.go(x, z, yaw); K(true); dev.vel.set(-Math.sin(yaw) * 7.2, -Math.cos(yaw) * 7.2); let top = 0, late = 0; for (let i = 0; i < n; i++) { dev.step(1, dt); top = Math.max(top, v()); if (i * dt > .6) late = Math.max(late, v()); } K(false); return [top, late]; }; return [1 / 60, 1 / 144].flatMap(dt => [chain(10, -12, -P / 2, 1.6 / dt, dt), chain(-2.5, -14, -P / 2, .9 / dt, dt)])', r => r.every(([top, late], k) => top <= 6 + 1e-9 && (k % 2 === 0 || late < 3.9))],
-  ['at top speed with 0.05 s frames: every passage warp lands in its twin, and the 2 cm terrace pane stops you from both sides', 'const { warps } = await import("/js/build.js"); const go = (x, z, dx, dz, n) => { dev.go(x, z, Math.atan2(-dx, -dz)); dev.key("Space", true); dev.step(1, .05); for (let k = 0; k < n; k++) { dev.vel.set(dx * 7.2, dz * 7.2); dev.step(1, .05); } dev.key("Space", false); dev.step(20, .05); return dev.state(); }; const w = warps.map(w => { const t = warps.find(v => Math.abs(v[4] + w[4]) < 1e-6 && Math.abs(v[5] + w[5]) < 1e-6 && Math.hypot((v[0] + v[2] - w[0] - w[2]) / 2 - w[4], (v[1] + v[3] - w[1] - w[3]) / 2 - w[5]) < 1), cx = (w[0] + w[2]) / 2, cz = (w[1] + w[3]) / 2, bx = (t[0] + t[2]) / 2 - w[4], bz = (t[1] + t[3]) / 2 - w[5], l = Math.hypot(cx - bx, cz - bz), dx = (cx - bx) / l, dz = (cz - bz) / l, s = go(cx - dx * 1.6, cz - dz * 1.6, dx, dz, 9); return (s.x - w[4] - cx) * dx + (s.z - w[5] - cz) * dz; }); return [w, go(657, 646.2, 0, 1, 16).z, go(657, 649, 0, -1, 16).z]', ([w, s, n]) => w.length >= 10 && w.every(a => a > .6) && s < 647.6 - .29 && n > 647.62 + .29],
+  ['at top speed with 0.05 s frames, the 2 cm terrace pane stops you from both sides', 'const go = (x, z, dx, dz, n) => { dev.go(x, z, Math.atan2(-dx, -dz)); dev.key("Space", true); dev.step(1, .05); for (let k = 0; k < n; k++) { dev.vel.set(dx * 7.2, dz * 7.2); dev.step(1, .05); } dev.key("Space", false); dev.step(20, .05); return dev.state(); }; return [go(657, 646.2, 0, 1, 16).z, go(657, 649, 0, -1, 16).z]', ([s, n]) => s < 647.6 - .29 && n > 647.62 + .29],
   ['standing still among the pit balls uploads nothing to the fine mesh', 'const g = (await import("/js/physics.js")).groups[2]; dev.go(-31.6, 34.5, P / 2, ["KeyW"], .9); dev.step(400); const v = g.fine.instanceMatrix.version + g.fine.instanceColor.version; dev.step(60); return [g.fine.count, g.fine.instanceMatrix.version + g.fine.instanceColor.version - v]', ([k, d]) => k > 20 && d === 0],
   ['every ball mesh, fine ones too, keeps its own material, not one swapped in while programs compile', 'const g = (await import("/js/physics.js")).groups; return g.flatMap(x => [x.mesh, x.fine].filter(Boolean).map(m => m.material.type))', t => t.length > 4 && t.every(s => s !== "MeshNormalMaterial" && s !== "MeshDepthMaterial")],
   ['night hall flume: up the stair onto the platform (3.6 m), its south wall, west and east rails and the north rail by the stair stop you; north from the west corner the tub wall turns you into the flume, not off the edge', `${FLUME} const top = hold(P, 5), w = hold(P / 2, 3), n = hold(0, 3); steer(41.9, -1); return [top, w, n, hold(0, 2), steer(42, -.5) && hold(-P / 2, 2)]`, ([t, w, n, nr, e]) => near(t.y, 3.6, .01) && near(t.z, -.32, .05) && near(w.x, 39.66, .08) && near(w.y, 3.6, .01) && n.y > 3.3 && (n.z > -2.8 || Math.abs(n.x - 40.4) < .5) && near(nr.z, -2.47, .08) && near(nr.y, 3.6, .01) && near(e.x, 43.1, .08) && near(e.y, 3.6, .01)],
@@ -164,11 +158,11 @@ const solids = [
             const diff = Math.max(...a.map((v, k) => Math.abs(v - b[k]))); (diff > 12 ? bad : ok).push([d.zone.id, dir, sd, fw, B.ends.indexOf(e), Math.round(diff)]); } } }
       head.set(0, 1); head.u = head.to = 0; }
     return { bad, n: ok.length + bad.length }`, r => r.n >= 8 && !r.bad.length],
-  ['through the hotel-field doorway both ways: in the place walked to, under its sky, its mood the same as a fresh load there (no state carried over)', 'const o = []; for (const [z, yaw, to, sky] of [[49, P, "fD", "hill"], [667.5, 0, "hT", "day"]]) { const s = dev.go(3.8, z, yaw, ["KeyW"], 2.5); dev.step(60); const e = dev.renderer.toneMappingExposure; dev.reset(s.x, s.z, yaw); dev.step(60); o.push([s.zone === to && s.sky === sky, Math.abs(e / dev.renderer.toneMappingExposure - 1), s.z]); } return o', o => o.every(([ok, d]) => ok && d < 1e-3)],
+  ['through each far-off doorway both ways (hotel-field, parking-lot, vault-terrace, the hotel open doors): in the place walked to, under its sky, its mood the same as a fresh load there (no state carried over)', 'const o = []; for (const d of (await import("/js/build.js")).doors) if (!d.of && d.zone.id === "hT" && [42, 45.6, 49].includes(d.at[1])) { d.set(1, -1); d.u = d.to = 1; } /* as they stand at load: a check before may have shut or turned them */ for (const [x, z, yaw, to, sky, t] of [[3.8, 49, P, "fD", "hill"], [3.8, 667.5, 0, "hT", "day"], [65, 14, -P / 2, "nL", "night"], [682.5, 14, P / 2, "pK", "day"], [35.7, 49.4, -P / 2, "sK", "dusk"], [651, 649.4, P / 2, "pV", "day"], [3.8, 42, -P / 2, "lW", "night"], [597, -603, 0, "hT", "day"], [3.8, 45.6, -P / 2, "mT", "night", 1.8], [702, -597, P, "hT", "day"], [3.8, 49, -P / 2, "gH", "dusk"], [834, -600, P / 2, "hT", "day"]]) { const s = dev.go(x, z, yaw, ["KeyW"], t || 2.5); dev.step(60); const e = dev.renderer.toneMappingExposure; dev.reset(s.x, s.z, yaw); dev.step(60); o.push([s.zone === to && s.sky === sky, Math.abs(e / dev.renderer.toneMappingExposure - 1), s.z]); } return o', o => o.every(([ok, d]) => ok && d < 1e-3)],
 ];
 // The area of each solids entry, in order: m move, s solid, l loose, p perf (wall-clock budgets, run alone). Entries of one area share a page, in this order: a
 // ball test leaves the pit and the rings as it found them for the next, so the loose ones stay together.
-const solidArea = 'mmsssssllllpllpsllllmmmmmmllsmslmlmmm', AN = { m: 'move', s: 'solid', l: 'loose', p: 'perf' };
+const solidArea = 'mssssllllpllpsllllmmmmmmllsmslmlmmm', AN = { m: 'move', s: 'solid', l: 'loose', p: 'perf' };
 if (solidArea.length !== solids.length) throw new Error(`solidArea has ${solidArea.length} letters for ${solids.length} entries`);
 const mine = solids.filter((_, k) => AN[solidArea[k]] === A);
 if (mine.length) {
@@ -179,7 +173,7 @@ if (mine.length) {
 }
 
 // Cost guards: a place drawn under another place's sky shows as draw calls at the terrace lookout (42 when only the terrace is
-// drawn, 238 with the main building); a shader compiled late (a hitch on first sight) shows as programs growing on a tour of every zone, four ways, and the passages.
+// drawn, 238 with the main building); a shader compiled late (a hitch on first sight) shows as programs growing on a tour of every zone, four ways, and through the far-off doorways.
 if (on('load') || on('perf')) {
 const cost = run(base + '?dev#702.5,649.4,1.5708,-0.2', `(async () => { const cd = (await import('/js/build.js')).doors.find(d => d.at[0] === 674 && !d.of); cd.set(0); cd.u = cd.to = 0; dev.hold = true; dev.step(2); const look = dev.info().calls, p0 = dev.renderer.info.programs.length;
   for (const z of Object.values(dev.zones)) for (const yaw of [0, 1.57, 3.14, 4.71]) dev.go(z.probe.x, z.probe.z, yaw);
@@ -189,7 +183,7 @@ const cost = run(base + '?dev#702.5,649.4,1.5708,-0.2', `(async () => { const cd
 if (on('load')) {
 check('cost page loads without console errors', !cost.errors.length, cost.errors.join(' | ').slice(0, 600));
 check('only the terrace is drawn at the terrace lookout, its door shut (under 120 draw calls; 238 when other places leak in; open, the field shows through it)', cost.result?.look < 120, JSON.stringify(cost.result));
-check('no shader compiles after load on a tour of every zone and passage', cost.result && cost.result.p1 === cost.result.p0, JSON.stringify(cost.result));
+check('no shader compiles after load on a tour of every zone and far-off doorway', cost.result && cost.result.p1 === cost.result.p0, JSON.stringify(cost.result));
 } else {
 // Load guards, loose enough for a shared GPU and a cold CDN: the library bake (every showroom set too) took 3.5 s when its
 // programs compiled again, one by one, on first draw; it takes about 0.5 s with them compiled ahead
@@ -285,7 +279,7 @@ if (on('look')) { const f = run(base + '?dev&bare', `(() => { const gl = dev.ren
     return { changed: d(a, b), back: d(a, c), film: [u.uCon.value, u.uVig.value, u.uGrain.value], lk: Object.values(dev.zones).filter(z => z.lk).length }; })()`);
   check('a look changes the picture and clearing it gives the same frame back (js/look.js)', f.result?.changed > 5 && f.result.back === 0 && f.result.film.join() === '0.4,0.7,0.035' && f.result.lk === 0 && !f.errors.length, JSON.stringify(f.result || f)); }
 
-// No two faces of different materials in one plane (they z-fight, the flicker on door frames and passages): tools/seams.mjs --scan, every sky's places.
+// No two faces of different materials in one plane (they z-fight, the flicker on door frames and reveals): tools/seams.mjs --scan, every sky's places.
 if (on('solid')) try { execFileSync(process.execPath, [fileURLToPath(new URL('./seams.mjs', import.meta.url)), '--port', base.split(':')[2].slice(0, -1), '--scan'], { encoding: 'utf8' }); check('no coplanar overlapping faces (tools/seams.mjs --scan)', true); }
 catch (e) { check('no coplanar overlapping faces (tools/seams.mjs --scan)', false, String(e.stdout || e.message).slice(0, 600)); }
 // Reflections where a mirror puts them: the mall's skylight in its marble floor, from two places (tools/reflect.mjs; 568 px off before box projection, 5 after).
@@ -303,12 +297,12 @@ if (on('move')) { const q = 'portals: walk and hop through both ways, one pictur
 // The hotel hallway's north doorway onto the field (ends 12, 13, a link between two skies): walking and hopping through both ways ends on the
 // line taken through, facing right, with no jump of the picture on the crossing frames (the far place drawn under its own sky must be what you
 // get once there: its sun's map was once drawn with no casters in it), and one picture either side of the plane (the far sky's clouds and grass
-// once took the AO pass's shading through it: 2.1 from the hotel side). Then the court door's east face and the field's blue door (ends 16, 17), walked both ways.
+// once took the AO pass's shading through it: 2.1 from the hotel side). Then the court door's east face and the field's blue door (ends 20, 21) and the other far-off doorways (14-17, 22-27), walked both ways.
 if (on('move')) { const q = 'sky door: walk and hop through the hotel-field doorway both ways, no picture jump, one picture either side (tools/portals.mjs --only 12,13)';
   try { execFileSync(process.execPath, [fileURLToPath(new URL('./portals.mjs', import.meta.url)), '--port', base.split(':')[2].slice(0, -1), '--only', '12,13', '--modes', 'walk,hop,same'], { encoding: 'utf8' }); check(q, true); }
   catch (e) { check(q, false, String(e.stdout || e.message).split('\n').filter(l => !l.startsWith('ok')).join('\n').slice(0, 600)); } }
-if (on('move')) { const q = 'court door east face to the field blue door: walk through both ways (tools/portals.mjs --only 16,17)';
-  try { execFileSync(process.execPath, [fileURLToPath(new URL('./portals.mjs', import.meta.url)), '--port', base.split(':')[2].slice(0, -1), '--only', '16,17', '--modes', 'walk'], { encoding: 'utf8' }); check(q, true); }
+if (on('move')) { const q = 'the court door east face to the field blue door, and the far-off doorways (parking-lot, vault-terrace, the hotel open doors): walk through both ways (tools/portals.mjs --only 14-17,20-27)';
+  try { execFileSync(process.execPath, [fileURLToPath(new URL('./portals.mjs', import.meta.url)), '--port', base.split(':')[2].slice(0, -1), '--only', '14,15,16,17,20,21,22,23,24,25,26,27', '--modes', 'walk'], { encoding: 'utf8' }); check(q, true); }
   catch (e) { check(q, false, String(e.stdout || e.message).split('\n').filter(l => !l.startsWith('ok')).join('\n').slice(0, 600)); } }
 // A room's lamps are on as you step in (tools/probe.mjs): opening the lift lobby's and the baths passage's doors from the hallway and walking
 // through, every lamp the game lights in the room entered is fully on from 10 frames before the crossing to 30 after (they were still coming up at it).
@@ -435,21 +429,23 @@ if (on('load')) { const { bundle } = await import('./bundle.mjs'), { readFileSyn
   check('the served game requests nothing from any other host', dv.requests?.length > 0 && !other.length, other.join(' ').slice(0, 600)); }
 
 // Production address: no window.dev, the start overlay is up once the level is built.
-// Between places: every opening found at load can be walked straight through its middle (none lies on a wall), and walking out
-// of a dark passage the view from its mouth never gets brighter than both its ends anywhere (the grey haze the mood once eased through).
+// Between places: every opening found at load can be walked straight through its middle (none lies on a wall), and walking through
+// a far-off doorway (a portal between skies) the view from its plane never gets brighter than both its ends anywhere (no grey haze as the mood blends).
 if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const L = await import('/js/lights.js'), PL = await import('/js/player.js'), r = dev.renderer, gl = r.getContext(), out = { walls: [], n: L.openings?.length };
   for (const o of L.openings || []) { const c = (o.lo + o.hi) / 2, [x, z] = o.ax ? [c, o.at - 1] : [o.at - 1, c]; const s = dev.go(x, z, o.ax ? Math.PI : -Math.PI / 2, ['KeyW'], 2 / 2.85);
     if (s.zone !== o.q.id) out.walls.push(o.p.id + '>' + o.q.id + ' ended in ' + s.zone); }
   const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(W * H * 4), grab = () => { r.setRenderTarget(null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); const g = new Float32Array(W * H); for (let i = 0; i < g.length; i++) g[i] = .2126 * px[4 * i] + .7152 * px[4 * i + 1] + .0722 * px[4 * i + 2]; return g; };
-  out.wash = {}; for (const [n, x, z0, dz] of [['t3>hT', 5.3, 41.95, 0], ['u2>sK', 650.4, 649.4, 0]]) { // [name, mouth x, z, walking +z (else +x)]
-    const yaw = dz ? Math.PI : -Math.PI / 2, at = s => dz ? [x, z0 + s] : [x + s, z0], y = dev.floorH(x, z0) + 1.62, hs = [];
-    dev.reset(...at(-2.5), yaw, 0); for (let s = -2.5; s <= 1.2; s += 2.85 / 60) { PL.place(...at(s), yaw, 0); dev.uTime.value = -1 / 60; dev.step(1); /* the grain held still */ dev.view(x, y, z0, yaw, 0); hs.push(grab()); }
-    for (let k = 0; k < 16; k++) { dev.uTime.value = -15 / 60; dev.step(15); dev.view(x, y, z0, yaw, 0); hs.push(grab()); } // then 4 s standing: the end state is the settled one
+  const B = await import('/js/build.js'); out.wash = {}; for (const [za, zb] of [['lW', 'hT'], ['pV', 'sK']]) { // out of the laundromat's recess into the hotel, out of the vault onto the terrace
+    const e = B.ends.find(e => e.zone.id === za && e.to.zone.id === zb), yaw = Math.atan2(e.n.x, e.n.z), n = za + '>' + zb; // s: metres past e's plane, walking through it (behind it: taken through)
+    const at = s => s > 0 ? [...B.carry(e, e.p.x - e.n.x * s, e.p.z - e.n.z * s), yaw + e.turn] : [e.p.x - e.n.x * s, e.p.z - e.n.z * s, yaw];
+    const y = dev.floorH(e.p.x + e.n.x * .3, e.p.z + e.n.z * .3) + 1.62, hs = [], view = () => dev.view(e.p.x + e.n.x * .3, y, e.p.z + e.n.z * .3, yaw, 0); // from 0.3 m before the plane, looking through
+    dev.reset(...at(-2.5), 0); for (let s = -2.5; s <= 1.2; s += 2.85 / 60) { PL.place(...at(s), 0); dev.uTime.value = -1 / 60; dev.step(1); /* the grain held still */ view(); hs.push(grab()); }
+    for (let k = 0; k < 16; k++) { dev.uTime.value = -15 / 60; dev.step(15); view(); hs.push(grab()); } // then 4 s standing: the end state is the settled one
     const a = hs[0], b = hs[hs.length - 1]; let worst = 0; for (const h of hs) { let t = 0; for (let i = 0; i < h.length; i++) t += Math.max(0, h[i] - Math.max(a[i], b[i]) - 2); worst = Math.max(worst, t / h.length); }
     out.wash[n] = +worst.toFixed(2); }
   // the shares as you walk: a 10 cm lattice flooded from both sides of every opening, carrying the zone you would be in (the box there,
-  // else the last), its largest change between neighbours; and both ends of every passage warp (a few points of its strip, and where each lands)
-  const Z = Object.values(dev.zones), { colliders, floorH, warps, ends, side, across } = await import('/js/build.js'), S = .1, inb = (x, z, b) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3], boxz = (x, z) => Z.find(q => inb(x, z, q.box));
+  // else the last), its largest change between neighbours
+  const Z = Object.values(dev.zones), { colliders, floorH, ends, side, across } = B, S = .1, inb = (x, z, b) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3], boxz = (x, z) => Z.find(q => inb(x, z, q.box));
   const vec = (x, z, zn) => { const m = new Map(); for (const [q, v] of L.weights(x, z, zn)) m.set(q.id, (m.get(q.id) || 0) + v); return m; }, dist = (a, b) => Math.max(...[...new Set([...a.keys(), ...b.keys()])].map(k => Math.abs((a.get(k) || 0) - (b.get(k) || 0))));
   const near = (x, z) => L.openings.some(o => { const [s, t] = o.ax ? [x, z] : [z, x]; return Math.max(o.lo - s, s - o.hi, 0) <= 3 && Math.abs(t - o.at) <= 3; });
   const fc = new Map(), free = (i, j) => { const k = i + ',' + j, x = i * S, z = j * S; if (!fc.has(k)) { const f = floorH(x, z); fc.set(k, near(x, z) && !ends.some(e => side(e, x, z) < 0 && side(e, x, z) > -1.5 && Math.abs(across(e, x, z)) < e.w / 2 + .3) && !colliders.some(c => x > c[0] - .28 && x < c[2] + .28 && z > c[1] - .28 && z < c[3] + .28 && c[4] < f + 1.7 && c[5] > f + .35)); } return fc.get(k); };
@@ -457,14 +453,10 @@ if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const L = aw
   out.jump = { d: 0 }; while (q.length) { const [i, j, zn] = q.pop(), key = i + ',' + j + zn.id; if (seen.has(key) || !free(i, j)) continue; seen.add(key); const ma = vec(i * S, j * S, zn), f0 = floorH(i * S, j * S);
     for (const [di, dj] of [[1, 0], [0, 1], [1, 1], [1, -1], [-1, 0], [0, -1], [-1, -1], [-1, 1]]) { const i2 = i + di, j2 = j + dj; if (!free(i2, j2) || Math.abs(floorH(i2 * S, j2 * S) - f0) > .35) continue;
       const zb = boxz(i2 * S, j2 * S) || zn, d = dist(ma, vec(i2 * S, j2 * S, zb)); if (d > out.jump.d) out.jump = { d: +d.toFixed(3), at: [i * S, j * S].map(v => +v.toFixed(2)), from: zn.id, to: zb.id }; q.push([i2, j2, zb]); } }
-  const look = m => ['exp', 'bloom', 'sat', 'shaft'].map(k => [...m].reduce((s, [id, v]) => s + v * dev.zones[id][k], 0)).concat([...m].reduce((s, [id, v]) => s + v * dev.zones[id].fog.w, 0));
-  out.warp = 0; for (const w of warps) for (const u of [.02, .5, .98]) for (const v of [.02, .5, .98]) { const x = w[0] + (w[2] - w[0]) * u, z = w[1] + (w[3] - w[1]) * v, a = look(vec(x, z, boxz(x, z))), b = look(vec(x + w[4], z + w[5], boxz(x + w[4], z + w[5])));
-    out.warp = Math.max(out.warp, ...a.map((e, k) => Math.abs(e - b[k]))); }
   return out; })()`, '--size', '480x270');
-  check('every opening between places can be walked through (none on a wall)', f.result?.n > 20 && !f.result.walls.length, JSON.stringify(f.result?.walls ?? f.errors));
+  check('every opening between places can be walked through (none on a wall)', f.result?.n >= 14 && !f.result.walls.length, JSON.stringify(f.result ? { n: f.result.n, walls: f.result.walls } : f.errors));
   check('the shares of the mood never jump between neighbouring 10 cm steps around an opening (one zone to the next)', f.result?.jump?.d < .1, JSON.stringify(f.result?.jump ?? f.errors));
-  check('both ends of every passage warp show the same mood', f.result?.warp === 0, JSON.stringify(f.result?.warp ?? f.errors));
-  check('no grey wash leaving a dark passage', f.result && Object.values(f.result.wash).every(v => v < .3), JSON.stringify(f.result?.wash ?? f.errors)); }
+  check('no grey wash walking through a far-off doorway', f.result && Object.values(f.result.wash).every(v => v < .3), JSON.stringify(f.result?.wash ?? f.errors)); }
 
 if (on('load')) {
 const prod = run(base, `await new Promise(ok => { const t = setInterval(() => /click to enter/.test(document.getElementById('s').textContent) && (clearInterval(t), ok()), 100); }),

@@ -1,6 +1,6 @@
 // The level: every place, in this order (it is the order zones register, are baked and override each other's floors in),
 // then one mesh per material. To add a place: a new file in zones/ and one import line here, plus, only if it needs them:
-// a row in `tunnels` (zones/passages.js) for a far-off place reached by a dark passage; an entry in `skies` (sky.js) and a key
+// a portal() from one of its doorways to a doorway of the place it is reached from, for a far-off place (docs/building.md, Portals); an entry in `skies` (sky.js) and a key
 // in `skyOnly` (build.js) for a new sky; its zone id in a neighbouring pool's seen-from list (that pool's place file) if the
 // pool shows through a doorway from it.
 import { merge } from './build.js';
@@ -11,7 +11,6 @@ import './zones/arcade.js';
 import './zones/nighthall.js';
 import './zones/gallery.js';
 import './zones/vault.js';
-import './zones/passages.js';
 import './zones/hotel.js';
 import './zones/mall.js';
 import './zones/softplay.js';

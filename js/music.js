@@ -164,8 +164,6 @@ const pieces = {
       voice(k, p.in, ch[0], t, { ...HARP, vol: .08, rel: 2.4 });
       for (let j = 0, o = R() * 2 | 0; j < Math.min(n, ar.length - o); j++) if (R() > .15) voice(k, p.in, down ? ar[ar.length - 1 - j - o] : ar[j + o], t + (j + 1) * S + R() * .03, { ...HARP, vol: .06, pan: (j / n - .5) * .8 });
       if (R() < .35) bird(k, p.in, t + 1 + R() * 7, R, .02); } },
-  // the dark passages: the music thins to a faint low D and A, the hand-over between places
-  hush: { vol: 1, send: 1, bed(h, out) { const g = h.gain(.6, out); h.osc('sine', hz(38), h.gain(.03, g)); h.osc('sine', hz(45), h.gain(.018, g)); h.lfo(.05, .25, g.gain); h.hiss('lowpass', 200, .5, h.gain(.02, out)); return out; } },
 };
 
 function makeMusic(ac, master, verb, noise, { tap = false } = {}) {

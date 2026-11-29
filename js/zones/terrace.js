@@ -8,17 +8,19 @@ import { door, doorway, railing } from '../props/metalwork.js';
 import { column, pier, steps } from '../props/structure.js';
 import { parkBench, palmPlanter } from '../props/garden.js';
 
-defZone('sK', { music: 'terrace', ...dry, amb: { wind: 1.1, crickets: .6, sea: [664, 662, 684, 662, -25], seaLv: .6 }, sky: 'dusk', air: .7, grp: 's', k: 1, exp: .3, fog: [.95, .6, .55, .0012], sat: 1.12, bloom: .12, shaft: .1, wet: .35, box: [650.4, 600, 745, 700], probe: [672, 2, 649.4] });
+defZone('sK', { music: 'terrace', ...dry, amb: { wind: 1.1, crickets: .6, sea: [664, 662, 684, 662, -25], seaLv: .6 }, sky: 'dusk', air: .7, grp: 's', k: 1, exp: .3, fog: [.95, .6, .55, .0012], sat: 1.12, bloom: .12, shaft: .1, wet: .35, box: [649.9, 600, 745, 700], probe: [672, 2, 649.4] });
 { // terrace above the clouds x[650,704] z[639,660], out of the vaulted hall's far door: white stone at sunset, a court of arches, a stair to a lookout
   const z = zones.sK, blue = P(z, { color: 0x86a8d8, roughness: .4 }), PI = Math.PI;
-  const Su = M(z, 'stucco', { color: 0xffffff }), Ls = M(z, 'limestone', { color: 0xffffff, wear: 0, floor: 0 }); // rendered walls; ashlar paving and the passage wall, the court piers' own stone (one draw call)
+  const Su = M(z, 'stucco', { color: 0xffffff }), Ls = M(z, 'limestone', { color: 0xffffff, wear: 0, floor: 0 }); // rendered walls; ashlar paving and the wall by the vault's door, the court piers' own stone (one draw call)
   const edge = (x1, z1, x2, z2, y, side) => solid(side === 'e' ? x2 - .02 : x1, y, side === 's' ? z2 - .02 : z1, side === 'w' ? x1 + .02 : x2, y + 3, side === 'n' ? z1 + .02 : z2); // an unseen pane on a parapet's outer edge: stand on it, but not step off into the sky
   const rail = (x1, z1, x2, z2, y, side) => { // a stone parapet in 1.2-1.6 m units, each on its plinth under a moulded coping (the kit's arch pier, cut low)
     const alongX = x2 - x1 > z2 - z1, L = alongX ? x2 - x1 : z2 - z1, n = Math.ceil(L / 1.6), u = L / n, d = alongX ? z2 - z1 : x2 - x1;
     for (let i = 0; i < n; i++) if (alongX) pier(z, x1 + u * (i + .5), y, (z1 + z2) / 2, 0, { w: u, d, h: .6, color: 0xffffff }); else pier(z, (x1 + x2) / 2, y, z1 + u * (i + .5), PI / 2, { w: u, d, h: .6, color: 0xffffff });
     edge(x1, z1, x2, z2, y + .6, side); };
-  box(Ls, 649.9, -8, 560, 650.45, 16, 648.4); box(Ls, 649.9, -8, 650.4, 650.45, 16, 740); box(Ls, 649.9, 2.4, 648.4, 650.45, 16, 650.4); // the wall the passage comes out of, running out of sight both ways
+  box(Ls, 649.9, -8, 560, 650.45, 16, 648.4); box(Ls, 649.9, -8, 650.4, 650.45, 16, 740); box(Ls, 649.9, 2.4, 648.4, 650.45, 16, 650.4); // the west wall, running out of sight both ways
   block(Ls, 649.9, -.2, 648.4, 650.45, 0, 650.4); // its doorway's floor
+  // the doorway is the vaulted hall's east door (zones/vault.js), threshold to threshold: a portal between the two walls' back faces, two skies
+  portal([36.4, 0, 49.4, -PI / 2], [649.9, 0, 649.4, PI / 2], 2, 2.4);
   block(Ls, 650.45, -8, 647.9, 664, 0, 650.9); rail(650.45, 647.6, 664, 647.9, 0, 'n'); rail(650.45, 650.9, 664, 651.2, 0, 's'); // causeway
   for (let x = 652.5; x < 664; x += 3.8) for (const zc of [647.1, 651.7]) column(z, x, -8, zc, 0, { h: 15, r: .24, color: 0xffffff }); // columns rising out of the cloud beside it
   block(Ls, 664, -8, 639.4, 684, 0, 659.4); // the court

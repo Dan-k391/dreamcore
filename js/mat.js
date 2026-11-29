@@ -272,7 +272,7 @@ const P = (z, o) => { // a material that takes the zone's ambient light. Given o
   if (lib) { const { lib: _, map, normalMap, roughnessMap, aoMap, aoMapIntensity, ...rest } = o; return M(z, lib, rest); }
   const m = S(o); m.onBeforeCompile = envCompile; m.userData.envU = envBoxU(); z.mats.push(m); return m; };
 const neon = (c, k = 6) => { const m = S({ color: 0, emissive: c, emissiveIntensity: k }); noCast.add(m); return m; };
-const voidMat = S({ color: 0x040404, roughness: 1 }), aisle = neon(0xffa646, 12);
+const voidMat = S({ color: 0x040404, roughness: 1 });
 const label = (text, w, h, color = '#fff', bg = '#000', k = 3) => { // glowing lettering on a plate
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(256 * w / h); c.height = 256;
   g.fillStyle = bg; g.fillRect(0, 0, c.width, 256); g.fillStyle = color; g.font = '600 150px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const t0 = performance.now(); g.fillText(text, c.width / 2, 136, c.width * .86);
@@ -292,4 +292,4 @@ function paintedBall(z, r, paint, o) {
 const beachBall = z => paintedBall(z, .25, (x, y, zc) => Math.abs(y) > .93 ? 0xf4f0e6 : [0xe8402e, 0xf4f0e6, 0xf6c22b, 0xf4f0e6, 0x2f7fd8, 0xf4f0e6][Math.floor((Math.atan2(zc, x) / Math.PI + 1) * 3) % 6], { roughness: .28 }); // six vinyl gores, white caps
 const wallMat = (z, color, o) => M(z, 'plaster', { color, ...o }); // painted plaster in any colour
 
-export { FT, FA, S, M, libMat, LIB, dirt, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, P, neon, voidMat, aisle, label, sign, wallMat, paintedBall, beachBall };
+export { FT, FA, S, M, libMat, LIB, dirt, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };

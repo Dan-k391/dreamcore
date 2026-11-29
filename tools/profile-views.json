@@ -169,9 +169,9 @@
   "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
  },
  {
-  "name": "hotel-open-door-from-passage",
-  "hash": "7.6,42,1.5708,-0.05",
-  "zone": "t3",
+  "name": "hotel-open-door-from-laundromat",
+  "hash": "597,-606.8,0,-0.05",
+  "zone": "lW",
   "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
  },
  {
@@ -311,78 +311,6 @@
   "name": "field-door-from-field",
   "hash": "3.800,672.000,0,0",
   "zone": "fD",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-t1",
-  "hash": "68.000,14.000,1.5708,0",
-  "zone": "t1",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-u1",
-  "hash": "680.000,14.000,-1.5708,0",
-  "zone": "u1",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-t2",
-  "hash": "37.400,49.400,1.5708,0",
-  "zone": "t2",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-u2",
-  "hash": "649.400,649.400,-1.5708,0",
-  "zone": "u2",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-t3",
-  "hash": "6.400,42.000,1.5708,0",
-  "zone": "t3",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-u3",
-  "hash": "595.300,-608.550,-1.5708,0",
-  "zone": "u3",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-t4",
-  "hash": "6.400,45.600,1.5708,0",
-  "zone": "t4",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-u4",
-  "hash": "700.200,-593.000,-1.5708,0",
-  "zone": "u4",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-t5",
-  "hash": "6.400,49.000,1.5708,0",
-  "zone": "t5",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-u5",
-  "hash": "827.400,-600.000,-1.5708,0",
-  "zone": "u5",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-j3",
-  "hash": "597.000,-608.550,3.14159,0",
-  "zone": "j3",
-  "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
- },
- {
-  "name": "passage-j4",
-  "hash": "702.000,-593.000,0,0",
-  "zone": "j4",
   "pre": "(async()=>{for(const d of (await import('/js/build.js')).doors)if(!d.of){d.set(0);d.u=d.to=0;}})()"
  },
  {

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dry, zones, defZone, scene } from '../core.js';
 import { M, neon } from '../mat.js';
-import { add, block, box, solid, round, turned, put, spot, solidAt, onSun, RoundedBoxGeometry } from '../build.js';
+import { add, block, box, solid, round, turned, put, spot, solidAt, onSun, portal, via, doors, RoundedBoxGeometry } from '../build.js';
 import { troffer, streetLamp } from '../props/lights.js';
 import { door, shopfront, drain, bin } from '../props/metalwork.js';
 import { kerb } from '../props/structure.js';
@@ -27,7 +27,7 @@ const panel = (w, h, r, hole, hy, d, bev) => { const s = rrect(w, h, r); s.holes
 const kit = () => { const L = []; return { L, p: (m, g, own = false) => L.push([m, g, own]), place: (x, y, zc, ry = 0) => { for (const [m, g, own] of L) add(m, put(g.clone(), x, y, zc, ry), own); } }; };
 const smooth = g => { g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g, 1e-5); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; };
 
-defZone('lW', { music: 'radio', ...dry, amb: { hum: .55, vent: .2, wind: .05, machines: [[603.9, .6, -599.6, 'washer'], [601.5, .8, -605.2, 'dryer']] }, sky: 'night', air: .03, grp: 'w', k: .24, exp: .34, fog: [.012, .014, .022, .005], bloom: .36, wet: .05, hum: .55, box: [595.3, -607.9, 604.7, -594], probe: [600, 1.6, -600], env: [[595.5, 0, -606], [604.5, 3, -594]] });
+defZone('lW', { music: 'radio', ...dry, amb: { hum: .55, vent: .2, wind: .05, machines: [[603.9, .6, -599.6, 'washer'], [601.5, .8, -605.2, 'dryer']] }, sky: 'night', air: .03, grp: 'w', k: .24, exp: .34, fog: [.012, .014, .022, .005], bloom: .36, wet: .05, hum: .55, box: [595.3, -607.85, 604.7, -594], probe: [600, 1.6, -600], env: [[595.5, 0, -606], [604.5, 3, -594]] });
 defZone('lX', { music: 'lot', ...dry, amb: { wind: .4, traffic: .7, crickets: .7 }, sky: 'night', air: .5, grp: 'w', k: 1, exp: .34, fog: [.012, .016, .03, .004], bloom: .4, wet: .3, box: [570, -594, 630, -566], probe: [600, 1.6, -590] });
 
 const z = zones.lW, zx = zones.lX, X0 = 595.5, X1 = 604.5, ZB = -606, ZF = -594, HT = 3;
@@ -50,10 +50,14 @@ block(Tl, X0, 0, ZB, X0 + t, D, ZF); block(Tl, X1 - t, 0, ZB, X1, D, ZF);
 for (const [a, b] of [[X0 + t, 596.4], [597.6, 600.14], [602.86, X1 - t]]) block(Tl, a, 0, ZB, b, D, ZB + t);
 add(Cap, cyl([X0 + t - .003, D, ZB + t], [X0 + t - .003, D, ZF], .011, 10)); add(Cap, cyl([X1 - t + .003, D, ZB + t], [X1 - t + .003, D, ZF], .011, 10));
 for (const [a, b] of [[X0 + t, 596.4], [597.6, 600.14], [602.86, X1 - t]]) add(Cap, cyl([a, D, ZB + t - .003], [b, D, ZB + t - .003], .011, 10));
-// the entry: a 1.0 x 2.24 m opening in a steel frame, a dark recess 1.5 m deep behind it, open onto the dark passage from the hotel
+// the entry: a 1.0 x 2.24 m opening in a steel frame, a dark recess 1.7 m deep behind it, its far end the hotel hallway's open room door 42
 door(z, 597, 0, ZB - .075, 0, { leaf: false, frame: 0xd8d2c4 });
 box(Fl, 596.3, -.2, -607.85, 597.7, 0, ZB - .15); box(Dr, 596.3, 0, -607.85, 596.5, 2.44, ZB - .15); box(Dr, 597.5, 0, -607.85, 597.7, 2.44, ZB - .15);
-box(Dr, 596.3, 2.24, -607.85, 597.7, 2.44, ZB - .15); // open at its far end onto the hotel's passage (zones/passages.js)
+box(Dr, 596.3, 2.24, -607.85, 597.7, 2.44, ZB - .15);
+// a portal from the hotel door's frame middle (x 5.05) to the recess's far end, turned a quarter: the hotel door's frame and leaf seen here are its
+// copy (one leaf in both spaces, docs/building.md, Portals), standing open into the recess as the leaf stands open into a room; E shuts it from either side
+{ const d = doors.find(d => d.zone === zones.hT && d.at[1] === 42), [h] = portal([5.05, 0, 42, -PI / 2], [597, 0, -607.85, 0], 1, 2.24, d);
+  h.to.door = door(z, ...via(h, 5.05, 0, 42, PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d }); d.u = d.to = 1; d.set(1, -1); }
 // the shopfront, full width and height, its door locked; the street beyond
 shopfront(z, 600, 0, ZF, 0, { w: X1 - X0, h: HT, th: 2.3, door: 1, dx: 2.9, open: 0 });
 // ceiling fittings on the 600 mm grid: one dead over the dryers' corner, one dimmer by the window

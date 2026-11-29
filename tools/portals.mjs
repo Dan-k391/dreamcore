@@ -29,6 +29,7 @@ async function page(o) {
   const B = await import('/js/build.js'), { renderer: r, camera } = dev, gl = r.getContext();
   // only the door under test open (and its copy): an open door across the hallway would let a walk carry on into another room; a shut door is the move area's door check
   const swing = (e, f) => { for (const d of [e.door, e.to.door]) if (d) { d.set(f); d.u = d.to = f; } };
+  for (const d of B.doors) if (!d.of) { d.set(0); d.u = d.to = 0; } // some start open (the hotel's room doors onto the far places, the court door)
   const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(W * H * 4), GW = 64, GH = 36;
   const grab = () => { r.setRenderTarget(null); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); const g = new Float32Array(GW * GH);
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 4; g[Math.floor(j * GH / H) * GW + Math.floor(i * GW / W)] += .2126 * px[k] + .7152 * px[k + 1] + .0722 * px[k + 2]; }

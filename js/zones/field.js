@@ -1,4 +1,4 @@
-// The field on the hills, at the end of the hotel hallway's dark passage.
+// The field on the hills, through the doorway at the north end of the hotel hallway.
 import * as THREE from 'three';
 import { scene, uTime, sunDir, dry, zones, defZone } from '../core.js';
 import { hash, noise, fbm, ss, makeTex, concrete } from '../tex.js';
@@ -11,7 +11,7 @@ import { parkBench, picnicTable, fence } from '../props/garden.js';
 import { kerb, steps } from '../props/structure.js';
 
 defZone('fD', { music: 'field', ...dry, step: 'grass', amb: { wind: 1, grass: 1 }, sky: 'hill', air: 1, grp: 'f', k: 1, exp: .3, fog: [.72, .82, .95, .002], sat: 1.15, bloom: .07, shaft: .04, wet: 0, box: [-50, 665.2, 58, 760], probe: [4, 6, 690] });
-// ---------- the field: reached through the dark passage at the end of the hotel hallway ----------
+// ---------- the field: through the doorway at the north end of the hotel hallway (a portal, below) ----------
 // Rolling ground, written once for the walking floor and once for the shaders that plant grass on it. Flat at the door and at the playground, rising to a rim all round.
 const rise = (x, z) => { const h = (3 + 2.2 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 1.4 * Math.sin(x * .13 + z * .11) + .5 * Math.sin(x * .31) * Math.cos(z * .27) + 12 * ss(40, 62, Math.hypot(x - 4, z - 712)) ** 2) * ss(5, 22, Math.hypot(x - 3.8, z - 665.6));
   return 3.2 + (h - 3.2) * ss(10, 18, Math.hypot(x + 18, z - 705)); };

@@ -1,7 +1,7 @@
 // Test hooks, only with ?dev in the address (see AGENTS.md).
 import * as THREE from 'three';
 import { renderer, scene, camera, uTime, zones, WY, inR } from './core.js';
-import { colliders, emitters, floorH } from './build.js';
+import { colliders, emitters, floorH, ends, reveal } from './build.js';
 import { skyNow, under } from './sky.js';
 import { vel, eye, o, zone, feet, air, frame, place, looseCost, resetAll } from './player.js';
 import { groups, floaters } from './physics.js';
@@ -43,7 +43,7 @@ if (new URLSearchParams(location.search).has('dev')) {
         rings: floaters.map(f => ({ x: r2(f.x), y: +f.y.toFixed(3), z: r2(f.z), tilt: +Math.hypot(f.ax, f.az).toFixed(3), v: +Math.hypot(f.vx, f.vz).toFixed(3), pool: [f.w.rect.x, f.w.rect.y, f.w.rect.z, f.w.rect.w] })) };
     },
     balls: (k = 0) => groups[k].p, // one group's ball positions, x y z each
-    under: (x, z) => under(Object.values(zones).find(q => inR(x, z, ...q.box))?.sky || 'day'), // draw as from (x, z): its place's sky if not this one's (sky.js under), returning the way back
+    under: (x, z) => under((ends.find(e => reveal(e, x, z, .01))?.zone ?? Object.values(zones).find(q => inR(x, z, ...q.box)))?.sky || 'day', { position: { x, z } }), // draw as from (x, z): its place's sky if not this one's (sky.js under; aimed where (x, z) has it aimed), returning the way back. In a portal's reveal (on its plane too: a run's 10 cm steps land there) that end's place, as the player's zone
     view(x, y, z, yaw, pitch = 0) { // draw one picture from somewhere else without moving the player (for photos of what the player does)
       const p = camera.position.clone(), q = camera.quaternion.clone(); camera.position.set(x, y, z); camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld();
       camera.userData.cut = true; const back = dev.under(x, z); try { composer.render(0); } finally { back?.(); } camera.position.copy(p); camera.quaternion.copy(q); camera.userData.cut = true; }, // cut: a picture of its own, the same each time (js/ao.js keeps no history across it)

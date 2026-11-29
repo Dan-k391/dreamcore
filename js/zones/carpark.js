@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { dry, zones, defZone } from '../core.js';
 import { M, P, neon } from '../mat.js';
-import { add, put, block, box, solid, round, lit, RoundedBoxGeometry } from '../build.js';
+import { add, put, block, box, solid, round, lit, portal, RoundedBoxGeometry } from '../build.js';
 import { mastLamp, opalPanel } from '../props/lights.js';
 import { bin } from '../props/metalwork.js';
 
@@ -186,11 +186,13 @@ function vending(z, Zc, kind, color, glow) {
   lit(z, 682.1, 1.3, Zc, 30, [685.5, 0, Zc], 1.3, 9, glow);
 }
 
-defZone('nL', { music: 'lot', ...dry, amb: { wind: .35, traffic: 1, crickets: 1, hum: .25 }, sky: 'night', air: .5, grp: 'n', k: 1, exp: .36, fog: [.012, .016, .03, .004], bloom: .4, wet: .15, box: [681, -20, 745, 50], probe: [712, 2.5, 15] });
+defZone('nL', { music: 'lot', ...dry, amb: { wind: .35, traffic: 1, crickets: 1, hum: .25 }, sky: 'night', air: .5, grp: 'n', k: 1, exp: .36, fog: [.012, .016, .03, .004], bloom: .4, wet: .15, box: [680.55, -20, 745, 50], probe: [712, 2.5, 15] });
 { // car park at night x[681,745] z[-20,50], out of the parking level's far door: pools of lamplight on wet asphalt, a bus shelter, vending machines, the moon
   const z = zones.nL, A = M(z, 'asphalt', { macro: .35, roughness: .45, detail: .6 }), C = M(z, 'concreteWall', { color: 0xc8c2b8, dirt: .6, dirtCol: [.42, .4, .36] }), F = M(z, 'concreteFloor', { color: 0x8c8882 });
-  box(A, 680.55, -.3, -40, 766, 0, 70); // from the back of the west wall: the passage behind it has its own floor
-  box(C, 680.55, 0, -20.4, 681.05, 3.4, 13); box(C, 680.55, 0, 15, 681.05, 3.4, 50.4); box(C, 680.55, 2.4, 13, 681.05, 3.4, 15); // the wall the passage comes out of
+  box(A, 680.55, -.3, -40, 766, 0, 70); // from the back of the west wall, the doorway's floor
+  box(C, 680.55, 0, -20.4, 681.05, 3.4, 13); box(C, 680.55, 0, 15, 681.05, 3.4, 50.4); box(C, 680.55, 2.4, 13, 681.05, 3.4, 15); // the west wall and its 2 x 2.4 m doorway
+  // the doorway is the parking level's east door (zones/parking.js), threshold to threshold: a portal between the two walls' back faces, two skies
+  portal([67, 0, 14, -Math.PI / 2], [680.55, 0, 14, Math.PI / 2], 2, 2.4);
   box(C, 745, 0, -20.4, 745.4, 3.4, 50.4); box(C, 681, 0, -20.4, 745, 3.4, -20); box(C, 681, 0, 50, 745, 3.4, 50.4);
   block(neon(0xffe2b0, 5), 681.05, 2.55, 13.6, 681.09, 2.7, 14.4); lit(z, 681.4, 2.6, 14, 30, [684, 0, 14], 1.3, 9);
   const W = 18 / 7; // three rows of bays head to head, 4.8 m deep, the lamp columns on a kerbed island one bay wide in each row's median
@@ -201,7 +203,7 @@ defZone('nL', { music: 'lot', ...dry, amb: { wind: .35, traffic: 1, crickets: 1,
       mastLamp(z, x, .1, zc, 0, { heads: 2, power: 640, reach: .7, angle: .78, dist: 12 }); }
   }
   arrow(z, 716, 0, 3.5, -Math.PI / 2); arrow(z, 710, 0, 26.5, Math.PI / 2); speedBump(z, [[722, 0, -2.2], [722, 0, 9.2]]);
-  for (const zc of [12.4, 15.6]) bollard(z, 681.5, 0, zc); // either side of the passage door
+  for (const zc of [12.4, 15.6]) bollard(z, 681.5, 0, zc); // either side of the doorway
   [[703, 3.5, .3], [704.2, 4.4, 1.1], [703.4, 5.6, 2.4], [728, 27, .7], [729, 26.2, 1.9]].forEach(([x, zc, ry]) => cone(z, x, 0, zc, ry));
   shelter(z); vending(z, 17.7, 'lit', 0x8a2a22, 0xffcf98); vending(z, 18.85, 'snack', 0x284a54, 0xffd9a8);
 }

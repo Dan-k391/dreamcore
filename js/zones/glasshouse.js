@@ -1,9 +1,9 @@
 // The glasshouse at dusk: an empty Victorian palm house far from everything, reached through a dark recess in its brick back wall.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
-import { scene, uTime, sunDir, V, dry, zones, defZone } from '../core.js';
+import { scene, uTime, V, dry, zones, defZone } from '../core.js';
 import { M, P, noCast } from '../mat.js';
-import { add, block, box, solid, round, turned, put, spot, onSun } from '../build.js';
+import { add, block, box, solid, round, turned, put, spot, spots, portal, via, doors } from '../build.js';
 import { door } from '../props/metalwork.js';
 import { sconce } from '../props/lights.js';
 import { parkBench, palmPlanter, pottedPlant } from '../props/garden.js';
@@ -13,20 +13,9 @@ import { parkBench, palmPlanter, pottedPlant } from '../props/garden.js';
 const X0 = 840, Z0 = -600, EZ = 4.17, EY = 2.75, RY = 6, CAP = .735, GCAP = .285, PI = Math.PI; // GCAP: the sunlit gable is glazed down to a low plinth
 defZone('gH', { music: 'glass', ...dry, sky: 'dusk', air: .25, grp: 'gh', k: 1.35, exp: .42, fog: [.42, .27, .15, .012], tint: [1.03, 1, .94], sat: 1.06, bloom: .16, shaft: .9, wet: .25, box: [828.4, -606, 852, -594], probe: [836, 1.8, -600.4], env: [[828, 0, -604.2], [852, 4.4, -595.8]] });
 
-// The dusk sky aims its one sun shadow map at the terrace. While a camera is in here under that sky, aim it here instead (a 30 x 16 m
-// map, 7 mm a texel: the glazing bars come out sharp) and put it back once the camera leaves; scene.onBeforeRender runs before the shadow pass.
-onSun.push(sun => {
-  const cam = sun.shadow.camera, AT = V(X0, 2, Z0), p = V(); let saved = null;
-  const aim = (t, s, e, r) => { sun.target.position.copy(t); sun.position.copy(s); Object.assign(cam, e); cam.updateProjectionMatrix(); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); sun.shadow.needsUpdate = r.shadowMap.needsUpdate = true; };
-  const prev = scene.onBeforeRender;
-  scene.onBeforeRender = function (r, s, c, ...rest) {
-    prev.call(this, r, s, c, ...rest);
-    p.setFromMatrixPosition(c.matrixWorld); const dusk = Math.abs(sunDir.y - .1025) < .003, inside = dusk && p.x > 820 && p.x < 860 && p.z > -612 && p.z < -588;
-    if (inside && !saved) { saved = [sun.target.position.clone(), sun.position.clone(), { left: cam.left, right: cam.right, top: cam.top, bottom: cam.bottom, far: cam.far }];
-      aim(AT, sunDir.clone().multiplyScalar(40).add(AT), { left: -15, right: 15, top: 8, bottom: -8, far: 90 }, r); }
-    else if (!inside && saved) { if (dusk) aim(...saved, r); saved = null; } // under another sky, setSky has already re-aimed it
-  };
-});
+// The dusk sky aims its one sun shadow map at the terrace. While the eye is in here (or sees in here through the hotel's door) it is aimed
+// here instead (a 30 x 16 m map, 7 mm a texel: the glazing bars come out sharp): sky.js aim(), build.js spots.
+spots.push(['dusk', 820, -612, 860, -588, [X0, Z0], [15, 8]]);
 
 {
   const z = zones.gH, R = (s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; })(9172);
@@ -104,10 +93,13 @@ onSun.push(sun => {
   brickFace('z', 830, 1, -604, -596, 0, 78, backKeep);
   add(St, cbox(.12, .17, 1.48, .008).translate(829.99 + .03, 2.43, Z0));
   door(z, 829.9, 0, Z0, PI / 2, { leaf: false, frame: 0x3c5244 });
-  // the recess behind it: dark, 1.25 m deep, then the passage from the hotel
+  // the recess behind it: dark, 1.25 m deep, its far end the hotel hallway's open room door 49
   const K = P(z, { color: 0x1a1714, roughness: .95 });
   block(K, 828.4, -.1, -600.62, 829.65, 0, -599.38); block(K, 828.4, 2.24, -600.62, 829.65, 2.4, -599.38); block(K, 828.4, 0, -600.7, 829.65, 2.4, -600.5); block(K, 828.4, 0, -599.5, 829.65, 2.4, -599.3);
-  solid(828.4, 0, -601, 829.66, 3, -600.5); solid(828.4, 0, -599.5, 829.66, 3, -599); solid(828.4, 2.24, -600.6, 829.66, 3, -599.4); // open at x 828.4 onto the hotel's passage (zones/passages.js)
+  solid(828.4, 0, -601, 829.66, 3, -600.5); solid(828.4, 0, -599.5, 829.66, 3, -599); solid(828.4, 2.24, -600.6, 829.66, 3, -599.4);
+  // a portal from the hotel door's frame middle (x 5.05) to the recess's far end at x 828.4, no turn; the door's copy stands open into the recess (as the laundromat's)
+  { const d = doors.find(d => d.zone === zones.hT && d.at[1] === 49), [h] = portal([5.05, 0, 49, -PI / 2], [828.4, 0, Z0, PI / 2], 1, 2.24, d);
+    h.to.door = door(z, ...via(h, 5.05, 0, 49, PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d }); d.u = d.to = 1; d.set(1, -1); }
   // the shell's solids: the back wall either side of and over the door, the side walls and their glass, the gable and its shut door
   solid(829.6, 0, -604.5, 830, 8, -600.5); solid(829.6, 0, -599.5, 830, 8, -595.5); solid(829.6, 2.24, -600.6, 830, 8, -599.4);
   solid(829.6, 0, -604.5, 850.5, 8, -603.98); solid(829.6, 0, -596.02, 850.5, 8, -595.5); solid(850, 0, -604.5, 850.5, 8, -595.5);

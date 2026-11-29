@@ -1,7 +1,7 @@
 // The player: controls, collision and the frame step.
 import * as THREE from 'three';
 import { renderer, camera, uTime, V, WY, zones, inR } from './core.js';
-import { colliders, emitters, warps, ladders, doors, ends, side, across, carry, spin, live, behind, reveal, floorH as bedH, pools, clear, out, near } from './build.js';
+import { colliders, emitters, ladders, doors, ends, side, across, carry, spin, live, behind, reveal, floorH as bedH, pools, clear, out, near } from './build.js';
 import { setSky, sun } from './sky.js';
 import { ponds, sheets, ripple, resetWater } from './water.js';
 import { relight, zone0, lights, weights } from './lights.js';
@@ -87,7 +87,7 @@ console.assert(floorH(0, -12) === -1.2 && floorH(0, -6.2) === -.3 && floorH(15, 
 
 const vel = new THREE.Vector2(), UP = new THREE.Vector3(0, 1, 0);
 let stride = 0, foot = 0, feet = floorH(camera.position.x, camera.position.z), vy = 0, air = false, grip = false, drop = 0, simT = 0, hitP = 0, splashP = false, fallP = 0, coy = 0, buf = 0, wet = false, spaceWas = 0, lag = 0, dip = 0, dipV = 0, duck = 0; // feet: height of the player's soles; coy, buf: jump grace times; lag, dip: the eye's easing and landing dip
-// Noclip (V, the owner's cheat): no gravity, solids, water, ladders or passages; you fly where you look, Space up, X down, 12 m/s (30 running).
+// Noclip (V, the owner's cheat): no gravity, solids, water or ladders; you fly where you look, Space up, X down, 12 m/s (30 running).
 // Loose things and footsteps ignore a flying body. Turning it off somewhere you couldn't stand (inside a solid or a floor, above a ceiling or a
 // roof, or outside every zone) puts you back where it was turned on; anywhere else gravity takes over from where you are.
 let fly = false, fvy = 0, from = null, vWas = 0;
@@ -101,7 +101,7 @@ const setFly = on => { const p = camera.position;
     if (inside(p.x, p.z, feet) || feet < fl - .05 || top?.[5] > fl && top[4] > fl + TALL || !Object.values(zones).some(q => inR(p.x, p.z, ...q.box))) { p.x = from.x; p.z = from.z; feet = from.feet; } } // the last: you'd land on a roof or a ceiling
   fly = on; cue.hidden = !on; fvy = vy = 0; grip = false; vel.set(0, 0);
 };
-// A camera cut, for what carries pictures over frames (js/ao.js): true drops them; a Matrix4 is how the world moved across (warp, portal)
+// A camera cut, for what carries pictures over frames (js/ao.js): true drops them; a Matrix4 is how the world moved across (a portal)
 const cutBy = M => { const c = camera.userData.cut; if (c !== true) camera.userData.cut = c ? M.clone().multiply(c) : M.clone(); };
 const place = (x, z, yaw, pitch) => { // teleport: stand at (x, z) facing that way, at rest
   camera.userData.cut = true;
@@ -183,12 +183,11 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   const hang = grip && at && !off && feet < top - .05; // on the rungs below the deck: the body stays on the ladder
   let mx = vel.x * dt, mz = vel.y * dt;
   if (lad && k('Space') && !iy && !ix && Math.abs(feet - top) < .03 && (p.x - (lad[0] + lad[2]) / 2) * lad[4] + (p.z - (lad[1] + lad[3]) / 2) * lad[5] < .5) { mx += lad[4] * 1.5 * dt; mz += lad[5] * 1.5 * dt; } // jump held at the top: step off onto the deck
-  let ox = p.x, oz = p.z, warp, gate; const n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / .1));
+  let ox = p.x, oz = p.z, gate; const n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / .1));
   const fb = grip ? feet - .3 : feet; // on a ladder a solid deck is stepped onto only once the feet are level with it, as below
   let roomy = fly || collide(p, fb); // false: squeezed somewhere a teleport put you, so any move is allowed until you are out
-  for (let i = 0; i < n; i++) { // in steps of 10 cm at most, so nothing thin is run through and no passage warp strip is stepped over
+  for (let i = 0; i < n; i++) { // in steps of 10 cm at most, so nothing thin is run through
     const sx = p.x, sz = p.z; p.x += mx / n; p.z += mz / n; const stop = !fly && !collide(p, fb) && roomy; if (stop) { p.x = sx; p.z = sz; }
-    if (!fly && !warp && (warp = warps.find(w => inR(p.x, p.z, w[0], w[1], w[2], w[3])))) { p.x += warp[4]; p.z += warp[5]; ox += warp[4]; oz += warp[5]; cutBy(new THREE.Matrix4().makeTranslation(warp[4], 0, warp[5])); }
     // a portal: the centre went from in front of its plane to behind it, through the opening (the eye within its height). Everything that
     // has a place or a direction is taken through exactly: where you are, where the frame started, the move left, the speed, the facing
     if (!gate && (gate = ends.find(e => { const a = side(e, sx, sz), b = side(e, p.x, p.z), y = feet + 1.62 + eye.lift - e.p.y; if (!(a >= 0 && b < 0) || y < 0 || y > e.h) return false;
@@ -240,8 +239,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   if (here && here !== zone) { zone = here; sfx?.zone(zone); setSky(zone.sky || 'day'); }
   const wts = weights(p.x, p.z, zone);
   aheadOf(p, 1);
-  if (warp) relight(p, zone, 1, wts, ahead); // arrived somewhere else: the lamps come at once
-  relight(p, zone, warp ? 1 : dt * 3, wts, ahead);
+  relight(p, zone, dt * 3, wts, ahead);
   for (const w of ponds) w.visible = wts.some(([z]) => w.seen.includes(z.id));
   sfx?.frame(camera, wts, zone, bod); // what you hear from here: sound.js // drawn from near a doorway of a zone that sees it, not only once through
   const wake = pool && ground < 0 && !air ? Math.min(Math.hypot(p.x - ox, p.z - oz) / dt, 4) * .006 : 0; // wading leaves a wake, by how far the body really moved (pressed against a wall it would heap the water on one spot); `drop` is a pending splash

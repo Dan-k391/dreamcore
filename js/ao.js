@@ -4,7 +4,7 @@
 // frames between fill in from its neighbours by depth. It replaces GTAOPass's full-size 16-sample AO and its Poisson denoise; the pass's
 // normal and depth render (ao.normals) stays as it was, and atmos (post.js) reads the result as it read the denoised picture.
 // Camera cuts: player.js sets camera.userData.cut to true (teleport: history dropped) or to the Matrix4 that took the world across
-// (passage warp, portal: history re-based, nothing lost). A jump of more than 2 m between frames without one drops it too.
+// (portal: history re-based, nothing lost). A jump of more than 2 m between frames without one drops it too.
 // Moving things (door leaves, rings, balls): history is taken only where its depth matches, then held inside the range of this frame's
 // neighbours, so nothing trails. Everything counts per drawn frame, not per second: the vsync-off loop and dev.step behave alike, and a
 // drop restarts the sample sequence, so the same view after dev.reset gives the same picture.

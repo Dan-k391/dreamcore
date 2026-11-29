@@ -1,6 +1,6 @@
 // Room-to-room transitions: how much the picture changes because you crossed into another zone, and what a crossing costs.
 //   node tools/transitions.mjs [--port 8200] [--only id,id] [--top 10] [--strips n] [--out screenshots/transitions] [--json f]
-// Every opening of the walk list (tools/walk.mjs) both ways and every dark-passage warp, on ?dev&bare at 640x360. The player is
+// Every opening of the walk list (tools/walk.mjs) both ways, on ?dev&bare at 640x360. The player is
 // moved by place() along a straight line at 2.85 m/s (no bob, no motion left over when it stops), time frozen for the shader clock.
 // Pop: on the frame that would cross, the view from that very point is drawn as it is (before); then the crossing frame, then the
 // player stands still for 4 s (1 s at 60 Hz, 3 s at 15 Hz). Every change while standing is transition state settling. Pictures are
@@ -23,21 +23,13 @@ async function page(o) {
   const B = await import('/js/build.js'), S = await import('/js/sky.js'), L = await import('/js/lights.js'), P = await import('/js/post.js'), PL = await import('/js/player.js'), C = await import('/js/core.js');
   const { renderer: r, zones, camera, uTime } = dev, zl = Object.values(zones), gl = r.getContext(), SM = r.shadowMap, t0 = performance.now();
   const only = o.only ? o.only.split(',') : null, V = 2.85, DT = 1 / 60;
-  const zoneAt = (x, z) => zl.find(q => C.inR(x, z, ...q.box)), warpAt = (x, z) => B.warps.find(w => C.inR(x, z, w[0], w[1], w[2], w[3]));
+  const zoneAt = (x, z) => zl.find(q => C.inR(x, z, ...q.box));
   const yawOf = (dx, dz) => Math.atan2(-dx, -dz);
-  // the crossings: each opening both ways (the boundary point, the walking direction), and each warp from its passage's open half
+  // the crossings: each opening both ways (the boundary point, the walking direction)
   const X = [];
   for (const w of walkList(B, zl, { fast: true, only: o.only }).walks.filter(w => w.kind === 'door')) for (const d of [1, -1]) {
     const [x, z] = w.ax ? [w.c, w.at] : [w.at, w.c], [dx, dz] = w.ax ? [0, d] : [d, 0];
-    X.push({ name: d > 0 ? `${w.a}>${w.b}` : `${w.b}>${w.a}`, x, z, dx, dz, lead: 1.5, mouth: [w.a, w.b].some(id => B.warps.some(q => C.inR((q[0] + q[2]) / 2, (q[1] + q[3]) / 2, ...dev.zones[id].box))) });
-  }
-  for (const w of B.warps) {
-    const cx = (w[0] + w[2]) / 2, cz = (w[1] + w[3]) / 2, Z = zoneAt(cx, cz), T = zoneAt(cx + w[4], cz + w[5]); if (!Z || !T) continue;
-    if (only && !only.includes(Z.id) && !only.includes(T.id)) continue;
-    const ax = Z.box[2] - Z.box[0] > Z.box[3] - Z.box[1] ? 0 : 1, zc = ax ? (Z.box[1] + Z.box[3]) / 2 : (Z.box[0] + Z.box[2]) / 2, rc = ax ? cz : cx, d = Math.sign(rc - zc);
-    const e = ax ? (d > 0 ? w[1] : w[3]) : (d > 0 ? w[0] : w[2]), far = ax ? (d > 0 ? Z.box[1] : Z.box[3]) : (d > 0 ? Z.box[0] : Z.box[2]);
-    const [x, z] = ax ? [cx, e] : [e, cz], [dx, dz] = ax ? [0, d] : [d, 0];
-    X.push({ name: `${Z.id}>${T.id} warp`, x, z, dx, dz, warp: true, lead: Math.min(1.5, Math.abs(e - far) - .2) });
+    X.push({ name: d > 0 ? `${w.a}>${w.b}` : `${w.b}>${w.a}`, x, z, dx, dz, lead: 1.5 });
   }
   // pictures: the canvas read back, 64x36 luma
   const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, px = new Uint8Array(W * H * 4), GW = 64, GH = 36, bx = W / GW, by = H / GH;
@@ -52,7 +44,7 @@ async function page(o) {
     cv.getContext('2d').putImageData(id, 0, 0); c2.getContext('2d').drawImage(cv, 0, 0, 320, 180); return c2.toDataURL('image/png'); };
   // the walk: placed at each point, one frame each; returns the index where it crosses (the frame not yet run)
   const path = (c, k, lead) => [c.x - c.dx * lead + c.dx * V * k * DT, c.z - c.dz * lead + c.dz * V * k * DT];
-  const crosses = (c, x, z) => { const wp = warpAt(x, z); if (c.warp) return !!wp; const nz = zoneAt(x + (wp ? wp[4] : 0), z + (wp ? wp[5] : 0)); return nz && nz.id !== dev.state().zone; };
+  const crosses = (c, x, z) => { const nz = zoneAt(x, z); return nz && nz.id !== dev.state().zone; };
   const pop = (c, cap) => {
     const yaw = yawOf(c.dx, c.dz), lead = Math.min(.6, c.lead); let [x, z] = path(c, 0, lead);
     dev.reset(x, z, yaw, 0); uTime.value = 0;
@@ -60,7 +52,7 @@ async function page(o) {
     const moved = () => Math.hypot(camera.position.x - x, camera.position.z - z) > .02; // the game put the body elsewhere: a step too tall, a solid
     let k = 0; for (; k < 200; k++) { [x, z] = path(c, k, lead); if (crosses(c, x, z)) break; PL.place(x, z, yaw, 0); tick(DT); if (moved()) return 'blocked'; }
     if (k === 200) return 'never crossed';
-    const from = dev.state(), y = B.floorH(x, z) + 1.62, nz = zoneAt(x + (c.warp ? warpAt(x, z)[4] : 0), z + (c.warp ? warpAt(x, z)[5] : 0));
+    const from = dev.state(), y = B.floorH(x, z) + 1.62, nz = zoneAt(x, z);
     const view = () => { dev.view(x, y, z, yaw, 0); return grab(); }, caps = [];
     const B0 = view(); if (cap) caps.push(['before', photo()]);
     // the cause split, before view with one mechanism already at the new zone's state, each put back after
@@ -71,7 +63,7 @@ async function page(o) {
       ls.forEach((l, i) => { const s = was[i]; Object.assign(l, { k: s.k, e: s.e, angle: s.a, distance: s.dist, intensity: s.i }); l.position.copy(s.p); l.target.position.copy(s.t); l.color.copy(s.c); l.shadow.needsUpdate = true; });
       B.emitters.forEach((e, i) => e.light = el[i]); SM.needsUpdate = true; return g; })();
     // the crossing frame, then standing still
-    PL.place(x, z, yaw, 0); tick(DT); if (!c.warp && moved()) return 'blocked'; const seq = [B0, grab()], ts = [-DT, 0]; if (cap) caps.push(['at', photo()]);
+    PL.place(x, z, yaw, 0); tick(DT); if (moved()) return 'blocked'; const seq = [B0, grab()], ts = [-DT, 0]; if (cap) caps.push(['at', photo()]);
     const at = { 12: '+0.2s', 30: '+0.5s', 60: '+1s' };
     for (let i = 1; i <= 60; i++) { tick(DT); seq.push(grab()); ts.push(i * DT); if (cap && at[i]) caps.push([at[i], photo()]); }
     for (let i = 1; i <= 45; i++) { tick(1 / 15); seq.push(grab()); ts.push(1 + i / 15); }
@@ -97,7 +89,7 @@ async function page(o) {
       const sky = S.skyNow, prog = r.info.programs.length, tex = r.info.memory.textures; counts.lamp = counts.sun = 0;
       PL.place(x, z, yaw, 0); const t = performance.now(); PL.frame(DT); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
       fr.push({ ms: performance.now() - t, lamp: counts.lamp, sun: counts.sun, sky: S.skyNow !== sky, prog: r.info.programs.length - prog, tex: r.info.memory.textures - tex });
-      const p = camera.position; if (Math.hypot(p.x - x, p.z - z) > 1) { off[0] += p.x - x; off[1] += p.z - z; } // warped
+      const p = camera.position; if (Math.hypot(p.x - x, p.z - z) > 1) { off[0] += p.x - x; off[1] += p.z - z; } // carried through a portal
     }
     return { fr, N };
   };
@@ -110,13 +102,12 @@ async function page(o) {
     const w = fr[wi] || {}, lampMaps = fr.slice(N).reduce((s, f) => s + f.lamp, 0);
     return { worst: +(ms[wi] || 0).toFixed(1), med: +med.toFixed(1), atN: +(ms[N] || 0).toFixed(1), wAt: wi - N, wLamp: w.lamp, wSun: w.sun, wSky: w.sky, wProg: w.prog, wTex: w.tex, first: +(fr[fi]?.ms || 0).toFixed(1), fAt: fi - N, lampMaps };
   };
-  // walking through: from up to 3 m before the edge to up to 3 m past it (short of a warp or a solid), one 1/60 s frame per step.
+  // walking through: from up to 3 m before the edge to up to 3 m past it (short of a solid), one 1/60 s frame per step.
   // step: the largest change between two frames of what you see (motion included; median: the walk's typical step from motion alone);
   // mood: the same from one fixed spot, the edge, drawn with each frame's state (look, lamps, sky, pools), so motion is left out;
-  // wash (passage mouths only): the most any frame's view from that spot is brighter than both end states there, pixel by pixel (a grey haze lifting dark parts).
+  // wash: the most any frame's view from that spot is brighter than both end states there, pixel by pixel (a grey haze lifting dark parts).
   const walkThrough = (c) => {
-    if (c.warp) return {};
-    const yaw = yawOf(c.dx, c.dz), ok = s => { const x = c.x + c.dx * s, z = c.z + c.dz * s; return !warpAt(x, z) && zoneAt(x, z) || Math.abs(s) < .4; };
+    const yaw = yawOf(c.dx, c.dz), ok = s => { const x = c.x + c.dx * s, z = c.z + c.dz * s; return zoneAt(x, z) || Math.abs(s) < .4; };
     let a = 0, b = 0; while (a < 3 && ok(-a - .1)) a += .1; while (b < 3 && ok(b + .1)) b += .1;
     const n = Math.floor((a + b) / (V * DT)), y = B.floorH(c.x, c.z) + 1.62; dev.reset(c.x - c.dx * a, c.z - c.dz * a, yaw, 0); uTime.value = 0;
     const G = [], Hs = [];
@@ -129,10 +120,10 @@ async function page(o) {
     const e0 = Hs[0], e1 = Hs[m];
     for (const h of Hs) { let s = 0; for (let i = 0; i < h.length; i++) s += Math.max(0, h[i] - Math.max(e0[i], e1[i])); wash = Math.max(wash, s / h.length); }
     steps.sort((p, q) => p - q);
-    return { wTot: +d(e0, e1).toFixed(2), wStep: +st.toFixed(2), wMed: +(steps[steps.length >> 1] || 0).toFixed(2), wMood: +mo.toFixed(2), wMoodAt: +moAt.toFixed(2), wCurve: o.curve ? Hs.map(h => +(h.reduce((p, q) => p + q, 0) / h.length).toFixed(1)) : undefined, wash: c.mouth ? +wash.toFixed(2) : null, wSpan: [+a.toFixed(1), +(m * V * DT - a).toFixed(1)] };
+    return { wTot: +d(e0, e1).toFixed(2), wStep: +st.toFixed(2), wMed: +(steps[steps.length >> 1] || 0).toFixed(2), wMood: +mo.toFixed(2), wMoodAt: +moAt.toFixed(2), wCurve: o.curve ? Hs.map(h => +(h.reduce((p, q) => p + q, 0) / h.length).toFixed(1)) : undefined, wash: +wash.toFixed(2), wSpan: [+a.toFixed(1), +(m * V * DT - a).toFixed(1)] };
   };
   const rows = [];
-  for (const c of X) { const p = pop(c, false); if (typeof p === 'string') { rows.push({ name: c.name, miss: p }); continue; } delete p.caps; rows.push({ name: c.name, warp: !!c.warp, ...p, ...walkThrough(c), ...hitch(c) }); }
+  for (const c of X) { const p = pop(c, false); if (typeof p === 'string') { rows.push({ name: c.name, miss: p }); continue; } delete p.caps; rows.push({ name: c.name, ...p, ...walkThrough(c), ...hitch(c) }); }
   SM.render = draw;
   rows.sort((a, b) => (b.abrupt || 0) - (a.abrupt || 0));
   const strips = rows.filter(r => !r.miss).slice(0, o.strips).map(row => ({ name: row.name, caps: pop(X.find(c => c.name === row.name), true).caps }));
@@ -150,11 +141,11 @@ if (arg('json')) writeFileSync(arg('json'), JSON.stringify(rows, null, 1));
 const pct = v => v === null ? '  -' : String(v).padStart(3);
 console.log(`transitions: ${R.n} crossings in ${R.secs} s${rows.length - ok.length ? `, ${rows.length - ok.length} not walkable: ${rows.filter(r => r.miss).map(r => `${r.name} (${r.miss})`).join(' ')}` : ''}`);
 console.log('crossing                 abrupt area@s     jump total settle | walk: step (median) mood wash | sky look lamps | ms: crossing frame, worst after (walk median) +frames: lamp/sun maps, sky, new programs/textures; first-run worst');
-for (const r of ok.slice(0, top)) console.log(`${r.name.padEnd(24)} ${String(r.abrupt).padStart(6)} ${String(r.area).padStart(3)}%@${r.abT.toFixed(2)} ${String(r.jump).padStart(6)} ${String(r.total).padStart(5)} ${String(r.settle).padStart(5)}s | ${r.warp ? '                     ' : `${String(r.wStep).padStart(5)} (${String(r.wMed).padStart(4)}) ${String(r.wMood).padStart(4)} ${r.wash === null ? '   -' : String(r.wash).padStart(4)}`} | ${pct(r.sky)} ${pct(r.look)} ${pct(r.lamps)}  | ${String(r.atN).padStart(5)} ${String(r.worst).padStart(5)} (${r.med}) +${r.wAt}: ${r.wLamp}/${r.wSun}${r.wSky ? ' sky' : ''}${r.wProg ? ` +${r.wProg}prog` : ''}${r.wTex ? ` +${r.wTex}tex` : ''}, ${r.lampMaps} lamp maps after; first ${r.first} +${r.fAt}`);
+for (const r of ok.slice(0, top)) console.log(`${r.name.padEnd(24)} ${String(r.abrupt).padStart(6)} ${String(r.area).padStart(3)}%@${r.abT.toFixed(2)} ${String(r.jump).padStart(6)} ${String(r.total).padStart(5)} ${String(r.settle).padStart(5)}s | ${String(r.wStep).padStart(5)} (${String(r.wMed).padStart(4)}) ${String(r.wMood).padStart(4)} ${r.wash === null ? '   -' : String(r.wash).padStart(4)} | ${pct(r.sky)} ${pct(r.look)} ${pct(r.lamps)}  | ${String(r.atN).padStart(5)} ${String(r.worst).padStart(5)} (${r.med}) +${r.wAt}: ${r.wLamp}/${r.wSun}${r.wSky ? ' sky' : ''}${r.wProg ? ` +${r.wProg}prog` : ''}${r.wTex ? ` +${r.wTex}tex` : ''}, ${r.lampMaps} lamp maps after; first ${r.first} +${r.fAt}`);
 const med = k => { const v = ok.map(r => r[k]).sort((a, b) => a - b); return v[v.length >> 1]; };
 console.log(`median crossing: abrupt ${med('abrupt')} total ${med('total')} settle ${med('settle')}s worst frame ${med('worst')} ms (walk median ${med('med')} ms)`);
-const wk = ok.filter(r => !r.warp && r.wMood !== undefined), mx = k => Math.max(...wk.map(r => r[k])), at = k => wk.find(r => r[k] === mx(k))?.name;
-console.log(`walking: largest mood step ${mx('wMood')} (${at('wMood')}), largest step ${mx('wStep')} (${at('wStep')}), largest wash at a passage mouth ${mx('wash')} (${at('wash')}); standing: largest abrupt ${Math.max(...ok.map(r => r.abrupt))}, ${ok.filter(r => r.settle > .6).length} of ${ok.length} settle over 0.6 s, warps' largest total ${Math.max(0, ...ok.filter(r => r.warp).map(r => r.total))}`);
+const wk = ok.filter(r => r.wMood !== undefined), mx = k => Math.max(...wk.map(r => r[k])), at = k => wk.find(r => r[k] === mx(k))?.name;
+console.log(`walking: largest mood step ${mx('wMood')} (${at('wMood')}), largest step ${mx('wStep')} (${at('wStep')}), largest wash ${mx('wash')} (${at('wash')}); standing: largest abrupt ${Math.max(...ok.map(r => r.abrupt))}, ${ok.filter(r => r.settle > .6).length} of ${ok.length} settle over 0.6 s`);
 if (R.strips?.length) {
   R.strips.forEach((s, i) => s.caps.forEach(([lab, url], j) => writeFileSync(`${out}/${i + 1}-${s.name.replace(/[^\w]+/g, '_')}-${j}-${lab.replace('+', 'p').replace('.', '_')}.png`, Buffer.from(url.split(',')[1], 'base64'))));
   console.log(`strips: ${out}`); }

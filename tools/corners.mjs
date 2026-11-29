@@ -13,7 +13,7 @@ const out = argv[0], port = arg('port', '8200'), size = arg('size', '400x250'), 
 if (!out || out.startsWith('--')) { console.error('usage: node tools/corners.mjs <outDir> [--port 8200] [--size 400x250] [--only zoneId,..] [--flag-only]'); process.exit(2); }
 mkdirSync(out, { recursive: true });
 if (!argv.includes('--flag-only')) {
-  const find = `(async () => { const { warps } = await import('/js/build.js');
+  const find = `(async () => {
     const C = dev.colliders.filter(c => c.length === 6 && c[4] > -1e3 && c[5] - c[4] >= 1.5 && Math.min(c[2] - c[0], c[3] - c[1]) >= .05), Z = Object.values(dev.zones).filter(z => z.box && z.box[0] > -500);
     const inside = (x, y, z, skip) => C.some(c => c !== skip && x > c[0] + 1e-3 && x < c[2] - 1e-3 && z > c[1] + 1e-3 && z < c[3] - 1e-3 && y > c[4] && y < c[5]);
     const seen = new Set(), views = [];
@@ -30,7 +30,7 @@ if (!argv.includes('--flag-only')) {
         let d = 1.4; // stand back 1.4 m on the diagonal, closer if something is in the way
         const clear = d => { for (let t = .02; t <= 1; t += .02) if (inside(ax + sx * d * t, y, bz + sz * d * t)) return false; return true; };
         while (d > .5 && !clear(d)) d -= .3;
-        if (d <= .5 || warps.some(w => ax + sx * d > w[0] && ax + sx * d < w[2] && bz + sz * d > w[1] && bz + sz * d < w[3])) continue; // standing in a warp would photograph its twin
+        if (d <= .5) continue;
         const x = ax + sx * d, z = bz + sz * d, yaw = Math.atan2(sx, sz).toFixed(4), name = zone.id + '_' + ax.toFixed(2) + '_' + bz.toFixed(2) + '_' + (sx > 0 ? 'E' : 'W') + (sz > 0 ? 'S' : 'N');
         for (const [tag, pitch] of [['lo', -.4], ['hi', .45]]) views.push({ name: name + '_' + tag, hash: [x.toFixed(3), z.toFixed(3), yaw, pitch].join() });
       } }

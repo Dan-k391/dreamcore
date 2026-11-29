@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { dry, zones, defZone } from '../core.js';
 import { M, P } from '../mat.js';
-import { add, block, box, solid, round, flats, slab, lit, put, RoundedBoxGeometry } from '../build.js';
+import { add, block, box, solid, round, flats, slab, lit, put, portal, via, doors, RoundedBoxGeometry } from '../build.js';
 import { door, railing, signPost, bin } from '../props/metalwork.js';
 import { mallBench } from '../props/garden.js';
 import { steps } from '../props/structure.js';
@@ -17,7 +17,7 @@ const ceilY = zc => YC + Math.sqrt(R * R - (zc - ZC) ** 2);
 const TW = 4.1, TC = (ZF + .2 + ZE - .1) / 2, TS = .95; // tunnel: width, centre line, springing
 const PI = Math.PI, DOOR = 702; // the entry doorway's centre on the back wall
 
-defZone('mT', { music: 'metro', ...dry, amb: { hum: .4, vent: .4, ventF: 220, rumble: 1 }, sky: 'night', grp: 'q', k: .8, exp: .3, fog: [.012, .011, .009, .004], bloom: .34, wet: .3, hum: .4, box: [692, -604.7, 748, -593.6], probe: [718, 1.6, -598], env: [[700, 0, -604.4], [740, 3.3, -595.5]] });
+defZone('mT', { music: 'metro', ...dry, amb: { hum: .4, vent: .4, ventF: 220, rumble: 1 }, sky: 'night', grp: 'q', k: .8, exp: .3, fog: [.012, .011, .009, .004], bloom: .34, wet: .3, hum: .4, box: [692, -604.7, 748, -593.7], probe: [718, 1.6, -598], env: [[700, 0, -604.4], [740, 3.3, -595.5]] });
 {
   const z = zones.mT, rb = (w, h, d, r, s = 2) => new RoundedBoxGeometry(w, h, d, s, r);
   const A = (m, g, own) => add(m, g, own);
@@ -69,10 +69,13 @@ defZone('mT', { music: 'metro', ...dry, amb: { hum: .4, vent: .4, ventF: 220, ru
       box(Void, cl - .15, YB, TC - TW / 2, cl + .15, TS + TW / 2, TC + TW / 2);
     }
   }
-  { // the doorway's recess: 1.5 m deep, dark, open at its far end onto the passage from the hotel
+  { // the doorway's recess: 1.5 m deep, dark, its far end the hotel hallway's open room door 45.6
     const D = M(z, 'concreteWall', { color: 0x4a443c, dirt: .6 });
     box(D, DOOR - .8, 0, ZW + .3, DOOR - .5, 2.4, ZW + 1.8); box(D, DOOR + .5, 0, ZW + .3, DOOR + .8, 2.4, ZW + 1.8); box(D, DOOR - .5, 2.24, ZW + .3, DOOR + .5, 2.4, ZW + 1.8);
-    box(D, DOOR - .5, -.1, ZW + .3, DOOR + .5, 0, ZW + 1.8); // open at its far end onto the hotel's passage (zones/passages.js)
+    box(D, DOOR - .5, -.1, ZW + .3, DOOR + .5, 0, ZW + 1.8);
+    // a portal from the hotel door's frame middle (x 5.05) to the recess's far end, turned a quarter; the door's copy stands open into the recess (as the laundromat's)
+    const d = doors.find(d => d.zone === zones.hT && d.at[1] === 45.6), [h] = portal([5.05, 0, 45.6, -PI / 2], [DOOR, 0, ZW + 1.8, PI], 1, 2.24, d);
+    h.to.door = door(z, ...via(h, 5.05, 0, 45.6, PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d }); d.u = d.to = 1; d.set(1, -1);
     door(z, DOOR, 0, ZW + .073, PI, { leaf: false, frame: 0x2f5a6a }); // its face 2 mm proud of the tiles
   }
 

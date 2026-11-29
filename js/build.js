@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry as RoundedBox } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { renderer, scene, camera, V, H, inR, zones } from './core.js';
 import generatedSeen from './seen.js';
-import { seaMat, noCast, voidMat, aisle } from './mat.js';
+import { seaMat, noCast } from './mat.js';
 
 // ---------- level builder: boxes and cut-out wall slabs with world-space UVs, merged into one mesh per material ----------
 // Solids, everything the player and loose bodies collide with: [x1, z1, x2, z2, y1, y2] is an upright box. A 7th entry makes it
@@ -27,9 +27,9 @@ const loose = []; // loose balls, moved by physics.js: { mesh (a Mesh, or an Ins
 // slope (follows a sloping floor), pour (settle this many steps at load), seen (zone ids it is drawn from), cap (top speed, m/s; 7 if not given) }
 const flats = []; // [x1, z1, x2, z2, (x, z) => height]: floors that are not at 0, pools included (each pool place registers its own). A later one overrides an earlier one
 const seeThrough = [], skyOnly = { hill: [], dusk: [], night: [] }; // things the AO pass must skip; things only one sky has
-const warps = []; // [x1, z1, x2, z2, dx, dz]: standing in the rectangle moves you by the offset
 const pools = []; // each pool, registered by its place, made into water by water.js: x1, z1, x2, z2, floor height, zone, zones it is drawn from, scattered light
 const onSun = []; // f(sun): run once the sun exists, for things built before it that use its shadow map
+const spots = []; // [sky, x1, z1, x2, z2, at, r]: while the eye is in the rectangle, sky's sun shadow map covers at/r (as skies in sky.js) instead of the sky's own ground
 const ladders = []; // [x1, z1, x2, z2, dx, dz, top]: a ladder's zone, the way up it (unit, toward the deck) and the deck's height; moving that way climbs, the other way descends
 const rings = []; // floating rings: bob on the water (see frame)
 // Portals: two openings joined as if they were one doorway (docs/building.md, Portals). portal(a, b, w, h) with a, b = [x, y, z, ry]: the
@@ -81,26 +81,6 @@ function flight(mat, x1, z1, x2, z2, axis, up, y0, n, rise = .25, base = y0 - .2
   const a1 = axis === 'x' ? x1 : z1, run = ((axis === 'x' ? x2 : z2) - a1) / n, nth = a => { const i = Math.max(0, Math.min(n - 1, Math.floor((a - a1) / run))); return up > 0 ? i : n - 1 - i; };
   for (let i = 0; i < n; i++) { const a = a1 + run * i, y = y0 + rise * (nth(a + run / 2) + 1); axis === 'x' ? block(mat, a, base, z1, a + run, y, z2) : block(mat, x1, base, a, x2, y, a + run); }
   flats.push([x1, z1, x2, z2, (x, z) => y0 + rise * (nth(axis === 'x' ? x : z) + 1)]);
-}
-// A dark passage with aisle lights along the floor, built twice: once here and once at its twin's place. Walking into the
-// closed half of either puts you at the same spot in the other, whose open end leads somewhere else entirely. Both look
-// the same and the dark hides the far ends, so the move can't be seen.
-// t: the depth of the twin place's wall the twin's open end runs into; the twin stops at that wall's back face, so the doorway's
-// reveal, soffit and floor are the place's own faces, not the passage's lying in the same planes.
-function passage(x1, z1, x2, z2, lo, dx, dz, sky, t = 0) {
-  const X = x2 - x1 > z2 - z1;
-  for (const c of [0, 1]) {
-    const ox = c * dx, oz = c * dz, [a1, b1, a2, b2] = X ? [x1 + ox, z1 + oz, x2 + ox, z2 + oz] : [z1 + oz, x1 + ox, z2 + oz, x2 + ox], mid = (a1 + a2) / 2, high = lo === !c; // high: closed at its high end
-    const B = (m, p1, y1, q1, p2, y2, q2) => X ? box(m, p1, y1, q1, p2, y2, q2) : box(m, q1, y1, p1, q2, y2, p2);
-    const e1 = high && c ? a1 + t : a1, e2 = high || !c ? a2 : a2 - t; // the walls' ends: the open end trimmed for the twin
-    B(voidMat, e1, -.2, b1, e2, 0, b2); B(voidMat, e1, 2.4, b1, e2, 2.6, b2); B(voidMat, e1, 0, b1 - .3, e2, 2.4, b1); B(voidMat, e1, 0, b2, e2, 2.4, b2 + .3);
-    B(voidMat, high ? a2 : a1 - .3, 0, b1 - .3, high ? a2 + .3 : a1, 2.6, b2 + .3);
-    for (let a = a1 + .5; a < e2; a++) if (a > e1) for (const b of [b1 + .08, b2 - .08]) B(aisle, a - .03, 0, b - .03, a + .03, .012, b + .03);
-    // the warps: two 0.32 m strips meeting at the middle (more than a body moves in one frame, 6 m/s for the 0.05 s frame cap), so both ends of each
-    // move stay more than lights.js's BAND from both mouths (it asserts so); each lands just outside the other, so turning round there does not jump back
-    const L = mid, [h1, h2] = high ? [L, L + .32] : [L - .32, L], s = c ? -1 : 1;
-    warps.push(X ? [h1, b1, h2, b2, s * dx, s * dz] : [b1, h1, b2, h2, s * dx, s * dz]);
-  }
 }
 // Wall slab with shapes cut out of it. axis 'x': runs a1..a2 along x, occupying z = at..at+depth; axis 'z': the same along z.
 // cuts: ['arch', centre, width, top] (niche rising from the floor), ['pill', centre, width, y, height], ['round', centre, diameter, y]
@@ -172,7 +152,7 @@ let sea;
 // zones seen.js says can be seen from where it stands: places behind walls further down a view cost nothing. A zone not in seen.js
 // (a new place, until tools/pvs.mjs is run again) stays on layer 0, always drawn; a camera outside every listed zone draws all.
 // Shadow cameras always draw everything; a cube camera (a zone's ambient bake) draws what seen.js says its probe's zone sees.
-// Only 31 bits: zones seen from exactly the same zones (a place and its passage, say) share one, which culls exactly as well; past
+// Only 31 bits: zones seen from exactly the same zones (two rooms seen only from each other, say) share one, which culls exactly as well; past
 // 31 such groups the two whose viewers differ least are merged, so a few zones are drawn from a little further, never from everywhere.
 // This optional study is fully enclosed: it sees only itself. Feed it through the same
 // layer allocator (including the 31-bit limit), without modifying generated PVS data
@@ -244,4 +224,4 @@ function merge() { // once every place is built (level.js)
   };
 }
 
-export { keyOf, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, warps, pools, onSun, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, passage, slab, room, wall, fixture, tube, lit, put, spot, solidAt, floorH, sea, merge, maskAt, RoundedBoxGeometry, floorAt };
+export { keyOf, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, tube, lit, put, spot, solidAt, floorH, sea, merge, maskAt, RoundedBoxGeometry, floorAt };

@@ -44,7 +44,7 @@ async function page(job) {
   if (job.pairs) { const ids = Object.keys(Z).filter(id => 'music' in Z[id]), seen = new Set(), pairs = [];
     const touch = (a, b, e = .3) => a[0] <= b[2] + e && b[0] <= a[2] + e && a[1] <= b[3] + e && b[1] <= a[3] + e;
     for (const a of ids) for (const b of ids) { const A = Z[a].music, B = Z[b].music, key = [A, B].sort().join('|');
-      const warp = /^t\d$/.test(a) && b === 'u' + a.slice(1); if (A && B && A !== B && a < b && (touch(Z[a].box, Z[b].box) || warp) && !seen.has(key)) { seen.add(key); pairs.push([a, b]); } }
+      if (A && B && A !== B && a < b && touch(Z[a].box, Z[b].box) && !seen.has(key)) { seen.add(key); pairs.push([a, b]); } }
     out.pairs = []; for (const [a, b, jit] of [...pairs, ['bA', 'pH', 1]]) { // the last row: stepping back and forth in a doorway, 8 crossings in 6 s
       const st = [[0, Z[a]], [20, Z[b]]], seq = jit ? [[0, Z.bA], [20, Z.pH], [21, Z.bA], [22, Z.pH], [22.5, Z.bA], [24, Z.pH], [25, Z.bA], [26, Z.pH]] : st;
       const r = await R(seq, 40), law = await R(seq, 40, { tap: true }), L = law.buf.getChannelData(0);
@@ -73,7 +73,7 @@ if (only.some(k => k !== 'wav')) { const r = run(page, { ...job, wav: undefined 
   if (r.pairs) { console.log('crossfades (zone a until 20 s, then b; law = largest |dB| of the summed power of the fade gains; bump/dip = 3 s level beyond both sides; jump = largest sample step in the fade vs elsewhere; out% in the overlap vs each alone)'); table(r.pairs); } }
 if (wav) { mkdirSync(wav, { recursive: true }); // with room tone, as you would hear it (before the master compressor)
   const places = [['backrooms', 'bA'], ['poolhall', 'pH'], ['arcade', 'pC'], ['gallery', 'pG'], ['nighthall', 'pN'], ['vault', 'pV'], ['hotel', 'hT'], ['mall', 'mL'], ['softplay', 'sP'], ['cinema', 'cN'],
-    ['parking', 'pK'], ['field', 'fD'], ['carpark-night', 'nL'], ['terrace', 'sK'], ['laundromat', 'lW'], ['metro', 'mT'], ['glasshouse', 'gH'], ['passage', 't1']].map(([n, z]) => [n, [[0, z]], 40]);
+    ['parking', 'pK'], ['field', 'fD'], ['carpark-night', 'nL'], ['terrace', 'sK'], ['laundromat', 'lW'], ['metro', 'mT'], ['glasshouse', 'gH']].map(([n, z]) => [n, [[0, z]], 40]);
   const moves = [['x-backrooms-poolhall', [[0, 'bA'], [15, 'pH']], 35], ['x-poolhall-arcade-nighthall', [[0, 'pH'], [12, 'pC'], [26, 'pN']], 42], ['x-backrooms-gallery-vault', [[0, 'bC'], [12, 'pG'], [26, 'pV']], 42],
     ['x-hotel-mall-softplay', [[0, 'hT'], [12, 'mL'], [26, 'sP']], 42], ['x-hotel-cinema', [[0, 'hT'], [15, 'cN']], 32], ['x-hotel-field', [[0, 'hT'], [12, 'fD']], 32],
     ['x-laundromat-outside', [[0, 'lW'], [15, 'lX']], 32], ['x-doorway-back-and-forth', [[0, 'bA'], [12, 'pH'], [14, 'bA'], [15.5, 'pH'], [17, 'bA'], [20, 'pH'], [21, 'bA']], 34]];

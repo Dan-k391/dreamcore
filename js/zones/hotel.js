@@ -3,33 +3,11 @@ import * as THREE from 'three';
 import { dry, zones, defZone } from '../core.js';
 import { hotelTex } from '../tex.js';
 import { dirt, P, M, sign, voidMat } from '../mat.js';
-import { add, block, box, solid, round, turned, put, spot, solidAt, portal, via, lit, flats, RoundedBoxGeometry } from '../build.js';
+import { add, block, box, solid, round, put, solidAt, portal, via, lit, flats, RoundedBoxGeometry } from '../build.js';
 import { door } from '../props/metalwork.js';
 import { sconce, opalPanel, volume } from '../props/lights.js';
 import { mallBench, pottedPlant } from '../props/garden.js';
 import { skirting } from '../props/structure.js';
-
-// A door leaf standing open in a frame placed by door(z, x, 0, zc, ry): hinged on the frame's -x jamb, swung `by` radians toward the frame's front.
-// The shut leaves' own materials (door() in props/metalwork.js); K the dark keyway, Br the viewer.
-function openLeaf(z, x, zc, ry, by, K, Br, y = 0) {
-  const Lf = M(z, 'veneer', { swap: 1 }), St = M(z, 'brushedSteel');
-  const at = g => put(g.rotateY(-by).translate(-.5095, 0, -.0295), x, y, zc, ry); // the leaf is built hinge at 0, along +x, its push face at -z
-  const lt = .045, mz = -.0295, cx = .9625;
-  add(Lf, at(new RoundedBoxGeometry(1.026, 2.228, lt, 2, .004).translate(.5095, 1.12, mz)));
-  add(St, at(new THREE.BoxGeometry(.0025, .235, .024).translate(1.0232, 1.05, mz))); // lock face plate on the leaf edge
-  for (const sd of [1, -1]) { const fz = mz + sd * lt / 2; // lever handles on roses both sides, a cylinder escutcheon below
-    add(St, at(new THREE.CylinderGeometry(.026, .0265, .009, 24).rotateX(Math.PI / 2).translate(cx, 1.05, fz + sd * .0045)));
-    add(St, at(new THREE.CylinderGeometry(.0095, .0095, .056, 16).rotateX(Math.PI / 2).translate(cx, 1.05, fz + sd * .034)));
-    add(St, at(new RoundedBoxGeometry(.13, .02, .022, 2, .007).translate(cx - .055, 1.05, fz + sd * .062)));
-    add(St, at(new RoundedBoxGeometry(.02, .02, .04, 2, .007).translate(cx - .11, 1.05, fz + sd * .047)));
-    add(St, at(new THREE.CylinderGeometry(.021, .023, .007, 20).rotateX(Math.PI / 2).translate(cx, .978, fz + sd * .0035)));
-    add(K, at(new THREE.BoxGeometry(.004, .016, .001).translate(cx, .978, fz + sd * .0075))); // its keyway
-  }
-  add(St, at(new THREE.BoxGeometry(.926, .25, .0012).translate(.5095, .14, mz - lt / 2 - .0006))); // kick plate on the push face
-  add(Br, at(new THREE.LatheGeometry([[0, .009], [.009, .009], [.011, .007], [.0115, .003], [.0115, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 24).rotateX(-Math.PI / 2).translate(.5095, 1.52, mz - lt / 2))); // the door viewer
-  const c = Math.cos(by), s = Math.sin(by), [a, b] = spot(x, zc, ry, -.5095 + .5095 * c - mz * s, -.0295 + .5095 * s + mz * c);
-  turned(a, b, .513, .023, ry - by, y, y + 2.24); // the leaf is solid where it stands
-}
 
 // Engraved lettering (room numbers, row letters): one canvas atlas and one material a zone, a cell per text. Returns (i, w, h) => the
 // i-th cell as a plane (w:h = 2:1) to add() with its own UVs, laid a hair proud of the plate it sits on.
@@ -60,7 +38,7 @@ const LINK = { 1: [27.6, 31.2, 38.4], '-1': [27.6] }; // west 27.6 and east 27.6
   const z = zones.hT, h = 2.8, C = P(z, { map: hotelTex.map, normalMap: hotelTex.normalMap, ...dirt });
   const W = M(z, 'damask', { color: 0xe0cba0 }), Pl = M(z, 'plaster', { color: 0xe9dcc0 }), Wd = M(z, 'hardwood', { color: 0x6a4030, swap: 1 });
   const Rl = M(z, 'gelcoat', { color: 0x4a2c1e, wear: 0, roughness: .3, macro: .05 }), Br = M(z, 'brass', { roughness: .3, dirt: .6 }), K = P(z, { color: 0x050403, roughness: 1 });
-  const OPEN = [42, 45.6, 49], LEAF = 1.5, GATE = { 1: 34.8, '-1': 38.4 }; // the room doors standing open on the passages to the far-off places (zones/passages.js), and how far; GATE: the west and east doors open on the vestibule
+  const OPEN = [42, 45.6, 49], GATE = { 1: 34.8, '-1': 38.4 }; // OPEN: the room doors standing open onto the laundromat, the metro and the glasshouse (each a portal, declared there with the door's copy); GATE: the west and east doors open on the vestibule
   const nums = [], txt = lettering(z, Array.from({ length: 13 }, (_, i) => String(301 + i)));
   box(C, 2.2, -.2, 21.4, 5.4, 0, 51.6); box(Pl, 2.2, h, 21.4, 5.4, h + .2, 51.6); box(W, 2.6, 2.4, 51.55, 5, h, 51.75); // the north end: a 2 x 2.4 m doorway straight onto the field (a portal, zones/field.js), the plane at its back face
   for (const [a, b] of [[2.6, 2.8], [4.8, 5]]) box(W, a, 0, 51.55, b, 2.4, 51.75); box(Wd, 2.8, -.2, 51.55, 4.8, .012, 51.75); // its jambs, and a hardwood sill in the reveal
@@ -76,16 +54,12 @@ const LINK = { 1: [27.6, 31.2, 38.4], '-1': [27.6] }; // west 27.6 and east 27.6
     for (const [c, isDoor] of ops) { // the wall round each 1.0 x 2.24 m opening; a room door's opening is shut by its leaf and a dark backing
       box(W, x1, 0, z0, x2, h, c - .5); box(W, x1, 2.24, c - .5, x2, h, c + .5); z0 = c + .5;
       if (isDoor && LINK[k].includes(c)) { later.push([k * c, f - k * .05, c, -ry]); plate(c); continue; } // onto the gallery or the lobby: turned round as the vestibule's, built after the loop (the vestibule's two stay doors[0] and [1])
-      const open = isDoor && k < 0 && OPEN.includes(c), gate = isDoor && (GATE[k] === c || k < 0 && c === 24), shut = isDoor && !open && !gate; // gate: open on the vestibule (below), its leaf swung in there
+      const gate = isDoor && (GATE[k] === c || k < 0 && (c === 24 || OPEN.includes(c))), shut = isDoor && !gate; // gate: a portal door (on the vestibule below, the baths, or a far-off place), its leaf swung in there
       if (shut) { solid(x1, 0, c - .5, x2, 2.24, c + .5); block(K, k > 0 ? x1 : x2 - .2, 0, c - .5, k > 0 ? x1 + .2 : x2, 2.24, c + .5); }
       // an open door's frame is turned round so its hinge jamb is the north one: the leaf then stands where the hallway, walked from the
       // south as you come in, looks through the opening (hinged on the south, it hid behind that jamb)
-      if (gate) { const d = door(z, f - k * .05, 0, c, -ry, { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4 }); if (GATE[k] === c) gates[k] = d; } // turned round (hinged north); double-acting, it swings away from whoever opens it, its copy in the vestibule (below) with it; east door 24's copy is in the baths' passage (zones/baths.js, found in build.js's doors)
-      else door(z, f - k * .05, 0, c, open ? -ry : ry, shut ? { leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4 } : { leaf: false, frame: 0xd8ccb4 });
-      if (open) { // the leaf on the frame's knuckles, swung into the passage along its north side; the wall's back lined dark (the warm light from beyond is the passage's: zones/passages.js)
-        openLeaf(z, f - k * .05, c, -ry, LEAF, K, Br);
-        for (const [a1, a2, y1] of [[c - .7, c - .5, 0], [c + .5, c + .7, 0], [c - .5, c + .5, 2.24]]) block(voidMat, x2, y1, a1, x2 + .02, 2.4, a2);
-      }
+      if (gate) { const d = door(z, f - k * .05, 0, c, -ry, { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4 }); if (GATE[k] === c) gates[k] = d; } // turned round (hinged north); double-acting, it swings away from whoever opens it, its copy in the vestibule (below) with it; east door 24's copy is in the baths' passage (zones/baths.js, found in build.js's doors), the OPEN doors' in the far places
+      else door(z, f - k * .05, 0, c, ry, shut ? { leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4 } : { leaf: false, frame: 0xd8ccb4 });
       if (shut) add(Br, put(new THREE.LatheGeometry([[0, .009], [.009, .009], [.011, .007], [.0115, .003], [.0115, 0]].map(([r, y]) => new THREE.Vector2(r, y)), 24).rotateX(Math.PI / 2).translate(0, 1.52, -.05 + .0225), f, 0, c, ry)); // the door viewer
       if (shut) add(K, put(new THREE.CircleGeometry(.005, 16).translate(0, 1.52, -.05 + .0225 + .0092), f, 0, c, ry));
       if (isDoor) plate(c);

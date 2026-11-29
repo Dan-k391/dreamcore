@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { renderer, scene, camera, V, zones, inR } from './core.js';
 import { seaMat, noCast, FT, FA, bakingU } from './mat.js';
-import { emitters, loose, rings, colliders, floorH, flats, warps, ends, side, across, carry, live, gap } from './build.js';
+import { emitters, loose, rings, colliders, floorH, flats, ends, side, across, carry, live, gap } from './build.js';
 import { setSky } from './sky.js';
 import { ponds } from './water.js';
 import { libBaked } from './level.js';
@@ -86,7 +86,7 @@ const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType 
 const cubeCam = new THREE.CubeCamera(.1, 5000, cubeRT);
 const pmrem = new THREE.PMREMGenerator(renderer);
 function bake(z, mats = z.mats, k = z.k) {
-  setSky(z.sky || 'day');
+  setSky(z.sky || 'day', z.probe);
   if (z.id) { relight(z.probe, z, 1); relight(z.probe, z, 1); } // bring the lamps to this zone: first call assigns, second switches on
   cubeCam.position.copy(z.probe); cubeCam.update(renderer, scene);
   const env = pmrem.fromCubemap(cubeRT.texture).texture;
@@ -371,9 +371,6 @@ const BAND = 2.5, openings = []; // BAND: metres either side of an opening over 
   }
   for (const z of zl) z.openings = openings.filter(o => o.p === z || o.q === z);
   performance.measure('load: openings', { start: t0 }); // half a second when every sample scanned every solid (tools/test.mjs)
-  // the band must end before any passage warp and where it lands: there both twins must show the passage's own mood, or the move would show
-  console.assert(openings.every(o => warps.every(w => [0, 1].every(c => { const [x1, x2, z1, z2] = o.ax ? [o.lo, o.hi, o.at, o.at] : [o.at, o.at, o.lo, o.hi];
-    return Math.max(w[0] + c * w[4] - x2, x1 - w[2] - c * w[4], w[1] + c * w[5] - z2, z1 - w[3] - c * w[5]) > BAND; }))), 'a passage warp or its landing lies within an opening band');
   for (const [i, e] of ends.entries()) { const j = ends.indexOf(e.to); if (j >= 0 && j < i) continue; const o = { p: e.zone, q: e.to.zone, e: [e, e.to] }; o.p.openings.push(o); if (o.q !== o.p) o.q.openings.push(o); } // portals (build.js): an opening each pair
 }
 const agJob = agRows ? ambientGrid() : null; // workers work them out while the GPU compiles
@@ -388,7 +385,7 @@ if (agJob) { const t0 = performance.now(), res = await agJob.done; performance.m
   for (const r of res) for (const g of r.grids) { const t = new THREE.DataTexture(g.out, AW, g.rows, THREE.RGBAFormat, THREE.HalfFloatType); renderer.copyTextureToTexture(t, fixRT.texture, null, new THREE.Vector2(0, fixH + g.y0)); t.dispose(); } } // the grids under the fixtures' maps
 bake({ probe: V(-200, 3, -12) }, [seaMat], 1); bakingU.value = 1;
 for (let pass = 0; pass < 2; pass++) for (const z of Object.values(zones)) { // second pass picks up the first bounce, including through doorways
-  if (z.mats.length) bake(z); // the dark passages have nothing to light
+  if (z.mats.length) bake(z); // a zone with nothing of its own has nothing to light
   if (pass && z.mats.length) for (const w of ponds) w.drawPlan(z); // each pool's plan, the part in this room
 }
 bakingU.value = 0; env0.dispose(); performance.mark('load: zones baked'); // every material has its bake's now
