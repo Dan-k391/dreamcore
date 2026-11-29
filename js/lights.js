@@ -34,7 +34,7 @@ function weights(x, z, zone, open) { // open(e): count the portal end e as open 
   let sum = 0; for (const v of r.values()) sum += v;
   return [...r].map(([q, v]) => [q, v / sum]);
 }
-const frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _s = new THREE.Sphere();
+const frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _s = new THREE.Sphere(), _d = new THREE.Vector3();
 function view(zone) { // the zone ids that may be seen from `zone`, and (.near) those of them seen directly, not through a portal; null: any (a zone seen.js does not list is drawn from everywhere)
   if (!seen[zone.id]) return null; const v = new Set([zone.id, ...seen[zone.id]]); v.near = new Set(v);
   for (let hop = 0; hop < 3; hop++) for (const e of ends) { const q = e.to.zone?.id; if (live(e) && e.zone && v.has(e.zone.id) && q && !v.has(q)) { if (!seen[q]) return null; v.add(q); seen[q].forEach(c => v.add(c)); } }
@@ -44,7 +44,10 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
   // a door you have opened counts as open from the press (its latch and swing take time; the room is not yet seen), and so does a shut one
   // within 3 m of where you will be: its room is ranked as it will be once open, so the lamps it takes while unseen are the ones it keeps
   const near = (e, q, r) => { const d = side(e, q.x, q.z); return d >= 0 && Math.hypot(d, Math.max(0, Math.abs(across(e, q.x, q.z)) - e.w / 2)) < r; };
-  const open = e => e.door && ((e.door.of || e.door).to || near(e, ahead || pos, 3) && !ahead?.through);
+  // (for the handicap below, only in front of the eye: one beside or behind you is not where you are going. West door 24, onto the courts, shut behind
+  // you at the baths' east 24 opposite, kept its porch lamp wanted, and the lamp it put out was still fading as east 24 opened)
+  camera.getWorldDirection(_d); const fore = (e, q) => (e.p.x - q.x) * _d.x + (e.p.z - q.z) * _d.z > 0;
+  const open = e => e.door && ((e.door.of || e.door).to || near(e, ahead || pos, 3) && fore(e, ahead || pos) && !ahead?.through);
   const gw = {}; for (const [z, v] of wts ? weights(pos.x, pos.z, zone, open) : [[zone, 1]]) gw[z.grp] = (gw[z.grp] || 0) + v; // a fixture's group gives up its 8 m handicap as you near it
   // in play (wts given), a fixture in front of a portal's far end is also as near as it is from your place taken through that portal: an open one within 30 m
   // of its opening, and on through up to two more beyond by the same rule (the lift lobby seen from the vestibule across the hallway); a shut one within 3 m

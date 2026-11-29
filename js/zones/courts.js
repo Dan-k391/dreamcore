@@ -1,14 +1,14 @@
 // The floodlit courts: an empty outdoor sports ground just after sunset. Two hard tennis courts side by side and a basketball half
 // court on deep green and blue acrylic, behind 3.6 m chain-link (mat.js mesh: wires worked out per pixel, no texture) on galvanised
 // posts, under four 12 m floodlight masts whose eight warm projectors throw overlapping pools on the courts; darkness between and
-// beyond. A low clubhouse in the south-east corner: a porch with one lamp, a lit blind, a bench, a vending machine; its doorway (shut,
-// linked to nothing yet) at x 1423.5, z -1434, facing +z. Outside: an asphalt margin, a hedge, grass, a path north from the shut gate
+// beyond. A low clubhouse in the south-east corner: a porch with one lamp, a lit blind, a bench, a vending machine; its doorway (the hotel
+// hallway's west room door 24, a portal) at x 1423.5, z -1434, facing +z. Outside: an asphalt margin, a hedge, grass, a path north from the shut gate
 // with a row of small lamps, two dark tree lines against the last glow (west), thin clouds, the first stars (sky 'courts').
 // Ground far out at x 1380, z -1440 (local x 0..56, z 0..40 from there).
 import * as THREE from 'three';
 import { scene, V, zones, defZone } from '../core.js';
 import { M, P, paintedBall, noCast } from '../mat.js';
-import { seeThrough, skyOnly, loose, add, block, box, solid, round, lit, fixture, put, RoundedBoxGeometry } from '../build.js';
+import { seeThrough, skyOnly, portal, via, doors, loose, add, block, box, solid, round, lit, fixture, put, RoundedBoxGeometry } from '../build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drain, door, bin } from '../props/metalwork.js';
 import { parkBench, mallBench } from '../props/garden.js';
@@ -202,10 +202,14 @@ parkBench(z, X0 + 17.75, 0, Z0 + 27, -PI / 2); parkBench(z, X0 + 17.75, 0, Z0 + 
 // ---------- the clubhouse: a low rendered block, flat roof over a porch, the doorway, a lit blind, a lamp, a vending machine ----------
 { const y0 = .15, top = 3.0, fz = 6; // the porch's floor height, the eaves, the front wall's outer face
   B(Cf, 38.6, -.01, fz, 53.4, y0, 8.6); B(Cf, 38.6, -.01, 8.6, 53.4, y0 / 2, 8.9); // the porch slab, a half step at its edge
-  B(Cw, 39, -.01, .3, 53, top, fz - .36); // the building's body behind its front wall (a later job links the door)
+  B(Cw, 39, -.01, .3, 53, top, fz - .36); // the building's body behind its front wall (the door is a portal to the hotel)
   const wl = (x1, x2, y1, y2) => B(Cw, x1, y1, fz - .36, x2, y2, fz); wl(39, 43, y0, top); wl(44, 46, y0, top); wl(48.6, 53, y0, top); wl(43, 44, y0 + 2.24, top); wl(46, 48.6, y0, .94); wl(46, 48.6, 2.2, top);
   B(Cn, 38.98, -.01, .28, 43, y0 + .25, fz + .02); B(Cn, 44, -.01, .28, 53.02, y0 + .25, fz + .02); // a plinth course, 2 cm proud, either side of the door
-  door(z, X0 + 43.5, y0, Z0 + fz - .065, 0, { frame: 0xd8cfbc, color: 0x2a4a3a }); // the place's doorway: shut, facing +z onto the porch (a later job links it)
+  // the doorway is the hotel hallway's west room door 24 (zones/hotel.js, found in build.js's doors): a portal from that frame's middle (x 2.55) to this
+  // wall's back face, 15 cm up (the porch); the door's copy stands in the reveal (one leaf in both spaces, docs/building.md, Portals), a plain frame cased round this face
+  B(Cf, 43, -.01, fz - .36, 44, y0, fz); door(z, X0 + 43.5, y0, Z0 + fz - .065, 0, { leaf: false, pivot: true, frame: 0xd8cfbc }); // the reveal's floor at the porch's height, the door's frame
+  { const d = doors.find(d => d.zone === zones.hT && d.at[0] < 4 && d.at[1] === 24), [h] = portal([2.55, 0, 24, PI / 2], [X0 + 43.5, y0, Z0 + fz - .36, 0], 1, 2.24, d);
+    h.to.door = door(z, ...via(h, 2.55, 0, 24, -PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d }); d.u = d.to = 1; d.set(1, -1); }
   // the window: a frame, glass, a blind lit from inside
   const Fr = M(z, 'paintedSteel', { color: 0xe4ddcc, roughness: .4 }); for (const [x1, y1, x2, y2] of [[46, 1, 48.6, 1.05], [46, 2.15, 48.6, 2.2], [46, 1, 46.05, 2.2], [48.55, 1, 48.6, 2.2], [47.28, 1.05, 47.32, 2.15]]) K(Fr, x1, y1, fz - .2, x2, y2, fz - .14);
   K(Cn, 45.95, .94, fz - .36, 48.65, 1.0, fz + .06); A(Gl, new THREE.PlaneGeometry(2.5, 1.1).translate(47.3, 1.6, fz - .17));

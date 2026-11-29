@@ -38,7 +38,7 @@ const LINK = { 1: [27.6, 31.2, 38.4], '-1': [27.6] }; // west 27.6 and east 27.6
   const z = zones.hT, h = 2.8, C = P(z, { map: hotelTex.map, normalMap: hotelTex.normalMap, ...dirt });
   const W = M(z, 'damask', { color: 0xe0cba0 }), Pl = M(z, 'plaster', { color: 0xe9dcc0 }), Wd = M(z, 'hardwood', { color: 0x6a4030, swap: 1 });
   const Rl = M(z, 'gelcoat', { color: 0x4a2c1e, wear: 0, roughness: .3, macro: .05 }), Br = M(z, 'brass', { roughness: .3, dirt: .6 }), K = P(z, { color: 0x050403, roughness: 1 });
-  const OPEN = { 1: [49], '-1': [34.8, 42, 45.6, 49] }, GATE = { 1: 34.8, '-1': 38.4 }; // OPEN: the room doors standing open onto the sunken lounge (west), the sky lido, the laundromat, the metro and the glasshouse (east; each a portal, declared there with the door's copy); GATE: the west and east doors open on the vestibule
+  const OPEN = { 1: [24, 49], '-1': [34.8, 42, 45.6, 49] }, GATE = { 1: 34.8, '-1': 38.4 }; // OPEN: the room doors standing open onto the floodlit courts and the sunken lounge (west), the sky lido, the laundromat, the metro and the glasshouse (east; each a portal, declared there with the door's copy); GATE: the west and east doors open on the vestibule
   const nums = [], txt = lettering(z, Array.from({ length: 13 }, (_, i) => String(301 + i)));
   box(C, 2.2, -.2, 21.4, 5.4, 0, 51.6); box(Pl, 2.2, h, 21.4, 5.4, h + .2, 51.6); box(W, 2.6, 2.4, 51.55, 5, h, 51.75); // the north end: a 2 x 2.4 m doorway straight onto the field (a portal, zones/field.js), the plane at its back face
   for (const [a, b] of [[2.6, 2.8], [4.8, 5]]) box(W, a, 0, 51.55, b, 2.4, 51.75); box(Wd, 2.8, -.2, 51.55, 4.8, .012, 51.75); // its jambs, and a hardwood sill in the reveal

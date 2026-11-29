@@ -58,8 +58,11 @@ const G_UP = 16, G_DOWN = 24, JUMP = 4.3 * Math.sqrt(G_UP / 11), AIR = 10, AIR_C
 const blocks = (c, feet) => c[5] > feet + STEP && c[4] < feet + 1.7;
 // A body straddling a portal's plane, inside its opening, meets the solids of both sides: this side's that are not wholly behind the
 // plane, and the far side's (in its own space, the push brought back) that are not wholly behind the far end. Taken from the end whose front
-// the centre is on (crossing carries the centre to the far end's front): an opening linked from both faces has one end each side.
-const straddle = (x, z, feet) => ends.find(e => side(e, x, z) > -1e-4 && side(e, x, z) < R && Math.abs(across(e, x, z)) < e.w / 2 + R && feet < e.p.y + e.h && feet + TALL > e.p.y);
+// the centre is on (crossing carries the centre to the far end's front): an opening linked from both faces has one end each side. Failing that,
+// the end the centre has just stepped behind: a sub-step's move is collided before its crossing is carried, so a solid standing right behind the
+// plane (the courts' clubhouse, the mall's fill behind the hotel wall) pushed the body back out of the doorway and it never crossed.
+const inOpening = (e, x, z, feet) => Math.abs(across(e, x, z)) < e.w / 2 + R && feet < e.p.y + e.h && feet + TALL > e.p.y;
+const straddle = (x, z, feet) => ends.find(e => side(e, x, z) > -1e-4 && side(e, x, z) < R && inOpening(e, x, z, feet)) || ends.find(e => side(e, x, z) <= -1e-4 && side(e, x, z) > -R && inOpening(e, x, z, feet));
 function overlaps(p, feet, r, push) { // every solid the body of radius r overlaps; push: move it out of each as found
   const g = straddle(p.x, p.z, feet); let hit = false;
   for (const c of colliders) if (near(c, p.x, p.z, r) && blocks(c, feet) && !(g && behind(g, c)) && clear(c, p.x, null, p.z, r)) { if (!push) return true; p.x += out.x; p.z += out.z; hit = true; }

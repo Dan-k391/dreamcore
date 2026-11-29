@@ -14,7 +14,7 @@ const run = (url, expr, ...opt) => { // -> {result, errors}; browse.mjs exits 1 
 const AREAS = { // area: [check count (a full run warns when it differs), runs alone, what it covers]
   perf: [5, 1, 'checks that measure time: library bake, ready, first sign, openings, physics budgets'],
   seen: [1, 0, 'js/seen.js covers what each zone can see (tools/pvs.mjs --check, the longest single check)'],
-  move: [54, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
+  move: [56, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
   load: [12, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
   water: [11, 0, 'pool pictures, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
@@ -86,6 +86,8 @@ const walks = [
   ['loungeBack', [1411, 1415, P, R, 1.1], { zone: 'hT', sky: 'day', z: 49 }], // short of east door 49, open onto the glasshouse
   ['toLido', [3.8, 34.8, -P / 2, R, 1.2], { zone: 'sL', sky: 'lido', x: -1376 }],
   ['lidoBack', [-1376, -1396, 0, R, 1.5], { zone: 'hT', sky: 'day', z: 34.8 }],
+  ['toCourts', [3.8, 24, P / 2, R, 1.2], { zone: 'cT', sky: 'courts', x: 1423.5 }], // west door 24
+  ['courtsBack', [1423.5, -1432, 0, R, 1.1], { zone: 'hT', sky: 'day', z: 24 }],
 ];
 
 if (on('move')) {
@@ -163,7 +165,7 @@ const solids = [
             const diff = Math.max(...a.map((v, k) => Math.abs(v - b[k]))); (diff > 12 ? bad : ok).push([d.zone.id, dir, sd, fw, B.ends.indexOf(e), Math.round(diff)]); } } }
       head.set(0, 1); head.u = head.to = 0; }
     return { bad, n: ok.length + bad.length }`, r => r.n >= 8 && !r.bad.length],
-  ['through each far-off doorway both ways (hotel-field, parking-lot, vault-terrace, the hotel five open doors): in the place walked to, under its sky, its mood the same as a fresh load there (no state carried over)', 'const o = []; for (const d of (await import("/js/build.js")).doors) if (!d.of && d.zone.id === "hT" && (d.at[0] > 4 ? [34.8, 42, 45.6, 49] : [49]).includes(d.at[1])) { d.set(1, -1); d.u = d.to = 1; } /* as they stand at load: a check before may have shut or turned them */ for (const [x, z, yaw, to, sky, t] of [[3.8, 49, P, "fD", "hill"], [3.8, 667.5, 0, "hT", "day"], [65, 14, -P / 2, "nL", "night"], [682.5, 14, P / 2, "pK", "day"], [35.7, 49.4, -P / 2, "sK", "dusk"], [651, 649.4, P / 2, "pV", "day"], [3.8, 42, -P / 2, "lW", "night"], [597, -603, 0, "hT", "day"], [3.8, 45.6, -P / 2, "mT", "night", 1.8], [702, -597, P, "hT", "day"], [3.8, 49, -P / 2, "gH", "dusk"], [834, -600, P / 2, "hT", "day"], [3.8, 49, P / 2, "lG", "lounge"], [1411, 1415, P, "hT", "day", 1.8], [3.8, 34.8, -P / 2, "sL", "lido"], [-1376, -1396, 0, "hT", "day"]]) { const s = dev.go(x, z, yaw, ["KeyW"], t || 2.5); dev.step(60); const e = dev.renderer.toneMappingExposure; dev.reset(s.x, s.z, yaw); dev.step(60); o.push([s.zone === to && s.sky === sky, Math.abs(e / dev.renderer.toneMappingExposure - 1), s.z]); } return o', o => o.every(([ok, d]) => ok && d < 1e-3)],
+  ['through each far-off doorway both ways (hotel-field, parking-lot, vault-terrace, the hotel six open doors): in the place walked to, under its sky, its mood the same as a fresh load there (no state carried over)', 'const o = []; for (const d of (await import("/js/build.js")).doors) if (!d.of && d.zone.id === "hT" && (d.at[0] > 4 ? [34.8, 42, 45.6, 49] : [24, 49]).includes(d.at[1])) { d.set(1, -1); d.u = d.to = 1; } /* as they stand at load: a check before may have shut or turned them */ for (const [x, z, yaw, to, sky, t] of [[3.8, 49, P, "fD", "hill"], [3.8, 667.5, 0, "hT", "day"], [65, 14, -P / 2, "nL", "night"], [682.5, 14, P / 2, "pK", "day"], [35.7, 49.4, -P / 2, "sK", "dusk"], [651, 649.4, P / 2, "pV", "day"], [3.8, 42, -P / 2, "lW", "night"], [597, -603, 0, "hT", "day"], [3.8, 45.6, -P / 2, "mT", "night", 1.8], [702, -597, P, "hT", "day"], [3.8, 49, -P / 2, "gH", "dusk"], [834, -600, P / 2, "hT", "day"], [3.8, 49, P / 2, "lG", "lounge"], [1411, 1415, P, "hT", "day", 1.8], [3.8, 34.8, -P / 2, "sL", "lido"], [-1376, -1396, 0, "hT", "day"], [3.8, 24, P / 2, "cT", "courts"], [1423.5, -1432, 0, "hT", "day"]]) { const s = dev.go(x, z, yaw, ["KeyW"], t || 2.5); dev.step(60); const e = dev.renderer.toneMappingExposure; dev.reset(s.x, s.z, yaw); dev.step(60); o.push([s.zone === to && s.sky === sky, Math.abs(e / dev.renderer.toneMappingExposure - 1), s.z]); } return o', o => o.every(([ok, d]) => ok && d < 1e-3)],
 ];
 // The area of each solids entry, in order: m move, s solid, l loose, p perf (wall-clock budgets, run alone). Entries of one area share a page, in this order: a
 // ball test leaves the pit and the rings as it found them for the next, so the loose ones stay together.
