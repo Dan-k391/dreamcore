@@ -304,8 +304,13 @@ function light(S) {
   lightMat.uniforms.uFade.value = fade(S); lightMat.uniforms.uLift.value = Math.min(lightMat.uniforms.uGain.value.x, Math.max(1, GAIN0 / Math.max(S.amp, 1e-9))); lightMat.uniforms.uCells.value.set(S.ground.image.width, S.ground.image.height); lightMat.uniforms.uTexel.value = (S.rect.z - S.rect.x) * (S.rect.w - S.rect.y) / (S.light.width * S.light.height);
   const t = renderer.getRenderTarget(), c = renderer.getClearColor(new THREE.Color()), a = renderer.getClearAlpha(), ac = renderer.autoClear;
   renderer.setClearColor(0, 0); renderer.setRenderTarget(S.light); renderer.clear(); renderer.autoClear = false; renderer.render(S.grid, lightCam);
+  if (S.out) { const o = S.out.rt; o.viewport.set(...S.out.at, S.light.width, S.light.height); o.scissor.copy(o.viewport); o.scissorTest = true; // into its part of the zone's picture
+    copy.material.uniforms.t.value = S.light.texture; renderer.setRenderTarget(o); copy.render(renderer); o.viewport.set(0, 0, o.width, o.height); o.scissor.copy(o.viewport); o.scissorTest = false; }
   renderer.autoClear = ac; renderer.setClearColor(c, a); renderer.setRenderTarget(t);
 }
+// A zone holding more than one sheet (the lido: a causeway between two) gives its tiles one picture over them all, each sheet's copied into its
+// part, since a tile material has no texture unit for a second (a tile reading one sheet's picture under another sheet moved with the wrong water).
+const copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: quadVS, fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv); }' }));
 const waterVS = 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tDeepZ, tPlan, tGround, tSim, tLight;
     uniform mat4 projectionMatrix, uLens, uDeep; uniform vec4 uDeepW, uLensCut, uMirrorW; uniform vec4 uPond; uniform vec2 uPx; uniform vec3 uScatter, uCausDir; uniform float uFloor, uTime, uMain, uCaus, uTest; uniform vec4 uLook; varying vec3 vW;
@@ -439,8 +444,15 @@ const sheets = [...new Set(sheetOf)].map(id => {
   };
   const lp = pools.some(p => p[1] >= z1 && p[3] <= z2 && p[0] >= x1 && p[2] <= x2 && zones[p[5]].caus >= .9) ? .015 : .02; // a texel, and a cell of the light's grid: 1.5 cm in the sun, 2 cm under the lamps (3 cm drew a ripple's line in stair steps)
   const light = new THREE.WebGLRenderTarget(Math.round((x2 - x1) / lp), Math.round((z2 - z1) / lp), { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 }); // 4 samples: a grid cell thinner than a texel (a line) counts by its coverage, not by hitting a texel centre or missing it
-  return { rects, rect, floor, sim, light, lp, px, wet, planRT, ppm, ground, keep, ponds: [], twin: twin(x1, z1, x2, z2, wetAt) };
+  return { rects, rect, floor, sim, light, lp, px, wet, planRT, ppm, ground, keep, ponds: [], twin: twin(x1, z1, x2, z2, wetAt), zids: mine.map(p => p[5]) };
 });
+for (const zid of new Set(pools.map(p => p[5]))) { // the zone-wide light picture where a zone holds more than one sheet (see light())
+  const ss = sheets.filter(S => S.zids.includes(zid)); if (ss.length < 2 || ss[0].out) continue;
+  const lp = ss[0].lp, x1 = Math.min(...ss.map(S => S.rect.x)), z1 = Math.min(...ss.map(S => S.rect.y)), x2 = Math.max(...ss.map(S => S.rect.z)), z2 = Math.max(...ss.map(S => S.rect.w));
+  if (ss.some(S => S.lp !== lp)) throw new Error(`zone ${zid}: its sheets' light pictures differ in scale`);
+  const rt = new THREE.WebGLRenderTarget(Math.round((x2 - x1) / lp), Math.round((z2 - z1) / lp), { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), rect = new THREE.Vector4(x1, z1, x2, z2);
+  for (const S of ss) S.out = { rt, rect, at: [Math.round((S.rect.x - x1) / lp), Math.round((S.rect.y - z1) / lp)] };
+}
 const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
   const S = sheets.find(q => q.rects.some(r => r[0] === x1 && r[1] === z1 && r[2] === x2 && r[3] === z2)), { sim, px, planRT } = S;
   const g = new THREE.PlaneGeometry(x2 - x1, z2 - z1), rect = new THREE.Vector4(x1, z1, x2, z2);
@@ -462,7 +474,7 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
     tu.forEach((q, i) => q.tileU.uCaus.value = caus[i]); sky.visible = skyVisible; renderer.setRenderTarget(target);
   };
   for (let x = x1 + .05; x < x2; x += .1) for (let z = z1 + .05; z < z2; z += .1) console.assert(Object.values(zones).some(q => q.mats.length && inR(x, z, ...q.box)), 'a pool reaches past every room: its plan has a hole there', x, z); // drawPlan's parts cover it
-  w.tileU.uLight.value = S.light.texture; w.tileU.uPond.value = S.rect;
+  w.tileU.uLight.value = (S.out?.rt ?? S.light).texture; w.tileU.uPond.value = S.out?.rect ?? S.rect;
   w.rotation.x = -Math.PI / 2; w.position.set((x1 + x2) / 2, WY, (z1 + z2) / 2); scene.add(w);
   const proxy = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1 + 3, z2 - z1 + 3, 3.05).translate(0, 0, 1.475), proxyMat); // in the water's frame: z is up
   proxy.renderOrder = -1e9; w.add(proxy); seeThrough.push(proxy); // first of the see-through things, so only opaque depth decides; never in the AO pass
@@ -550,6 +562,7 @@ function waveStep(S, drops) {
   S.sim.reverse(); for (const w of S.ponds) w.material.uniforms.tSim.value = S.sim[0].texture;
 }
 function ripple(S, drops) { // one 60Hz step of a sheet's waves, with up to DROPS disturbances [x, z, size] in world space
+  const R = S.rect; drops = drops.filter(([x, z]) => x > R.x - 1 && x < R.z + 1 && z > R.y - 1 && z < R.w + 1); // only its own: one put in another sheet would stir this one's light
   const kick = drops.reduce((a, d) => a + Math.abs(d[2] || 0), 0);
   if (S.stir || kick) {
     S.stir = S.stir * DAMP + kick; S.amp = Math.max(S.amp * DAMP, ...drops.map(d => Math.abs(d[2] || 0)));
