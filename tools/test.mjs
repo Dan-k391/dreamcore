@@ -370,10 +370,11 @@ if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const a = aw
     a.sound.set(1, false); dev.settings.s.q = 2; dev.settings.s.vol = 100; dev.settings.load(); r.back = [+a.sound.gain.value.toFixed(3), dev.renderer.getPixelRatio()];
     document.querySelector('[data-q="2"]').click(); r.high = dev.renderer.getPixelRatio(); r.hid = $('f').hidden;
     dev.fps = true; dev.settings.load(); await new Promise(ok => setTimeout(ok, 1200)); r.fps = +$('f').dataset.fps; $('pf').click();
+    $('pr').value = '1080'; $('pr').dispatchEvent(new Event('change')); r.res = [dev.renderer.getPixelRatio(), Math.min(3, 1080 / innerHeight), JSON.parse(localStorage.getItem('dreamcore.settings')).res]; $('pr').value = '0'; $('pr').dispatchEvent(new Event('change'));
     r.saved = JSON.parse(localStorage.getItem('dreamcore.settings')); r.off = $('f').hidden; return r; })()`);
   const r = f.result || {};
   check('settings: High is the default and draws at the full pixel ratio', r.def?.[0] === 1 && r.def[1] === 2 && r.def[2] === 'true' && r.high === 1, JSON.stringify(r));
-  check('settings: the panel sets the master gain and the pixel ratio, and they survive a reload', r.set?.[0] === .25 && r.set[1] === .6 && r.back?.[0] === .25 && r.back[1] === .6, JSON.stringify(r));
+  check('settings: the panel sets the master gain and the pixel ratio, and they survive a reload', r.set?.[0] === .25 && r.set[1] === .6 && r.back?.[0] === .25 && r.back[1] === .6 && r.res?.[0] === r.res[1] && r.res[2] === 1080, JSON.stringify(r));
   check('settings: fps readout hidden under ?dev, plausible when on, toggle saved', r.hid === true && r.fps > 5 && r.fps < 1000 && r.off === true && r.saved?.fps === false && !f.errors.length, JSON.stringify(f).slice(0, 600)); }
 
 // Music (js/music.js): every zone names a piece or deliberately none; a crossfade between neighbours (backrooms to pool hall) keeps the summed power of its

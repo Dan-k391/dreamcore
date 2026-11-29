@@ -24,7 +24,7 @@ The optional prism-room reference study loads with `?scene=prism#2395.6335,2405.
 - `dev.view(x, y, z, yaw, pitch)`: one picture from elsewhere without moving the player; it starts the AO afresh (js/ao.js carries AO over frames: `camera.userData.cut = true` drops its history, which a test comparing two short runs of the same view must do before each).
 - `dev.lift`: metres added to the eye height (default 0; exists only with `?dev`).
 - `dev.bodies()` lists the loose bodies and rings.
-- `dev.settings`: `{ load, s, levels }` from `js/settings.js` (the pause panel: volume, mute, quality Low / Medium / High, fps readout; saved in localStorage `dreamcore.settings`; quality levels are `setQuality` in `js/post.js`). Under `?dev` the fps readout and the P / F keys stay off unless `dev.fps = true` (then `dev.settings.load()`).
+- `dev.settings`: `{ load, s, levels }` from `js/settings.js` (the pause panel: volume, mute, quality Low / Medium / High, resolution (native or 720 to 2160 lines), fps readout; saved in localStorage `dreamcore.settings`; quality levels are `setQuality` in `js/post.js`). Under `?dev` the fps readout and the P / F keys stay off unless `dev.fps = true` (then `dev.settings.load()`).
 - Also `camera`, `scene`, `renderer`, `zones`, `cost()`, `info()`, `lib` (the texture bake's cost), `texMem()` (material texture memory).
 
 ## `tools/browse.mjs`

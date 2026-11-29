@@ -89,7 +89,7 @@ const film = new THREE.ShaderMaterial({ // lens fringing, per-zone grade, vignet
 composer.addPass(new ShaderPass(film));
 function resize() {
   if (!innerWidth || !innerHeight) return; // hidden tab
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * quality.scale);
+  renderer.setPixelRatio(quality.res ? Math.min(3, quality.res / innerHeight) : Math.min(devicePixelRatio, 2) * quality.scale); // a chosen resolution (lines drawn) is taken as it is, quality's scale left out; shortcut: at most 3 times the window, raise if 8k on a small window is ever wanted
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); msaa.setSize(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio());
 }

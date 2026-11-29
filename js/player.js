@@ -125,10 +125,14 @@ const inSwing = d => { const p = camera.position, at = [[p.x, p.z, feet], ...end
   return !fly && d.k.some(k => at.some(([x, z, f]) => blocks(k, f) && near(k, x, z, R) && clear(k, x, null, z, R))); };
 let eWas = 0;
 const mine = q => q.copy && Math.abs(q.copy.y - camera.position.y) < Math.abs(q.y - camera.position.y) ? q.copy : q; // the copy in the space the eye is in
+const tip = document.body.appendChild(document.createElement('div')); let tipFor = null, tipAnim = null; // the door notice: shown for three seconds when an openable door comes within reach
+tip.style.cssText = 'position:fixed;left:0;right:0;top:calc(50% + 34px);text-align:center;font:14px Georgia,serif;letter-spacing:.22em;color:#f2e4c4;text-shadow:0 0 8px #000;pointer-events:none;opacity:0';
 function stepDoors(dt, press) {
-  const d = press && inReach(), q = d && (d.of || d), p = camera.position;
+  const near = inReach(), d = press && near, q = d && (d.of || d), p = camera.position;
   if (q) { if (!q.u) q.set(0, (p.x - d.at[0]) * Math.sin(d.ry) + (p.z - d.at[1]) * Math.cos(d.ry) > 0 ? 1 : -1); // shut: it will swing away from you (on the leaf's +z side: to -z); a copy's space turns with it
     q.to = 1 - q.to; q.wait = q.to ? LATCH : 0; q.thud = false; if (q.to) { const r = mine(q), c = r.k[0][6]; sfx?.play(`door.${q.kind}.open`, c[0], r.y + 1.05, c[1]); } }
+  if (near !== tipFor) { tipFor = near; tipAnim?.cancel(); // under ?dev (the photo and test tools) only when a hook asks, as the fps readout
+    if (near && (!window.dev || dev.tips)) { tip.textContent = `e  ·  ${(near.of || near).to ? 'close' : 'open'}`; tipAnim = tip.animate([{ opacity: 0 }, { opacity: .85, offset: .1 }, { opacity: .85, offset: .75 }, { opacity: 0 }], 3000); } }
   for (const q of doors) { if (q.of || q.u === q.to) continue;
     if (q.wait > 0) { q.wait -= dt; continue; }
     const u = Math.max(0, Math.min(1, q.u + (q.to ? dt : -dt) / SWING)), was = q.f; q.set(ease(u));
