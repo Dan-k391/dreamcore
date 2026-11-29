@@ -17,7 +17,8 @@
 //     to its parent's); one under LIM.minpx px across, or past LIM.depth levels, ends in a flat fill of its far zone's distance colour.
 import * as THREE from 'three';
 import { renderer, scene, camera, clip } from './core.js';
-import { ends, side, across, live } from './build.js';
+import { ends, side, across, live, keyOf } from './build.js';
+import { under } from './sky.js';
 import { ponds } from './water.js';
 import { through } from './seen.js';
 
@@ -62,7 +63,7 @@ THREE.Frustum.prototype.intersectsObject = function (o) { if (!isect.call(this, 
 // that, plus half a metre, bounds it (a hallway end straight on: about 3 m to the opposite wall, where the mall behind it was all drawn)
 const NB = 32, farP = new THREE.Plane(), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _o = new THREE.Vector3(); let deep = Infinity;
 function depthOf(f, v, r) {
-  const t = f.tab ??= (s => s ? Uint8Array.from(atob(s), c => c.charCodeAt(0)) : null)(through[[f.p.x, f.p.y, f.p.z].map(c => +c.toFixed(2)).join()]), eye = v.position;
+  const t = f.tab ??= (s => s ? Uint8Array.from(atob(s), c => c.charCodeAt(0)) : null)(through[keyOf(f)]), eye = v.position;
   if (!t || side(f, eye.x, eye.z) > -.3) return Infinity; // an eye at the plane: the rectangle's rays fan out too wide to bin
   let a1 = 9, a2 = -9, b1 = 9, b2 = -9;
   for (let k = 0; k <= 4; k++) { const s = k / 4, x = r[0] + s * (r[2] - r[0]), y = r[1] + s * (r[3] - r[1]);
@@ -114,10 +115,11 @@ function drawPocket(e, mat, cam, level) {
   U.uC.value.copy(e.p); U.uN.value.copy(e.n); U.uR.value.copy(e.r); U.uS.value.set(e.w, e.h); U.uP.value.copy(cam.projectionMatrix);
   draw(pocket, cam);
 }
-// level: the stencil value of the picture cam draws into; lim: its rectangle; out: the end it looks out of (never drawn from its own camera)
+// level: the stencil value of the picture cam draws into; lim: its rectangle; out: the end it looks out of (never drawn from its own camera, nor
+// the other face of its opening: the eye taken through stands in front of that face, whose picture would cover this one)
 function pass(cam, level, lim, rt, out) {
   const at = _at.setFromMatrixPosition(cam.matrixWorld), list = [], near = []; // near: a door whose opening is off screen but whose leaf, swung through its plane, may be on it (by you, facing away): drawn face by face all the same // not _p: rectOf() writes the corners there, and every end after the first was tested against one
-  for (const e of ends) if (e !== out && live(e) && (side(e, at.x, at.z) > 1e-3 || side(e, at.x, at.z) > -1e-3 && Math.abs(across(e, at.x, at.z)) < e.w / 2) /* on its plane (to a millimetre: float32 matrices) only from inside its opening; another opening in the same wall is edge-on */ && (cam.layers.mask & e.bit) && (level || e.p.distanceToSquared(at) < REACH * REACH)) { const r = rectOf(e, cam, lim); if (r) list.push([e.p.distanceToSquared(at), e, r]); else if (e.door && e.to.door && Math.abs(side(e, at.x, at.z)) < e.w) near.push([0, e]); }
+  for (const e of ends) if (!(out && e.p.distanceToSquared(out.p) < 1e-6) && live(e) && (side(e, at.x, at.z) > 1e-3 || side(e, at.x, at.z) >= (e.twin ? 0 : -1e-3) && Math.abs(across(e, at.x, at.z)) < e.w / 2) /* on its plane (to a millimetre: float32 matrices) only from inside its opening; another opening in the same wall is edge-on; one face of a two-faced opening only from its own side */ && (cam.layers.mask & e.bit) && (level || e.p.distanceToSquared(at) < REACH * REACH)) { const r = rectOf(e, cam, lim); if (r) list.push([e.p.distanceToSquared(at), e, r]); else if (e.door && e.to.door && Math.abs(side(e, at.x, at.z)) < e.w) near.push([0, e]); }
   list.sort((a, b) => a[0] - b[0]); const cut = new Set(); // nearest first: a nearer opening overlapping a farther one keeps its pixels
   for (const [, e, r] of list) {
     scissor(rt, r);
@@ -126,10 +128,11 @@ function pass(cam, level, lim, rt, out) {
     const v = cams[level]; v.projectionMatrix.copy(cam.projectionMatrix); v.projectionMatrixInverse.copy(cam.projectionMatrixInverse); v.near = cam.near; v.far = cam.far;
     v.matrixWorld.multiplyMatrices(e.M, cam.matrixWorld); v.matrixWorld.decompose(v.position, v.quaternion, v.scale); v.updateMatrixWorld(true); v.userData.mask = e.to.mask;
     const was = clip.clone(); clip.normal.copy(e.to.n); clip.constant = -e.to.n.dot(e.to.p) + 1e-3; // keep what lies in front of the far end
+    const back = under(e.to.zone.sky || 'day'); // a far place under another sky: its sun, dome and shadow map for its picture and those inside it (sky.js)
     const fc = e.to.door?.meshes || []; for (const m of fc) m.visible = false; // the far copy of the door in this opening: drawn by this side's (below)
     ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse); deep = depthOf(e.to, v, r); draw(scene, v); crop = null; ref = -1; if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
     pass(v, level + 1, r, rt, e.to);
-    for (const m of fc) m.visible = true; clip.copy(was);
+    for (const m of fc) m.visible = true; clip.copy(was); back?.();
     if (e.door && e.to.door) doorsIn([[0, e]], cam, level, lim, rt); // before the take: its own picture is still told apart from the others'
     scissor(rt, r); take.material.stencilRef = TAKEN | level; draw(taking, cam);
   }
@@ -144,18 +147,22 @@ function doorsIn(ds, cam, level, lim, rt) {
   const sm = renderer.shadowMap, nu = sm.needsUpdate; sm.needsUpdate = false; scissor(rt, level ? lim : null);
   ref = level;
   try { for (const [, e] of ds) for (const [d, M, far] of [[e.door, null, false], [e.to.door, e.M, true]]) { // this side's copy whole; then the far copy's faces toward the far room, from the eye taken through
+    const back = far ? under(e.to.zone.sky || 'day') : null; // the far copy lit by its own sky's sun (a portal between skies)
     one.children = [...lamps, ...(far ? d.meshes.filter(m => faces(m, e.to, d)) : d.meshes)];
     rc.projectionMatrix.copy(cam.projectionMatrix); rc.projectionMatrixInverse.copy(cam.projectionMatrixInverse); rc.near = cam.near; rc.far = cam.far;
     rc.matrixWorld.copy(cam.matrixWorld); if (M) rc.matrixWorld.premultiply(M); rc.matrixWorld.decompose(rc.position, rc.quaternion, rc.scale); rc.updateMatrixWorld(true);
-    off = far; for (const f of [gl.EQUAL, gl.LESS]) { fn = f; draw(one, rc); } off = false; } }
+    off = far; try { for (const f of [gl.EQUAL, gl.LESS]) { fn = f; draw(one, rc); } } finally { off = false; back?.(); } } }
   finally { ref = -1; fn = gl.EQUAL; off = false; sm.needsUpdate = nu; one.children = []; }
 }
 // Which of a copy's leaf meshes (props/metalwork.js: userData.face) face the room in front of end f, whatever side the eye is on: a face by its
 // normal (it never turns past square, so its sign holds); the edges by where the leaf stands, on f's side of the plane (shut: the original's).
 const _z = new THREE.Vector3();
+// A leaf swung clearly to one side (its middle 5 cm or more past the plane) stands wholly in that room and takes its light whole, every face: the
+// face toward this side of a leaf swung away into a room under another sky was lit by this side's (dusk on a door standing in daylight).
 function faces(m, f, d) {
-  if (m.userData.face) return _z.setFromMatrixColumn(m.matrixWorld, 2).dot(f.n) * m.userData.face > 0;
-  const c = d.k[0][6], s = side(f, c[0], c[1]); return Math.abs(s) > 1e-3 ? s > 0 : !d.of;
+  const c = d.k[0][6], s = side(f, c[0], c[1]);
+  if (m.userData.face && Math.abs(s) < .05) return _z.setFromMatrixColumn(m.matrixWorld, 2).dot(f.n) * m.userData.face > 0;
+  return Math.abs(s) > 1e-3 ? s > 0 : !d.of;
 }
 const one = new THREE.Scene(), rc = new THREE.PerspectiveCamera(); one.matrixWorldAutoUpdate = false; rc.layers.enableAll(); let lamps = null; // the doors' own draw: their meshes and the scene's lamps
 // The hook: right after the scene is drawn from the main camera (any pass: colour, or the AO pass's normals with its override material).

@@ -50,6 +50,9 @@ let updateGrass;
   fence(z, [[-12.6, y0, 700.2], [-24.4, y0, 700.2], [-24.4, y0, 709.8], [-9, y0, 709.8], [-9, y0, 700.2], [-10.8, y0, 700.2]]);
   parkBench(z, -10.5, y0 + .02, 705.4, -Math.PI / 2); // on its hardstanding, facing the swings
   picnicTable(z, -16.5, hill(-16.5, 712.6), 712.6, .15);
+  // the terrace court's blue door stands here too (js/zones/terrace.js builds it and links it): on the grass between the path and the playground's fence,
+  // facing the way you come down the path, on a precast pad set flush in the turf, the frame's feet and the leaf's whole swing on it
+  block(stone, -18.45, y0 - .2, 696.02, -16.55, y0 + .025, 697.58);
   // a white stair that climbs to nothing, two doors standing open on the grass
   steps(z, 22, 1.24, 697.2, Math.PI, { n: 16, r: .25, g: .4, w: 2, color: 0xece8e0 });
   doorway(W, red, 14, hill(14, 716), 716, .5); doorway(W, blue, -30, hill(-30, 728), 728, -.9, 1.2);
@@ -58,7 +61,7 @@ let updateGrass;
   const tileSize = 4, tileCache = new Map(), grassCamera = new THREE.Vector3(), lastPosition = new THREE.Vector3(Infinity, Infinity, Infinity), lastDirection = new THREE.Vector3(), direction = new THREE.Vector3(), frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), lastProjection = new THREE.Matrix4();
   const pathSegments = [[3.8, 668.3, 2.6, 672.2], [2.6, 672.2, -11.9, 697.6], [-11.9, 697.6, -11.9, 706.6]];
   const grassCoverage = (rootX, rootZ) => {
-    if (rootZ < 665.8 || rootX < -86 || rootX > 94 || rootZ > 802 || Math.abs(rootX - 3.8) < 1.9 && rootZ < 668.7 || Math.abs(rootX + 18) < 5.66 && Math.abs(rootZ - 705) < 4.16 || Math.abs(rootX - 22) < 1.05 && rootZ > 693.95 && rootZ < 700.45 || rootX > -11.15 && rootX < -9.9 && rootZ > 704.15 && rootZ < 706.65) return 0;
+    if (rootZ < 665.8 || rootX < -86 || rootX > 94 || rootZ > 802 || Math.abs(rootX - 3.8) < 1.9 && rootZ < 668.7 || Math.abs(rootX + 18) < 5.66 && Math.abs(rootZ - 705) < 4.16 || Math.abs(rootX - 22) < 1.05 && rootZ > 693.95 && rootZ < 700.45 || rootX > -11.15 && rootX < -9.9 && rootZ > 704.15 && rootZ < 706.65 || Math.abs(rootX + 17.5) < .97 && Math.abs(rootZ - 696.8) < .82) return 0;
     let distance = Infinity;
     for (const [startX, startZ, endX, endZ] of pathSegments) {
       const deltaX = endX - startX, deltaZ = endZ - startZ, along = Math.max(0, Math.min(1, ((rootX - startX) * deltaX + (rootZ - startZ) * deltaZ) / (deltaX * deltaX + deltaZ * deltaZ)));

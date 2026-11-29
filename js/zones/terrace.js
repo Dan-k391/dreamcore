@@ -60,6 +60,12 @@ defZone('sK', { music: 'terrace', ...dry, amb: { wind: 1.1, crickets: .6, sea: [
     const [a] = portal([CD[0], 0, CD[1], -PI / 2], [X, Y, Z, PI / 2], 1, 2.24, courtDoor);
     a.to.door = door(z, ...via(a, CD[0], 0, CD[1], PI / 2), { ...BLUE, copy: courtDoor, shade: O });
   }
+  { // The same door's east face opens onto the playground in the field: a second portal on the one opening, one face each, one leaf (its third
+    // copy). In at the court door's east face walking west, out of a door on the grass by the playground walking north, toward the path; back
+    // the same way. The pad it stands on, flush in the turf, is laid by js/zones/field.js (y 3.2 + 0.025). Its south face is a plain frame, as the court door's west face was before.
+    const [c] = portal([CD[0], 0, CD[1], PI / 2], [-17.5, 3.225, 696.8, PI], 1, 2.24, courtDoor);
+    c.to.door = door(zones.fD, ...via(c, CD[0], 0, CD[1], PI / 2), { ...BLUE, copy: courtDoor });
+  }
   // The ashlar and the cast steps are greyer than the white plaster this place was built in; lift them back to sunlit white stone
   // (the same keys the kit asks for, so its piers, columns and steps share them: at the court, the lookout and under the cloud)
   for (const o of [{ floor: 0 }, { floor: 5 }, { floor: -8 }]) M(z, 'limestone', { color: 0xffffff, wear: 0, ...o }).color.setScalar(1.3);

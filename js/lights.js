@@ -51,10 +51,11 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
   // the same either side of a plane (a shut door counted only on the first step lost the lift lobby's lamps on entering the vestibule from the hallway).
   // Ranked from where you will be too (`ahead`, player.js), so a swap (1/3 s out, 1/3 s in) is done by the time you get there; and a shut door only from
   // there: its room is unseen, so walking away from one it gives up its lamps early to the room you go into (they were still coming up at the plane)
-  const reach = (q, shut) => ends.filter(e => near(e, q, live(e) || (e.door.of || e.door).to ? 30 : shut ? 3 : -1)).map(e => { const [x, z] = carry(e, q.x, q.z); return [e.to, V(x, q.y + e.to.p.y - e.p.y, z)]; });
+  // f: the end just come out of: not back through it, nor through the other face of its opening (a door linked from both faces)
+  const reach = (q, shut, f) => ends.filter(e => !(f && e.p.distanceToSquared(f.p) < 1e-6) && near(e, q, live(e) || (e.door.of || e.door).to ? 30 : shut ? 3 : -1)).map(e => { const [x, z] = carry(e, q.x, q.z); return [e.to, V(x, q.y + e.to.p.y - e.p.y, z)]; });
   const from = [pos, ahead || pos], via = [];
   // (not from an `ahead` taken through a portal: walking out of a room, the shut door across the hallway took the lamps you were heading for)
-  if (wts) from.forEach((p, shut) => { shut &&= !p.through; for (let hop = 0, fr = [[, p]]; hop < 3 && fr.length; hop++) { fr = fr.flatMap(([, q]) => reach(q, shut)); via.push(...fr); } });
+  if (wts) from.forEach((p, shut) => { shut &&= !p.through; for (let hop = 0, fr = [[, p]]; hop < 3 && fr.length; hop++) { fr = fr.flatMap(([f, q]) => reach(q, shut, f)); via.push(...fr); } });
   // a door being opened within 3 m: also ranked from 2 m inside, where you will be once through (the room's lamps come while it is unseen)
   if (wts) for (const e of ends) { const q = e.door && (e.door.of || e.door); if (q?.to && q.u < 1 && near(e, pos, 3)) { const d = side(e, pos.x, pos.z) + 2, [x, z] = carry(e, pos.x - e.n.x * d, pos.z - e.n.z * d); via.push([e.to, V(x, pos.y + e.to.p.y - e.p.y, z)]); } }
   const dist = e => { let d = Math.min(...from.map(p => e.p.distanceTo(p))); for (const [f, q] of via) if (side(f, e.p.x, e.p.z) > 0) d = Math.min(d, e.p.distanceTo(q)); return d; };

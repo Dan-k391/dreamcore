@@ -27,7 +27,7 @@ const sample = res => `(async () => {
   const colour = (id, side) => { const k = idx.get(id) || 0, key = k * 4 + side; if (!flat.has(key)) flat.set(key, new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(k / 255, 0, 0, THREE.LinearSRGBColorSpace), fog: false, side })); return flat.get(key); };
   const keep = new Map(meshes.map(o => [o, o.material]));
   scene.onBeforeRender = () => {}; scene.background = null; const fog = scene.fog; scene.fog = null; r.setClearColor(0, 0); r.shadowMap.enabled = false;
-  const key = e => [e.p.x, e.p.y, e.p.z].map(c => +c.toFixed(2)).join(), through = {}, NB = 32;
+  const key = B.keyOf, through = {}, NB = 32;
   const far = new THREE.ShaderMaterial({
     vertexShader: ['varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;', '}'].join(String.fromCharCode(10)),
     fragmentShader: ['varying vec3 vW; void main() {', 'gl_FragColor = vec4(1., min(floor(length(vW - cameraPosition) / .25) + 1., 255.) / 255., 0., 1.); }'].join(String.fromCharCode(10)) });

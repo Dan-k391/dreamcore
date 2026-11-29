@@ -237,10 +237,10 @@ function door(z, x, y, zc, ry = 0, o = {}) {
   };
   // o.openable: the leaf swings open to o.swing radians and back on E (player.js), away from whoever opens it (dir 1: to -z, -1: to +z),
   // solid all the way; shut to start (o.open ignored). o.copy: this is that door seen through a portal (built at the linked place, its
-  // leaf moved with it): one leaf in both spaces, each copy cut at the plane by the portal's drawing (docs/building.md, Portals).
+  // leaf moved with it; a second portal on the same opening adds a second copy): one leaf in every space, each copy cut at the plane by the portal's drawing (docs/building.md, Portals).
   const D = o.openable && o.leaf !== false ? { ...(([a, b]) => ({ x: a, z: b }))(spot(x, zc, ry, 0, -.6)), at: [x, zc], zone: z, y, ry, max: o.swing ?? 1.5, kind: o.kind ?? 'metal', f: 0, dir: 1, to: 0, u: 0, meshes: [], leaves: [], k: [],
     set(f, dir) { this.f = f; if (dir) this.dir = dir; for (const s of this.leaves) s(f * this.max * this.dir); this.copy?.set(f, this.dir); } } : null;
-  if (D && o.copy) { D.of = o.copy; o.copy.copy = D; }
+  if (D && o.copy) { D.of = o.copy; let t = o.copy; while (t.copy) t = t.copy; t.copy = D; } // a chain: set() moves each copy after the one before
   if (o.leaf !== false) { hang(false); if (dbl) hang(true); }
   K.place(x, y, zc, ry);
   if (D) { D.set(0); doors.push(D); }
