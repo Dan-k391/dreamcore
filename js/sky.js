@@ -13,18 +13,26 @@ const domeU = { uZen: { value: V(0, 0, 0) }, uHor: { value: V(0, 0, 0) }, uGlow:
 const SKY = `uniform vec3 uZen, uHor, uGlow, uSun; uniform float uStars, uTime; uniform vec4 uCl; // uCl: cloud cover, sun disc edge (cos in, out), disc strength
   float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
-  float fbm(vec2 p) { float a = 0., k = .5; for (int i = 0; i < 5; i++) { a += k * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; k *= .5; } return a; }
-  float cloud(vec2 q) { return smoothstep(0., .14, vn(q * 2.6) * .9 + fbm(q * 9.) * .62 - 1.08 + uCl.x); } // heaps (the low octave) with cauliflower detail, crisp rims
+  float fbm(vec2 p) { float a = 0., k = .5; for (int i = 0; i < 4; i++) { a += k * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; k *= .5; } return a; }
+  float heap(vec2 p) { return .3 * smoothstep(1. - uCl.x, 1.22 - uCl.x, vn(p * .75) * .7 + vn(p * 1.9 + 9.) * .3); } // a cumulus's height over its flat base (altitude 1): rounded domes
   vec3 skyCol(vec3 d) { float s = max(dot(d, uSun), 0.);
     vec3 c = mix(uHor, uZen, pow(max(d.y, 0.), .5));
     float disc = smoothstep(uCl.y, uCl.z, s);
-    if (uCl.x > 0. && d.y > .005) { // the layer seen from below: a plane 1 unit up, near heaps big, far ones packed toward the horizon
-      vec2 q = d.xz / (d.y + .04) + uTime * vec2(.004, .0016), t = normalize(uSun.xz + 1e-4) * .06;
-      float m = cloud(q), sh = cloud(q + t), body = vn(q * 2.6 + 5.); // sh: the cloud between this point and the sun
-      vec3 base = uHor * vec3(.55, .58, .66), top = uGlow * 1.25 + .25; // grey-blue undersides, sunlit white heads
-      vec3 cc = mix(top, base, .8 * sh * smoothstep(.3, .85, body)) + uGlow * .9 * pow(s, 12.) * (1. - sh); // white heads, grey only where a heap is thick and the sun is behind more of it; a bright rim toward the sun
-      float a = m * smoothstep(.02, .22, d.y); cc = mix(cc, uHor * 1.05, .6 * (1. - smoothstep(.0, .35, d.y))); // far heaps hazed into the horizon
-      c = mix(c, cc, a); disc *= 1. - m; }
+    if (uCl.x > 0. && d.y > .002) { // the heaps as a height field on a layer 1 unit up, marched in 12 steps from its base up to .3 above it (at most 3 units along):
+      // a ray from below meets a heap's flat dark underside, a shallow one its side and rounded top (near ones big, far ones small and many)
+      float L = min(.3 / d.y, 3.), da = L * d.y / 12.; // the march's length along, and its step in height: each step well under a heap's width, so far heaps are not cut in slices
+      vec2 w = uTime * vec2(.004, .0016), st = d.xz / d.y * da, p0 = d.xz / d.y + w, ph = p0; float prev = 1., hit = -1., df = 0.;
+      for (int i = 0; i < 12; i++) { float alt = (float(i) + .5) * da; vec2 p = p0 + st * (float(i) + .5); df = alt - heap(p);
+        if (df < 0.) { hit = i == 0 ? 0. : alt - da * (-df) / (prev - df); ph = p; break; } prev = df; }
+      if (hit >= 0.) { vec2 sv = normalize(uSun.xz + 1e-4);
+        float f = hit / .3, g = heap(ph) - heap(ph + sv * .08); // f: how high on the heap the ray enters; g > 0 where its surface turns to the sun
+        float b = fbm(ph * 9.), lit = clamp(.12 + 5. * g + .75 * f, 0., 1.) * (.62 + .76 * b); // billows; low on a heap (its underside overhead) grey
+        vec3 base = uHor * vec3(.5, .53, .6), top = uGlow * 1.3 + .2; // grey-blue flat bases, sunlit white heads
+        vec3 cc = mix(base, top, lit) + uGlow * .8 * pow(s, 10.) * (1. - f);
+        cc = mix(cc, uHor * 1.02, .55 * (1. - smoothstep(0., .3, d.y))); // aerial haze on the far ones, still there to the horizon
+        float m = smoothstep(0., .015, -df - .045 * (1. - b)) // edges eaten by the billows: cauliflower rims, not smooth blobs
+           * smoothstep(.002, .02, d.y), a = m;
+        c = mix(c, cc, a); disc *= 1. - m; } }
     c += uGlow * (.22 * pow(s, 5.) + .5 * pow(s, 60.) + uCl.w * disc + (uCl.x > 0. ? 2. * pow(s, 900.) : 0.)); // a cloudy sky's sun: a tighter glare round a smaller disc
     vec2 g = d.xz / (abs(d.y) + .35) * 70., f = fract(g) - .5; float k = h(floor(g));
     c += uStars * step(.93, k) * smoothstep(.09, 0., length(f + (vec2(h(floor(g) + 3.), h(floor(g) + 5.)) - .5) * .7)) * (k - .9) * 30. * smoothstep(0., .15, d.y);
@@ -57,7 +65,7 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   day: { dir: [-1, .5, -.32], light: 15, color: 0xfff0dc, at: [0, -12], r: [15, 10.5], show: [sea, sky] },
   hill: { dir: [-.55, .42, .72], light: 14, color: 0xfff0dc, at: [4, 712], r: [72, 36], sky: [[.3, .62, 1.75], [1.25, 1.6, 2.1], [1.6, 1.45, 1.2], 0], show: [dome, ...skyOnly.hill] },
   dusk: { dir: [.8, .1, .55], light: 9, color: 0xffb27a, at: [695, 650], r: [60, 16], sky: [[.3, .32, .85], [2.3, 1.05, .7], [3, 1.5, .7], .25], show: [dome, ...skyOnly.dusk] },
-  lido: { dir: [.22, .7, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.04, .17, .95], [.55, .78, 1.15], [1.9, 1.7, 1.4], 0, [.34, .99993, .99997, 16]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
+  lido: { dir: [.22, .5, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.04, .17, .95], [.55, .78, 1.15], [1.9, 1.7, 1.4], 0, [.4, .9999, .99996, 18]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
 };
 // Optional enclosed reference room: its own native sun/shadow volume and sky.

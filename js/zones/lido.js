@@ -14,16 +14,17 @@ import { lounger, mallBench } from '../props/garden.js';
 import { swimRing, beachBall } from '../props/play.js';
 
 const PI = Math.PI, X0 = -1400, Z0 = -1400, W = 48, D = 36, YB = -2.3; // the court's corner, size, the underside of everything in the water
-defZone('sL', { music: 'pool', amb: { water: .45, wind: .6 }, step: 'tile', sky: 'lido', air: 1, grp: 'L', k: 1, exp: .27, fog: [.4, .55, .78, .0005], tint: [1, 1, 1], sat: 1.1, bloom: .14,
+defZone('sL', { music: 'pool', amb: { water: .45, wind: .6 }, step: 'tile', sky: 'lido', air: 1, grp: 'L', k: 1, exp: .23, fog: [.4, .55, .78, .0005], tint: [1, 1, 1], sat: 1.1, bloom: .14,
   shaft: .04, hum: 0, water: 1, wet: .5, box: [X0 - .5, Z0 - .5, X0 + W + .5, Z0 + D + .5], probe: [X0 + 24, 2, Z0 + 20], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   nook: { probe: V(X0 + 24, 2.6, Z0 + 3.2), k: .3, mats: [] } }); // the loggia's own materials take their ambient from inside it
 const z = zones.sL;
-poolMats(z);
+poolMats(z); z.tile.color.set(0x52c4d2); // deep turquoise glaze, so the water reads rich and the sky's reflection lies on colour
 const T = z.tile, B = (m, x1, y1, z1, x2, y2, z2) => box(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2);
-const Ls = M(z, 'limestone', { color: 0xffffff, wear: 0, floor: 0 }); Ls.color.setScalar(1.25); // coping and steps, lifted to sunlit white stone
-const Pl = M(z, 'stucco', { color: 0xfff8ee }); // the pillars and the loggia's outside
-const Li = M(z, 'stucco', { color: 0xfff1e0 }), Lf = M(z, 'limestone', { color: 0xfffbf4, wear: 0, floor: .9 }); // the loggia's inside
-z.nook.mats.push(Li, Lf);
+const Ls = M(z, 'limestone', { color: 0xffffff, wear: 0, floor: 0 }); Ls.color.setRGB(1.42, 1.32, 1.16); // paving, coping and steps: warm pale stone, pale in shade too
+const Pl = M(z, 'stucco', { color: 0xfff8ee }); // the loggia's outside
+const Cc = M(z, 'concreteWall', { color: 0xd2cec6, wear: 0 }), Cw = M(z, 'concreteWall', { color: 0x86837c, wear: 0 }); // the pillars: board-marked grey concrete, darker where the water wets it
+const Li = M(z, 'stucco', { color: 0xfff1e0 }); // the loggia's inside: its ends, back, piers and ceiling (its floor is the deck's stone, pale in shade)
+z.nook.mats.push(Li);
 
 // ---------- the water: four pools, two sheets (west + mid-west, mid-east + east) ----------
 // The outer pools step down toward the court's edge: by distance d to it, .55 m deep shallows, then .95, 1.4, 1.9 at the weir.
@@ -60,10 +61,10 @@ cope(22.77, 10.03, 23.13, 27.97); cope(24.87, 10.03, 25.23, 27.97);
 for (const [x, zc] of [[19.4, 9.25], [28.6, 9.25], [19.4, 28.75], [28.6, 28.75]]) drain(z, X0 + x, 0, Z0 + zc, PI / 2, { l: 5.6, w: .2 }); // overflow gutters along the deck edges
 
 // ---------- the loggia on the pavilion: a raised floor, three steps, a roof on two piers between closed ends; dark inside ----------
-flats.push([X0 + 17, Z0, X0 + 31, Z0 + 8, (x, zz) => zz - Z0 < 7 ? .9 : zz - Z0 < 7.5 ? .6 : .3]); B(Lf, 17, -.05, 0, 31, .9, 7); B(Ls, 17, -.05, 7, 31, .6, 7.5); B(Ls, 17, -.05, 7.5, 31, .3, 8);
+flats.push([X0 + 17, Z0, X0 + 31, Z0 + 8, (x, zz) => zz - Z0 < 7 ? .9 : zz - Z0 < 7.5 ? .6 : .3]); B(Ls, 17, -.05, 0, 31, .9, 7); B(Ls, 17, -.05, 7, 31, .6, 7.5); B(Ls, 17, -.05, 7.5, 31, .3, 8);
 B(Li, 17, .9, 0, 23.5, 5.4, .36); B(Li, 24.5, .9, 0, 31, 5.4, .36); B(Li, 23.5, 3.14, 0, 24.5, 5.4, .36); // back wall, the doorway cut in it
 B(Li, 17, .9, .36, 17.7, 5.4, 6.3); B(Li, 30.3, .9, .36, 31, 5.4, 6.3); // closed ends
-for (const x of [21.433, 25.867]) B(Pl, x, .9, 5.6, x + .7, 5.4, 6.3);
+for (const x of [21.433, 25.867]) B(Li, x, .9, 5.6, x + .7, 5.4, 6.3);
 B(Pl, 16.8, 5.4, -.002, 31.2, 6, 6.5); B(Li, 17.7, 5.3, .36, 30.3, 5.4, 5.6); // the roof slab and the ceiling under it
 door(z, X0 + 24, .9, Z0 + .295, 0, { frame: 0xe4dccb, color: 0x2f5f86 }); // the place's doorway: shut, facing south into the loggia (a later job links it)
 for (const x of [22.3, 25.7]) sconce(z, X0 + x, 2.75, Z0 + .36, 0, { power: 14 }); // warm lamps either side of it
@@ -73,7 +74,7 @@ mallBench(z, X0 + 20, .9, Z0 + 3.2, 0); mallBench(z, X0 + 28, .9, Z0 + 3.2, 0); 
 for (const [x, zc, w, h] of [[4, 6, 1.2, 13], [9, 18, 1, 7.5], [5, 25.5, 1.4, 16], [12.5, 31, .9, 5], [2.5, 13.5, 1, 10], [12.8, 4, .8, 4.2],
   [44, 8, 1.2, 11], [38.5, 16, 1, 6], [43, 22.5, 1.4, 18], [36, 32.5, .9, 8.5], [45.5, 30.5, 1, 12], [39.5, 3.5, .8, 5], [19.6, 19, .8, 9], [28.4, 15, .8, 4.6]]) {
   const f = YB + .05; // the foot runs down into the pool floor's block, whatever level it stands on
-  B(T, x - w / 2 - .006, f, zc - w / 2 - .006, x + w / 2 + .006, .12, zc + w / 2 + .006); B(Pl, x - w / 2, .12, zc - w / 2, x + w / 2, h, zc + w / 2); // a tiled foot through the waterline, the plaster shaft above
+  B(Cc, x - w / 2, f, zc - w / 2, x + w / 2, h, zc + w / 2); B(Cw, x - w / 2 - .003, -.6, zc - w / 2 - .003, x + w / 2 + .003, WY + .07, zc + w / 2 + .003); // the shaft; its tide band, 3 mm proud
 }
 
 // ---------- the sunning platform, loose things ----------
