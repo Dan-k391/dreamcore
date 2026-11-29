@@ -123,7 +123,7 @@ function pass(cam, level, lim, rt, out) {
   list.sort((a, b) => a[0] - b[0]); const cut = new Set(); // nearest first: a nearer opening overlapping a farther one keeps its pixels
   for (const [, e, r] of list) {
     scissor(rt, r);
-    if (!level && hiddenEnd(e, cam, level)) { if (!scene.overrideMaterial) stats.hid++; continue; } // behind walls: no far picture, no far sun map
+    if (hiddenEnd(e, cam, level, out)) { if (!scene.overrideMaterial) stats.hid++; continue; } // behind walls (at any level: the hallway's lounge door behind the vault's walls, seen from the terrace, drew the lounge and held its sun map): no far picture, no far sun map
     if (level >= LIM.depth || level && Math.min((r[2] - r[0]) * rt.width, (r[3] - r[1]) * rt.height) < 2 * LIM.minpx) { cut.add(e); if (!scene.overrideMaterial) stats.ends.push(r.map((q, i) => Math.round((q * .5 + .5) * (i % 2 ? rt.height : rt.width)))); U.uMode.value = 0; endFill(e, cam); drawPocket(e, fill, cam, level); continue; }
     U.uMode.value = 0; drawPocket(e, mark, cam, level); U.uMode.value = 1; drawPocket(e, reset, cam, level + 1);
     const v = cams[level]; v.projectionMatrix.copy(cam.projectionMatrix); v.projectionMatrixInverse.copy(cam.projectionMatrixInverse); v.near = cam.near; v.far = cam.far;
@@ -158,13 +158,13 @@ const warm = new Set(); // the passes (by override material) whose target the po
 
 // Is an opening seen from the eye at all? rectOf() answers for the view; what hides it (walls between) an occlusion query answers: at its turn in each
 // colour pass the opening's pocket is drawn once more (no colour, no depth, no stencil change; the same stencil test, so a nearer opening's picture hides
-// it too) inside a query. A result arrives a frame or more late, so, as for the pools (water.js hidden()), "none seen" is trusted only while fresh (4
-// frames), with the eye under 15 cm from where it was asked, no solid within 40 cm of the eye (a jamb or lintel close by sweeps a wide band of what is
+// it too) inside a query. A result arrives a frame or more late, so, as for the pools (water.js hidden()), "none seen" is trusted only while fresh (8
+// frames: at 2160 lines the GPU runs 5 or more behind, and with 4 every answer came too late), with the eye under 15 cm from where it was asked, no solid within 40 cm of the eye (a jamb or lintel close by sweeps a wide band of what is
 // behind it for a few cm), and, unless the whole pocket was on screen and in front of the eye, the view unturned and unzoomed. Anything else counts as
 // seen; rendered in one task (dev.step, tools/shots.mjs) no result is ever ready, so nothing is skipped. The AO pass takes the colour pass's answer.
-const probe = pocketMat({}), _e = new THREE.Vector3(), QN = 4; let frame = 0;
-function hiddenEnd(e, cam, level) {
-  const q = e.vis ||= { pending: [], last: null, hid: false };
+const probe = pocketMat({}), _e = new THREE.Vector3(), QN = 8; let frame = 0;
+function hiddenEnd(e, cam, level, out) { // out: the end its picture looks out of (null at the top); one record each, as the eye taken through differs
+  const m = e.vis ||= new Map(); let q = m.get(out); if (!q) m.set(out, q = { pending: [], last: null, hid: false });
   if (scene.overrideMaterial) return q.hid;
   while (q.pending.length && gl.getQueryParameter(q.pending[0].query, gl.QUERY_RESULT_AVAILABLE)) { const k = q.pending.shift(); k.hidden = !gl.getQueryParameter(k.query, gl.QUERY_RESULT); gl.deleteQuery(k.query); q.last = k; }
   const k = q.last, at = _e.setFromMatrixPosition(cam.matrixWorld), p = cam.projectionMatrix.elements;
