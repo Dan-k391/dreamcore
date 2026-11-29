@@ -26,7 +26,7 @@ const loose = []; // loose balls, moved by physics.js: { mesh (a Mesh, or an Ins
 // bounce, grip (rolling resistance, m/s²), and if they apply: float (density against water's), spin (it rolls visibly), solid (it stops the body),
 // slope (follows a sloping floor), pour (settle this many steps at load), seen (zone ids it is drawn from), cap (top speed, m/s; 7 if not given) }
 const flats = []; // [x1, z1, x2, z2, (x, z) => height]: floors that are not at 0, pools included (each pool place registers its own). A later one overrides an earlier one
-const seeThrough = [], skyOnly = { hill: [], dusk: [], night: [], lido: [], courts: [] }; // things the AO pass must skip; things only one sky has
+const seeThrough = [], skyOnly = { hill: [], dusk: [], night: [], lido: [], courts: [], lounge: [] }; // things the AO pass must skip; things only one sky has
 const pools = []; // each pool, registered by its place, made into water by water.js: x1, z1, x2, z2, floor height, zone, zones it is drawn from, scattered light
 const onSun = []; // f(sun): run once the sun exists, for things built before it that use its shadow map
 const spots = []; // [sky, x1, z1, x2, z2, at, r]: while the eye is in the rectangle, sky's sun shadow map covers at/r (as skies in sky.js) instead of the sky's own ground

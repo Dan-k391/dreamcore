@@ -139,3 +139,8 @@ Zone `sL`, sky `lido`, x -1400..-1352, z -1400..-1364: four pools (two sheets) s
 ### The floodlit courts (`js/zones/courts.js`)
 
 Zone `cT`, sky `courts` (blue hour: the sun under the west horizon, no sunlight, its afterglow a band; stars), x 1380..1436, z -1440..-1400: two tennis courts and a basketball half court on `courtAcrylic`, 3.6 m `chainLink` fence with a shut double gate north, four 12 m floodlight masts (eight projectors: eight of the nine lamps), nets in `netCord` with headband, strap and winder, an umpire's chair (climbable), a ball hopper, five loose tennis balls and a basketball, a clubhouse with a porch lamp (the ninth lamp), a lit blind, a vending machine, `mallBench`, `bin`, `drain`, a drinking fountain; outside a hedge, grass, a path with small lamps, two tree-line bands and thin clouds (`skyOnly.courts`). Its shut doorway is at x 1423.5, z -1434, facing +z. Stand in it: `?dev#1408,-1420,3.1416,0`.
+
+### The sunken lounge (`js/zones/lounge.js`)
+
+Zone `lG`, sky `lounge`, x 1400..1422, z -1400..-1382: a carpeted conversation pit three steps down (floor -0.54) with built-in banquettes (`cushion()`: crowned, piped, built in the place file to the kit convention) round three sides, a travertine table, an oculus at x 1411, z -1391 letting one sun shaft in (plus a soft additive volume for it in the air, and a fixture for its bounce), globe pendants, an arc lamp, a table lamp and a floor lamp built in the place file, a hanging hood fireplace, a sideboard with a hi-fi and records, a bar ledge with stools, `palmPlanter`s, `pottedPlant`s, two `stepLight`s and a shut `door` in the south wall at x 1411, z -1382, facing north into the room. Stand in it: `?dev#1411,-1382.7,0,-0.08`.
+
