@@ -1,23 +1,46 @@
 // The sun, the skies and switching between them.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { renderer, scene, camera, V, sunDir, zones } from './core.js';
+import { renderer, scene, camera, V, sunDir, uTime, zones } from './core.js';
 import { skyOnly, onSun, sea } from './build.js';
 
 import './level.js';
 // outside: sky, low sun through the pool hall's west windows, calm sea to the horizon
 const sky = new Sky(); sky.scale.setScalar(10000); scene.add(sky);
-// The far-off places get a plainer sky that can be set exactly: a gradient from horizon to zenith, a glow and disc where the sun or moon is, stars.
-const dome = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
-  uniforms: { uZen: { value: V(0, 0, 0) }, uHor: { value: V(0, 0, 0) }, uGlow: { value: V(0, 0, 0) }, uSun: { value: sunDir }, uStars: { value: 0 } },
+// The far-off places get a plainer sky that can be set exactly: a gradient from horizon to zenith, a glow and disc where the sun or moon is, stars,
+// and (uCl.x > 0) drifting cumulus on a flat layer overhead. One function, SKY, so still far water (mirror(), below) shows the same sky mirrored.
+const domeU = { uZen: { value: V(0, 0, 0) }, uHor: { value: V(0, 0, 0) }, uGlow: { value: V(0, 0, 0) }, uSun: { value: sunDir }, uStars: { value: 0 }, uCl: { value: new THREE.Vector4(0, .99955, .9998, 9) }, uTime };
+const SKY = `uniform vec3 uZen, uHor, uGlow, uSun; uniform float uStars, uTime; uniform vec4 uCl; // uCl: cloud cover, sun disc edge (cos in, out), disc strength
+  float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
+  float fbm(vec2 p) { float a = 0., k = .5; for (int i = 0; i < 5; i++) { a += k * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; k *= .5; } return a; }
+  float cloud(vec2 q) { return smoothstep(0., .14, vn(q * 2.6) * .9 + fbm(q * 9.) * .62 - 1.08 + uCl.x); } // heaps (the low octave) with cauliflower detail, crisp rims
+  vec3 skyCol(vec3 d) { float s = max(dot(d, uSun), 0.);
+    vec3 c = mix(uHor, uZen, pow(max(d.y, 0.), .5));
+    float disc = smoothstep(uCl.y, uCl.z, s);
+    if (uCl.x > 0. && d.y > .005) { // the layer seen from below: a plane 1 unit up, near heaps big, far ones packed toward the horizon
+      vec2 q = d.xz / (d.y + .04) + uTime * vec2(.004, .0016), t = normalize(uSun.xz + 1e-4) * .06;
+      float m = cloud(q), sh = cloud(q + t), body = vn(q * 2.6 + 5.); // sh: the cloud between this point and the sun
+      vec3 base = uHor * vec3(.55, .58, .66), top = uGlow * 1.25 + .25; // grey-blue undersides, sunlit white heads
+      vec3 cc = mix(top, base, .8 * sh * smoothstep(.3, .85, body)) + uGlow * .9 * pow(s, 12.) * (1. - sh); // white heads, grey only where a heap is thick and the sun is behind more of it; a bright rim toward the sun
+      float a = m * smoothstep(.02, .22, d.y); cc = mix(cc, uHor * 1.05, .6 * (1. - smoothstep(.0, .35, d.y))); // far heaps hazed into the horizon
+      c = mix(c, cc, a); disc *= 1. - m; }
+    c += uGlow * (.22 * pow(s, 5.) + .5 * pow(s, 60.) + uCl.w * disc + (uCl.x > 0. ? 2. * pow(s, 900.) : 0.)); // a cloudy sky's sun: a tighter glare round a smaller disc
+    vec2 g = d.xz / (abs(d.y) + .35) * 70., f = fract(g) - .5; float k = h(floor(g));
+    c += uStars * step(.93, k) * smoothstep(.09, 0., length(f + (vec2(h(floor(g) + 3.), h(floor(g) + 5.)) - .5) * .7)) * (k - .9) * 30. * smoothstep(0., .15, d.y);
+    return c; }`;
+const dome = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: domeU,
   vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `varying vec3 vD; uniform vec3 uZen, uHor, uGlow, uSun; uniform float uStars;
-    float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    void main() { vec3 d = normalize(vD); float s = max(dot(d, uSun), 0.);
-      vec3 c = mix(uHor, uZen, pow(max(d.y, 0.), .5)) + uGlow * (.22 * pow(s, 5.) + .5 * pow(s, 60.) + 9. * smoothstep(.99955, .9998, s));
-      vec2 g = d.xz / (abs(d.y) + .35) * 70., f = fract(g) - .5; float k = h(floor(g));
-      c += uStars * step(.93, k) * smoothstep(.09, 0., length(f + (vec2(h(floor(g) + 3.), h(floor(g) + 5.)) - .5) * .7)) * (k - .9) * 30. * smoothstep(0., .15, d.y);
-      gl_FragColor = vec4(c, 1.); }` }));
+  fragmentShader: `varying vec3 vD; ${SKY}
+    void main() { gl_FragColor = vec4(skyCol(normalize(vD)), 1.); }` }));
+// Still far water out to the horizon (a place's skyOnly mesh with userData.mirror = its deep colour): the sky above mirrored with
+// Fresnel over that colour, so it meets a still pool's own mirror with no seam. Nothing but sky is reflected: keep it clear of things to reflect.
+const mirror = deep => new THREE.ShaderMaterial({ uniforms: { ...domeU, uDeep: { value: V(...deep) } },
+  vertexShader: 'varying vec3 vW; void main() { vW = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }',
+  fragmentShader: `varying vec3 vW; uniform vec3 uDeep; ${SKY}
+    void main() { vec3 v = normalize(vW - cameraPosition); float F = .02 + .98 * pow(1. - abs(v.y), 16.); // steeper than Schlick's 5: matched on screen to the pools' own blend of light from below and mirror at the weir
+      gl_FragColor = vec4(mix(uDeep, skyCol(reflect(v, vec3(0., 1., 0.))), F), 1.); }` });
+for (const o of Object.values(skyOnly).flat()) if (o.userData.mirror) o.material = mirror(o.userData.mirror);
 dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
 dome.onBeforeRender = (r, sc, c) => { dome.position.setFromMatrixPosition(c.matrixWorld); dome.updateMatrixWorld(); }; // always centred on whoever is looking
 Object.assign(sky.material.uniforms.sunPosition.value, V(-1, .5, -.32).normalize()); sky.material.uniforms.turbidity.value = 2; sky.material.uniforms.rayleigh.value = 3.5;
@@ -34,6 +57,7 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   day: { dir: [-1, .5, -.32], light: 15, color: 0xfff0dc, at: [0, -12], r: [15, 10.5], show: [sea, sky] },
   hill: { dir: [-.55, .42, .72], light: 14, color: 0xfff0dc, at: [4, 712], r: [72, 36], sky: [[.3, .62, 1.75], [1.25, 1.6, 2.1], [1.6, 1.45, 1.2], 0], show: [dome, ...skyOnly.hill] },
   dusk: { dir: [.8, .1, .55], light: 9, color: 0xffb27a, at: [695, 650], r: [60, 16], sky: [[.3, .32, .85], [2.3, 1.05, .7], [3, 1.5, .7], .25], show: [dome, ...skyOnly.dusk] },
+  lido: { dir: [.22, .7, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.04, .17, .95], [.55, .78, 1.15], [1.9, 1.7, 1.4], 0, [.34, .99993, .99997, 16]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
 };
 // Optional enclosed reference room: its own native sun/shadow volume and sky.
@@ -60,7 +84,7 @@ const rawShadows = renderer.shadowMap.render; // three's own (physics.js wraps i
 function aim(k) { // the sun, its shadow camera and the dome as sky k has them
   const s = skies[k], d = Math.max(40, 1.6 * s.r[0]);
   sunDir.set(...s.dir).normalize();
-  if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; }
+  if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; v.uCl.value.set(...(s.sky[4] || [0, .99955, .9998, 9])); }
   sun.color.set(s.color); sun.position.copy(sunDir).multiplyScalar(d).add(sun.target.position.set(s.at[0], 2, s.at[1]));
   Object.assign(sun.shadow.camera, { left: -s.r[0], right: s.r[0], top: s.r[1], bottom: -s.r[1], near: 1, far: Math.max(90, 2.2 * d) }); sun.shadow.camera.updateProjectionMatrix();
 }

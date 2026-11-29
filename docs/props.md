@@ -131,3 +131,7 @@ The terrace court's blue sky door (`js/zones/terrace.js`) is one `door(..., { op
 ### The great baths (`js/zones/baths.js`)
 
 Built in the place file to the kit convention (own frame, front +z, `put()`): `lifeguardChair(z, x, y, zc, ry)` (stainless tube frames, hardwood treads, slatted seat and back, climbable), `wallClock(z, x, y, zc, ry, r)` (enamelled case, polished bezel, canvas dial in the game's lettering), `plaques(z, texts)` (glazed ceramic plaques: depth marks, NO DIVING, the passage sign). Photos: `#-1377.5,1421.5,2.7,-0.2` (chair), `#-1356.5,1416,-1.5708,0.35` lift 4.5 (clock).
+
+### The sky lido (`js/zones/lido.js`)
+
+Zone `sL`, sky `lido`, x -1400..-1352, z -1400..-1364: four pools (two sheets) stepping down to a submerged weir, the far water past it to the horizon, 14 plaster pillars with tiled feet, a pavilion deck with a loggia (its shut doorway at x -1376, z -1399.7, facing south), a causeway, a sunning platform with three `lounger`s, two `mallBench`es and two `sconce`s in the loggia, `poolLadder`s, `railing`s down the wading steps, `drain` gutters. Stand in it: `?dev#-1376,-1388,0,0`.
