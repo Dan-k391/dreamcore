@@ -136,7 +136,7 @@ function pass(cam, level, lim, rt, out) {
     U.uMode.value = 0; drawPocket(e, mark, cam, level); U.uMode.value = 1; drawPocket(e, reset, cam, level + 1);
     const v = cams[level]; v.projectionMatrix.copy(cam.projectionMatrix); v.projectionMatrixInverse.copy(cam.projectionMatrixInverse); v.near = cam.near; v.far = cam.far;
     v.matrixWorld.multiplyMatrices(e.M, cam.matrixWorld); v.matrixWorld.decompose(v.position, v.quaternion, v.scale); v.updateMatrixWorld(true); v.userData.mask = e.to.mask; v.userData.rect = r;
-    const was = clip.clone(); clip.normal.copy(e.to.n); clip.constant = -e.to.n.dot(e.to.p) + 1e-3; // keep what lies in front of the far end
+    const was = clip.clone(); clip.normal.copy(e.to.n); clip.constant = -e.to.n.dot(e.to.p) + 4e-3; // keep what lies in front of the far end, from the pocket's 4 mm on (at 1 mm, what crossed the plane lost a 3 mm band to both pictures: a strip of the far room down a swinging leaf)
     deep = depthOf(e.to, v, r); const back = under(e.to.zone.sky || 'day', v, e.to, deep); // a far place under another sky: its sun, dome and shadow map for its picture and those inside it (sky.js), only what this opening shows
     const vis = [...ponds.map(w => [w, w.seen]), ...groups.filter(g => g.seen).map(g => [g.mesh, g.seen])].map(([o, s]) => [o, o.visible, o.visible = o.visible || s.includes(e.to.zone.id)]); // the pools and loose things drawn from the far zone (player.js, physics.js show those of the eye's)
     ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse); draw(scene, v); crop = null; ref = -1; if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
