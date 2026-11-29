@@ -13,10 +13,10 @@ Everything is generated; nothing is downloaded. Textures are GPU-baked once at l
 | Family file | Materials (texture set, where it is not the material's own name) |
 | --- | --- |
 | `ceramicStone.js` | poolTile, poolMosaic, marble, terrazzo, limestone, travertine (`limestone`, tinted), stoneWall |
-| `mineral.js` | plaster, stucco, concreteWall, concreteFloor, asphalt, roadPaint |
+| `mineral.js` | plaster, stucco, concreteWall, concreteFloor, asphalt, roadPaint, courtAcrylic (tint it) |
 | `ground.js` | sand, mulch, rubberCrumb, grassGround |
 | `textile.js` | wallpaper, damask, loopCarpet, blackoutCarpet (`loopCarpet`, tinted), hotelCarpet, velvet, vinylFoam, ceilingTile |
-| `metal.js` | chrome (`smudge`), brushedSteel (`brushed`), galvanised, anodised, brass (`smudge`, tinted), castIron, paintedSteel |
+| `metal.js` | chrome (`smudge`), brushedSteel (`brushed`), galvanised, anodised, brass (`smudge`, tinted), castIron, paintedSteel, chainLink and netCord (`galvanised`, wire meshes) |
 | `plastic.js` | gelcoat, hardPlastic, pvc, rubber, glass, frostedGlass (`glass`) |
 | `wood.js` | hardwood, veneer (book-matched walnut door faces, grain along u: `swap: 1` on a door), benchWood, weatheredWood, palmTrunk, palmLeaf |
 | `light.js` | troffer, trofferOff (`troffer`), opalPanel, ledTube, frostedGlobe (`opal`), backlitPanel (`opal`) |
@@ -78,6 +78,7 @@ Tried and dropped: computed straight joints (the bake holding the tile faces onl
 - `vary: 1`: breaks the repeat with a turned second copy (isotropic sets only; it lowers fine contrast where the copies blend).
 - `sheen`: pile seen along its length (at the rim) lighter, end-on darker; the rim lobe is as bright for a dark yarn as a light one (velvet about 1, carpets .2-.4). `back`, `emit: [colour, level]`.
 - `floor`: the height its dirt gathers at (default 0). `tri: 1`: triplanar in world space. `uv: [u, v]`: metres per unit of the geometry's own UVs, with `add(mat, geo, true)`. `swap: 1`: turn the grain 90 degrees. `shade: [x, y, z]`: lit as if standing that far back: every lookup by world position (sun and lamp shadows, lamps, fixtures, ambient grid, reflection box, the world-space pattern) takes the point minus it; its own program (define `SHADE`), others untouched. For the far side of a portal with no turn (the terrace sky door's copy, `door(..., { shade })`, and the paving past it); the geometry's own UVs are not shifted, so place the far end a whole number of texture repeats away.
+- `mesh: [pitch, wire]` (metres; pitch < 0 a square mesh, else diamonds): a wire mesh with no texture, the wires worked out per pixel from the geometry's own UVs (metres), box-filtered over 3 pixels and eased to the mesh's mean density where the pitch is unresolved, so it never crawls or beats; the wires' share is a blended alpha (alpha to coverage drew its 4 steps as moire arcs), their round section bends the normal close up. It casts through a depth material that keeps each 4 x 4 block of shadow texels to the wires' share by an ordered dither: a coarse map casts an even part shadow, a fine one the diamonds. One more program; put its mesh in `seeThrough` (no AO) and give it `mesh.customDepthMaterial = mat.userData.depth` (three reads it from the mesh; without it the mesh casts solid). `chainLink`, `netCord` (the courts).
 - Any `MeshStandardMaterial` property, except maps: a `*Map` option throws (a library material packs its own maps into the 6 free texture units).
 
 ## Pool optics

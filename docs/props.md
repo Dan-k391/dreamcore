@@ -135,3 +135,7 @@ Built in the place file to the kit convention (own frame, front +z, `put()`): `l
 ### The sky lido (`js/zones/lido.js`)
 
 Zone `sL`, sky `lido`, x -1400..-1352, z -1400..-1364: four pools (two sheets) stepping down to a submerged weir, the far water past it to the horizon, 14 plaster pillars with tiled feet, a pavilion deck with a loggia (its shut doorway at x -1376, z -1399.7, facing south), a causeway, a sunning platform with three `lounger`s, two `mallBench`es and two `sconce`s in the loggia, `poolLadder`s, `railing`s down the wading steps, `drain` gutters. Stand in it: `?dev#-1376,-1388,0,0`.
+
+### The floodlit courts (`js/zones/courts.js`)
+
+Zone `cT`, sky `courts` (blue hour: the sun under the west horizon, no sunlight, its afterglow a band; stars), x 1380..1436, z -1440..-1400: two tennis courts and a basketball half court on `courtAcrylic`, 3.6 m `chainLink` fence with a shut double gate north, four 12 m floodlight masts (eight projectors: eight of the nine lamps), nets in `netCord` with headband, strap and winder, an umpire's chair (climbable), a ball hopper, five loose tennis balls and a basketball, a clubhouse with a porch lamp (the ninth lamp), a lit blind, a vending machine, `mallBench`, `bin`, `drain`, a drinking fountain; outside a hedge, grass, a path with small lamps, two tree-line bands and thin clouds (`skyOnly.courts`). Its shut doorway is at x 1423.5, z -1434, facing +z. Stand in it: `?dev#1408,-1420,3.1416,0`.

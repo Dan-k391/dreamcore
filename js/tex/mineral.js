@@ -144,6 +144,17 @@ set('roadPaint', 1, 512, 512, .6, .4, ` // four regions across u: .0-.12 a 10 cm
   c = mix(c, vec3(.028, .027, .026), .85 * sc);
   r = mix(mix(rs, .5 + .08 * (cf - .5), paint) - .3 * bead, .42, sc); t = paint * (1. - sc);`, STONES);
 
+set('courtAcrylic', 1, 1024, 1024, .62, .3, ` // an acrylic hard court: pigmented coats rolled over asphalt, silica sand in the top coats (a fine even grain
+  // that catches the light), the asphalt's stones showing faintly through as low bumps, roller laps, and shoe-rubber scuffs (dark, not tinted)
+  float sand = vn(uv * 420., vec2(420), 3), sand2 = vn(uv * 160., vec2(160), 4), stn = fbm(uv * 22., vec2(22), 3, 5), lap = fbm(vec2(uv.x * 2., uv.y * 36.), vec2(2, 36), 2, 7);
+  float fade = fbm(uv * 3., vec2(3), 3, 9), scr = scratches(uv, 3., .5, .4, 31) * ss(.5, .7, fbm(uv * 4., vec2(4), 2, 33));
+  float scuff = max(ss(.74, .9, fbm(vec2(uv.x * 7., uv.y * 1.5), vec2(7, 1.5), 3, 41)) * ss(.82, .95, vn(vec2(uv.x * 90., uv.y * 9.), vec2(90, 9), 43)),
+    ss(.76, .92, fbm(vec2(uv.x * 1.5, uv.y * 7.), vec2(1.5, 7), 3, 45)) * ss(.82, .95, vn(vec2(uv.x * 9., uv.y * 90.), vec2(9, 90), 47)));
+  c = vec3(.5) * (.9 + .12 * sand + .06 * sand2) * (.95 + .08 * lap) * (.9 + .16 * fade); // the paint, tinted by color
+  h = .09 * sand + .06 * sand2 + .35 * ss(.55, .85, stn) - .05 * scr;
+  r = .66 - .08 * sand + .05 * (fade - .5);
+  c = mix(c, vec3(.06, .055, .05), .7 * scuff); r = mix(r, .48, scuff); m = 0.;
+  t = 1. - scuff;`);
 // materials: name, texture set, shader options (see mat.js). macro and grime kept low: the variation belongs to the sets
 mat('plaster', 'plaster', { detail: .5, macro: .12, grime: .1, dirt: .5, dirtCol: [.64, .6, .54], wear: .4, edgeCol: [.95, .94, .9] });
 mat('stucco', 'stucco', { detail: .6, macro: .08, grime: .08, dirt: .6, dirtCol: [.6, .57, .5], vary: 1 });
@@ -151,3 +162,4 @@ mat('concreteWall', 'concreteWall', { detail: .5, macro: .06, grime: .12, dirt: 
 mat('concreteFloor', 'concreteFloor', { detail: .35, macro: .18, grime: .16, dirt: .3, dirtCol: [.6, .58, .54] });
 mat('asphalt', 'asphalt', { detail: .3, macro: .06, vary: 1 });
 mat('roadPaint', 'roadPaint', { detail: .2, macro: .04 });
+mat('courtAcrylic', 'courtAcrylic', { color: 0x2f6a4a, detail: .15, macro: .12, grime: .1, dirt: .2, fine: .003 }); // tint it: green surrounds, blue courts, white lines

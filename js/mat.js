@@ -19,7 +19,7 @@ const dirt = { aoMap: grime, aoMapIntensity: .7 };
 // (dirtCol multiplies); wear: lightening toward edgeCol on rounded convex edges; vary: break up the repeat (isotropic sets
 // only); sheen: velvet-like grazing light; back: back-face albedo factor; emit: emissive colour and level (the set's pattern
 // modulates it); everything else is a material property.
-const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade'];
+const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh'];
 // The shader every library material shares (one program, whatever the material): maps sampled by the geometry's UVs in metres
 // (build.js box-projects them) or triplanar in world space, a micro detail, macro variation, dirt and edge wear from the geometry.
 const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; varying vec3 vLW, vLN; varying vec2 vLUv;
@@ -166,6 +166,12 @@ function libCompile(s) {
       lw = instanceMatrix * lw; ln = mat3(instanceMatrix) * ln;
     #endif
     vLW = (modelMatrix * lw).xyz${this.userData.envU.uShade ? ' - uShade' : ''}; vLN = normalize(mat3(modelMatrix) * ln); vLUv = uv; }`);
+  if (this.defines?.MESH !== undefined) s.fragmentShader = meshGLSL + s.fragmentShader // the wires' share is the alpha; their round section bends the normal
+    .replace('#include <alphatest_fragment>', `vec2 mQ = vLUv * uL2.zw; vec3 mC = meshCov(mQ, uL4.z, uL4.w, 1.5); diffuseColor.a = mC.x;`)
+    .replace('#include <clearcoat_normal_fragment_begin>', `{ vec2 r = meshR(mQ, uL4.z), o = (fract(r) - .5) / (.5 * mC.z); bool ax = abs(o.x) < abs(o.y); float sx = clamp(ax ? o.x : o.y, -1., 1.), rr = ax ? r.x : r.y;
+        vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), g = cross(py, normal) * dFdx(rr) + cross(normal, px) * dFdy(rr); float det = dot(px, cross(py, normal));
+        if (abs(det) > 1e-12 && dot(g, g) > 0.) { g = normalize(g / det); normal = normalize(mix(normal, normal * sqrt(1. - sx * sx) + g * sx, 1. - smoothstep(.15, .4, mC.y))); } }
+      #include <clearcoat_normal_fragment_begin>`);
   s.fragmentShader = libPars + s.fragmentShader
     .replace('#include <map_fragment>', libMain)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= lR;')
@@ -182,6 +188,16 @@ function libCompile(s) {
         vec3 sh = uL1.w * (.88 * pow(1. - saturate(dot(normal, geometryViewDir)), 2.5) * inversesqrt(max(diffuseColor.rgb, vec3(.012))) - .3);
         reflectedLight.directDiffuse *= 1. + sh; reflectedLight.indirectDiffuse *= 1. + sh; }`);
 }
+// A wire mesh (the option mesh: [pitch, wire diameter], pitch < 0 for a square mesh, else diamonds): no texture, the wires are
+// worked out per pixel from the geometry's own UVs in metres, box-filtered over the pixel's footprint (a little wider, so no moire),
+// and their share of the pixel is the alpha (blended). Far, the share eases to
+// the mesh's mean density: a steady veil, never a crawl. Close, the wire's round section bends the normal (a highlight along it).
+const meshGLSL = `
+  vec2 meshI(vec2 t, float w) { return floor(t) * w + clamp(fract(t) - (.5 - .5 * w), 0., w); } // the integral of the wire train (wires at fract .5)
+  vec2 meshR(vec2 q, float p) { return (p < 0. ? q : vec2(q.x + q.y, q.x - q.y) * .70711) / abs(p); }
+  vec3 meshCov(vec2 q, float p, float d, float k) { vec2 r = meshR(q, p); float w = d / abs(p); vec2 f = max(fwidth(r) * k, vec2(1e-4));
+    vec2 c = mix((meshI(r + .5 * f, w) - meshI(r - .5 * f, w)) / f, vec2(w), smoothstep(.12, .42, f)); return vec3(1. - (1. - c.x) * (1. - c.y), max(f.x, f.y), w); }
+`;
 const col3 = c => new THREE.Vector3(...c);
 // A library material, not registered with any zone (M does that). o: the LIB entry's options overridden by the caller's.
 // Own options: tri (triplanar), uv: [u, v] metres per UV unit of the geometry's own UVs (1, 1 for build.js's box projection), swap,
@@ -201,9 +217,20 @@ function libMat(name, o = {}) {
   m.userData.libU = { tLA: { value: t.A.texture }, tLB: { value: t.B.texture }, tLD: { value: detailTex },
     uL0: { value: new THREE.Vector4(1 / s.m, o.tri ? 1 : 0, 1 / o.dm, o.detail) }, uL1: { value: new THREE.Vector4(o.wear, o.dirt, o.vary, o.sheen) },
     uL2: { value: new THREE.Vector4(1, o.floor, o.uv[0], o.uv[1]) }, uL3: { value: new THREE.Vector4(o.emit ? 1 : 0, o.back, o.macro, o.swap ? 1 : 0) },
-    uL4: { value: new THREE.Vector4(o.grime, o.fine, 0, 0) }, uLDirt: { value: col3(o.dirtCol) }, uLEdge: { value: col3(o.edgeCol) } };
+    uL4: { value: new THREE.Vector4(o.grime, o.fine, o.mesh ? o.mesh[0] : 0, o.mesh ? o.mesh[1] : 0) }, uLDirt: { value: col3(o.dirtCol) }, uLEdge: { value: col3(o.edgeCol) } };
   m.onBeforeCompile = libCompile; m.userData.lib = name; m.userData.envU = envBoxU();
   if (o.shade) { m.userData.envU.uShade = { value: V(...o.shade) }; m.defines = { SHADE: '' }; } // its own program (three keys programs by defines)
+  if (o.mesh) { m.defines = { ...m.defines, MESH: '' }; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; // one more program, for every wire mesh; blended, not by coverage (its 4 steps beat against the wires in arcs)
+    // its shadow: the same wires at the shadow map's own footprint, the share of each 4 x 4 block of texels set by an ordered dither, so a
+    // map too coarse for the wires (most of them) casts an even part shadow through its filter, and one fine enough casts the diamonds.
+    // three reads it from the mesh: give each mesh in this material mesh.customDepthMaterial = m.userData.depth (else it casts solid)
+    const d = m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), u = m.userData.libU;
+    d.onBeforeCompile = s => { s.uniforms.uL2 = u.uL2; s.uniforms.uL4 = u.uL4;
+      s.vertexShader = 'varying vec2 vMU;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvMU = uv;');
+      s.fragmentShader = 'varying vec2 vMU; uniform vec4 uL2, uL4;\n' + meshGLSL + s.fragmentShader.replace('#include <alphatest_fragment>', `{ ivec2 b = ivec2(gl_FragCoord.xy) & 3;
+        int a = b.x ^ b.y; float t = float((a & 1) << 3 | (b.y & 1) << 2 | (a & 2) | (b.y & 2) >> 1) / 16.; // 4 x 4 Bayer
+        if (meshCov(vMU * uL2.zw, uL4.z, uL4.w, 1.).x <= t + 1. / 32.) discard; }`); };
+    d.customProgramCacheKey = () => 'meshDepth'; }
   return m;
 }
 const libCache = new Map();
