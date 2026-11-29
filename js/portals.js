@@ -43,6 +43,14 @@ const TAKEN = 0x80, take = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THR
   stencilFunc: THREE.LessStencilFunc, stencilFuncMask: 0x7f, stencilWriteMask: 0xff, stencilZPass: THREE.ReplaceStencilOp, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp,
   vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.); }' }));
 take.frustumCulled = false; take.matrixAutoUpdate = false; const taking = new THREE.Scene(); taking.add(take);
+// An open doorway (no leaf) shows its far place dimmer than it is, to DIM.k of its brightness with the eye DIM.d m or more from its plane, easing
+// to full at the plane: the place lights up as you enter, with no step at the crossing (from the far side, the place left starts at full too).
+// The far picture's pixels (those take marks next, inside pictures nested in it too) multiplied, before fog, bloom and grade read them.
+const DIM = { k: .65, d: 3 }, dim = new THREE.Mesh(take.geometry, new THREE.ShaderMaterial({ uniforms: { uK: { value: 1 } }, depthWrite: false, depthTest: false, stencilWrite: true,
+  stencilFunc: THREE.LessStencilFunc, stencilFuncMask: 0x7f, stencilWriteMask: 0, stencilZPass: THREE.KeepStencilOp, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp,
+  blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, vertexShader: take.material.vertexShader, fragmentShader: 'uniform float uK; void main() { gl_FragColor = vec4(vec3(uK), 1.); }' }));
+dim.frustumCulled = false; dim.matrixAutoUpdate = false; const dimming = new THREE.Scene(); dimming.add(dim);
+const dimOf = (e, at) => { if (e.door) return 1; const t = Math.min(1, Math.max(0, side(e, at.x, at.z) / DIM.d)); return 1 - (1 - DIM.k) * t * t * (3 - 2 * t); };
 const cams = Array.from({ length: 64 }, () => Object.assign(new THREE.PerspectiveCamera(), { userData: { portal: true } })), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _v = new THREE.Vector4(), _p = new THREE.Vector3(), _at = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
 // The far draw culled to its opening: three builds its view frustum from projection * view once per render(), right after scene.onBeforeRender.
 // While crop is set, a frustum built from exactly that camera's projection * view (pv) takes the crop first, so only what can show inside the
@@ -119,9 +127,9 @@ function drawPocket(e, mat, cam, level) {
 // the other face of its opening: the eye taken through stands in front of that face, whose picture would cover this one)
 function pass(cam, level, lim, rt, out) {
   const at = _at.setFromMatrixPosition(cam.matrixWorld), list = []; // not _p: rectOf() writes the corners there, and every end after the first was tested against one
-  for (const e of ends) if (!(out && e.p.distanceToSquared(out.p) < 1e-6) && live(e) && (side(e, at.x, at.z) > 1e-3 || side(e, at.x, at.z) >= (e.twin ? 0 : -1e-3) && Math.abs(across(e, at.x, at.z)) < e.w / 2) /* on its plane (to a millimetre: float32 matrices) only from inside its opening; another opening in the same wall is edge-on; one face of a two-faced opening only from its own side */ && (cam.layers.mask & e.bit) && (level || e.p.distanceToSquared(at) < REACH * REACH)) { const r = rectOf(e, cam, lim); if (r) list.push([e.p.distanceToSquared(at), e, r]); }
+  for (const e of ends) if (!(out && e.p.distanceToSquared(out.p) < 1e-6) && live(e) && (side(e, at.x, at.z) > 1e-3 || side(e, at.x, at.z) >= (e.twin ? 0 : -1e-3) && Math.abs(across(e, at.x, at.z)) < e.w / 2) /* on its plane (to a millimetre: float32 matrices) only from inside its opening; another opening in the same wall is edge-on; one face of a two-faced opening only from its own side */ && (cam.layers.mask & e.bit) && (level || e.p.distanceToSquared(at) < REACH * REACH)) { const r = rectOf(e, cam, lim); if (r) list.push([e.p.distanceToSquared(at), e, r, dimOf(e, at)]); }
   list.sort((a, b) => a[0] - b[0]); const cut = new Set(); // nearest first: a nearer opening overlapping a farther one keeps its pixels
-  for (const [, e, r] of list) {
+  for (const [, e, r, k] of list) {
     scissor(rt, r);
     if (!level && hiddenEnd(e, cam, level)) { if (!scene.overrideMaterial) stats.hid++; continue; } // behind walls: no far picture, no far sun map
     if (level >= LIM.depth || level && Math.min((r[2] - r[0]) * rt.width, (r[3] - r[1]) * rt.height) < 2 * LIM.minpx) { cut.add(e); if (!scene.overrideMaterial) stats.ends.push(r.map((q, i) => Math.round((q * .5 + .5) * (i % 2 ? rt.height : rt.width)))); U.uMode.value = 0; endFill(e, cam); drawPocket(e, fill, cam, level); continue; }
@@ -134,7 +142,7 @@ function pass(cam, level, lim, rt, out) {
     ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse); draw(scene, v); crop = null; ref = -1; if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
     pass(v, level + 1, r, rt, e.to);
     clip.copy(was); back?.(); for (const [o, v] of vis) o.visible = v;
-    scissor(rt, r); take.material.stencilRef = TAKEN | level; draw(taking, cam);
+    scissor(rt, r); if (k < 1 && !scene.overrideMaterial) { dim.material.uniforms.uK.value = k; dim.material.stencilRef = level; draw(dimming, cam); } take.material.stencilRef = TAKEN | level; draw(taking, cam);
   }
 }
 // The hook: right after the scene is drawn from the main camera (any pass: colour, or the AO pass's normals with its override material).
@@ -143,7 +151,7 @@ renderer.render = (s, c) => {
   if (s !== scene || c !== camera || !ends.length || !renderer.getRenderTarget()) return;
   const tg = renderer.getRenderTarget(); if (!tg.stencilBuffer && tg.depthTexture?.format !== THREE.DepthStencilFormat) return; // no stencil, no clip: a far side would cover the whole picture (a test's capture target); none is drawn
   if (!warm.has(s.overrideMaterial)) { warm.add(s.overrideMaterial); const t = tg.clone(); t.setSize(1, 1); if (t.depthTexture) { t.depthTexture = new THREE.DepthTexture(1, 1, tg.depthTexture.type); t.depthTexture.format = tg.depthTexture.format; } renderer.setRenderTarget(t); // its own 1 px depth: a clone shares the original's full-size one, which left the twin incomplete (every warm-up draw a GL error, and no warm-up) // drawn, not only compiled: ANGLE makes a program's variant for the target's formats on its first draw (2-3 ms on first sight of a portal), so once into a 1 px twin of each pass's target
-    try { for (const m of [reset, fill, mark, probe]) { pm.material = m; draw(pocket, c); } draw(taking, c); } finally { renderer.setRenderTarget(tg); t.depthTexture?.dispose(); t.dispose(); } }
+    try { for (const m of [reset, fill, mark, probe]) { pm.material = m; draw(pocket, c); } draw(taking, c); draw(dimming, c); } finally { renderer.setRenderTarget(tg); t.depthTexture?.dispose(); t.dispose(); } }
   const rt = renderer.getRenderTarget(), auto = renderer.autoClear, upd = scene.matrixWorldAutoUpdate;
   if (!scene.overrideMaterial) { stats.drawn = stats.levels = stats.hid = 0; stats.ends = []; stats.top = null; frame++; }
   renderer.autoClear = false; scene.matrixWorldAutoUpdate = false; // a pool through an opening makes its own pictures for the eye taken through, cut to the opening (water.js)
@@ -178,4 +186,4 @@ function hiddenEnd(e, cam, level) {
   return q.hid;
 }
 
-export { stats, LIM, rectOf };
+export { stats, LIM, DIM, rectOf };
