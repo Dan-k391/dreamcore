@@ -57,8 +57,9 @@ const R = .3, RS = .22, STEP = .35, TALL = 1.75;
 const G_UP = 16, G_DOWN = 24, JUMP = 4.3 * Math.sqrt(G_UP / 11), AIR = 10, AIR_CAP = .76, TOP = 7.2;
 const blocks = (c, feet) => c[5] > feet + STEP && c[4] < feet + 1.7;
 // A body straddling a portal's plane, inside its opening, meets the solids of both sides: this side's that are not wholly behind the
-// plane, and the far side's (in its own space, the push brought back) that are not wholly behind the far end.
-const straddle = (x, z, feet) => ends.find(e => Math.abs(side(e, x, z)) < R && Math.abs(across(e, x, z)) < e.w / 2 + R && feet < e.p.y + e.h && feet + TALL > e.p.y);
+// plane, and the far side's (in its own space, the push brought back) that are not wholly behind the far end. Taken from the end whose front
+// the centre is on (crossing carries the centre to the far end's front): an opening linked from both faces has one end each side.
+const straddle = (x, z, feet) => ends.find(e => side(e, x, z) > -1e-4 && side(e, x, z) < R && Math.abs(across(e, x, z)) < e.w / 2 + R && feet < e.p.y + e.h && feet + TALL > e.p.y);
 function overlaps(p, feet, r, push) { // every solid the body of radius r overlaps; push: move it out of each as found
   const g = straddle(p.x, p.z, feet); let hit = false;
   for (const c of colliders) if (near(c, p.x, p.z, r) && blocks(c, feet) && !(g && behind(g, c)) && clear(c, p.x, null, p.z, r)) { if (!push) return true; p.x += out.x; p.z += out.z; hit = true; }
@@ -124,7 +125,8 @@ function inReach() { // the openable door the eye looks at within reach (to its 
 const inSwing = d => { const p = camera.position, at = [[p.x, p.z, feet], ...ends.filter(e => Math.abs(side(e, p.x, p.z)) < 1).map(e => [...carry(e, p.x, p.z), feet + e.to.p.y - e.p.y])]; // the body here, and taken through a portal it is near
   return !fly && d.k.some(k => at.some(([x, z, f]) => blocks(k, f) && near(k, x, z, R) && clear(k, x, null, z, R))); };
 let eWas = 0;
-const mine = q => q.copy && Math.abs(q.copy.y - camera.position.y) < Math.abs(q.y - camera.position.y) ? q.copy : q; // the copy in the space the eye is in
+const all = q => { const a = []; for (let r = q; r; r = r.copy) a.push(r); return a; }; // a door and its copies (a chain: one per portal its opening has)
+const mine = q => { const p = camera.position, d = r => { const c = r.k[0][6]; return Math.hypot(c[0] - p.x, r.y + 1 - p.y, c[1] - p.z); }; return all(q).reduce((a, r) => d(r) < d(a) ? r : a); }; // the copy in the space the eye is in
 function stepDoors(dt, press) {
   const d = press && inReach(), q = d && (d.of || d), p = camera.position;
   if (q) { if (!q.u) q.set(0, (p.x - d.at[0]) * Math.sin(d.ry) + (p.z - d.at[1]) * Math.cos(d.ry) > 0 ? 1 : -1); // shut: it will swing away from you (on the leaf's +z side: to -z); a copy's space turns with it
@@ -132,8 +134,8 @@ function stepDoors(dt, press) {
   for (const q of doors) { if (q.of || q.u === q.to) continue;
     if (q.wait > 0) { q.wait -= dt; continue; }
     const u = Math.max(0, Math.min(1, q.u + (q.to ? dt : -dt) / SWING)), was = q.f; q.set(ease(u));
-    if (inSwing(q) || q.copy && inSwing(q.copy)) { q.set(was); continue; } // the body is in its way (on either side of the portal): it waits
-    q.u = u; for (const r of [q, q.copy]) if (r) { const c = r.k[0][6]; reshade(c[0], r.y + 1.1, c[1], 1.3); }
+    if (all(q).some(inSwing)) { q.set(was); continue; } // the body is in its way (on either side of the portal): it waits
+    q.u = u; for (const r of all(q)) { const c = r.k[0][6]; reshade(c[0], r.y + 1.1, c[1], 1.3); }
     if (!q.to && !q.thud && u * SWING <= .3) { q.thud = true; const r = mine(q), c = r.k[0][6]; sfx?.play(`door.${q.kind}.close`, c[0], r.y + 1.05, c[1]); } }
 }
 const eye = { lift: 0 }; // metres added to the eye height; only dev.lift (?dev) changes it
