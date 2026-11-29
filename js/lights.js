@@ -90,11 +90,12 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
 const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
 const cubeCam = new THREE.CubeCamera(.1, 5000, cubeRT);
 const pmrem = new THREE.PMREMGenerator(renderer);
+const envOf = new Map();
 function bake(z, mats = z.mats, k = z.k) {
   setSky(z.sky || 'day', z.probe);
   if (z.id) { relight(z.probe, z, 1); relight(z.probe, z, 1); } // bring the lamps to this zone: first call assigns, second switches on
   cubeCam.position.copy(z.probe); cubeCam.update(renderer, scene);
-  const env = pmrem.fromCubemap(cubeRT.texture).texture;
+  const rt = pmrem.fromCubemap(cubeRT.texture), env = rt.texture; envOf.get(mats)?.dispose(); envOf.set(mats, rt); // the first pass's, replaced in the second: no material holds it now (6 MB each)
   for (const m of mats) { m.envMap = env; m.envMapIntensity = k; m.needsUpdate = true;
     const u = m.userData.envU; if (u && z.env) { u.uEMin.value.set(...z.env[0]); u.uEMax.value.set(...z.env[1]); u.uEP.value.copy(z.probe); } } // reflections box-projected onto the room (mat.js envBox)
 }
