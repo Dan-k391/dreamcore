@@ -272,12 +272,13 @@ function tileFX(m, z) {
     const LB = THREE.ShaderChunk.lights_fragment_begin, DM = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', i = LB.indexOf(DM), j = LB.indexOf('#endif', LB.indexOf('#pragma unroll_loop_end', i)) + 6;
     if (i < 0 || !s.fragmentShader.includes('#include <lights_fragment_begin>')) throw new Error("pool tiles: three's lights_fragment_begin changed"); // the sun's own share of direct light, taken round its loop
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', (LB.slice(0, i) + 'vec3 causSun0 = reflectedLight.directDiffuse;\n' + LB.slice(i, j) + '\ncausSun = reflectedLight.directDiffuse - causSun0;\n' + LB.slice(j)).replaceAll('getShadow( ', 'poolShadow( '))
-      // Under water, the sun's and lamps' shadows are looked up twice, half a texel apart diagonally: the 16-tap spline (core.js) still leaves its map's texel
-      // staircase on an edge (at the lido 1.7 x 1.3 cm on the floor, plain on a smooth glazed floor seen through the water), and the two lookups' staircases cancel
+      // Under water, each sun and lamp shadow lookup is the mean of four, on a rotated grid 1.5 texels out: the 16-tap spline (core.js) leaves its map's texel
+      // staircase on an edge (at the lido 1.7 x 1.3 cm on the floor), plain on the smooth glaze through still water and under the zoom; this makes it a smooth band of about 5 cm
       .replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>
         #ifdef USE_SHADOWMAP
         float poolShadow(sampler2D m, vec2 s, float k, float b, float r, vec4 c) { if (vW.y >= ${WY}) return getShadow(m, s, k, b, r, c);
-          vec4 d = vec4(.25 * c.w / s, 0., 0.); return .5 * (getShadow(m, s, k, b, r, c + d) + getShadow(m, s, k, b, r, c - d)); }
+          vec2 t = 1.5 / 1.077 * c.w / s, a = vec2(.4, 1.) * t, e = vec2(1., -.4) * t;
+          return .25 * (getShadow(m, s, k, b, r, c + vec4(a, 0., 0.)) + getShadow(m, s, k, b, r, c - vec4(a, 0., 0.)) + getShadow(m, s, k, b, r, c + vec4(e, 0., 0.)) + getShadow(m, s, k, b, r, c - vec4(e, 0., 0.))); }
         #endif`);
     Object.assign(s.uniforms, u);
     s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz;');
