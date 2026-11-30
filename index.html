@@ -29,7 +29,8 @@
   #p small b { font-weight: 400 }
   .tip { position: fixed; left: 0; right: 0; top: calc(50% + 34px); text-align: center; white-space: pre-line; font: 14px/1.8 Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif; letter-spacing: .22em;
          color: #f2e4c4; text-shadow: 0 0 8px #000; pointer-events: none; opacity: 0 }
-  #n { top: 30% }
+  #n { top: 52px; left: auto; right: 14px; text-align: right; font-size: 12px; line-height: 1.6; opacity: .5 } /* the places count, top right under the fps readout; a place just found is named in it for four seconds */
+  #f[hidden] ~ #n { top: 12px }
   /* wide tracking suits Latin lower case, not Chinese sentences */
   html[lang^=zh] #o span, html[lang^=zh] .tip { letter-spacing: .1em }
   html[lang^=zh] #h, html[lang^=zh] #p, html[lang^=zh] #p button, html[lang^=zh] #p select { letter-spacing: .06em }
@@ -60,8 +61,8 @@
   <small style="opacity:.75"><b data-t="found">places found</b> <b id="pn">0 / 24</b></small>
   <small data-t="help">p settings · f fps · click the view to play</small>
 </div>
-<div id="n" class="tip" aria-live="polite"></div>
 <div id="f" hidden aria-hidden="true"><b>&nbsp;</b><canvas width="90" height="28" style="width:90px;height:28px"></canvas></div>
+<div id="n" class="tip" aria-live="polite"></div>
 <script type="module" src="js/main.js"></script>
 <!-- the signs' font, drawn once now while the modules load: drawn first in the middle of building (mat.js label()), it stalled the load 2.5-5 s on most loads -->
 <script>{ const g = document.createElement('canvas').getContext('2d'); g.font = '600 150px Georgia, serif'; g.fillText('EXIT', 0, 0); }</script>

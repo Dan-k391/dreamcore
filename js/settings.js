@@ -2,7 +2,7 @@
 import { sound } from './audio.js';
 import { setQuality } from './post.js';
 import { setLang } from './i18n.js';
-import { load as loadPlaces } from './places.js';
+import { load as loadPlaces, shown as showPlaces } from './places.js';
 
 // Low and Medium chosen from tools/perf-style timings (see the commit): render scale, scene MSAA samples, AO resolution. High: what the game always drew.
 const levels = [{ scale: .6, msaa: 2, ao: .5 }, { scale: .85, msaa: 2, ao: .5 }, { scale: 1, msaa: 4, ao: 1 }];
@@ -14,7 +14,7 @@ const qBtns = [...$('p').querySelectorAll('[data-q]')], f = $('f'), fpsTxt = f.q
 
 function apply() {
   sound.onchange = null; sound.set((s.vol / 100) ** 2, s.muted, (s.mus / 100) ** 2); sound.onchange = fromSound; // squared: even steps sound even
-  setQuality({ ...levels[s.q], res: s.res }); $('pr').value = s.res; setLang(s.lang); $('pl').value = s.lang;
+  setQuality({ ...levels[s.q], res: s.res }); $('pr').value = s.res; setLang(s.lang); $('pl').value = s.lang; showPlaces();
   $('pv').value = s.vol; $('pu').value = s.mus; $('pm').setAttribute('aria-pressed', s.muted); $('pf').setAttribute('aria-pressed', s.fps); $('py').setAttribute('aria-pressed', s.vsync); hooks.vsync?.(s.vsync);
   qBtns.forEach((b, i) => b.setAttribute('aria-pressed', i === s.q));
   showFps(s.fps && (!isDev || dev.fps)); // under ?dev (the photo and test tools) only when a hook asks
