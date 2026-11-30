@@ -33,7 +33,7 @@ const SKY = `uniform vec3 uZen, uHor, uGlow, uSun; uniform float uStars, uTime; 
 // and sky light by height, then hazed by distance. No heap stands on the sun's line, so the disc stays clear. Drawn in strips (each a short GPU job).
 // 4096 x 1024 RGBA half float with mips: 43 MB.
 const CW = 4096, CH = 1024;
-const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0;
+const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0, uFar;
   float h3(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
     return mix(mix(mix(h3(i), h3(i + vec3(1., 0., 0.)), f.x), mix(h3(i + vec3(0., 1., 0.)), h3(i + vec3(1., 1., 0.)), f.x), f.y),
@@ -43,13 +43,15 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0;
     for (int z = 0; z < 2; z++) for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { vec3 o = s + vec3(x, y, z), r = o + vec3(h3(i + o), h3(i + o + 19.1), h3(i + o + 47.3)) - f; d = min(d, dot(r, r)); }
     return sqrt(d); }
   const float B = 1.5, HM = 2.6;
-  float dens(vec3 p, bool fine, out float hh) { // a cumulus field: where the base shape (cells and noise, heaps of every size) clears a threshold that the
-    // coverage lowers and height raises, so only the dense cores reach high (rounded tops) and every heap starts at one height (a flat base)
+  float cover(vec3 p, out float hh) { // how much the heaps rise here: the coverage by height, smooth (no heap's outline in it)
     hh = (p.y - B) / HM; if (hh < 0. || hh > 1.) return 0.;
     float c = smoothstep(.34, .66, n3(vec3(p.xz * .1, 0.))) * (.55 + uCov) // cloudy country and wide clear gaps
             - .5 * smoothstep(.36 * p.y, .14 * p.y, length(p.xz - uSun.xz / uSun.y * p.y)); // nothing on the sun's line
-    if (c <= 0.) return 0.;
-    float g = c * smoothstep(0., .06, hh) * smoothstep(1., .45, hh), b = .62 * (1. - cell(p * .85)) + .38 * fbm(p * .5);
+    return max(c, 0.) * smoothstep(0., .06, hh) * smoothstep(1., .45, hh); }
+  float dens(vec3 p, bool fine, out float hh) { // a cumulus field: where the base shape (cells and noise, heaps of every size) clears a threshold that the
+    // coverage lowers and height raises, so only the dense cores reach high (rounded tops) and every heap starts at one height (a flat base)
+    float g = cover(p, hh); if (g <= 0.) return 0.;
+    float b = .62 * (1. - cell(p * .85)) + .38 * fbm(p * .5);
     float d = clamp((b - 1. + g) / max(g, .01), 0., 1.);
     if (fine) { float e = .5 * fbm(p * 3.6) + .5 * (1. - cell(p * 6.5)); d = clamp((d - .45 * (1. - e) * (.6 + hh)) * 3., 0., 1.); } // billows: cauliflower
     else d = clamp((d - .35) * 1.5, 0., 1.);
@@ -63,7 +65,9 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0;
     float ig = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))), t = t0 + dt * ig; // a jittered start (interleaved gradient noise): no terraces
     for (int i = 0; i < 160; i++) { vec3 p = d * t; float hh, q, k = dens(p, true, hh);
       if (k > 0.) { float od = 0., l0 = 0.; // optical depth toward the sun: short fine steps first (the billows shade each other: cauliflower), then long soft ones
-        for (int j = 0; j < 7; j++) { float l1 = .04 * pow(1.75, float(j)) * (1. + .5 * ig); od += dens(p + uSun * (l0 + l1) * .5, j < 1, q) * (l1 - l0); l0 = l1; }
+        for (int j = 0; j < 7; j++) { float l1 = .04 * pow(1.75, float(j)) * (1. + .5 * ig); vec3 pl = p + uSun * (l0 + l1) * .5;
+          od += (j < 4 ? dens(pl, j < 1, q) : uFar * cover(pl, q)) * (l1 - l0); l0 = l1; } // the long far steps take the smooth cover: one point of the
+          // sharp field each, they printed the heaps above as stacked slices of shadow (wavy bands across every base)
         float a = 1. - exp(-9. * k * dt), Tl = exp(-od * 4.);
         vec3 amb = mix(uHor * vec3(.38, .4, .46), uZen * .35 + uHor * .55, hh); // grey-blue in the bases, sky-lit on top
         col += T * a * (sunC * Tl * (P + .25) + amb); tw += T * a * t; T *= 1. - a; if (T < .02) break; }
@@ -73,7 +77,7 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0;
 function bakeClouds(s) {
   const rt = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false });
   const raw = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false }); // the march, before the 3x3 that takes out its jitter
-  const u = { uSun: { value: V(...s.dir).normalize() }, uGlow: { value: V(...s.sky[2]) }, uHor: { value: V(...s.sky[1]) }, uZen: { value: V(...s.sky[0]) }, uCov: { value: s.sky[4][0] }, uY0: { value: 0 } };
+  const u = { uSun: { value: V(...s.dir).normalize() }, uGlow: { value: V(...s.sky[2]) }, uHor: { value: V(...s.sky[1]) }, uZen: { value: V(...s.sky[0]) }, uCov: { value: s.sky[4][0] }, uY0: { value: 0 }, uFar: { value: .17 } };
   const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: BAKE, depthTest: false, depthWrite: false }));
   const sc = new THREE.Scene(), was = renderer.getRenderTarget(), gl = renderer.getContext(), px = new Uint8Array(4), S = 16;
   // The march's start is jittered per texel by interleaved gradient noise, whose every 3x3 block holds the whole spread of offsets: the
