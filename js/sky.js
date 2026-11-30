@@ -14,14 +14,16 @@ const sky = new Sky(); sky.scale.setScalar(10000); scene.add(sky);
 const domeU = { uZen: { value: V(0, 0, 0) }, uHor: { value: V(0, 0, 0) }, uGlow: { value: V(0, 0, 0) }, uSun: { value: sunDir }, uStars: { value: 0 }, uCl: { value: new THREE.Vector4(0, .99955, .9998, 9) }, tCl: { value: null }, uTime };
 const SKY = `uniform vec3 uZen, uHor, uGlow, uSun; uniform float uStars, uTime; uniform vec4 uCl; uniform sampler2D tCl; // uCl: clouds on, sun disc edge (cos in, out), disc strength
   float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  vec3 skyCol(vec3 d) { float s = max(dot(d, uSun), 0.);
+  vec3 skyCol(vec3 d) { if (uCl.x > 0.) d.y = abs(d.y); // a cloudy sky is over still far water (the lido): under the horizon the dome shows it mirrored, so the
+    // sliver between the water's far edge and the horizon matches the water (it took the panorama's clamped bottom row: a dark broken line)
+    float s = max(dot(d, uSun), 0.);
     vec3 c = mix(uHor, uZen, pow(max(d.y, 0.), .5));
     float disc = smoothstep(uCl.y, uCl.z, s);
     if (uCl.x > 0.) { // the baked clouds: azimuth across, elevation up; a degree every 4 minutes about the vertical. The gradients are taken
       // with the azimuth's wrap removed, so the mip chosen at the seam is the one chosen beside it (no line down the sky)
       vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + .5 + uTime * 1.157e-5, asin(clamp(d.y, 0., 1.)) / 1.5707963), gx = dFdx(uv), gy = dFdy(uv);
       gx.x -= floor(gx.x + .5); gy.x -= floor(gy.x + .5); float ce = sqrt(max(1. - d.y * d.y, 0.)); gx.x *= ce; gy.x *= ce; // a texel across is cos(elevation) as wide: near the zenith the azimuth's gradient alone would pick a blurred mip
-      vec4 cl = textureGrad(tCl, uv, gx, gy) * step(0., d.y); c = c * (1. - cl.a) + cl.rgb; disc *= 1. - cl.a; }
+      vec4 cl = textureGrad(tCl, uv, gx, gy); c = c * (1. - cl.a) + cl.rgb; disc *= 1. - cl.a; }
     c += uGlow * (.22 * pow(s, 5.) + .5 * pow(s, 60.) + uCl.w * disc + (uCl.x > 0. ? 2. * pow(s, 900.) : 0.)); // a cloudy sky's sun: a tighter glare round a smaller disc
     vec2 g = d.xz / (abs(d.y) + .35) * 70., f = fract(g) - .5; float k = h(floor(g));
     c += uStars * step(.93, k) * smoothstep(.09, 0., length(f + (vec2(h(floor(g) + 3.), h(floor(g) + 5.)) - .5) * .7)) * (k - .9) * 30. * smoothstep(0., .15, d.y);
@@ -105,7 +107,7 @@ const mirror = deep => new THREE.ShaderMaterial({ uniforms: { ...domeU, uDeep: {
   fragmentShader: `varying vec3 vW; uniform vec3 uDeep; ${SKY}
     void main() { vec3 v = normalize(vW - cameraPosition); float F = .02 + .98 * pow(1. - abs(v.y), 16.); // steeper than Schlick's 5: matched on screen to the pools' own blend of light from below and mirror at the weir
       gl_FragColor = vec4(mix(uDeep, skyCol(reflect(v, vec3(0., 1., 0.))), F), 1.); }` });
-for (const o of Object.values(skyOnly).flat()) if (o.userData.mirror) o.material = mirror(o.userData.mirror);
+for (const o of Object.values(skyOnly).flat()) if (o.userData.mirror) { o.material = mirror(o.userData.mirror); seeThrough.push(o); } // out of the AO pass: its far edge, 3 km off against the sky's empty depth, took occlusion there (a dark broken line along the horizon)
 dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
 dome.onBeforeRender = (r, sc, c) => { dome.position.setFromMatrixPosition(c.matrixWorld); dome.updateMatrixWorld(); }; // always centred on whoever is looking
 Object.assign(sky.material.uniforms.sunPosition.value, V(-1, .5, -.32).normalize()); sky.material.uniforms.turbidity.value = 2; sky.material.uniforms.rayleigh.value = 3.5;
