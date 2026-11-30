@@ -453,6 +453,7 @@ for (const zid of new Set(pools.map(p => p[5]))) { // the zone-wide light pictur
   const rt = new THREE.WebGLRenderTarget(Math.round((x2 - x1) / lp), Math.round((z2 - z1) / lp), { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), rect = new THREE.Vector4(x1, z1, x2, z2);
   for (const S of ss) S.out = { rt, rect, at: [Math.round((S.rect.x - x1) / lp), Math.round((S.rect.y - z1) / lp)] };
 }
+const occMat = new THREE.ShaderMaterial({ vertexShader: waterVS, fragmentShader: 'void main() { gl_FragColor = vec4(0.); }', colorWrite: false }); // waterVS: the same depth as the water's, to the bit
 const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
   const S = sheets.find(q => q.rects.some(r => r[0] === x1 && r[1] === z1 && r[2] === x2 && r[3] === z2)), { sim, px, planRT } = S;
   const g = new THREE.PlaneGeometry(x2 - x1, z2 - z1), rect = new THREE.Vector4(x1, z1, x2, z2);
@@ -476,7 +477,8 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
   for (let x = x1 + .05; x < x2; x += .1) for (let z = z1 + .05; z < z2; z += .1) console.assert(Object.values(zones).some(q => q.mats.length && inR(x, z, ...q.box)), 'a pool reaches past every room: its plan has a hole there', x, z); // drawPlan's parts cover it
   w.tileU.uLight.value = (S.out?.rt ?? S.light).texture; w.tileU.uPond.value = S.out?.rect ?? S.rect;
   w.rotation.x = -Math.PI / 2; w.position.set((x1 + x2) / 2, WY, (z1 + z2) / 2); scene.add(w);
-  const proxy = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1 + 3, z2 - z1 + 3, 3.05).translate(0, 0, 1.475), proxyMat); // in the water's frame: z is up
+  const occ = new THREE.Mesh(g, occMat); occ.renderOrder = -1e9; w.add(occ); seeThrough.push(occ); // the surface's depth first: what lies under it is never shaded, only to be painted over (the water writes every pixel it covers)
+  const proxy = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1 + 3, z2 - z1 + 3, 2.95).translate(0, 0, 1.525), proxyMat); // in the water's frame: z is up; its floor 5 cm above the surface, in front of occ's depth
   proxy.renderOrder = -1e9; w.add(proxy); seeThrough.push(proxy); // first of the see-through things, so only opaque depth decides; never in the AO pass
   proxy.geometry.computeBoundingBox();
   let open = null;
