@@ -8,6 +8,8 @@ import { relight, zone0, lights, weights } from './lights.js';
 import { composer, look, atmos, bloom, film } from './post.js';
 import { sfx, startAudio } from './audio.js';
 import { wakes, stepLoose, drawLoose, resetLoose, reshade } from './physics.js';
+import { t } from './i18n.js';
+import { enter } from './places.js';
 
 // ---------- walking ----------
 const canvas = renderer.domElement, o = document.getElementById('o'), keys = {}, eu = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -42,8 +44,8 @@ addEventListener('mousemove', e => { // mouse look: captured pointer where the b
 addEventListener('keydown', e => { if (paused()) return; keys[e.code] = 1; if (e.code === 'Space' || e.ctrlKey && /^Key[WASDEC]$/.test(e.code)) e.preventDefault(); if (e.code === 'KeyM') sfx?.mute(); });
 addEventListener('keyup', e => keys[e.code] = 0);
 addEventListener('beforeunload', e => { if (keys.ControlLeft || keys.ControlRight) e.preventDefault(); }); // crouching forward is Ctrl+W, which a page cannot stop: the browser asks before it closes the tab
-document.getElementById('s').textContent = 'click to enter  ·  wasd walk  ·  mouse look  ·  space jump (hold to hop)  ·  shift run  ·  ctrl crouch  ·  c zoom  ·  e open  ·  m mute  ·  v noclip';
-let zone = zone0; // the zone you are in
+{ const s = document.getElementById('s'); s.dataset.t = 'start'; s.textContent = t('start'); } // the hint line (i18n.js), in place of loading…
+let zone = zone0; enter(zone, true); // the zone you are in: its place counts as found from the first frame, without a notice
 
 // The body: an upright cylinder of radius R from the soles (feet) up 1.75 m. A solid blocks it sideways where it overlaps the body
 // above step height (so low things are stepped onto and high things walked under; the top 5 cm of the head ducks), its top is
@@ -133,13 +135,13 @@ let eWas = 0;
 const all = q => { const a = []; for (let r = q; r; r = r.copy) a.push(r); return a; }; // a door and its copies (a chain: one per portal its opening has)
 const mine = q => { const p = camera.position, d = r => { const c = r.k[0][6]; return Math.hypot(c[0] - p.x, r.y + 1 - p.y, c[1] - p.z); }; return all(q).reduce((a, r) => d(r) < d(a) ? r : a); }; // the copy in the space the eye is in
 const tip = document.body.appendChild(document.createElement('div')); let tipFor = null, tipAnim = null; // the door notice: shown for three seconds when an openable door comes within reach
-tip.style.cssText = 'position:fixed;left:0;right:0;top:calc(50% + 34px);text-align:center;font:14px Georgia,serif;letter-spacing:.22em;color:#f2e4c4;text-shadow:0 0 8px #000;pointer-events:none;opacity:0';
+tip.className = 'tip'; // index.html
 function stepDoors(dt, press) {
   const near = inReach(), d = press && near, q = d && (d.of || d), p = camera.position;
   if (q) { if (!q.u) q.set(0, (p.x - d.at[0]) * Math.sin(d.ry) + (p.z - d.at[1]) * Math.cos(d.ry) > 0 ? 1 : -1); // shut: it will swing away from you (on the leaf's +z side: to -z); a copy's space turns with it
     q.to = 1 - q.to; q.wait = q.to ? LATCH : 0; q.thud = false; if (q.to) { const r = mine(q), c = r.k[0][6]; sfx?.play(`door.${q.kind}.open`, c[0], r.y + 1.05, c[1]); } }
   if (near !== tipFor) { tipFor = near; tipAnim?.cancel(); // under ?dev (the photo and test tools) only when a hook asks, as the fps readout
-    if (near && (!window.dev || dev.tips)) { tip.textContent = `e  ·  ${(near.of || near).to ? 'close' : 'open'}`; tipAnim = tip.animate([{ opacity: 0 }, { opacity: .85, offset: .1 }, { opacity: .85, offset: .75 }, { opacity: 0 }], 3000); } }
+    if (near && (!window.dev || dev.tips)) { tip.textContent = t((near.of || near).to ? 'close' : 'open'); tipAnim = tip.animate([{ opacity: 0 }, { opacity: .85, offset: .1 }, { opacity: .85, offset: .75 }, { opacity: 0 }], 3000); } }
   for (const q of doors) { if (q.of || q.u === q.to) continue;
     if (q.wait > 0) { q.wait -= dt; continue; }
     const u = Math.max(0, Math.min(1, q.u + (q.to ? dt : -dt) / SWING)), was = q.f; q.set(ease(u));
@@ -249,7 +251,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
 
   stepDoors(dt, k('KeyE') && !eWas); eWas = k('KeyE');
   const here = zoneAt(p.x, p.z); // or weights() would measure from the wrong space
-  if (here && here !== zone) { zone = here; sfx?.zone(zone); setSky(zone.sky || 'day', undefined, zone); }
+  if (here && here !== zone) { zone = here; enter(zone); sfx?.zone(zone); setSky(zone.sky || 'day', undefined, zone); }
   const wts = weights(p.x, p.z, zone);
   aheadOf(p, 1);
   relight(p, zone, dt * 3, wts, ahead);
@@ -295,7 +297,7 @@ const looseCost = { ms: 0 }; // what the loose things cost the last frame, in ms
 function resetAll(x, z, yaw, pitch) {
   for (const c in keys) keys[c] = 0; eye.lift = 0; uTime.value = 0; camera.fov = 72; camera.updateProjectionMatrix();
   place(x, z, yaw, pitch); stride = foot = vy = drop = simT = hitP = fallP = coy = buf = spaceWas = 0; grip = splashP = false; vel.set(0, 0);
-  zone = zoneAt(x, z) || zones.bA; // as lights.js picks zone0
+  zone = zoneAt(x, z) || zones.bA; enter(zone, true); // as lights.js picks zone0
   resetWater(); resetLoose();
   const wts = weights(x, z, zone); setSky(zone.sky || 'day', undefined, zone); relight(camera.position, zone, 1, wts); relight(camera.position, zone, 1, wts);
   for (const l of lights) l.shadow.needsUpdate = true; sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true; // the loose things moved: every shadow is drawn again

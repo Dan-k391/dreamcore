@@ -19,7 +19,7 @@ const AREAS = { // area: [check count (a full run warns when it differs), runs a
   water: [11, 0, 'pool pictures, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
   light: [2, 0, 'shadow maps: every caster, the loose-things cache'],
-  look: [10, 0, 'zone culling, mood at openings, settings panel, grass viewport, look layer, tuning workspace'],
+  look: [12, 0, 'zone culling, mood at openings, settings panel, grass viewport, look layer, tuning workspace'],
   loose: [14, 0, 'balls, rings, the pit and what they do'],
   sound: [1, 0, 'music'],
 };
@@ -391,7 +391,8 @@ if (on('move')) { const f = run(base + '?dev', `(async () => { const { ladders }
   check('every ladder climbs up from the water and down from the deck, either way round, smoothly, and lets go at the bottom', f.result?.length >= 7 && !bad.length && !f.errors.length, JSON.stringify(bad.length ? bad : f).slice(0, 600)); }
 
 // The settings panel (js/settings.js): High is the default render; volume and quality set through the panel reach the master gain and the
-// pixel ratio and come back from storage (load() is what a reload runs); the fps readout gives a plausible number once on, and its toggle is saved.
+// pixel ratio and come back from storage (load() is what a reload runs); the fps readout gives a plausible number once on, and its toggle is saved;
+// the language switches the page and is saved; the places counter (js/places.js) rises once for a place walked into.
 if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const a = await import('/js/audio.js'), $ = id => document.getElementById(id), r = {};
     r.def = [dev.renderer.getPixelRatio(), dev.settings.s.q, document.querySelector('[data-q="2"]').getAttribute('aria-pressed')];
     a.startAudio(Object.values(dev.zones)[0]); $('pv').value = 50; $('pv').dispatchEvent(new Event('input')); document.querySelector('[data-q="0"]').click();
@@ -400,11 +401,19 @@ if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const a = aw
     document.querySelector('[data-q="2"]').click(); r.high = dev.renderer.getPixelRatio(); r.hid = $('f').hidden;
     dev.fps = true; dev.settings.load(); await new Promise(ok => setTimeout(ok, 1200)); r.fps = +$('f').dataset.fps; $('pf').click();
     $('pr').value = '1080'; $('pr').dispatchEvent(new Event('change')); r.res = [dev.renderer.getPixelRatio(), Math.min(3, 1080 / innerHeight), JSON.parse(localStorage.getItem('dreamcore.settings')).res]; $('pr').value = '0'; $('pr').dispatchEvent(new Event('change'));
-    r.saved = JSON.parse(localStorage.getItem('dreamcore.settings')); r.off = $('f').hidden; return r; })()`);
+    r.saved = JSON.parse(localStorage.getItem('dreamcore.settings')); r.off = $('f').hidden;
+    $('pl').value = 'zh'; $('pl').dispatchEvent(new Event('change')); r.zh = [document.documentElement.lang, $('pm').textContent, JSON.parse(localStorage.getItem('dreamcore.settings')).lang];
+    $('pl').value = 'en'; $('pl').dispatchEvent(new Event('change')); r.zhBack = $('pm').textContent; localStorage.setItem('dreamcore.settings', JSON.stringify({ ...r.saved, lang: 'xx' })); dev.settings.load(); r.lang = [dev.settings.s.lang, $('pl').value];
+    // the places counter (js/places.js): a second place walked into counts once, and is there after a reload's stand-in
+    const n = () => +$('pn').textContent.split(' / ')[0]; localStorage.removeItem('dreamcore.places'); dev.settings.load(); dev.reset(3.8, 47, Math.PI); dev.step(5); const n0 = n();
+    const g = dev.go(3.8, 49, Math.PI, ['KeyW'], 2.5); dev.step(5); dev.settings.load(); r.places = [n0, n(), g.zone, JSON.parse(localStorage.getItem('dreamcore.places')).includes('fD')];
+    localStorage.removeItem('dreamcore.places'); dev.settings.load(); return r; })()`);
   const r = f.result || {};
   check('settings: High is the default and draws at the full pixel ratio', r.def?.[0] === 1 && r.def[1] === 2 && r.def[2] === 'true' && r.high === 1, JSON.stringify(r));
   check('settings: the panel sets the master gain and the pixel ratio, and they survive a reload', r.set?.[0] === .25 && r.set[1] === .6 && r.back?.[0] === .25 && r.back[1] === .6 && r.res?.[0] === r.res[1] && r.res[2] === 1080, JSON.stringify(r));
-  check('settings: fps readout hidden under ?dev, plausible when on, toggle saved', r.hid === true && r.fps > 5 && r.fps < 1000 && r.off === true && r.saved?.fps === false && !f.errors.length, JSON.stringify(f).slice(0, 600)); }
+  check('settings: fps readout hidden under ?dev, plausible when on, toggle saved', r.hid === true && r.fps > 5 && r.fps < 1000 && r.off === true && r.saved?.fps === false && !f.errors.length, JSON.stringify(f).slice(0, 600));
+  check('settings: the language switches at once (zh), is saved, and an unknown saved one becomes auto', r.zh?.[0] === 'zh-CN' && r.zh[1] === '静音' && r.zh[2] === 'zh' && r.zhBack === 'mute' && r.lang?.[0] === 'auto' && r.lang[1] === 'auto', JSON.stringify(r));
+  check('places: walking into a second place counts it once, and the count survives a reload', r.places?.[0] === 1 && r.places[1] === 2 && r.places[2] === 'fD' && r.places[3] === true, JSON.stringify(r.places)); }
 
 // Music (js/music.js): every zone names a piece or deliberately none; a crossfade between neighbours (backrooms to pool hall) keeps the summed power of its
 // fade gains within 1.5 dB, adds no sample step much larger than the music's own notes make, and nothing reaches full scale before the master compressor.

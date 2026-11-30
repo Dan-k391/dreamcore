@@ -26,6 +26,7 @@ A new file in `js/zones/` and one import line in `js/level.js`, plus these share
 - A new enclosed zone gives its reflection box in its zone definition, `env: [[minX, floorY, minZ], [maxX, ceilY, maxZ]]` (as `js/zones/mall.js` does), so reflections are box-projected to its walls; outdoor zones give none.
 - A new place names its music: `music: '<piece>'` in its zone definition, a piece from `pieces` in `js/music.js` (a new piece keeps to the D major notes and the 10 s bar, and is balanced with `node tools/music.mjs`), or `music: null` for none.
 - A new place's sound: its floors are heard from their materials (see Sound below); `step` names what the feet hear where no library material is under them, and `amb` adds what the place's air sounds like.
+- A new place's name: its zone ids (one entry per place, several zones if they are one place) in `places` in `js/places.js`, and its name, keyed by its first zone id, in both languages in `js/i18n.js`. Every on-screen string lives in `js/i18n.js` (English and Simplified Chinese); `index.html` elements take theirs through `data-t`, code through `t(key)`. Lettering built into the world (signs, room numbers) is scenery and is not translated.
 
 ## Geometry
 

@@ -9,13 +9,13 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden }
   canvas { display: block }
   #o { position: fixed; inset: 0; width: 100%; border: 0; color: #fff; background: rgba(0,0,0,.4); cursor: pointer;
-       font: 300 14px/2 Georgia, serif; letter-spacing: .22em; text-shadow: 0 0 14px #000 }
+       font: 300 14px/2 Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif; letter-spacing: .22em; text-shadow: 0 0 14px #000 }
   #h { position: fixed; left: 0; right: 0; bottom: 20px; text-align: center; pointer-events: none; color: #fff;
-       font: 13px Georgia, serif; letter-spacing: .12em; text-shadow: 0 0 8px #000 }
+       font: 13px Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif; letter-spacing: .12em; text-shadow: 0 0 8px #000 }
   #x { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255,255,255,.55); pointer-events: none }
   #p { position: fixed; left: 50%; top: calc(50% + 78px); transform: translateX(-50%); width: min(330px, calc(100% - 32px)); box-sizing: border-box;
        padding: 14px 18px 10px; background: rgba(0,0,0,.45); border: 1px solid rgba(243,234,216,.18); color: #f3ead8;
-       font: 13px/1.6 Georgia, serif; letter-spacing: .12em; text-shadow: 0 0 8px #000 }
+       font: 13px/1.6 Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif; letter-spacing: .12em; text-shadow: 0 0 8px #000 }
   @media (max-width: 700px) { #p { top: calc(50% + 112px) } } /* the start line wraps to three lines */
   #o[style*="none"] ~ #p { display: none } /* the panel shows only while paused, with the start overlay */
   #p div { display: flex; align-items: center; gap: 10px; margin-bottom: 8px }
@@ -26,6 +26,13 @@
   #p button[aria-pressed=true] { background: rgba(243,234,216,.16); border-color: rgba(243,234,216,.5) }
   #p button:focus-visible, #p input:focus-visible, #p select:focus-visible { outline: 1px solid #e9d9b4; outline-offset: 2px }
   #p small { display: block; text-align: center; font-size: 11px; opacity: .55 }
+  #p small b { font-weight: 400 }
+  .tip { position: fixed; left: 0; right: 0; top: calc(50% + 34px); text-align: center; white-space: pre-line; font: 14px/1.8 Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif; letter-spacing: .22em;
+         color: #f2e4c4; text-shadow: 0 0 8px #000; pointer-events: none; opacity: 0 }
+  #n { top: 30% }
+  /* wide tracking suits Latin lower case, not Chinese sentences */
+  html[lang^=zh] #o span, html[lang^=zh] .tip { letter-spacing: .1em }
+  html[lang^=zh] #h, html[lang^=zh] #p, html[lang^=zh] #p button, html[lang^=zh] #p select { letter-spacing: .06em }
   #f { position: fixed; right: 12px; top: 12px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: rgba(0,0,0,.35);
        color: #f3ead8; font: 12px Georgia, serif; letter-spacing: .08em; pointer-events: none }
   #f[hidden] { display: none }
@@ -40,17 +47,20 @@
 </script>
 </head>
 <body>
-<div id="h" hidden>this window won't let the page capture the mouse, so mouse look stops at its edges — Q / E turn further · click to try again, or open the page in its own browser tab · p settings</div>
+<div id="h" hidden data-t="free">this window won't let the page capture the mouse, so mouse look stops at its edges — Q / E turn further · click to try again, or open the page in its own browser tab · p settings</div>
 <div id="x" hidden></div>
-<button id="o"><b>dreamcore</b><span id="s">loading…</span></button>
+<button id="o"><b>dreamcore</b><span id="s" data-t="loading">loading…</span></button>
 <div id="p" role="group" aria-label="settings">
-  <div><span id="pvl">sound</span><input id="pv" type="range" min="0" max="100" step="1" value="100" aria-labelledby="pvl"><button id="pm" aria-pressed="false" style="flex:none;width:4.2em">mute</button></div>
-  <div><span id="pul">music</span><input id="pu" type="range" min="0" max="100" step="1" value="100" aria-labelledby="pul"></div>
-  <div role="group" aria-labelledby="pql"><span id="pql">quality</span><button data-q="0">low</button><button data-q="1">medium</button><button data-q="2">high</button></div>
-  <div><span id="prl" style="width:auto">resolution</span><select id="pr" aria-labelledby="prl"><option value="0">native</option><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p (4k)</option></select></div>
-  <div><span>fps</span><button id="pf" aria-pressed="true">show fps</button><button id="py" aria-pressed="true">vsync</button></div>
-  <small>p settings · f fps · click the view to play</small>
+  <div><span id="pvl" data-t="sound">sound</span><input id="pv" type="range" min="0" max="100" step="1" value="100" aria-labelledby="pvl"><button id="pm" aria-pressed="false" style="flex:none;width:4.2em" data-t="mute">mute</button></div>
+  <div><span id="pul" data-t="music">music</span><input id="pu" type="range" min="0" max="100" step="1" value="100" aria-labelledby="pul"></div>
+  <div role="group" aria-labelledby="pql"><span id="pql" data-t="quality">quality</span><button data-q="0" data-t="low">low</button><button data-q="1" data-t="medium">medium</button><button data-q="2" data-t="high">high</button></div>
+  <div><span id="prl" style="width:auto" data-t="resolution">resolution</span><select id="pr" aria-labelledby="prl"><option value="0" data-t="native">native</option><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p (4k)</option></select></div>
+  <div><span>fps</span><button id="pf" aria-pressed="true" data-t="showFps">show fps</button><button id="py" aria-pressed="true" data-t="vsync">vsync</button></div>
+  <div><span id="pll" data-t="language">language</span><select id="pl" aria-labelledby="pll"><option value="auto" data-t="auto">auto</option><option value="en" lang="en">English</option><option value="zh" lang="zh-CN">中文</option></select></div>
+  <small style="opacity:.75"><b data-t="found">places found</b> <b id="pn">0 / 24</b></small>
+  <small data-t="help">p settings · f fps · click the view to play</small>
 </div>
+<div id="n" class="tip" aria-live="polite"></div>
 <div id="f" hidden aria-hidden="true"><b>&nbsp;</b><canvas width="90" height="28" style="width:90px;height:28px"></canvas></div>
 <script type="module" src="js/main.js"></script>
 <!-- the signs' font, drawn once now while the modules load: drawn first in the middle of building (mat.js label()), it stalled the load 2.5-5 s on most loads -->
