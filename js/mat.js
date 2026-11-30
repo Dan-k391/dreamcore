@@ -15,14 +15,15 @@ const dirt = { aoMap: grime, aoMapIntensity: .7 };
 // Options: detail: strength of the shared 10 cm micro normal; macro: albedo (and gloss) variation from the shared world-space
 // field, several metres down to a few cm; grime: how much the low patches of that field darken the ambient light and the
 // albedo (default .18: dust and handling that gathers unevenly); fine: metres of the set's finest pattern, which then fades to
-// a blur of itself where the screen can no longer resolve it (no moire); larger structure stays; dirt: grime where walls meet the floor and dust on tops
+// a blur of itself where the screen can no longer resolve it (no moire); larger structure stays; grid: metres from one line of the set's regular
+// grid to the next (a tile and its joint), which fades to its even tone before a cell comes down to 3 pixels; dirt: grime where walls meet the floor and dust on tops
 // (dirtCol multiplies); wear: lightening toward edgeCol on rounded convex edges; vary: break up the repeat (isotropic sets
 // only); sheen: velvet-like grazing light; back: back-face albedo factor; emit: emissive colour and level (the set's pattern
 // modulates it); everything else is a material property.
-const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook'];
+const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'grid', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook'];
 // The shader every library material shares (one program, whatever the material): maps sampled by the geometry's UVs in metres
 // (build.js box-projects them) or triplanar in world space, a micro detail, macro variation, dirt and edge wear from the geometry.
-const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; varying vec3 vLW, vLN; varying vec2 vLUv;
+const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; uniform float uLGrid; varying vec3 vLW, vLN; varying vec2 vLUv;
   // uL0: 1 / metres a set covers, triplanar?, 1 / detail metres, detail strength. uL1: wear, dirt, vary, sheen.
   // uL2: normal strength, floor height, metres per UV unit (u, v). uL3: emitter?, back-face albedo, macro amount, swap u and v?
   // uL4: grime, metres of the finest pattern (0: no fade)
@@ -30,8 +31,13 @@ const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL
   // A pattern finer than the pixel fades to its average instead of beating against the pixel grid: where the short axis of the
   // pixel's footprint comes near the finest pattern (uL4.y metres) the lookup is biased up to a footprint of twice it. A bias on
   // the hardware's own choice: it still filters anisotropically, and is never sharper than it, far or grazing.
-  float lBias(vec2 t) { if (uL4.y <= 0.) return 0.; float f = uL4.y * uL0.x, l = max(min(length(dFdx(t)), length(dFdy(t))), 1e-9);
-    return smoothstep(.3, .6, l / f) * log2(max(1., 2. * f / l)); } // up to a footprint of 2 f; none while the pattern spans 3 pixels or more
+  // A regular grid (uLGrid metres from line to line: tiles and their joints) cannot be shown at 2 to 3 pixels a cell: sampled by the pixel grid its lines
+  // come out bolder every few cells, a coarser grid over the far floor that crawls as the eye moves. So from 5 pixels a cell down to 3.3 the lookup is
+  // biased up to a footprint of half a cell, where a set that holds a power of two of cells has two texels a cell and no line left: the even tone of tile and joint.
+  float lBias(vec2 t) { float l = max(min(length(dFdx(t)), length(dFdy(t))), 1e-9), b = 0.;
+    if (uL4.y > 0.) { float f = uL4.y * uL0.x; b = smoothstep(.3, .6, l / f) * log2(max(1., 2. * f / l)); } // up to a footprint of 2 f; none while the pattern spans 3 pixels or more
+    if (uLGrid > 0.) { float p = uLGrid * uL0.x; b = max(b, smoothstep(.2, .3, l / p) * log2(max(1., .5 * p / l))); }
+    return b; }
   void lTap(vec2 t, out vec4 a, out vec4 b) {
     float lb = lBias(t); a = texture(tLA, t, lb); b = texture(tLB, t, lb);
     if (uL1.z > 0.) { // break the repeat: a second, turned copy faded in and out by a slow field
@@ -204,7 +210,7 @@ const col3 = c => new THREE.Vector3(...c);
 // floor (the height its dirt gathers at, 0 if not given), and roughness: the mean roughness wanted (the set's own if not given).
 function libMat(name, o = {}) {
   const [setName, def] = LIB[name] || [name, {}], s = sets[setName], t = libTex(setName);
-  o = { detail: 0, dm: .1, macro: 0, grime: .18, fine: 0, dirt: 0, wear: 0, dirtCol: [.6, .58, .54], edgeCol: [.8, .8, .8], vary: 0, sheen: 0, back: 1, uv: [1, 1], floor: 0, ...def, ...o };
+  o = { detail: 0, dm: .1, macro: 0, grime: .18, fine: 0, grid: 0, dirt: 0, wear: 0, dirtCol: [.6, .58, .54], edgeCol: [.8, .8, .8], vary: 0, sheen: 0, back: 1, uv: [1, 1], floor: 0, ...def, ...o };
   const props = {};
   for (const k in o) {
     if (libKeys.includes(k)) continue;
@@ -217,7 +223,7 @@ function libMat(name, o = {}) {
   m.userData.libU = { tLA: { value: t.A.texture }, tLB: { value: t.B.texture }, tLD: { value: detailTex },
     uL0: { value: new THREE.Vector4(1 / s.m, o.tri ? 1 : 0, 1 / o.dm, o.detail) }, uL1: { value: new THREE.Vector4(o.wear, o.dirt, o.vary, o.sheen) },
     uL2: { value: new THREE.Vector4(1, o.floor, o.uv[0], o.uv[1]) }, uL3: { value: new THREE.Vector4(o.emit ? 1 : 0, o.back, o.macro, o.swap ? 1 : 0) },
-    uL4: { value: new THREE.Vector4(o.grime, o.fine, o.mesh ? o.mesh[0] : 0, o.mesh ? o.mesh[1] : 0) }, uLDirt: { value: col3(o.dirtCol) }, uLEdge: { value: col3(o.edgeCol) } };
+    uL4: { value: new THREE.Vector4(o.grime, o.fine, o.mesh ? o.mesh[0] : 0, o.mesh ? o.mesh[1] : 0) }, uLDirt: { value: col3(o.dirtCol) }, uLEdge: { value: col3(o.edgeCol) }, uLGrid: { value: o.grid } };
   m.onBeforeCompile = libCompile; m.userData.lib = name; m.userData.envU = envBoxU();
   if (o.shade) { m.userData.envU.uShade = { value: V(...o.shade) }; m.defines = { SHADE: '' }; } // its own program (three keys programs by defines)
   if (o.mesh) { m.defines = { ...m.defines, MESH: '' }; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; // one more program, for every wire mesh; blended, not by coverage (its 4 steps beat against the wires in arcs)

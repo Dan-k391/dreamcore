@@ -153,8 +153,8 @@ set('stoneWall', 2, 1024, 1024, .87, .25, `
   r = mix(.95, cellGloss(.86, rb, .07) - .06 * drip, face); t = face;`);
 
 // materials: name, texture set, shader options (see mat.js)
-mat('poolTile', 'poolTile', { detail: .12, macro: .03, dirt: .5, dirtCol: [.72, .68, .6], fine: .003 });
-mat('poolMosaic', 'poolMosaic', { detail: .12, macro: .04, dirt: .4, dirtCol: [.72, .68, .6], fine: .002 });
+mat('poolTile', 'poolTile', { detail: .12, macro: .03, dirt: .5, dirtCol: [.72, .68, .6], fine: .003, grid: .1 });
+mat('poolMosaic', 'poolMosaic', { detail: .12, macro: .04, dirt: .4, dirtCol: [.72, .68, .6], fine: .002, grid: .025 });
 mat('marble', 'marble', { detail: .08, macro: .03, dirt: .3, wear: .2, edgeCol: [.8, .78, .74], fine: .001 });
 mat('terrazzo', 'terrazzo', { detail: .1, macro: .04, dirt: .4, fine: .002 });
 mat('limestone', 'limestone', { detail: .4, macro: .08, dirt: .6, dirtCol: [.62, .6, .52], wear: .5, edgeCol: [.88, .84, .76], fine: .002 });

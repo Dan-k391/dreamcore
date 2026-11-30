@@ -73,6 +73,7 @@ Tried and dropped: computed straight joints (the bake holding the tile faces onl
 - `macro`: albedo and gloss variation from a shared world-space field (blobs of about 6 m, 1.5 m and 0.5 m with finer octaves); about 0.1-0.4.
 - `grime` (default .18): how much the broad low patches of that field hold back the room's ambient light and darken the albedo. Raise it for old, handled places; lower it for clean ones.
 - `fine`: metres of the set's finest pattern. Where a pixel covers more than that, the pattern fades to a blur of itself (no moire, no fringing); larger structure stays.
+- `grid`: metres from one line of the set's regular grid to the next (a tile with its joint: `.1` for `poolTile`, `.025` for `poolMosaic`). From 5 pixels a cell down to 3.3 the grid fades to the even tone of tile and joint: at 2 to 3 pixels a cell the pixel grid draws its lines bolder every few cells, a coarse grid over a far floor. The set must hold a power of two of cells (two texels a cell is then one even tone).
 - `detail`: strength of the shared 10 cm micro normal. Dark materials get more of it and more gloss variation automatically: they are read by their highlights.
 - `dirt`, `dirtCol`: grime where walls meet the floor, dust on tops. `wear`, `edgeCol`: lightening on rounded convex edges (hard-edged boxes get none).
 - `vary: 1`: breaks the repeat with a turned second copy (isotropic sets only; it lowers fine contrast where the copies blend).
