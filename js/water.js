@@ -37,7 +37,7 @@ let captured = false, frameNo = 0, epoch = 0, farTaken = false, madeAt = -Infini
 const eyeOf = c => c === camera || !!c.userData.portal;
 const beforeScene = scene.onBeforeRender;
 scene.onBeforeRender = function (r, s, c, ...args) {
-  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; fit(performance.now() - madeAt < 1000); } // no pool picture made for a second: its targets freed (at 2160 lines about 480 MB)
+  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; fit(performance.now() - madeAt < 60000); } // no pool picture made for a minute: its targets freed (at 2160 lines about 480 MB; after 1 s, every pool coming back into view made them again: 17-56 ms)
   else if (c.userData.portal && !s.overrideMaterial) captured = false; // a far picture: its own captures
   beforeScene.call(this, r, s, c, ...args);
 };

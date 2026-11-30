@@ -179,30 +179,17 @@ function setSky(k, p = camera.position, z = null) { // p: the eye it is for (a s
 }
 // A place under another sky seen through a portal (portals.js): under(k) puts the sun, the dome, what only sky k shows and the sun's shadow map
 // as they are under sky k, and returns the way back; nested (a picture inside a picture) it goes from whatever sky is put now (cur), back
-// to this side's too. Sky k's shadow map is a second one of the same size, drawn once when first needed and swapped in when you cross to
-// it (setSky), so a far place is lit and shadowed exactly as it is when you stand in it. It covers only the part of sky k's ground that the
-// opening can show from the eye (`need`), on the whole map's own texel grid, so its shadows are the same to the texel and it is small unless
-// you stand close to the opening (whole, 128 MB colour + 128 MB depth, only near its plane); it is drawn again when the eye needs more than
-// it holds, or under a quarter of it. Unused for FREE ms (its opening out of sight), it is let go. One such map per far sky and spot (fars: two openings onto the dusk, the glasshouse's and the terrace's, are seen from the hotel hallway at once, and one map between them was drawn again for each, four times a frame): the field
+// to this side's too. Sky k's shadow map is a second one of the same size, drawn whole once when first needed and swapped in when you cross to
+// it (setSky), so a far place is lit and shadowed exactly as it is when you stand in it. Whole (256 MB) and kept FREE ms after its opening was last
+// drawn: it was cut to what the opening shows from the eye and let go after 1 s, so a sideways step redrew it (a new map) nearly every frame and a
+// glance back after a pause drew it again (20-450 ms frames at the terrace's sky door); whole, three far maps drawn at once cost one 22 ms frame. One such map per far sky and spot (fars: two openings onto the dusk, the glasshouse's and the terrace's, are seen from the hotel hallway at once, and one map between them was drawn again for each,
+// four times a frame): the field
 // shows the hotel's day and the court's dusk, and a picture nested three skies deep (hotel, field, court) must not drop the map its outer one is using.
 // shortcut: a loose thing moving under the far sky while you look in from here is not redrawn in that map (it is on crossing); redraw on its shadow ask if one ever rolls there.
-const fars = {}, fk = (k, o) => o ? k + '@' + spots.indexOf(o) : k, farOf = (k, o) => fars[fk(k, o)] ||= { k, o, map: null, matrix: new THREE.Matrix4(), drawn: null, t: 0, rect: null, full: false }; let draws = 0; const near = { map: null, matrix: new THREE.Matrix4(), o: null }, _m = new THREE.Matrix4(), FREE = 1000;
-const FULL = sun.shadow.mapSize.clone(), PAD = 16, SLACK = 64, _q = new THREE.Vector3(), _c = new THREE.Vector3(), _dd = new THREE.Vector3(), _fw = new THREE.Vector3(); // PAD: texels round what is sampled (the 16-tap filter, normal bias); SLACK: more drawn, so a walking eye does not redraw every frame
+const fars = {}, fk = (k, o) => o ? k + '@' + spots.indexOf(o) : k, farOf = (k, o) => fars[fk(k, o)] ||= { k, o, map: null, matrix: new THREE.Matrix4(), drawn: null, t: 0, rect: null, full: false }; let draws = 0; const near = { map: null, matrix: new THREE.Matrix4(), o: null }, _m = new THREE.Matrix4(), FREE = 60000;
+const FULL = sun.shadow.mapSize.clone(), _c = new THREE.Vector3();
 const drop = far => { far.map?.dispose(); far.map = far.drawn = far.rect = null; far.full = false; };
 const farSize = far => far.rect ? [far.rect[2] - far.rect[0], far.rect[3] - far.rect[1]] : [0, 0]; // texels; its memory is 8 bytes a texel (RGBA colour, 32-bit depth)
-function need(v, f, deep = Infinity) { // the texel rect [x1, y1, x2, y2] of the whole map (as aim() just set it) that f's opening, seen from v, can show: rays from the eye
-  if (!v || !f) return [0, 0, FULL.x, FULL.y]; // through its side edges (at eye height too), each to the ground (1 m under the end), 30 m above it, the depth seen through it (deep, portals.js) or 400 m, boxed in the sun's view and clipped to the whole
-  const c = sun.shadow.camera; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); c.position.setFromMatrixPosition(sun.matrixWorld); c.lookAt(_q.setFromMatrixPosition(sun.target.matrixWorld)); c.updateMatrixWorld();
-  const E = v.position, tx = FULL.x / (c.right - c.left), ty = FULL.y / (c.top - c.bottom), F = _fw.set(0, 0, -1).transformDirection(v.matrixWorld); let x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
-  const add = p => { _q.copy(p).applyMatrix4(c.matrixWorldInverse); const u = (_q.x - c.left) * tx, w = (_q.y - c.bottom) * ty; x1 = Math.min(x1, u); x2 = Math.max(x2, u); y1 = Math.min(y1, w); y2 = Math.max(y2, w); };
-  for (const a of [-.5, .5]) for (const y of [0, .25, .5, .75, 1, Math.min(1, Math.max(0, (E.y - f.p.y) / f.h))]) {
-    _c.copy(f.p).addScaledVector(f.r, a * f.w); _c.y += y * f.h; add(_c); const d = _dd.copy(_c).sub(E).normalize(), df = d.dot(F);
-    let s = 400; if (df > 1e-3 && deep < Infinity) s = Math.min(s, Math.max(0, (deep - _q.copy(_c).sub(E).dot(F)) / df));
-    if (d.y < -1e-4) s = Math.min(s, (_c.y - f.p.y + 1) / -d.y); else if (d.y > 1e-4) s = Math.min(s, (f.p.y + 30 - _c.y) / d.y);
-    add(_c.addScaledVector(d, s)); }
-  x1 = Math.max(0, Math.floor(x1) - PAD); y1 = Math.max(0, Math.floor(y1) - PAD); x2 = Math.min(FULL.x, Math.ceil(x2) + PAD); y2 = Math.min(FULL.y, Math.ceil(y2) + PAD);
-  return x2 > x1 && y2 > y1 ? [x1, y1, x2, y2] : [0, 0, 1, 1]; // nothing of its ground shows: one texel, and every point seen lies outside it (lit, as outside the whole map)
-}
 // Every opening onto another sky casts in its own sky's sun map, near (where you stand) and far (seen through) alike: a block over it, 2 to 32 cm
 // on the far side of its plane. The sun from there comes from where the other place really is (the lido's deck lit through the hallway's door,
 // a leaf just past the plane flaring as it swung). Writing nothing, added to the scene only while a sun map of that sky is drawn, so both
@@ -232,22 +219,19 @@ function shown(k) { // what sky k shows visible, what the one put now shows hidd
   for (const o of own[cur] || []) swap(o, false); for (const o of own[k] || []) swap(o, true);
   return () => { for (const o of vis) o.visible = !o.visible; };
 }
-function under(k, v, f, deep) { // v, f, deep: the eye taken through, the far end it looks out of and how deep it sees (none: the whole map)
+function under(k, v) { // v: the eye taken through (its spot)
   if (!k || k === cur || !skies[k]) return null;
   cloud(k); const s = sun.shadow, SM = renderer.shadowMap, b = back[depth] ||= { m: new THREE.Matrix4() };
   Object.assign(b, { k: cur, o: aimed, i: sun.intensity, l: sun.userData.light, map: s.map, nu: s.needsUpdate, up: SM.needsUpdate, unshow: shown(k) }); (b.size ||= new THREE.Vector2()).copy(s.mapSize); b.m.copy(s.matrix); depth++;
   if (cur === skyNow) { near.map = s.map; near.matrix.copy(s.matrix); near.o = aimed; }
   const o = k === skyNow ? near.o : spotOf(k, v?.position); aim(k, o); cur = k; sun.intensity = skies[k].light * (b.l ? b.i / b.l : 1); sun.userData.light = skies[k].light; sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
   if (k === skyNow) { s.map = near.map; s.matrix.copy(near.matrix); s.mapSize.copy(FULL); } // back to this side's, inside a far picture
-  else { const far = farOf(k, o); far.t = performance.now(); const n = need(v, f, deep), R = far.rect, area = q => (q[2] - q[0]) * (q[3] - q[1]);
-    if (!far.map || far.f !== f || !(n[0] >= R[0] && n[1] >= R[1] && n[2] <= R[2] && n[3] <= R[3]) || 4 * area(n) < area(R)) { // drawn afresh: another sky, more needed than it holds, or far less
-      drop(far); const c = s.camera, tx = (c.right - c.left) / FULL.x, ty = (c.top - c.bottom) / FULL.y, L = c.left, Bo = c.bottom;
-      const q = area(n) <= 1 ? n : [Math.max(0, n[0] - SLACK), Math.max(0, n[1] - SLACK), Math.min(FULL.x, n[2] + SLACK), Math.min(FULL.y, n[3] + SLACK)];
-      Object.assign(c, { left: L + q[0] * tx, right: L + q[2] * tx, bottom: Bo + q[1] * ty, top: Bo + q[3] * ty }); c.updateProjectionMatrix(); s.mapSize.set(q[2] - q[0], q[3] - q[1]); // the same texels, fewer of them
-      s.map = null; s.needsUpdate = SM.needsUpdate = true; // three makes it at that size
+  else { const far = farOf(k, o); far.t = performance.now();
+    if (!far.map) { // drawn once, whole (aim() put the camera on the whole map)
+      s.mapSize.copy(FULL); s.map = null; s.needsUpdate = SM.needsUpdate = true; // three makes it
       const ac = renderer.autoClear, cp = renderer.clippingPlanes; renderer.autoClear = false; renderer.clippingPlanes = []; // three's own shadow pass turns clipping off; this draw is not in it: the portal's clip plane (core.js), taken in the eye's space, cut every caster away
       standIn(); try { renderer.render(kick, camera); } finally { renderer.autoClear = ac; renderer.clippingPlanes = cp; }
-      Object.assign(far, { f, map: s.map, rect: q, full: q[2] - q[0] >= FULL.x && q[3] - q[1] >= FULL.y, drawn: s.record?.() }); far.matrix.copy(s.matrix); draws++; }
+      Object.assign(far, { map: s.map, rect: [0, 0, FULL.x, FULL.y], full: true, drawn: s.record?.() }); far.matrix.copy(s.matrix); draws++; }
     s.map = far.map; s.matrix.copy(far.matrix); s.mapSize.set(...farSize(far)); }
   s.needsUpdate = false; SM.needsUpdate = false; // nothing is drawn into a shadow map under another sky than this side's
   return () => { depth--; b.unshow?.(); cur = b.k; aim(b.k, b.o); sun.intensity = b.i; sun.userData.light = b.l; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); s.updateMatrices(sun); // its camera back on this sun (a far draw left it on that one: physics.js reshade asked nothing for a ball rolling in the field)
