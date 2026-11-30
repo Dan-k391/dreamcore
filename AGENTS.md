@@ -40,6 +40,7 @@ When the two pull against each other, quality wins: one place finished properly 
 
 Quality is not negotiable; waste is. Half of what a subagent costs is re-reading its own growing conversation on every step, a third is tool output entering it, and a photo read early in a long job is paid for again on every later step.
 
+- **Do not overtest and do not overcomplicate.** The owner's standing word. Take the smallest change that removes the cause at the root, and fix every place that shares the cause in the same change. No new systems, options or caches unless the cause needs one. Prove it with the least that shows it works, then stop; if a fault does not reproduce after a few targeted tries, say so instead of guessing.
 - **Fewer, fuller steps.** One command that does several things, one script that takes all the photos. A job that would run past about 60 steps is two jobs: stop at a clean point and report what the next agent needs.
 - **Do not print what you will not read.** Cut long output with `tail` or `grep`; read files by line range.
 - **Numbers before eyes.** What a script can check (tests, picture differences, timings, counts) a script checks, and its numbers are trusted.
