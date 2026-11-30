@@ -56,7 +56,24 @@ const behind = (e, c) => Math.max(side(e, c[0], c[1]), side(e, c[2], c[1]), side
 function add(mat, g, ownUV = false) { // ownUV: keep the geometry's own UVs (a library material's `uv` option says how many metres one unit is)
   g = g.index ? g.toNonIndexed() : g;
   if (!ownUV) boxUV(g);
+  if (Object.keys(zones).length !== early.zones) { early.zones = Object.keys(zones).length; compileEarly(); } // a new place has begun: the last ones' materials are done
+  if (!geo.has(mat)) early.push([mat, g]);
   geo.has(mat) ? geo.get(mat).push(g) : geo.set(mat, [g]);
+}
+// Each material's program goes to the GPU once the place that began it is built, while the CPU builds the rest (the GPU sat idle
+// for the 2 to 3 s of building before). Compiled for a stand-in scene with the light state the level is drawn with (the nine shadowed
+// lamps, lights.js; the shadowed sun, sky.js), every zone material and the sea given a reflection map of the kind and size lights.js
+// gives them (a PMREM of an ENV cube) and drawn into a target, as the level is: three keys each program as it will be drawn, and
+// lights.js's compileAsync finds them made (?dev: 62 programs either way). lights.js hands the programs the fixtures' uniforms it swaps in later.
+const ENV = 256, early = [], pre = new THREE.Scene(), preRT = new THREE.WebGLRenderTarget(1, 1), envPH = new THREE.Texture();
+envPH.mapping = THREE.CubeUVReflectionMapping; envPH.image = { width: 3 * ENV, height: 4 * ENV }; // PMREMGenerator's layout for a cube of ENV
+for (let i = 0; i < 10; i++) { const l = i ? new THREE.SpotLight() : new THREE.DirectionalLight(); l.castShadow = true; pre.add(l); }
+function compileEarly() {
+  if (!early.length) return;
+  const lit = new Set([seaMat, ...Object.values(zones).flatMap(z => z.mats)]);
+  renderer.setRenderTarget(preRT);
+  for (const [m, g] of early) { const e = m.envMap; if (lit.has(m)) m.envMap = envPH; const o = new THREE.Mesh(g, m); o.receiveShadow = m !== seaMat; renderer.compile(o, camera, pre); m.envMap = e; }
+  renderer.setRenderTarget(null); renderer.getContext().flush(); early.length = 0;
 }
 function boxUV(g) { // world-space UVs by the face's main axis (a moving part takes them from its own space)
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
@@ -224,4 +241,4 @@ function merge() { // once every place is built (level.js)
   };
 }
 
-export { keyOf, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, tube, lit, put, spot, solidAt, floorH, sea, merge, maskAt, RoundedBoxGeometry, floorAt };
+export { ENV, keyOf, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, tube, lit, put, spot, solidAt, floorH, sea, merge, maskAt, RoundedBoxGeometry, floorAt };

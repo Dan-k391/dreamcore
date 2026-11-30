@@ -289,17 +289,17 @@ const lightMat = new THREE.ShaderMaterial({ uniforms: { tSim: { value: null }, t
   fragmentShader: `uniform float uTexel; varying vec2 vS;
     void main() { vec2 x = dFdx(vS), y = dFdy(vS); gl_FragColor = vec4(min(abs(x.x * y.y - x.y * y.x) / uTexel, 16.), 0., 0., 1.); }` }); // the surface area this texel's light came from, over its own; at most 16
 const lightCam = new THREE.Camera();
-function light(S) {
-  if (!S.grid) { // a grid over each of the sheet's pools, in the sheet's own coordinates
-    const sp = S.lp, pos = [], idx = [];
-    for (const [x1, z1, x2, z2] of S.rects) {
-      const nx = Math.ceil((x2 - x1) / sp), nz = Math.ceil((z2 - z1) / sp), b = pos.length / 3;
-      for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) pos.push(x1 - S.rect.x + (x2 - x1) * i / nx, z1 - S.rect.y + (z2 - z1) * j / nz, 0);
-      for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = b + j * (nx + 1) + i; idx.push(k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1); }
-    }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    const m = new THREE.Mesh(g, lightMat); m.frustumCulled = false; S.grid = new THREE.Scene(); S.grid.add(m);
+function lightGrid(S) { // a grid over each of the sheet's pools, in the sheet's own coordinates
+  const sp = S.lp, pos = [], idx = [];
+  for (const [x1, z1, x2, z2] of S.rects) {
+    const nx = Math.ceil((x2 - x1) / sp), nz = Math.ceil((z2 - z1) / sp), b = pos.length / 3;
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) pos.push(x1 - S.rect.x + (x2 - x1) * i / nx, z1 - S.rect.y + (z2 - z1) * j / nz, 0);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = b + j * (nx + 1) + i; idx.push(k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1); }
   }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, lightMat); m.frustumCulled = false; S.grid = new THREE.Scene(); S.grid.add(m);
+}
+function light(S) {
   Object.assign(lightMat.uniforms, { tSim: { value: S.sim[0].texture }, tGround: { value: S.ground }, uPx: { value: S.px }, uPond: { value: S.rect }, uCausDir: S.ponds[0].tileU.uCausDir, uFloor: { value: S.floor } });
   lightMat.uniforms.uFade.value = fade(S); lightMat.uniforms.uLift.value = Math.min(lightMat.uniforms.uGain.value.x, Math.max(1, GAIN0 / Math.max(S.amp, 1e-9))); lightMat.uniforms.uCells.value.set(S.ground.image.width, S.ground.image.height); lightMat.uniforms.uTexel.value = (S.rect.z - S.rect.x) * (S.rect.w - S.rect.y) / (S.light.width * S.light.height);
   const t = renderer.getRenderTarget(), c = renderer.getClearColor(new THREE.Color()), a = renderer.getClearAlpha(), ac = renderer.autoClear;
@@ -552,8 +552,13 @@ function twin(x1, z1, x2, z2, wetAt) { // over a sheet's box: faces next to dry 
 }
 // made at load, not on the frame a pool first shows (the baths seen first through their door: five targets and textures in one frame); `under` by fit(), from the first frame on
 for (const r of [...sheets.flatMap(S => S.sim), mirrorRT]) renderer.initRenderTarget(r);
-for (const S of sheets) { S.stir = S.amp = 0; light(S); } // the light pictures, flat, and their program, at load
-waveStep(sheets[0], []); // and the wave step's program, by one step of still water (which stays still), not when a pool is first disturbed
+// the light pictures' and the wave step's programs: handed to the GPU now and first drawn once the scene's programs are made (lights.js
+// warmWater, before the bakes, which see the light pictures); drawn here, they waited behind the scene's programs, 0.7 s of the load
+for (const S of sheets) lightGrid(S); // their grids now, while the GPU compiles (up to 0.17 s a sheet)
+renderer.setRenderTarget(sheets[0].light); renderer.compile(sheets[0].grid, lightCam);
+renderer.setRenderTarget(sheets[0].sim[1]); renderer.compile(simQuad._mesh, lightCam); renderer.setRenderTarget(null);
+const warmWater = () => { for (const S of sheets) { S.stir = S.amp = 0; light(S); } // the light pictures, flat
+  waveStep(sheets[0], []); }; // one step of still water (which stays still): the wave step's program used at load, not when a pool is first disturbed
 for (const w of ponds) for (const u of [w.material.uniforms, w.tileU]) for (const k in u) if (u[k].value?.isTexture && !u[k].value.isRenderTargetTexture) renderer.initTexture(u[k].value);
 function waveStep(S, drops) {
   simMat.uniforms.tSim.value = S.sim[0].texture; simMat.uniforms.uPx.value = S.px; simMat.uniforms.uWet.value = S.wet;
@@ -581,4 +586,4 @@ function calm(S) { // the sheet's waves zeroed and its light traced flat
   renderer.setRenderTarget(t); renderer.setClearColor(c, a); light(S);
 }
 
-export { ponds, sheets, ripple, resetWater, uTest, waterViews };
+export { ponds, warmWater, sheets, ripple, resetWater, uTest, waterViews };

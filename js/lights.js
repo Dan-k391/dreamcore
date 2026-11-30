@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { renderer, scene, camera, V, zones, inR } from './core.js';
 import { seaMat, noCast, FT, FA, NL, bakingU } from './mat.js'; // NL: the fixture arrays' length in every lit program
-import { emitters, loose, rings, colliders, floorH, flats, ends, side, across, carry, live, gap } from './build.js';
+import { ENV, emitters, loose, rings, colliders, floorH, flats, ends, side, across, carry, live, gap } from './build.js';
 import { setSky } from './sky.js';
-import { ponds } from './water.js';
+import { ponds, warmWater } from './water.js';
 import { libBaked } from './level.js';
 import seen from './seen.js';
 
@@ -87,7 +87,7 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
 }
 
 // ---------- fake GI: capture each zone into a cubemap and use it as that zone's ambient + reflections ----------
-const cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+const cubeRT = new THREE.WebGLCubeRenderTarget(ENV, { type: THREE.HalfFloatType });
 const cubeCam = new THREE.CubeCamera(.1, 5000, cubeRT);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const envOf = new Map();
@@ -118,13 +118,14 @@ for (const z of agZ) { const lo = z.env[0].map(v => Math.floor((v - 1) / AG_H) *
   const per = Math.floor(AW / n[0]), rows = n[2] * Math.ceil(6 * n[1] / per); z.ag = { lo, n, per, y0: fixH + agRows, rows }; agRows += rows; }
 const fixRT = new THREE.WebGLRenderTarget(AW, fixH + agRows, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }); // RGBA: the fixtures' maps (texelFetch, red) and the grids (filtered)
 console.assert(fixRT.height <= renderer.capabilities.maxTextureSize, 'fixture atlas taller than a texture may be');
+const setU = (m, u) => { Object.assign(m.userData.envU, u); Object.assign(renderer.properties.get(m).uniforms || {}, u); }; // and to a program compiled early (build.js), which holds the ones it was compiled with
 { let base = 0; for (const z of fixZ) {
   const pad = a => [...a, ...Array.from({ length: NL - a.length }, () => new THREE.Vector4())]; // zero-power fixtures the loop never reaches (mat.js NL)
   const u = { uNL: { value: z.fix.length }, uLamp: { value: pad(z.fix.map(p => new THREE.Vector4(p.x, p.y, p.z, p.w))) }, uFixT: { value: pad(z.fix.map(p => { const s = V(...(p.seg || [0, 0, 0])), l = s.length(); return new THREE.Vector4(...(l ? s.divideScalar(l) : s).toArray(), l); })) }, uLampCol: { value: new THREE.Color(0xffedc0) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
-  for (const m of z.mats) if (m.userData.envU) Object.assign(m.userData.envU, u);
+  for (const m of z.mats) if (m.userData.envU) setU(m, u);
   base += z.fix.length; }
   for (const z of agZ) { const { lo, n, per, y0 } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / AG_H) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: 1 } }; // uAGk: look.js light.bounce
-    for (const m of z.mats) if (m.userData.envU) Object.assign(m.userData.envU, u); } }
+    for (const m of z.mats) if (m.userData.envU) setU(m, u); } }
 // What the grids' workers need from the main thread: what is solid in each grid (the level's colliders), what each solid cell face is made of
 // (a material id, from the drawn triangles), what glows (emissive surfaces), and what lights the room. The bounces then run in workers while the
 // GPU compiles; the materials' colours follow once the library is baked (agPalette). -> { send(palette), done: the grids' texels }
@@ -382,6 +383,7 @@ const BAND = 2.5, openings = []; // BAND: metres either side of an opening over 
 }
 const agJob = agRows ? ambientGrid() : null; // workers work them out while the GPU compiles
 libBaked.then(() => { if (!agJob) return; const t0 = performance.now(); agJob.send(agPalette(agJob.mats)); performance.measure('load: ambient grids, colours', { start: t0 }); }); // the materials' colours, for the bounces, as soon as the library is baked
+warmWater(); // its programs went to the GPU before the scene's last ones
 try { await compiled; } catch (e) { console.warn('compiling ahead failed, compiling as drawn instead', e); }
 performance.mark('load: scene compiled');
 await libBaked; // the bakes draw with the library's textures
