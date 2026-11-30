@@ -168,7 +168,8 @@ let updateGrass;
   // planting holds what all of them see. With one record for all, two cameras in a frame (the field through the terrace court's blue door,
   // and again through the terrace's west doorway by the vault and the hotel hallway) each planted it again for itself at every draw, and
   // threw out the other's tiles: 25 ms of script a frame. shortcut: two openings at one level share a camera and so a record, and take turns as before
-  const views = new Map(); let round = 0;
+  const views = new Map(); let round = 0; // a record unused for half a second plants again once without it: kept, its blades stayed drawn (the hotel hallway, still, drew 1.04 M blades of a view left at load for its 8 k)
+  const stale = now => { for (const w of views.values()) if (Math.abs(now - w.used) > .5) return true; return false; };
   updateGrass = viewCamera => {
     grassCamera.setFromMatrixPosition(viewCamera.matrixWorld); viewCamera.getWorldDirection(direction);
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(viewCamera.projectionMatrix, viewCamera.matrixWorldInverse)); // through a portal, cropped to its opening (js/portals.js)
@@ -178,7 +179,7 @@ let updateGrass;
     const tight = !!viewCamera.userData.portal, g = grassCamera, now = uTime.value; let v = views.get(viewCamera);
     if (!v) views.set(viewCamera, v = { at: new THREE.Vector3(Infinity, Infinity, Infinity), dir: new THREE.Vector3(), proj: new THREE.Matrix4(), frustum: new THREE.Frustum(), tight });
     else if (!(tight && frustum.planes.some((q, i) => { const n = q.normal, L = v.frustum.planes[i], m = L.normal; return Math.abs(n.x * g.x + n.y * g.y + n.z * g.z + q.constant - (m.x * g.x + m.y * g.y + m.z * g.z + L.constant)) + Math.hypot(n.x - m.x, n.y - m.y, n.z - m.z) * 62 > MARGIN; }))
-      && g.distanceToSquared(v.at) < .0625 && direction.dot(v.dir) > .9998 && v.proj.equals(viewCamera.projectionMatrix)) { v.used = now; return; }
+      && g.distanceToSquared(v.at) < .0625 && direction.dot(v.dir) > .9998 && v.proj.equals(viewCamera.projectionMatrix) && !stale(now)) { v.used = now; return; }
     v.used = now; v.at.copy(g); v.dir.copy(direction); v.proj.copy(viewCamera.projectionMatrix); v.frustum.copy(frustum);
     for (const [c, w] of views) if (Math.abs(now - w.used) > .5) views.delete(c); // a camera that draws the grass no more
     const candidates = []; round++;
