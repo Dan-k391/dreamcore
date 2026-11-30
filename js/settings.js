@@ -1,26 +1,28 @@
-// Settings: the panel shown while paused (index.html #p: volume, mute, music level, quality, resolution, fps, vsync), the fps readout (#f), and their saved choices.
+// Settings: the panel shown while paused (index.html #p: volume, mute, music level, quality, resolution, fps, vsync, language), the fps readout (#f), and their saved choices.
 import { sound } from './audio.js';
 import { setQuality } from './post.js';
+import { setLang } from './i18n.js';
+import { load as loadPlaces } from './places.js';
 
 // Low and Medium chosen from tools/perf-style timings (see the commit): render scale, scene MSAA samples, AO resolution. High: what the game always drew.
 const levels = [{ scale: .6, msaa: 2, ao: .5 }, { scale: .85, msaa: 2, ao: .5 }, { scale: 1, msaa: 4, ao: 1 }];
 const $ = id => document.getElementById(id), o = $('o'), isDev = new URLSearchParams(location.search).has('dev'), KEY = 'dreamcore.settings';
-const s = { vol: 100, mus: 100, muted: false, q: 2, res: 0, fps: true, vsync: true }, sizes = [0, 720, 1080, 1440, 2160]; // res: lines drawn, 0 the window's own ("native")
+const s = { vol: 100, mus: 100, muted: false, q: 2, res: 0, fps: true, vsync: true, lang: 'auto' }, sizes = [0, 720, 1080, 1440, 2160]; // res: lines drawn, 0 the window's own ("native")
 const hooks = {}; // main.js's: vsync(on) switches the frame loop; settings.js's: frame(t), called once per game frame, feeds the fps readout
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} }; // a private window may refuse storage: the settings then last the visit
 const qBtns = [...$('p').querySelectorAll('[data-q]')], f = $('f'), fpsTxt = f.querySelector('b'), cv = f.querySelector('canvas');
 
 function apply() {
   sound.onchange = null; sound.set((s.vol / 100) ** 2, s.muted, (s.mus / 100) ** 2); sound.onchange = fromSound; // squared: even steps sound even
-  setQuality({ ...levels[s.q], res: s.res }); $('pr').value = s.res;
+  setQuality({ ...levels[s.q], res: s.res }); $('pr').value = s.res; setLang(s.lang); $('pl').value = s.lang;
   $('pv').value = s.vol; $('pu').value = s.mus; $('pm').setAttribute('aria-pressed', s.muted); $('pf').setAttribute('aria-pressed', s.fps); $('py').setAttribute('aria-pressed', s.vsync); hooks.vsync?.(s.vsync);
   qBtns.forEach((b, i) => b.setAttribute('aria-pressed', i === s.q));
   showFps(s.fps && (!isDev || dev.fps)); // under ?dev (the photo and test tools) only when a hook asks
 }
 function fromSound() { s.muted = sound.muted; $('pm').setAttribute('aria-pressed', s.muted); save(); } // the M key
 function load() { // also the test's stand-in for a reload
-  try { const v = JSON.parse(localStorage.getItem(KEY)); if (v) Object.assign(s, { vol: Math.min(100, Math.max(0, +v.vol || 0)), mus: Math.min(100, Math.max(0, +(v.mus ?? 100) || 0)), muted: !!v.muted, q: [0, 1, 2].includes(v.q) ? v.q : 2, res: sizes.includes(v.res) ? v.res : 0, fps: v.fps !== false, vsync: v.vsync !== false }); } catch {}
-  apply();
+  try { const v = JSON.parse(localStorage.getItem(KEY)); if (v) Object.assign(s, { vol: Math.min(100, Math.max(0, +v.vol || 0)), mus: Math.min(100, Math.max(0, +(v.mus ?? 100) || 0)), muted: !!v.muted, q: [0, 1, 2].includes(v.q) ? v.q : 2, res: sizes.includes(v.res) ? v.res : 0, fps: v.fps !== false, vsync: v.vsync !== false, lang: ['en', 'zh'].includes(v.lang) ? v.lang : 'auto' }); } catch {}
+  loadPlaces(); apply();
 }
 const set = v => { Object.assign(s, v); save(); apply(); };
 $('pv').addEventListener('input', e => set({ vol: +e.target.value }));
@@ -29,6 +31,7 @@ $('pm').onclick = () => set({ muted: !s.muted });
 $('pf').onclick = () => set({ fps: !s.fps });
 $('py').onclick = () => set({ vsync: !s.vsync });
 $('pr').onchange = e => set({ res: +e.target.value });
+$('pl').onchange = e => set({ lang: e.target.value });
 qBtns.forEach((b, i) => b.onclick = () => set({ q: i }));
 
 // P opens the panel by pausing (Esc's way when the mouse is captured, the overlay directly in the bare-cursor mode) and closes it by resuming; F shows or hides the fps.
@@ -66,6 +69,5 @@ function showFps(on) {
 }
 
 if (isDev) Object.defineProperty(dev, 'settings', { value: { load, s, levels } }); // fps: set dev.fps = true, then dev.settings.load()
-document.getElementById('s').textContent += '  ·  p settings  ·  f fps';
 load();
 export { s, hooks };

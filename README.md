@@ -4,6 +4,8 @@ A calm first-person walk through empty, dreamlike places: tiled pools, a hotel c
 
 **Play it: https://dan-k391.github.io/dreamcore/**
 
+There are 24 places to find. The pause panel keeps count, and a short notice names each new one as you walk in.
+
 <p>
 <img src="docs/img/lido.jpg" width="49%" alt="A pool court open to the sky, white pillars standing in still water under cumulus clouds">
 <img src="docs/img/baths.jpg" width="49%" alt="A round pool in a great tiled hall under strips of light">
@@ -27,7 +29,7 @@ A calm first-person walk through empty, dreamlike places: tiled pools, a hotel c
 | E | open or close a door |
 | C | zoom |
 | ← / → | turn (when the mouse can't be captured) |
-| P or Esc | pause and settings (sound, visual quality, resolution) |
+| P or Esc | pause and settings (sound, visual quality, resolution, language: English or 中文, following the browser by default) |
 | F | show or hide the fps readout |
 | M | mute |
 | V | noclip: fly through walls (Space up, X down, Shift faster) |

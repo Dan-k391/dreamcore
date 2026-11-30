@@ -1,4 +1,5 @@
 // Entry point: the game is built by importing it; this runs the frame loop.
+import './i18n.js'; // first: the page in its language while the places build
 import * as THREE from 'three';
 import { renderer } from './core.js';
 import { frame } from './player.js';
