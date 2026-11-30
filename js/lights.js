@@ -1,6 +1,6 @@
 // The shared lamp pool, relighting as you move, and the ambient bakes.
 import * as THREE from 'three';
-import { renderer, scene, camera, V, zones, inR } from './core.js';
+import { renderer, scene, camera, V, zones, inR, lampDepth } from './core.js';
 import { seaMat, noCast, FT, FA, NL, bakingU } from './mat.js'; // NL: the fixture arrays' length in every lit program
 import { ENV, emitters, loose, rings, colliders, floorH, flats, ends, side, across, carry, live, gap } from './build.js';
 import { setSky } from './sky.js';
@@ -10,11 +10,13 @@ import seen from './seen.js';
 
 // lamps: nine shadow-casting spotlights are shared by every light fixture in the level and follow the player from
 // fixture to fixture, fading out before they move. More fixtures cost nothing; the world can grow without more lights.
-const lights = Array.from({ length: 9 }, () => {
+const lights = lampDepth.map(depthTexture => {
   const l = new THREE.SpotLight(0xffffff, 0, 16, 1.45, 1, 2);
   // no depth bias, as the sun (sky.js): casters draw their back faces; -.001 of perspective depth grows with distance squared
   // (24 cm at 11 m for a 40 m flood), letting a lamp past a thin slab or the foot of a wall as a bright strip along the joint
   l.castShadow = true; l.shadow.mapSize.setScalar(1024); l.shadow.bias = 0; l.shadow.normalBias = .03; l.shadow.autoUpdate = false; l.k = 0;
+  l.shadow.map = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture }); // what every lit program reads it by (core.js lampDepth); the colour is still drawn (physics.js, tools/leaks.mjs read it)
+  renderer.initRenderTarget(l.shadow.map); // allocated now: a lamp never yet given a fixture has an undrawn map, and a shadow sampler on an unallocated texture is a GL error on every draw
   scene.add(l, l.target); return l;
 });
 // The zones that set the mood at (x, z) with their shares, the zone you are in first: near an opening the neighbour's share rises
