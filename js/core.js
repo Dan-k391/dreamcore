@@ -9,40 +9,46 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 // and spread an edge over 3 texels (where the low sun grazes the pool floor, a texel is 2.4 times longer, so a ring's shadow was a blurred staircase); the spline is smooth and about 1.4 times narrower, at the same 16 taps
 { const a = THREE.ShaderChunk.shadowmap_pars_fragment, i = a.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'), j = a.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )');
   if (i < 0 || j < i) throw new Error("three's shadowmap_pars_fragment changed");
-  THREE.ShaderChunk.shadowmap_pars_fragment = a.slice(0, i) + `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+  // the 16 taps and the sums written out, no loop and no indexed write: with a mat4 filled in a loop the driver took two minutes to compile the scene's programs
+  const P = a.slice(0, i) + `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
       vec2 texelSize = vec2( 1.0 ) / shadowMapSize, f = fract( shadowCoord.xy * shadowMapSize + 0.5 ), uv = shadowCoord.xy - f * texelSize, g = 1.0 - f;
       vec4 wx = vec4( g.x * g.x * g.x, 4.0 + f.x * f.x * ( 3.0 * f.x - 6.0 ), 1.0 + 3.0 * f.x * ( 1.0 + f.x * g.x ), f.x * f.x * f.x ) / 6.0;
       vec4 wy = vec4( g.y * g.y * g.y, 4.0 + f.y * f.y * ( 3.0 * f.y - 6.0 ), 1.0 + 3.0 * f.y * ( 1.0 + f.y * g.y ), f.y * f.y * f.y ) / 6.0;
-      float z = shadowCoord.z, e = 0.1 * shadowRadius / ( shadowCoord.w * shadowCoord.w ), gap = 1.0; mat4 d;
-      for ( int y = 0; y < 4; y ++ ) for ( int x = 0; x < 4; x ++ ) { float s = unpackRGBAToDepth( textureLod( shadowMap, uv + vec2( float( x ) - 1.0, float( y ) - 1.0 ) * texelSize, 0.0 ) ); d[ y ][ x ] = s; float zp = z + dot( shadowDz, ( vec2( float( x ) - 1.0, float( y ) - 1.0 ) - f ) * texelSize ); if ( s < zp ) gap = min( gap, zp - s ); }
-      float c = e > 0.0 ? clamp( 2.0 - gap / e, 0.0, 1.0 ) : 0.0; // e 0 (radius 0, the lamps): the plain lookup
-      shadow = 0.0;
-      for ( int y = 0; y < 4; y ++ ) { vec4 r = step( vec4( z ), d[ y ] ); if ( c > 0.0 ) r *= 1.0 - c * clamp( 2.0 - ( d[ y ] - z ) / e, 0.0, 1.0 ); shadow += wy[ y ] * dot( wx, r ); }
-    ` + a.slice(j);
-  const k = THREE.ShaderChunk.shadowmap_pars_fragment.indexOf('	float getShadow( sampler2D');
-  if (k < 0) throw new Error("three's shadowmap_pars_fragment changed");
-  THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.slice(0, k) + `
-  vec2 shadowDz = vec2( 0.0 ); // stored depth per uv along the receiver's own plane, set round each lookup in lights_fragment_begin
+      float z = shadowCoord.z; vec4 d0 = SHADOW_ROW( -1.0 ), d1 = SHADOW_ROW( 0.0 ), d2 = SHADOW_ROW( 1.0 ), d3 = SHADOW_ROW( 2.0 );
+      vec4 r0 = step( vec4( z ), d0 ), r1 = step( vec4( z ), d1 ), r2 = step( vec4( z ), d2 ), r3 = step( vec4( z ), d3 );
+      /*contact*/
+      shadow = wy.x * dot( wx, r0 ) + wy.y * dot( wx, r1 ) + wy.z * dot( wx, r2 ) + wy.w * dot( wx, r3 );
+    ` + a.slice(j), k = P.indexOf('	float getShadow( sampler2D'), m = P.indexOf('	vec2 cubeToUV');
+  if (k < 0 || m < k) throw new Error("three's shadowmap_pars_fragment changed");
+  // The sun's own copy of the lookup carries the contact rule (below). As one function with the lamps', each program's nine lamp lookups carried it too, and the scene compiled in twice the time
+  THREE.ShaderChunk.shadowmap_pars_fragment = P.slice(0, k) + `
+  #define SHADOW_TAP( x, y ) unpackRGBAToDepth( textureLod( shadowMap, uv + vec2( x, y ) * texelSize, 0.0 ) )
+  #define SHADOW_ROW( y ) vec4( SHADOW_TAP( -1.0, y ), SHADOW_TAP( 0.0, y ), SHADOW_TAP( 1.0, y ), SHADOW_TAP( 2.0, y ) )
+  #define SHADOW_GAP( q ) min( min( q.x > 0.0 ? q.x : 1.0, q.y > 0.0 ? q.y : 1.0 ), min( q.z > 0.0 ? q.z : 1.0, q.w > 0.0 ? q.w : 1.0 ) )
+` + P.slice(k, m) + `
+  vec2 shadowDz = vec2( 0.0 ); // stored depth per uv along the receiver's own plane, set before the sun's lookup in lights_fragment_begin
   vec2 shadowGrad( vec4 c ) { vec3 p = c.xyz / c.w, a = dFdx( p ), b = dFdy( p ); float d = a.x * b.y - b.x * a.y;
     return abs( d ) > 1e-20 ? vec2( b.y * a.z - a.y * b.z, a.x * b.z - b.x * a.z ) / d : vec2( 0.0 ); }
-` + THREE.ShaderChunk.shadowmap_pars_fragment.slice(k); }
+` + P.slice(k, m).replace('float getShadow(', 'float getSunShadow(').replace('/*contact*/', `float e = 0.1 * shadowRadius / ( shadowCoord.w * shadowCoord.w ), py = shadowDz.y * texelSize.y; vec4 px = z + shadowDz.x * texelSize.x * ( vec4( -1.0, 0.0, 1.0, 2.0 ) - f.x ); // the receiver's plane at each tap of a row
+      vec4 q0 = px + py * ( -1.0 - f.y ) - d0, q1 = px - py * f.y - d1, q2 = px + py * ( 1.0 - f.y ) - d2, q3 = px + py * ( 2.0 - f.y ) - d3;
+      float c = clamp( 2.0 - min( min( SHADOW_GAP( q0 ), SHADOW_GAP( q1 ) ), min( SHADOW_GAP( q2 ), SHADOW_GAP( q3 ) ) ) / e, 0.0, 1.0 );
+      r0 *= 1.0 - c * clamp( 2.0 - ( d0 - z ) / e, 0.0, 1.0 ); r1 *= 1.0 - c * clamp( 2.0 - ( d1 - z ) / e, 0.0, 1.0 ); r2 *= 1.0 - c * clamp( 2.0 - ( d2 - z ) / e, 0.0, 1.0 ); r3 *= 1.0 - c * clamp( 2.0 - ( d3 - z ) / e, 0.0, 1.0 );`) + P.slice(m); }
 // Contact. Casters draw their back faces, so inside a solid reads lit: where a floor meets a wall's shaded foot, the taps that fell inside the
 // wall saw its back face just behind the floor and counted lit, a sawtooth of light along the joint (the lido loggia's end wall). A tap that
 // sees a back face less than 10 cm behind the point (fading out by 20), while another tap sees one less than 10 cm in front of the receiver's
 // own plane there, is inside that blocker and counts shade. In front of the plane, not of the point: a lit face's own back face (a thin wall,
 // a slab, lit at a grazing angle) is parallel to it and never in front (measured against the point it striped every grazing lit wall).
 // e: 10 cm of stored depth, from shadow.radius, which this lookup does not use as a radius: the depth per metre at w = 1 (sky.js aim).
-// The sun only: the lamps keep radius 0 (the old lookup; no lamp place showed the leak, and beside a wall sconce the rule darkened the wall).
+// The sun only (getSunShadow): no lamp place showed the leak, and beside a wall sconce the rule darkened the wall.
 
 // A lamp's or the sun's 16-tap shadow lookup only where that light adds anything: inside its cone and reach (three's ternary was
 // flattened by the compiler, so every pixel paid all ten) and on the side the surface faces (RE_Direct adds nothing there). The same picture.
-for (const [map, sh, coord] of [['spotShadowMap', 'spotLightShadow', 'vSpotLightCoord'], ['directionalShadowMap', 'directionalLightShadow', 'vDirectionalShadowCoord']]) {
+for (const [map, sh, coord, sun] of [['spotShadowMap', 'spotLightShadow', 'vSpotLightCoord'], ['directionalShadowMap', 'directionalLightShadow', 'vDirectionalShadowCoord', 1]]) {
   const from = `directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( ${map}[ i ], ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.shadowRadius, ${coord}[ i ] ) : 1.0;`;
   if (!THREE.ShaderChunk.lights_fragment_begin.includes(from)) throw new Error("three's lights_fragment_begin changed");
   THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(from, `
-    shadowDz = shadowGrad( ${coord}[ i ] ); // screen derivatives here, outside the branch
-    if ( directLight.visible && receiveShadow && ( dot( geometryNormal, directLight.direction ) > 0.0 || dot( geometryClearcoatNormal, directLight.direction ) > 0.0 ) ) directLight.color *= getShadow( ${map}[ i ], ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.shadowRadius, ${coord}[ i ] );
-    shadowDz = vec2( 0.0 );`);
+    ${sun ? `shadowDz = shadowGrad( ${coord}[ i ] ); // screen derivatives here, outside the branch` : ''}
+    if ( directLight.visible && receiveShadow && ( dot( geometryNormal, directLight.direction ) > 0.0 || dot( geometryClearcoatNormal, directLight.direction ) > 0.0 ) ) directLight.color *= ${sun ? 'getSunShadow' : 'getShadow'}( ${map}[ i ], ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.shadowRadius, ${coord}[ i ] );`);
 }
 
 const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });

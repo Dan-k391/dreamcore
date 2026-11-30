@@ -68,7 +68,7 @@ let updateGrass;
   flats.push([FD[0] - 1.3, FD[2] - 1.3, FD[0] + 1.3, FD[2] + 1.3, (x, z) => { const [a, n] = padOff(x, z); return a < 0 && n < 0 ? FD[1] : hill(x, z); }]);
   { const x = -8.2, zc = 702.5, r = .17; // a rubber ball left on the grass by the playground: red, with a darker seam round it each way
     loose.push({ mesh: paintedBall(z, r, (a, b, c) => Math.abs(b) < .045 || Math.abs(a) < .045 ? 0x7a1a14 : 0xc8322c, { roughness: .55 }), r, pos: [x, hill(x, zc) + r, zc], region: [-44, 665.7, 52, 757], bounce: .45, grip: 1.3, spin: 1, solid: 1, slope: 1 }); }
-  const tileSize = 4, tileCache = new Map(), grassCamera = new THREE.Vector3(), lastPosition = new THREE.Vector3(Infinity, Infinity, Infinity), lastDirection = new THREE.Vector3(), direction = new THREE.Vector3(), frustum = new THREE.Frustum(), last = Array.from({ length: 6 }, () => new THREE.Vector4()), projection = new THREE.Matrix4(), lastProjection = new THREE.Matrix4();
+  const tileSize = 4, tileCache = new Map(), grassCamera = new THREE.Vector3(), direction = new THREE.Vector3(), frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
   const pathSegments = [[3.8, 668.3, 2.6, 672.2], [2.6, 672.2, -11.9, 697.6], [-11.9, 697.6, -11.9, 706.6]];
   const grassCoverage = (rootX, rootZ) => {
     if (rootZ < 665.8 || rootX < -86 || rootX > 94 || rootZ > 802 || Math.abs(rootX - 3.8) < 1.9 && rootZ < 668.7 || Math.abs(rootX + 18) < 5.66 && Math.abs(rootZ - 705) < 4.16 || Math.abs(rootX - 22) < 1.05 && rootZ > 693.95 && rootZ < 700.45 || rootX > -11.15 && rootX < -9.9 && rootZ > 704.15 && rootZ < 706.65 || Math.max(...padOff(rootX, rootZ)) < .03) return 0;
@@ -161,48 +161,57 @@ let updateGrass;
     const mesh = new THREE.Mesh(geometry, material); mesh.name = `field-grass-${layer.name}`; mesh.frustumCulled = false; mesh.userData.grassLayer = layer;
     grass.push(mesh); scene.add(mesh); seeThrough.push(mesh); skyOnly.hill.push(mesh);
   }
-  // the planes a tile's box (blades up to 1.6 m) is not wholly inside of: none, it is all in view; its most-inside corner outside one, out of it
-  let lastTight = false; const MARGIN = .75, cuts = t => { const c = []; for (const q of frustum.planes) { const n = q.normal, w = q.constant + MARGIN, at = (lo, up) => n.x * (t.tileX + lo(n.x)) * tileSize + n.y * up(n.y) + n.z * (t.tileZ + lo(n.z)) * tileSize + w;
+  // the planes of a view a tile's box (blades up to 1.6 m) is not wholly inside of: none, it is all in view; its most-inside corner outside one, out of it
+  const MARGIN = .75, cuts = (t, f) => { const c = []; for (const q of f.planes) { const n = q.normal, w = q.constant + MARGIN, at = (lo, up) => n.x * (t.tileX + lo(n.x)) * tileSize + n.y * up(n.y) + n.z * (t.tileZ + lo(n.z)) * tileSize + w;
     if (at(v => v < 0 ? 0 : 1, v => v < 0 ? t.low : t.high + 1.6) < 0) return null; if (at(v => v < 0 ? 1 : 0, v => v < 0 ? t.high + 1.6 : t.low) < 0) c.push(n.x, n.y, n.z, w); } return c; };
+  // Every camera that draws the grass keeps its own record here (the eye; a far picture's camera at each level, js/portals.js), and the one
+  // planting holds what all of them see. With one record for all, two cameras in a frame (the field through the terrace court's blue door,
+  // and again through the terrace's west doorway by the vault and the hotel hallway) each planted it again for itself at every draw, and
+  // threw out the other's tiles: 25 ms of script a frame. shortcut: two openings at one level share a camera and so a record, and take turns as before
+  const views = new Map(); let round = 0;
   updateGrass = viewCamera => {
     grassCamera.setFromMatrixPosition(viewCamera.matrixWorld); viewCamera.getWorldDirection(direction);
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(viewCamera.projectionMatrix, viewCamera.matrixWorldInverse)); // through a portal, cropped to its opening (js/portals.js)
     // A whole view is planted again only after a quarter metre or a degree. A view through an opening (js/portals.js) is planted blade by blade
     // to its narrow cone, MARGIN wider, so again as soon as an edge of the cone has moved that far within the grass's reach of the eye (an eye
     // 3 m behind a 1 m opening moving 0.25 m swings it 5 m at 60 m)
-    const tight = !!viewCamera.userData.portal, g = grassCamera;
-    const moved = tight !== lastTight || tight && frustum.planes.some((q, i) => { const n = q.normal, L = last[i]; return Math.abs(n.x * g.x + n.y * g.y + n.z * g.z + q.constant - (L.x * g.x + L.y * g.y + L.z * g.z + L.w)) + Math.hypot(n.x - L.x, n.y - L.y, n.z - L.z) * 62 > MARGIN; });
-    if (!(tight && moved) && grassCamera.distanceToSquared(lastPosition) < .0625 && direction.dot(lastDirection) > .9998 && lastProjection.equals(viewCamera.projectionMatrix)) return;
-    lastTight = tight; frustum.planes.forEach((q, i) => last[i].set(q.normal.x, q.normal.y, q.normal.z, q.constant));
-    lastPosition.copy(grassCamera); lastDirection.copy(direction); lastProjection.copy(viewCamera.projectionMatrix);
-    const centerX = Math.floor(grassCamera.x / tileSize), centerZ = Math.floor(grassCamera.z / tileSize), candidates = [];
-    for (let tileZ = Math.max(166, centerZ - 16); tileZ <= Math.min(200, centerZ + 16); tileZ++) for (let tileX = Math.max(-22, centerX - 16); tileX <= Math.min(23, centerX + 16); tileX++) {
-      const tileCenterX = (tileX + .5) * tileSize, tileCenterZ = (tileZ + .5) * tileSize, distance = Math.hypot(tileCenterX - grassCamera.x, tileCenterZ - grassCamera.z);
-      if (distance > 62) continue;
-      const key = `${tileX},${tileZ}`;
-      let tile = tileCache.get(key);
-      if (!tile) {
-        const cornerHeights = [hill(tileCenterX - 2, tileCenterZ - 2), hill(tileCenterX + 2, tileCenterZ - 2), hill(tileCenterX - 2, tileCenterZ + 2), hill(tileCenterX + 2, tileCenterZ + 2)], low = Math.min(...cornerHeights), high = Math.max(...cornerHeights);
-        tile = { tileX, tileZ, low, high, layers: [], bounds: new THREE.Sphere(new THREE.Vector3(tileCenterX, (low + high) * .5 + .4, tileCenterZ), Math.hypot(3, (high - low) * .5 + .8) + 1.3) }; tileCache.set(key, tile);
-      }
-      tile.distance = distance;
-      if (frustum.intersectsSphere(tile.bounds) && (tile.edge = tight ? cuts(tile) : []) !== null) candidates.push(tile);
-    }
+    const tight = !!viewCamera.userData.portal, g = grassCamera, now = uTime.value; let v = views.get(viewCamera);
+    if (!v) views.set(viewCamera, v = { at: new THREE.Vector3(Infinity, Infinity, Infinity), dir: new THREE.Vector3(), proj: new THREE.Matrix4(), frustum: new THREE.Frustum(), tight });
+    else if (!(tight && frustum.planes.some((q, i) => { const n = q.normal, L = v.frustum.planes[i], m = L.normal; return Math.abs(n.x * g.x + n.y * g.y + n.z * g.z + q.constant - (m.x * g.x + m.y * g.y + m.z * g.z + L.constant)) + Math.hypot(n.x - m.x, n.y - m.y, n.z - m.z) * 62 > MARGIN; }))
+      && g.distanceToSquared(v.at) < .0625 && direction.dot(v.dir) > .9998 && v.proj.equals(viewCamera.projectionMatrix)) { v.used = now; return; }
+    v.used = now; v.at.copy(g); v.dir.copy(direction); v.proj.copy(viewCamera.projectionMatrix); v.frustum.copy(frustum);
+    for (const [c, w] of views) if (Math.abs(now - w.used) > .5) views.delete(c); // a camera that draws the grass no more
+    const candidates = []; round++;
+    for (const w of views.values()) { const centerX = Math.floor(w.at.x / tileSize), centerZ = Math.floor(w.at.z / tileSize);
+      for (let tileZ = Math.max(166, centerZ - 16); tileZ <= Math.min(200, centerZ + 16); tileZ++) for (let tileX = Math.max(-22, centerX - 16); tileX <= Math.min(23, centerX + 16); tileX++) {
+        const tileCenterX = (tileX + .5) * tileSize, tileCenterZ = (tileZ + .5) * tileSize, distance = Math.hypot(tileCenterX - w.at.x, tileCenterZ - w.at.z);
+        if (distance > 62) continue;
+        const key = `${tileX},${tileZ}`;
+        let tile = tileCache.get(key);
+        if (!tile) {
+          const cornerHeights = [hill(tileCenterX - 2, tileCenterZ - 2), hill(tileCenterX + 2, tileCenterZ - 2), hill(tileCenterX - 2, tileCenterZ + 2), hill(tileCenterX + 2, tileCenterZ + 2)], low = Math.min(...cornerHeights), high = Math.max(...cornerHeights);
+          tile = { tileX, tileZ, low, high, layers: [], bounds: new THREE.Sphere(new THREE.Vector3(tileCenterX, (low + high) * .5 + .4, tileCenterZ), Math.hypot(3, (high - low) * .5 + .8) + 1.3) }; tileCache.set(key, tile);
+        }
+        const e = w.frustum.intersectsSphere(tile.bounds) ? w.tight ? cuts(tile, w.frustum) : [] : null; if (!e) continue;
+        if (tile.round !== round) { tile.round = round; tile.distance = distance; tile.edge = []; tile.whole = false; candidates.push(tile); } else tile.distance = Math.min(tile.distance, distance); // nearest of the views; edge: each view's planes across it
+        if (e.length) tile.edge.push(e); else tile.whole = true;
+      } }
     for (const mesh of grass) {
       const layer = mesh.userData.grassLayer, rootAttribute = mesh.geometry.attributes.aRoot, shapeAttribute = mesh.geometry.attributes.aShape;
       let count = 0;
       for (const tile of candidates) if (tile.distance < layer.end + 3) {
         const data = tileData(tile.tileX, tile.tileZ, layer), R = data.roots, S = data.shapes;
-        const c = tile.edge, A = rootAttribute.array, H = shapeAttribute.array;
-        if (!c.length) { A.set(R, count * 4); H.set(S, count * 4); count += R.length / 4; continue; }
-        next: for (let k = 0; k < R.length; k += 4) { for (let j = 0; j < c.length; j += 4) if (c[j] * R[k] + c[j + 1] * R[k + 1] + c[j + 2] * R[k + 2] + c[j + 3] < -1.6 * S[k]) continue next; // bent and blown, a blade stays within 1.6 x its height of its root
-          const o = count++ * 4; for (let i = 0; i < 4; i++) { A[o + i] = R[k + i]; H[o + i] = S[k + i]; } }
+        const A = rootAttribute.array, H = shapeAttribute.array;
+        if (count * 4 + R.length > A.length) break; // two views far apart can hold more tiles than the one disc the buffers were sized for
+        if (tile.whole) { A.set(R, count * 4); H.set(S, count * 4); count += R.length / 4; continue; }
+        next: for (let k = 0; k < R.length; k += 4) for (const c of tile.edge) { let j = 0; while (j < c.length && c[j] * R[k] + c[j + 1] * R[k + 1] + c[j + 2] * R[k + 2] + c[j + 3] >= -1.6 * S[k]) j += 4; // bent and blown, a blade stays within 1.6 x its height of its root
+          if (j === c.length) { const o = count++ * 4; for (let i = 0; i < 4; i++) { A[o + i] = R[k + i]; H[o + i] = S[k + i]; } continue next; } } // inside one view's planes
       }
       mesh.geometry.instanceCount = count;
       for (const attribute of [rootAttribute, shapeAttribute]) { attribute.clearUpdateRanges(); if (count) attribute.addUpdateRange(0, count * 4); attribute.needsUpdate = true; }
     }
     for (const [key, tile] of tileCache) {
-      const distance = Math.hypot((tile.tileX + .5) * tileSize - grassCamera.x, (tile.tileZ + .5) * tileSize - grassCamera.z);
+      let distance = Infinity; for (const w of views.values()) distance = Math.min(distance, Math.hypot((tile.tileX + .5) * tileSize - w.at.x, (tile.tileZ + .5) * tileSize - w.at.z));
       if (distance > 66) tileCache.delete(key);
       else for (const layer of layers) if (distance > layer.end + 6) tile.layers[layer.index] = null;
     }

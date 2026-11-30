@@ -14,7 +14,7 @@ const lights = Array.from({ length: 9 }, () => {
   const l = new THREE.SpotLight(0xffffff, 0, 16, 1.45, 1, 2);
   // no depth bias, as the sun (sky.js): casters draw their back faces; -.001 of perspective depth grows with distance squared
   // (24 cm at 11 m for a 40 m flood), letting a lamp past a thin slab or the foot of a wall as a bright strip along the joint
-  l.castShadow = true; l.shadow.mapSize.setScalar(1024); l.shadow.bias = 0; l.shadow.normalBias = .03; l.shadow.radius = 0 /* no contact rule (core.js) */; l.shadow.autoUpdate = false; l.k = 0;
+  l.castShadow = true; l.shadow.mapSize.setScalar(1024); l.shadow.bias = 0; l.shadow.normalBias = .03; l.shadow.autoUpdate = false; l.k = 0;
   scene.add(l, l.target); return l;
 });
 // The zones that set the mood at (x, z) with their shares, the zone you are in first: near an opening the neighbour's share rises
