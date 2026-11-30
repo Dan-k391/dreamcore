@@ -3,39 +3,42 @@ import { set, mat } from './registry.js';
 
 // Glazed wall tile, 100 mm, set in a 3 mm cement grout: straight-edged tiles each set a hair off the grid and a little out of
 // plane, a pillowed glaze with its own waviness, tint and gloss per tile, limescale where water ran, a few crazed or chipped.
-set('poolTile', 1, 1024, 1024, .1, .35, `
-  Cell C = tiles(uv, vec2(10.), 0., 1); vec2 f = C.f + (C.r.xy - .5) * .004; // set by hand: each tile up to .2 mm off the grid
+// 8 tiles on 0.8 m, 128 px a tile: a whole number of texels a tile in every smaller copy of the texture. With 10 on 1 m (102.4 px) the joints fell
+// unevenly on the far copies' texels and beat into a coarser grid, a cell every 5 tiles, on any tiled floor seen from far off.
+set('poolTile', .8, 1024, 1024, .1, .35, `
+  Cell C = tiles(uv, vec2(8.), 0., 1); vec2 f = C.f + (C.r.xy - .5) * .004; // set by hand: each tile up to .2 mm off the grid
   float e = min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)) * 100.; // mm to the tile's edge
   float sh = jointH(e, 3., 2.5), face = jointMask(e, 3.); // the glaze rounds over 2.5 mm into the joint
   vec2 cc = f - .5; vec4 r2 = hr(C.id, 8);
-  float sand = fbm(uv * 400., vec2(400), 3, 21);
-  float hT = .14 * (1. - 4. * dot(cc, cc)) + cellTilt(C, .22) + .05 * (gn(f * 2.5 + r2.xy * 40., vec2(4096), 71) - .5) * 2. + .008 * (gn(uv * 900., vec2(900), 3) - .5);
-  float pin = pits(uv, 24., .9, .3, 81) * step(.5, r2.z); // pinholes where the glaze crawled in the kiln
+  float sand = fbm(uv * 320., vec2(320), 3, 21);
+  float hT = .14 * (1. - 4. * dot(cc, cc)) + cellTilt(C, .22) + .05 * (gn(f * 2.5 + r2.xy * 40., vec2(4096), 71) - .5) * 2. + .008 * (gn(uv * 720., vec2(720), 3) - .5);
+  float pin = pits(uv, 19., .9, .3, 81) * step(.5, r2.z); // pinholes where the glaze crawled in the kiln
   h = mix(-1.05 - .25 * (1. - sat(e / 1.5)) + .2 * sand, hT - .15 * pin, sh); // grout: a shallow U a millimetre down
   vec3 glaze = cellCol(vec3(.875, .88, .865), C.r, .03) * (.985 + .03 * gn(f * 3. + r2.yz * 30., vec2(4096), 73));
   glaze *= 1. - .22 * (1. - sh); // the glaze thins over the shoulder: each tile reads framed, also from across the hall
-  glaze *= 1. - .3 * step(.988, vn(uv * 700., vec2(700), 31)) - .25 * pin; // specks fired into it
-  float dirt = fbm(uv * 30., vec2(30), 4, 41), lime = fbm(uv * 55., vec2(55), 3, 43), haze = ss(.55, .72, fbm(uv * 6., vec2(6), 4, 45));
+  glaze *= 1. - .3 * step(.988, vn(uv * 560., vec2(560), 31)) - .25 * pin; // specks fired into it
+  float dirt = fbm(uv * 24., vec2(24), 4, 41), lime = fbm(uv * 44., vec2(44), 3, 43), haze = ss(.55, .72, fbm(uv * 5., vec2(5), 4, 45));
   vec3 grout = vec3(.25, .245, .235) * (.8 + .3 * sand);
   grout = mix(grout, vec3(.18, .16, .13), ss(.48, .7, dirt) * .8);
   grout = mix(grout, vec3(.6, .6, .57), ss(.58, .76, lime) * .5);
   c = mix(grout, glaze, face);
   r = mix(.9, cellGloss(.055, C.r, .45) + .05 * (1. - sh) + .07 * haze + .3 * pin, face); t = face; // limescale haze dulls where water dried
-  if (r2.w > .93) { vec4 v = vor(uv * 60. + .25 * vec2(gn(uv * 80., vec2(80), 51), gn(uv * 80., vec2(80), 53)), vec2(60), 55, 1.); // crazing
+  if (r2.w > .93) { vec4 v = vor(uv * 48. + .25 * vec2(gn(uv * 64., vec2(64), 51), gn(uv * 64., vec2(64), 53)), vec2(48), 55, 1.); // crazing
     float cr = (1. - ss(.0, .03, v.y - v.x)) * face; c *= 1. - .22 * cr; h -= .02 * cr; }
   float chp = chip(C, uv, 8., .045, 61); // a chipped corner, the buff body showing
-  h = mix(h, -1. + .3 * vn(uv * 900., vec2(900), 63), chp); c = mix(c, vec3(.7, .64, .56), chp); r = mix(r, .85, chp); t *= 1. - chp;`);
+  h = mix(h, -1. + .3 * vn(uv * 720., vec2(720), 63), chp); c = mix(c, vec3(.7, .64, .56), chp); r = mix(r, .85, chp); t *= 1. - chp;`);
 
 // Glass mosaic, 25 mm chips on a 2 mm joint: rounded fire-polished edges, each chip its own shade, gloss and tilt, a few odd ones.
-set('poolMosaic', .5, 1024, 1024, .12, .35, `
-  Cell C = tiles(uv, vec2(20.), 0., 1); vec2 f = C.f + (C.r.xy - .5) * .03; // laid in sheets by hand: up to .4 mm off
+// 16 chips on 0.4 m, 64 px a chip (as the tile above: 20 on 0.5 m was 51.2 px)
+set('poolMosaic', .4, 1024, 1024, .12, .35, `
+  Cell C = tiles(uv, vec2(16.), 0., 1); vec2 f = C.f + (C.r.xy - .5) * .03; // laid in sheets by hand: up to .4 mm off
   float e = min(min(f.x, 1. - f.x), min(f.y, 1. - f.y)) * 25.;
   float sh = jointH(e, 2., 1.2), face = jointMask(e, 2.); vec2 cc = f - .5; vec4 r2 = hr(C.id, 7);
   float hT = .1 * (1. - 4. * dot(cc, cc)) * (.4 + 1.2 * r2.x) + cellTilt(C, .16) + .03 * (gn(f * 2. + r2.yz * 40., vec2(4096), 9) - .5);
-  h = mix(-.8 - .2 * (1. - sat(e)) + .15 * fbm(uv * 300., vec2(300), 3, 7), hT, sh);
-  vec3 tile = cellCol(vec3(.86, .87, .85), C.r, .06) * (.95 + .07 * vn(uv * 120., vec2(120), 9)); // glass: cloudy inside
+  h = mix(-.8 - .2 * (1. - sat(e)) + .15 * fbm(uv * 240., vec2(240), 3, 7), hT, sh);
+  vec3 tile = cellCol(vec3(.86, .87, .85), C.r, .06) * (.95 + .07 * vn(uv * 96., vec2(96), 9)); // glass: cloudy inside
   tile *= r2.w < .05 ? vec3(.86, .9, .93) : r2.w > .96 ? vec3(1.04, 1.02, .97) : vec3(1.); // the odd chip from another batch
-  c = mix(vec3(.58, .56, .52) * (.85 + .3 * fbm(uv * 40., vec2(40), 3, 11)), tile, face);
+  c = mix(vec3(.58, .56, .52) * (.85 + .3 * fbm(uv * 32., vec2(32), 3, 11)), tile, face);
   r = mix(.85, cellGloss(.06, C.r, .5) + .05 * (1. - sh), face); t = face;`);
 
 // Polished 300 mm tiles, cream and Nero chequer, butt-jointed. Cream: grey fracture veins in soft clouds. Nero: a deep
