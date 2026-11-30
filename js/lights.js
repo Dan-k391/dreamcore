@@ -16,6 +16,10 @@ const lights = lampDepth.map(depthTexture => {
   // (24 cm at 11 m for a 40 m flood), letting a lamp past a thin slab or the foot of a wall as a bright strip along the joint
   l.castShadow = true; l.shadow.mapSize.setScalar(1024); l.shadow.bias = 0; l.shadow.normalBias = .03; l.shadow.autoUpdate = false; l.k = 0;
   l.shadow.map = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture }); // what every lit program reads it by (core.js lampDepth); the colour is still drawn (physics.js, tools/leaks.mjs read it)
+  // The map turned 45 degrees about a lamp shining down. An upright edge is a line through the map's centre: with the map square to the room, a post in front of
+  // a wall lay almost along the texel rows and its shadow stepped once every 8 to 24 texels, which no kernel smooths (the backrooms wallpaper; a 2048 map only
+  // halved the steps). Turned, it and the room's own edges cross the texels diagonally: a staircase of period 1.4, which the tent removes.
+  l.shadow.camera.up.set(1, 0, 1).normalize();
   renderer.initRenderTarget(l.shadow.map); // allocated now: a lamp never yet given a fixture has an undrawn map, and a shadow sampler on an unallocated texture is a GL error on every draw
   scene.add(l, l.target); return l;
 });
