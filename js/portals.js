@@ -11,7 +11,8 @@
 //     screen rectangle, with the far side's own zone layers (seen.js), clipped at the far end's plane by core.js's clip plane.
 //  3. a door in the opening (build.js portal()'s da, db: one leaf, a copy in each place) needs nothing of its own: each copy is drawn only
 //     by the pass that draws its place (the main draw this side's, the far draw the far one's, clipped at its plane like any wall), so every
-//     part of it is lit by the place it stands in, from either side and through any opening, whichever side the eye is on.
+//     part of it is lit by the place it stands in, from either side and through any opening, whichever side the eye is on. Lamps near
+//     an opening shine through it into the other place (carry(), below).
 //  4. inside that picture, openings seen through it are drawn the same way, recursively, each scissored and culled to its rectangle (clipped
 //     to its parent's); one under LIM.minpx px across, or past LIM.depth levels, ends in a flat fill of its far zone's distance colour.
 import * as THREE from 'three';
@@ -22,7 +23,7 @@ import { ponds } from './water.js'; // its pool hooks run inside the far picture
 import { groups } from './physics.js';
 import { through } from './seen.js';
 
-const LIM = { depth: 8, minpx: 6, fill: 1, cull: true }, // levels at most (each costs what its far zone submits in its cone: 0.05 to 0.8 Mtri; past 8 the gallery loop's openings are 13 px across at 2560x1440); the narrow side in px under which an opening ends; the end fill's brightness (endFill)
+const LIM = { depth: 8, minpx: 6, fill: 1, cull: true, carry: true }, // levels at most (each costs what its far zone submits in its cone: 0.05 to 0.8 Mtri; past 8 the gallery loop's openings are 13 px across at 2560x1440); the narrow side in px under which an opening ends; the end fill's brightness (endFill)
   D = 1, REACH = 80; // the pocket's depth (any works: the test is at the plane); no portal farther from the eye at the top level (a zone drawn from everywhere, the dev yard, would draw its far sides behind every wall)
 const gl = renderer.getContext(), st = renderer.state, sb = st.buffers.stencil, draw = renderer.render.bind(renderer);
 const U = { uC: { value: new THREE.Vector3() }, uN: { value: new THREE.Vector3() }, uR: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector2() }, uP: { value: new THREE.Matrix4() }, uMode: { value: 0 }, uFill: { value: new THREE.Color() } };
@@ -125,6 +126,29 @@ function drawPocket(e, mat, cam, level) {
 }
 // level: the stencil value of the picture cam draws into; lim: its rectangle; out: the end it looks out of (never drawn from its own camera, nor
 // the other face of its opening: the eye taken through stands in front of that face, whose picture would cover this one)
+// Light through a doorway: for the far draw each lamp in front of the end, within its reach of it, is taken through the link with its shadow
+// map (the map's matrix taken back through), and for the main draw each lamp in front of the far end of an open link is taken back to this side;
+// that side's walls in the map, lying in the end's plane once carried, let it in only through the opening. So the far copy of a leaf and the far
+// reveal take the light falling through the doorway (the hallway's lamp by the door) and keep it once you cross. Was: lit by its own place alone,
+// a leaf's face to the doorway went near-black past the plane (its own lamps behind it), a hard seam down it.
+// Carried from inside three's shadow pass (due, below): a lamp whose map is due is drawn from its own place first. Was: a due lamp was not carried, so on
+// a crossing into another sky (sky.js setSky: every lamp's map due) the hallway's lamps left the laundromat and the glasshouse for a frame (portals.mjs step)
+// Not along a link inside one place (the dev yard's pair): its lamps were carried into their own place. shortcut: one link a lamp, and none past the first level
+const lamps = [], _mi = new THREE.Matrix4();
+function carry(e, moved = []) {
+  if (!lamps.length) scene.traverse(o => o.isSpotLight && lamps.push(o));
+  if (LIM.carry && !scene.overrideMaterial && e.zone !== e.to.zone) for (const l of lamps) { const q = l.position;
+    if (!l.intensity || moved.includes(l) || side(e, q.x, q.z) <= 0 || q.distanceTo(e.p) > l.distance + e.w) continue;
+    const u = l.userData.home ??= [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]; u[0].copy(l.matrixWorld); u[1].copy(l.target.matrixWorld); u[2].copy(l.shadow.matrix);
+    l.matrixWorld.premultiply(e.M); l.target.matrixWorld.premultiply(e.M); l.shadow.matrix.multiply(_mi.copy(e.M).invert()); moved.push(l); }
+  return moved;
+}
+// and the lamps behind every open link on the eye's side (within 30 m), into its space: the main draw, and a far draw for its own place's other doorways
+// (else at a crossing the hallway seen back through the door lost the light from the doors beside it, which the main draw had given it)
+const carryAt = (at, moved, skip) => { for (const f of ends) if (f !== skip && live(f) && side(f, at.x, at.z) > 0 && f.p.distanceTo(at) < 30) carry(f.to, moved); return moved; };
+// due: the carrying for the draw under way, run when its shadow maps are drawn (three reads the lamps for the picture right after, render() put their matrices first)
+let due = null; const sm = renderer.shadowMap, drawShadows = sm.render; sm.render = function (...a) { drawShadows.apply(this, a); const f = due; due = null; f?.(); };
+const home = moved => { for (const l of moved) { const u = l.userData.home; l.matrixWorld.copy(u[0]); l.target.matrixWorld.copy(u[1]); l.shadow.matrix.copy(u[2]); } };
 function pass(cam, level, lim, rt, out) {
   const at = _at.setFromMatrixPosition(cam.matrixWorld), list = []; // not _p: rectOf() writes the corners there, and every end after the first was tested against one
   for (const e of ends) if (!(out && e.p.distanceToSquared(out.p) < 1e-6) && live(e) && (side(e, at.x, at.z) > 1e-3 || side(e, at.x, at.z) >= (e.twin ? 0 : -1e-3) && Math.abs(across(e, at.x, at.z)) < e.w / 2) /* on its plane (to a millimetre: float32 matrices) only from inside its opening; another opening in the same wall is edge-on; one face of a two-faced opening only from its own side */ && (cam.layers.mask & e.bit) && (level || e.p.distanceToSquared(at) < REACH * REACH)) { const r = rectOf(e, cam, lim); if (r) list.push([e.p.distanceToSquared(at), e, r, dimOf(e, at)]); }
@@ -139,7 +163,7 @@ function pass(cam, level, lim, rt, out) {
     const was = clip.clone(); clip.normal.copy(e.to.n); clip.constant = -e.to.n.dot(e.to.p) + 4e-3; // keep what lies in front of the far end, from the pocket's 4 mm on (at 1 mm, what crossed the plane lost a 3 mm band to both pictures: a strip of the far room down a swinging leaf)
     deep = depthOf(e.to, v, r); const back = under(e.to.zone.sky || 'day', v, e.to, deep); // a far place under another sky: its sun, dome and shadow map for its picture and those inside it (sky.js), only what this opening shows
     const vis = [...ponds.map(w => [w, w.seen]), ...groups.filter(g => g.seen).map(g => [g.mesh, g.seen])].map(([o, s]) => [o, o.visible, o.visible = o.visible || s.includes(e.to.zone.id)]); // the pools and loose things drawn from the far zone (player.js, physics.js show those of the eye's)
-    ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse); draw(scene, v); crop = null; ref = -1; if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
+    const lit = []; if (!level) due = () => carryAt(v.position, carry(e, lit), e.to); ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse); draw(scene, v); due = null; crop = null; ref = -1; home(lit); if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
     pass(v, level + 1, r, rt, e.to);
     clip.copy(was); back?.(); for (const [o, v] of vis) o.visible = v;
     scissor(rt, r); if (k < 1 && !scene.overrideMaterial) { dim.material.uniforms.uK.value = k; dim.material.stencilRef = level; draw(dimming, cam); } take.material.stencilRef = TAKEN | level; draw(taking, cam);
@@ -147,7 +171,8 @@ function pass(cam, level, lim, rt, out) {
 }
 // The hook: right after the scene is drawn from the main camera (any pass: colour, or the AO pass's normals with its override material).
 renderer.render = (s, c) => {
-  draw(s, c);
+  const lit = [], au = s.matrixWorldAutoUpdate; if (s === scene && c === camera && au) due = () => { carryAt(_at.setFromMatrixPosition(c.matrixWorld), lit); if (lit.length) s.matrixWorldAutoUpdate = false; }; // a render inside this one would put them back
+  try { draw(s, c); } finally { due = null; home(lit); s.matrixWorldAutoUpdate = au; }
   if (s !== scene || c !== camera || !ends.length || !renderer.getRenderTarget()) return;
   const tg = renderer.getRenderTarget(); if (!tg.stencilBuffer && tg.depthTexture?.format !== THREE.DepthStencilFormat) return; // no stencil, no clip: a far side would cover the whole picture (a test's capture target); none is drawn
   if (!warm.has(s.overrideMaterial)) { warm.add(s.overrideMaterial); const t = tg.clone(); t.setSize(1, 1); if (t.depthTexture) { t.depthTexture = new THREE.DepthTexture(1, 1, tg.depthTexture.type); t.depthTexture.format = tg.depthTexture.format; } renderer.setRenderTarget(t); // its own 1 px depth: a clone shares the original's full-size one, which left the twin incomplete (every warm-up draw a GL error, and no warm-up) // drawn, not only compiled: ANGLE makes a program's variant for the target's formats on its first draw (2-3 ms on first sight of a portal), so once into a 1 px twin of each pass's target
