@@ -25,14 +25,14 @@ import { through } from './seen.js';
 const LIM = { depth: 8, minpx: 6, fill: 1, cull: true }, // levels at most (each costs what its far zone submits in its cone: 0.05 to 0.8 Mtri; past 8 the gallery loop's openings are 13 px across at 2560x1440); the narrow side in px under which an opening ends; the end fill's brightness (endFill)
   D = 1, REACH = 80; // the pocket's depth (any works: the test is at the plane); no portal farther from the eye at the top level (a zone drawn from everywhere, the dev yard, would draw its far sides behind every wall)
 const gl = renderer.getContext(), st = renderer.state, sb = st.buffers.stencil, draw = renderer.render.bind(renderer);
-const U = { uC: { value: new THREE.Vector3() }, uN: { value: new THREE.Vector3() }, uR: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector2() }, uP: { value: new THREE.Matrix4() }, uMode: { value: 0 }, uFill: { value: new THREE.Color() } };
+const U = { uC: { value: new THREE.Vector3() }, uN: { value: new THREE.Vector3() }, uR: { value: new THREE.Vector3() }, uY: { value: new THREE.Vector3() }, uS: { value: new THREE.Vector2() }, uP: { value: new THREE.Matrix4() }, uMode: { value: 0 }, uFill: { value: new THREE.Color() } };
 const pocketMat = o => new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, colorWrite: false, depthWrite: false, depthFunc: THREE.LessEqualDepth, stencilWrite: true, stencilFunc: THREE.EqualStencilFunc,
   stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp, ...o,
-  vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-  fragmentShader: `uniform vec3 uC, uN, uR, uFill; uniform vec2 uS; uniform mat4 uP; uniform float uMode; varying vec3 vW;
-    void main() { vec3 d = vW - cameraPosition; float dn = dot(d, uN), t = dot(uC - cameraPosition, uN) / dn; vec3 q = cameraPosition + d * t - uC; // where the ray crosses the plane
-      if (dn > -1e-7 || t < -1e-4 || t > 1.001 || abs(dot(q, uR)) > uS.x * .5 || q.y < 0. || q.y > uS.y) discard;
-      vec4 c = uP * viewMatrix * vec4(q + uC - normalize(d) * .004, 1.); // 4 mm toward the eye: a face lying in the plane behind it (the mall wall) must not tie with it
+  vertexShader: 'varying vec3 vV; void main() { vec4 v = modelViewMatrix * vec4(position, 1.); vV = v.xyz; gl_Position = projectionMatrix * v; }', // all in view space, from matrices three multiplies in doubles: world-space products of a place 1400 m out (the courts) put the depth some mm off per pixel, a black mosaic in the opening
+  fragmentShader: `uniform vec3 uC, uN, uR, uY, uFill; uniform vec2 uS; uniform mat4 uP; uniform float uMode; varying vec3 vV;
+    void main() { vec3 d = vV; float dn = dot(d, uN), t = dot(uC, uN) / dn; vec3 q = d * t - uC; // where the ray crosses the plane (view space: the eye at 0, the opening's foot uC, its axes uR, uY, its normal uN)
+      if (dn > -1e-7 || t < -1e-4 || t > 1.001 || abs(dot(q, uR)) > uS.x * .5 || dot(q, uY) < 0. || dot(q, uY) > uS.y) discard;
+      vec4 c = uP * vec4(q + uC - normalize(d) * .004, 1.); // 4 mm toward the eye: a face lying in the plane behind it (the mall wall) must not tie with it
       gl_FragDepth = uMode > .5 ? 1. : c.w < 1e-5 ? 0. : clamp(c.z / c.w * .5 + .5, 0., 1.); // a crossing nearer than the near plane (or, biased, behind the eye): the nearest depth
       gl_FragColor = vec4(uFill, 1.); }` });
 const mark = pocketMat({ stencilZPass: THREE.IncrementStencilOp }), reset = pocketMat({ depthWrite: true, depthFunc: THREE.AlwaysDepth }), fill = pocketMat({ colorWrite: true, depthWrite: true });
@@ -120,7 +120,7 @@ function endFill(e, cam) {
 }
 function drawPocket(e, mat, cam, level) {
   pm.material = mat; mat.stencilRef = level; pm.matrix.compose(e.p, _q.setFromAxisAngle(Y, e.ry), _s.set(e.w, e.h, D)); pm.matrixWorldNeedsUpdate = true;
-  U.uC.value.copy(e.p); U.uN.value.copy(e.n); U.uR.value.copy(e.r); U.uS.value.set(e.w, e.h); U.uP.value.copy(cam.projectionMatrix);
+  const V = cam.matrixWorldInverse; U.uC.value.copy(e.p).applyMatrix4(V); U.uN.value.copy(e.n).transformDirection(V); U.uR.value.copy(e.r).transformDirection(V); U.uY.value.copy(Y).transformDirection(V); U.uS.value.set(e.w, e.h); U.uP.value.copy(cam.projectionMatrix);
   draw(pocket, cam);
 }
 // level: the stencil value of the picture cam draws into; lim: its rectangle; out: the end it looks out of (never drawn from its own camera, nor
