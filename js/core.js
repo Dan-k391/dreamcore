@@ -27,7 +27,9 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
   // The sun's own copy of the lookup carries the contact rule (below). As one function with the lamps', each program's nine lamp lookups carried it too, and the scene compiled in twice the time
   THREE.ShaderChunk.shadowmap_pars_fragment = P.slice(0, k).replace('uniform sampler2D spotShadowMap[ NUM_SPOT_LIGHT_SHADOWS ];', 'uniform sampler2DShadow lampShadowMap[ NUM_SPOT_LIGHT_SHADOWS ];') + `
   #define SHADOW_TAP( x, y ) unpackRGBAToDepth( textureLod( shadowMap, uv + vec2( x, y ) * texelSize, 0.0 ) )
-  #define SHADOW_GAP( q ) min( min( q.x > 0.0 ? q.x : 1.0, q.y > 0.0 ? q.y : 1.0 ), q.z > 0.0 ? q.z : 1.0 )
+  // how surely a row's taps show a back face just in front of the receiver's plane (contact, below): 1 within e, 0 by 2 e, times the tap's own weight k, so a tap
+  // entering the window counts for nothing at first (taken whole, the rule switched on a texel at a time: hard square blocks of shade beside a lounger's wheel)
+  float shadowNear( vec3 q, vec3 k, float e ) { vec3 s = min( k, vec3( 1.0 ) ) * clamp( 2.0 - mix( vec3( 1.0 ), q, vec3( greaterThan( q, vec3( 0.0 ) ) ) ) / e, 0.0, 1.0 ); return max( s.x, max( s.y, s.z ) ); }
 ` + P.slice(k, m) + `
   // A lamp's lookup: the hardware's depth compare, bilinear (lampDepth, below), in Castano's 16-fetch tent over 8 x 8 texels (a 7-texel tent;
   // sigma 1.32 texels; of a texel staircase along an edge it keeps nothing of period 2 or 3, 0.09 of 4, 0.23 of 5, 0.58 of 8): the 16 raw taps
@@ -54,7 +56,7 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
     return abs( d ) > 1e-20 ? vec2( b.y * a.z - a.y * b.z, a.x * b.z - b.x * a.z ) / d : vec2( 0.0 ); }
 ` + P.slice(k, m).replace('float getShadow(', 'float getSunShadow(').replace('/*contact*/', `float e = 0.1 * shadowRadius / ( shadowCoord.w * shadowCoord.w ); vec2 dz = shadowDz * texelSize; vec3 pa = z + dz.x * ax, pb = z + dz.x * bx; // the receiver's plane at each tap of a row
       ${R.map(r => `vec3 qa${r} = pa + dz.y * ${DY(r)} - da${r}, qb${r} = pb + dz.y * ${DY(r)} - db${r};`).join(' ')}
-      float c = clamp( 2.0 - ( ${R.map(r => `min( SHADOW_GAP( qa${r} ), SHADOW_GAP( qb${r} ) )`).reduce((x, y) => `min( ${x}, ${y} )`)} ) / e, 0.0, 1.0 );
+      float c = ${R.map(r => `max( shadowNear( qa${r}, 8.0 * wxa * ${WY(r)}, e ), shadowNear( qb${r}, 8.0 * wxb * ${WY(r)}, e ) )`).reduce((x, y) => `max( ${x}, ${y} )`)};
       ${R.map(r => `ra${r} *= 1.0 - c * clamp( 2.0 - ( da${r} - z ) / e, 0.0, 1.0 ); rb${r} *= 1.0 - c * clamp( 2.0 - ( db${r} - z ) / e, 0.0, 1.0 );`).join('\n      ')}`) + P.slice(m); }
 // The lamps' maps as depth textures, read with the hardware's compare (getShadow above; lights.js attaches one to each lamp's shadow target, in the
 // order of its lamps, which is the order three gives their shadow coordinates: all nine are shadowed spot lights on layer 0, added in that order).
