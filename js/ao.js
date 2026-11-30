@@ -29,6 +29,7 @@ const gtao = new THREE.ShaderMaterial({ name: 'ao.gtao', depthTest: false, depth
     vec3 viewAt(vec2 uv, float d) { vec4 v = uPI * vec4(vec3(uv, d) * 2. - 1., 1.); return v.xyz / v.w; }
     vec3 sceneAt(vec3 vp) { // at the centre of the texel the point falls in, where its depth is exact (off centre a near step read a flat floor as tilted), off screen the edge's
       vec4 c = uP * vec4(vp, 1.); vec2 ds = vec2(textureSize(tDepth, 0)), uv = (clamp(floor((c.xy / c.w * .5 + .5) * ds), vec2(0.), ds - 1.) + .5) / ds; return viewAt(uv, textureLod(tDepth, uv, 0.).x); }
+    float thin(float z) { return 1. - smoothstep(.15, .45, z); } // a sample well in front of the point (a post, a rail, a bench's edge against the floor behind it) is not a wall reaching back to it: counted in full it left a dark smudge on whatever lay behind a thin thing
     float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
     void main() {
       ivec2 ds = textureSize(tDepth, 0), q = min(ivec2(gl_FragCoord.xy) * uR + ivec2(uJ), ds - 1);
@@ -43,9 +44,9 @@ const gtao = new THREE.ShaderMaterial({ name: 'ao.gtao', depthTest: false, depth
         vec2 cosHorizons = vec2(dot(viewDir, tangentToNormalInSlice), dot(viewDir, -tangentToNormalInSlice));
         for (int j = 0; j < ${STEPS}; ++j) { // the steps spread over (15 %, 100 %] of the radius: the original's nearest is at 17 %
           vec3 off = sampleDir * radius * pow(mix(.15, 1., (float(j) + 1. - jit) / float(${STEPS})), distanceExponent), d = sceneAt(viewPos + off) - viewPos;
-          if (abs(d.z) < thickness && dot(d, d) > 1e-10) cosHorizons.x += max(0., (dot(viewDir, normalize(d)) - cosHorizons.x) * mix(1., 2. / float(j + 2), distanceFallOff));
+          if (abs(d.z) < thickness && dot(d, d) > 1e-10) cosHorizons.x += max(0., (dot(viewDir, normalize(d)) - cosHorizons.x) * mix(1., 2. / float(j + 2), distanceFallOff) * thin(d.z));
           d = sceneAt(viewPos - off) - viewPos;
-          if (abs(d.z) < thickness && dot(d, d) > 1e-10) cosHorizons.y += max(0., (dot(viewDir, normalize(d)) - cosHorizons.y) * mix(1., 2. / float(j + 2), distanceFallOff));
+          if (abs(d.z) < thickness && dot(d, d) > 1e-10) cosHorizons.y += max(0., (dot(viewDir, normalize(d)) - cosHorizons.y) * mix(1., 2. / float(j + 2), distanceFallOff) * thin(d.z));
         }
         vec2 sinHorizons = sqrt(1. - cosHorizons * cosHorizons);
         float nx = dot(normalInSlice, sliceTangent), ny = dot(normalInSlice, viewDir);
