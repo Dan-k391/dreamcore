@@ -159,6 +159,7 @@ function aim(k, o = null) { // the sun, its shadow camera and the dome as sky k 
   if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; v.uCl.value.set(...(s.sky[4] || [0, .99955, .9998, 9])); v.tCl.value = s.clouds || null; }
   sun.color.set(s.color); sun.position.copy(sunDir).multiplyScalar(d).add(sun.target.position.set(at[0], 2, at[1]));
   Object.assign(sun.shadow.camera, { left: -r[0], right: r[0], top: r[1], bottom: -r[1], near: 1, far: Math.max(90, 2.2 * d) }); sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.radius = 1 / (sun.shadow.camera.far - 1); // stored depth per metre (core.js, contact)
 }
 // A sky's clouds are baked the first time it is the live sky or a zone with a portal onto it is entered (about .5-.9 s at 2560 wide on this GPU,
 // too long for every load): the step through a doorway hides the hitch, where the first frame the far door is in view would show it; under() bakes
