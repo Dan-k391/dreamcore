@@ -94,6 +94,8 @@ let stride = 0, foot = 0, feet = floorH(camera.position.x, camera.position.z), v
 // Loose things and footsteps ignore a flying body. Turning it off somewhere you couldn't stand (inside a solid or a floor, above a ceiling or a
 // roof, or outside every zone) puts you back where it was turned on; anywhere else gravity takes over from where you are.
 let fly = false, fvy = 0, from = null, vWas = 0;
+let good = { x: camera.position.x, z: camera.position.z, feet }; // the last spot the body stood on, for the rescue in frame()
+const zoneAt = (x, z) => ends.find(e => reveal(e, x, z))?.zone || Object.values(zones).find(q => inR(x, z, ...q.box)); // in a portal's reveal: its zone, whichever box holds it
 const bod = {}; // the body's state for the sound, one object filled each frame
 const cue = document.body.appendChild(document.createElement('div')); cue.hidden = true; cue.textContent = 'noclip';
 cue.style.cssText = 'position:fixed;left:16px;top:14px;font-size:11px;letter-spacing:.3em;color:#f2e4c4;opacity:.6;pointer-events:none';
@@ -109,7 +111,7 @@ const cutBy = M => { const c = camera.userData.cut; if (c !== true) camera.userD
 const place = (x, z, yaw, pitch) => { // teleport: stand at (x, z) facing that way, at rest
   camera.userData.cut = true;
   camera.position.x = x; camera.position.z = z; camera.rotation.set(pitch, yaw, 0, 'YXZ');
-  feet = floorH(x, z); camera.position.y = feet + 1.62 + eye.lift; vy = lag = dip = dipV = fvy = duck = 0; vel.set(0, 0); air = grip = fly = false; cue.hidden = true; // the eye height too: the lamps are chosen from it before a frame runs (a room 200 m down got ground level's)
+  feet = floorH(x, z); good = { x, z, feet }; camera.position.y = feet + 1.62 + eye.lift; vy = lag = dip = dipV = fvy = duck = 0; vel.set(0, 0); air = grip = fly = false; cue.hidden = true; // the eye height too: the lamps are chosen from it before a frame runs (a room 200 m down got ground level's)
 };
 // ---------- doors (props/metalwork.js door() with o.openable): E swings the one you look at, within reach, open or shut ----------
 // The latch is drawn first (the open sound's latch and hinge lead the motion), then the leaf swings over SWING s, eased in and out like a
@@ -187,16 +189,21 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   let mx = vel.x * dt, mz = vel.y * dt;
   if (lad && k('Space') && !iy && !ix && Math.abs(feet - top) < .03 && (p.x - (lad[0] + lad[2]) / 2) * lad[4] + (p.z - (lad[1] + lad[3]) / 2) * lad[5] < .5) { mx += lad[4] * 1.5 * dt; mz += lad[5] * 1.5 * dt; } // jump held at the top: step off onto the deck
   let ox = p.x, oz = p.z, gate; const n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / .1));
-  const fb = grip ? feet - .3 : feet; // on a ladder a solid deck is stepped onto only once the feet are level with it, as below
+  let fb = grip ? feet - .3 : feet; // on a ladder a solid deck is stepped onto only once the feet are level with it, as below
   let roomy = fly || collide(p, fb); // false: squeezed somewhere a teleport put you, so any move is allowed until you are out
   for (let i = 0; i < n; i++) { // in steps of 10 cm at most, so nothing thin is run through
-    const sx = p.x, sz = p.z; p.x += mx / n; p.z += mz / n; const stop = !fly && !collide(p, fb) && roomy; if (stop) { p.x = sx; p.z = sz; }
+    const sx = p.x, sz = p.z; p.x += mx / n; p.z += mz / n; let stop = !fly && !collide(p, fb) && roomy; if (stop) { p.x = sx; p.z = sz; }
+    const cross = e => side(e, sx, sz) >= 0 && side(e, p.x, p.z) < 0; // this sub-step took the centre from in front of e's plane to behind it
     // a portal: the centre went from in front of its plane to behind it, through the opening (the eye within its height). Everything that
     // has a place or a direction is taken through exactly: where you are, where the frame started, the move left, the speed, the facing
-    if (!gate && (gate = ends.find(e => { const a = side(e, sx, sz), b = side(e, p.x, p.z), y = feet + 1.62 + eye.lift - e.p.y; if (!(a >= 0 && b < 0) || y < 0 || y > e.h) return false;
+    if (!gate && (gate = ends.find(e => { const a = side(e, sx, sz), b = side(e, p.x, p.z), y = feet + 1.62 + eye.lift - e.p.y; if (!cross(e) || y < 0 || y > e.h) return false;
       const t = a / (a - b); return Math.abs(across(e, sx + (p.x - sx) * t, sz + (p.z - sz) * t)) < e.w / 2; }))) {
       [p.x, p.z] = carry(gate, p.x, p.z); [ox, oz] = carry(gate, ox, oz); [mx, mz] = spin(gate, mx, mz); const [vx, vz] = spin(gate, vel.x, vel.y); vel.set(vx, vz);
-      camera.rotateOnWorldAxis(UP, gate.turn); feet += gate.to.p.y - gate.p.y; cutBy(gate.M); }
+      camera.rotateOnWorldAxis(UP, gate.turn); feet += gate.to.p.y - gate.p.y; fb += gate.to.p.y - gate.p.y; cutBy(gate.M); } // fb too: the rest of the move collides in the far space at its height (the lido 0.9 m up met its own deck as a wall and was pushed back behind its doorway)
+    // Nowhere else does the centre pass a plane: beside the opening, above or below it, the plane is a wall to it. Straddling, the solids behind
+    // either end are left out, so only this keeps a body from slipping past uncarried (a hop at the edge of the parking's 2 m doorway did).
+    // A free-standing door linked both ways (twin) has open floor around it.
+    else if (!fly && ends.some(e => !e.twin && cross(e) && inOpening(e, p.x, p.z, feet))) { p.x = sx; p.z = sz; stop = true; }
     if (stop) break; }
   if (hang) { // held between the rails: within 10 cm of the ladder's middle, and inside its zone
     const cx = (lad[0] + lad[2]) / 2, cz = (lad[1] + lad[3]) / 2, [dx, dz] = [lad[4], lad[5]], a0 = (p.x - cx) * -dz + (p.z - cz) * dx, a = a0 - (a0 - Math.max(-.1, Math.min(.1, a0))) * Math.min(1, dt * 8), b = Math.max(-.6, Math.min(.6, (p.x - cx) * dx + (p.z - cz) * dz));
@@ -218,6 +225,9 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
     if (feet <= ground) { hit = -vy; feet = ground; vy = 0; landed = true; wet = false; }
   } else feet = Math.min(ground, feet + 4 * dt); // a step up is climbed, not jumped to
   air = fly || feet > ground + .001;
+  // The safety net: a body outside every place, or below its floor, is put back on the last spot it stood on (nothing in the level should let it get there)
+  if (!fly && (!zoneAt(p.x, p.z) || feet < floorH(p.x, p.z) - .5)) { ({ x: p.x, z: p.z, feet } = good); vy = 0; vel.set(0, 0); air = false; camera.userData.cut = true; }
+  else if (!fly && !air) good = { x: p.x, z: p.z, feet };
   // a jump pressed up to 0.1 s before landing, or up to 0.1 s after walking off an edge, still jumps
   coy = air ? coy - dt : .1; buf = k('Space') && !spaceWas ? .1 : buf - dt; spaceWas = k('Space');
   const jumped = (buf > 0 || k('Space')) && coy > 0 && !grip && !fly && vy <= 0;
@@ -238,7 +248,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   foot = f;
 
   stepDoors(dt, k('KeyE') && !eWas); eWas = k('KeyE');
-  const here = ends.find(e => reveal(e, p.x, p.z))?.zone || Object.values(zones).find(z => inR(p.x, p.z, ...z.box)); // in a portal's reveal: its zone, whichever box holds it (or weights() would measure from the wrong space)
+  const here = zoneAt(p.x, p.z); // or weights() would measure from the wrong space
   if (here && here !== zone) { zone = here; sfx?.zone(zone); setSky(zone.sky || 'day', undefined, zone); }
   const wts = weights(p.x, p.z, zone);
   aheadOf(p, 1);
@@ -285,7 +295,7 @@ const looseCost = { ms: 0 }; // what the loose things cost the last frame, in ms
 function resetAll(x, z, yaw, pitch) {
   for (const c in keys) keys[c] = 0; eye.lift = 0; uTime.value = 0; camera.fov = 72; camera.updateProjectionMatrix();
   place(x, z, yaw, pitch); stride = foot = vy = drop = simT = hitP = fallP = coy = buf = spaceWas = 0; grip = splashP = false; vel.set(0, 0);
-  zone = ends.find(e => reveal(e, x, z))?.zone || Object.values(zones).find(q => inR(x, z, ...q.box)) || zones.bA; // as lights.js picks zone0
+  zone = zoneAt(x, z) || zones.bA; // as lights.js picks zone0
   resetWater(); resetLoose();
   const wts = weights(x, z, zone); setSky(zone.sky || 'day', undefined, zone); relight(camera.position, zone, 1, wts); relight(camera.position, zone, 1, wts);
   for (const l of lights) l.shadow.needsUpdate = true; sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true; // the loose things moved: every shadow is drawn again
