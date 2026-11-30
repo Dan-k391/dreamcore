@@ -26,7 +26,7 @@ A calm first-person walk through empty, dreamlike places: tiled pools, a hotel c
 | Space | jump |
 | E | open or close a door |
 | C | zoom |
-| Q / E | turn (when the mouse can't be captured; E also opens doors) |
+| ← / → | turn (when the mouse can't be captured) |
 | P or Esc | pause and settings (sound, visual quality, resolution) |
 | F | show or hide the fps readout |
 | M | mute |
