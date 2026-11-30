@@ -82,8 +82,13 @@ const libMain = `
 // A zone's fixtures (build.js fixture(): cheap lights with no lamp of their own, up to 24 a zone): every material the zone lights
 // computes them, tiles and props alike, each shadowed by its baked distance map (lights.js bakes them into one octahedral atlas,
 // FT texels a side, FA to a row, once at load; loose things are left out of it, so a ball is lit but casts no fixture shadow).
-const FT = 128, FA = 8;
+// Every lit program carries the fixtures (built for NL, the most a zone may have, looping to uNL) and the ambient grid, whatever its zone has: a zone with
+// neither sets uNL 0 and a grid far away (envBoxU), which gives the plain capture times exactly 1. A material kind is then one program, not one per
+// fixture count and grid (37 lit programs were 19 kinds: the scene's compile at load is bounded by their sum).
+const FT = 128, FA = 8, NL = 24;
 const fixPars = `
+  #define NL ${NL}
+  #define AG 1
   #if defined(NL) || defined(AG)
     uniform sampler2D tFix;
   #endif
@@ -105,7 +110,7 @@ const fixPars = `
       return mix(mix(vec3(1.), r, uAGk), vec3(1.), clamp(e - 1., 0., 1.)); } // past the grid's edge: the plain capture
   #endif
   #ifdef NL
-    uniform vec4 uLamp[NL], uFixT[NL]; uniform vec3 uLampCol; uniform float uFixBase;
+    uniform vec4 uLamp[NL], uFixT[NL]; uniform vec3 uLampCol; uniform float uFixBase; uniform int uNL;
     float fixVis(float tile, vec3 d, float dist) { // how much of the fixture reaches here: its distance map, 2x2 filtered
       vec3 n = d / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
       vec2 p = (o * .5 + .5) * ${FT}. - .5, f = fract(p); ivec2 i0 = ivec2(floor(p)), org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT};
@@ -117,7 +122,7 @@ const fixPars = `
 const fixMain = `
   #ifdef NL
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix);
-      for (int i = 0; i < NL; i++) {
+      for (int i = 0; i < NL; i++) { if (i >= uNL) break;
         vec3 dW = vEW - uLamp[i].xyz; vec4 T = uFixT[i]; float a = dot(dW, T.xyz), d2 = dot(dW, dW), k = uLamp[i].w / (d2 + .2);
         vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (uFixT: its direction, half length); a point: dW
         if (T.w > 0.) { float h = sqrt(d2 - a * a + .2); k = uLamp[i].w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); } // its power spread evenly along it, so lines end to end make one even strip
@@ -144,7 +149,10 @@ const fixMain = `
 // followed from the shaded point to the zone's box (zone.env) and the probe looked up toward where it lands, not along the ray.
 // A light on the ceiling then shows in the floor where a mirror puts it, from anywhere in the room. No box (outdoors): the plain lookup.
 // lights.js's bake fills the uniforms from the zone. Every material a zone lights runs this (library ones inside libCompile).
-const envBoxU = () => ({ uEMin: { value: V(1, 1, 1) }, uEMax: { value: V(-1, -1, -1) }, uEP: { value: V(0, 0, 0) } }); // min > max: no box
+const noFix = Array.from({ length: NL }, () => new THREE.Vector4());
+const envBoxU = () => ({ uEMin: { value: V(1, 1, 1) }, uEMax: { value: V(-1, -1, -1) }, uEP: { value: V(0, 0, 0) }, // min > max: no box
+  uNL: { value: 0 }, uLamp: { value: noFix }, uFixT: { value: noFix }, uLampCol: { value: new THREE.Color() }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
+  uAG0: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1) }, uAG1: { value: new THREE.Vector4(1, 1, 1, 1) }, uAG2: { value: new THREE.Vector4() }, uAGk: { value: 1 } });
 // A library material made with a shade offset (M's option shade: [x, y, z]) is lit as if it stood that far back: every lookup by world
 // position (the sun's and lamps' shadows, the lamps, fixtures, ambient grid, reflection box, and the library's world-space pattern) takes
 // the point minus uShade. The far copy of a door on a portal with no turn, and the floor just past it, are then lit as the near end is.
@@ -333,4 +341,4 @@ function paintedBall(z, r, paint, o) {
 const beachBall = z => paintedBall(z, .25, (x, y, zc) => Math.abs(y) > .93 ? 0xf4f0e6 : [0xe8402e, 0xf4f0e6, 0xf6c22b, 0xf4f0e6, 0x2f7fd8, 0xf4f0e6][Math.floor((Math.atan2(zc, x) / Math.PI + 1) * 3) % 6], { roughness: .28 }); // six vinyl gores, white caps
 const wallMat = (z, color, o) => M(z, 'plaster', { color, ...o }); // painted plaster in any colour
 
-export { FT, FA, S, M, libMat, LIB, dirt, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };
+export { FT, FA, NL, S, M, libMat, LIB, dirt, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };

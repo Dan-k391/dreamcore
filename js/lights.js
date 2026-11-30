@@ -1,7 +1,7 @@
 // The shared lamp pool, relighting as you move, and the ambient bakes.
 import * as THREE from 'three';
 import { renderer, scene, camera, V, zones, inR } from './core.js';
-import { seaMat, noCast, FT, FA, bakingU } from './mat.js';
+import { seaMat, noCast, FT, FA, NL, bakingU } from './mat.js'; // NL: the fixture arrays' length in every lit program
 import { emitters, loose, rings, colliders, floorH, flats, ends, side, across, carry, live, gap } from './build.js';
 import { setSky } from './sky.js';
 import { ponds } from './water.js';
@@ -119,11 +119,12 @@ for (const z of agZ) { const lo = z.env[0].map(v => Math.floor((v - 1) / AG_H) *
 const fixRT = new THREE.WebGLRenderTarget(AW, fixH + agRows, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }); // RGBA: the fixtures' maps (texelFetch, red) and the grids (filtered)
 console.assert(fixRT.height <= renderer.capabilities.maxTextureSize, 'fixture atlas taller than a texture may be');
 { let base = 0; for (const z of fixZ) {
-  const u = { uLamp: { value: z.fix.map(p => new THREE.Vector4(p.x, p.y, p.z, p.w)) }, uFixT: { value: z.fix.map(p => { const s = V(...(p.seg || [0, 0, 0])), l = s.length(); return new THREE.Vector4(...(l ? s.divideScalar(l) : s).toArray(), l); }) }, uLampCol: { value: new THREE.Color(0xffedc0) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
-  for (const m of z.mats) if (m.userData.envU) { Object.assign(m.userData.envU, u); m.defines = { ...m.defines, NL: z.fix.length }; }
+  const pad = a => [...a, ...Array.from({ length: NL - a.length }, () => new THREE.Vector4())]; // zero-power fixtures the loop never reaches (mat.js NL)
+  const u = { uNL: { value: z.fix.length }, uLamp: { value: pad(z.fix.map(p => new THREE.Vector4(p.x, p.y, p.z, p.w))) }, uFixT: { value: pad(z.fix.map(p => { const s = V(...(p.seg || [0, 0, 0])), l = s.length(); return new THREE.Vector4(...(l ? s.divideScalar(l) : s).toArray(), l); })) }, uLampCol: { value: new THREE.Color(0xffedc0) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
+  for (const m of z.mats) if (m.userData.envU) Object.assign(m.userData.envU, u);
   base += z.fix.length; }
   for (const z of agZ) { const { lo, n, per, y0 } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / AG_H) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: 1 } }; // uAGk: look.js light.bounce
-    for (const m of z.mats) if (m.userData.envU) { Object.assign(m.userData.envU, u); m.defines = { ...m.defines, AG: 1 }; } } }
+    for (const m of z.mats) if (m.userData.envU) Object.assign(m.userData.envU, u); } }
 // What the grids' workers need from the main thread: what is solid in each grid (the level's colliders), what each solid cell face is made of
 // (a material id, from the drawn triangles), what glows (emissive surfaces), and what lights the room. The bounces then run in workers while the
 // GPU compiles; the materials' colours follow once the library is baked (agPalette). -> { send(palette), done: the grids' texels }
