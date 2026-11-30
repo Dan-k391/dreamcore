@@ -14,7 +14,7 @@ const run = (url, expr, ...opt) => { // -> {result, errors}; browse.mjs exits 1 
 const AREAS = { // area: [check count (a full run warns when it differs), runs alone, what it covers]
   perf: [5, 1, 'checks that measure time: library bake, ready, first sign, openings, physics budgets'],
   seen: [1, 0, 'js/seen.js covers what each zone can see (tools/pvs.mjs --check, the longest single check)'],
-  move: [56, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
+  move: [57, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
   load: [12, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
   water: [11, 0, 'pool pictures, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
@@ -166,10 +166,11 @@ const solids = [
       head.set(0, 1); head.u = head.to = 0; }
     L.carry = true; return { bad, n: ok.length + bad.length }`, r => r.n >= 8 && !r.bad.length],
   ['through each far-off doorway both ways (hotel-field, parking-lot, vault-terrace, the hotel six open doors): in the place walked to, under its sky, its mood the same as a fresh load there (no state carried over)', 'const o = []; for (const d of (await import("/js/build.js")).doors) if (!d.of && d.zone.id === "hT" && (d.at[0] > 4 ? [34.8, 42, 45.6, 49] : [24, 49]).includes(d.at[1])) { d.set(1, -1); d.u = d.to = 1; } /* as they stand at load: a check before may have shut or turned them */ for (const [x, z, yaw, to, sky, t] of [[3.8, 49, P, "fD", "hill"], [3.8, 667.5, 0, "hT", "day"], [65, 14, -P / 2, "nL", "night"], [682.5, 14, P / 2, "pK", "day"], [35.7, 49.4, -P / 2, "sK", "dusk"], [651, 649.4, P / 2, "pV", "day"], [3.8, 42, -P / 2, "lW", "night"], [597, -603, 0, "hT", "day"], [3.8, 45.6, -P / 2, "mT", "night", 1.8], [702, -597, P, "hT", "day"], [3.8, 49, -P / 2, "gH", "dusk"], [834, -600, P / 2, "hT", "day"], [3.8, 49, P / 2, "lG", "lounge"], [1411, 1415, P, "hT", "day", 1.8], [3.8, 34.8, -P / 2, "sL", "lido"], [-1376, -1396, 0, "hT", "day"], [3.8, 24, P / 2, "cT", "courts"], [1423.5, -1432, 0, "hT", "day"]]) { const s = dev.go(x, z, yaw, ["KeyW"], t || 2.5); dev.step(60); const e = dev.renderer.toneMappingExposure; dev.reset(s.x, s.z, yaw); dev.step(60); o.push([s.zone === to && s.sky === sky, Math.abs(e / dev.renderer.toneMappingExposure - 1), s.z]); } return o', o => o.every(([ok, d]) => ok && d < 1e-3)],
+  ['a running hop through the lido door at 30 fps lands on the lido deck, not shoved back behind its doorway (the move carried across collided at the hallway floor height: the deck 0.9 m up was a wall)', 'const B = await import("/js/build.js"), L = B.ends.find(e => e.zone?.id === "sL"), H = L.to, D = H.door.of || H.door, K = ["KeyW", "Space", "ShiftLeft"]; D.set(1, -1); D.u = D.to = 1; dev.go(H.p.x - 1, H.p.z, H.ry); let worst = 9; for (const c of K) dev.key(c, true); for (let i = 0; i < 12; i++) { dev.step(1, 1 / 30); const p = dev.camera.position; if (dev.state().zone === \"sL\") worst = Math.min(worst, B.side(L, p.x, p.z)); } for (const c of K) dev.key(c, false); return [dev.state().zone, worst]', ([z, d]) => z === 'sL' && d > 0],
 ];
 // The area of each solids entry, in order: m move, s solid, l loose, p perf (wall-clock budgets, run alone). Entries of one area share a page, in this order: a
 // ball test leaves the pit and the rings as it found them for the next, so the loose ones stay together.
-const solidArea = 'mssssllllpllpsllllmmmmmmllsmslmlmmm', AN = { m: 'move', s: 'solid', l: 'loose', p: 'perf' };
+const solidArea = 'mssssllllpllpsllllmmmmmmllsmslmlmmmm', AN = { m: 'move', s: 'solid', l: 'loose', p: 'perf' };
 if (solidArea.length !== solids.length) throw new Error(`solidArea has ${solidArea.length} letters for ${solids.length} entries`);
 const mine = solids.filter((_, k) => AN[solidArea[k]] === A);
 if (mine.length) {
