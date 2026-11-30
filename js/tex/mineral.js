@@ -35,17 +35,16 @@ set('plaster', 2, 1024, 1024, .86, .4, `
   c = vec3(.86) * (.97 + .05 * fbm(uv * 10., vec2(10), 4, 19)) * (1. + .08 * trowel) * (1. + .12 * (st(sand, 4.) - .5)) * (1. + .1 * drift);
   c *= (1. + .035 * pa.x) * (1. - .05 * pa.y) * (1. - .22 * ck) * (1. - .04 * sk) * (1. - .015 * ridge);
   r = (.86 + .06 * (stip - .5)) * (1. - .07 * burn - .06 * pa.x); t = 1.;`);
+// Float-finished render: a fine sand grain a few millimetres across, flat overall, with the soft undulation of the float's
+// passes at the scale of a hand and broader, slacker waves a metre across; slopes everywhere well under what the bake holds.
 set('stucco', 1.5, 512, 1024, .9, .3, `
-  vec2 w = uv + .003 * vec2(gn(uv * 40., vec2(40), 3), gn(uv * 40., vec2(40), 4)) - .0015; // the splats' ragged outlines
-  vec4 v = vor(uv * 500., vec2(500), 3, 1.), a = vor(w * 75., vec2(75), 5, 1.), b = vor(w * 220., vec2(220), 6, 1.);
-  float grains = pow(sat(1. - v.x * 1.2), 1.5) * (.5 + .5 * v.z);
-  float hA = step(.5, a.z) * sat((.4 + .2 * a.w - a.x) * 5.), hB = step(.45, b.z) * sat((.38 + .2 * b.w - b.x) * 4.); // 1-3 cm splats and 4-7 mm spatter
-  float sp = max(1.1 * hA, .55 * hB), top = ss(.85, 1., max(hA, hB)); // knocked down: flat tops where the trowel pressed them
-  float swirl = gn(uv * 12. + .5 * vec2(gn(uv * 6., vec2(6), 7), gn(uv * 6., vec2(6), 9)), vec2(12), 11);
-  float dust = fbm(uv * 8., vec2(8), 3, 13);
-  h = .25 * grains * (1. - .6 * top) + sp + .5 * swirl;
-  c = vec3(.82, .80, .76) * (.92 + .08 * grains + .06 * fbm(uv * 5., vec2(5), 4, 13)) * (1. + .04 * top) * (1. - .09 * (1. - max(hA, hB)) * ss(.4, .6, dust));
-  r = .93 - .12 * top; t = 1.;`);
+  vec4 v = vor(uv * 260., vec2(260), 3, 1.); // coarse sand grains about 6 mm apart (finer ones the bake cannot hold: the shared micro detail gives those), proud by a fraction of a millimetre
+  float grains = pow(sat(1. - v.x * 1.15), 2.) * (.4 + .6 * v.z), sand = fbm(uv * 160., vec2(160), 2, 5);
+  vec2 wp = uv * 9. + .6 * vec2(gn(uv * 4., vec2(4), 7), gn(uv * 4., vec2(4), 9)); // the float's passes: arcs about 15 cm across
+  float pass = gn(wp, vec2(9), 11), wave = fbm(uv * 2., vec2(2), 3, 15), dust = fbm(uv * 8., vec2(8), 3, 13);
+  h = .7 * grains + .8 * (sand - .5) + 3. * pass + 3. * wave;
+  c = vec3(.82, .80, .76) * (.95 + .07 * grains - .05 * (sand - .5) + .05 * fbm(uv * 5., vec2(5), 4, 13)) * (1. + .05 * (pass - .5)) * (1. - .05 * ss(.45, .65, dust));
+  r = .92 - .06 * grains - .04 * pass; t = 1.;`);
 set('concreteWall', 2.4, 1024, 1024, .82, .3, ` // two 1.2 m panels across u: the first cast in place (150 mm vertical formwork boards, form ties, pour lines every 1.2 m of v at .15),
   // the second a precast face (sparse clustered pinholes, aggregate showing where it weathered, tyre rubber in its last 30 cm of u) for kerbs, bollards, wheel stops
   vec2 q = uv * 2.4; float px = mod(q.x, 1.2), pid = floor(q.x / 1.2), sd = min(px, 1.2 - px), insitu = 1. - pid;
@@ -157,7 +156,7 @@ set('courtAcrylic', 1, 1024, 1024, .62, .3, ` // an acrylic hard court: pigmente
   t = 1. - scuff;`);
 // materials: name, texture set, shader options (see mat.js). macro and grime kept low: the variation belongs to the sets
 mat('plaster', 'plaster', { detail: .5, macro: .12, grime: .1, dirt: .5, dirtCol: [.64, .6, .54], wear: .4, edgeCol: [.95, .94, .9] });
-mat('stucco', 'stucco', { detail: .6, macro: .08, grime: .08, dirt: .6, dirtCol: [.6, .57, .5], vary: 1 });
+mat('stucco', 'stucco', { detail: .5, macro: .08, grime: .08, dirt: .6, dirtCol: [.6, .57, .5], vary: 1 });
 mat('concreteWall', 'concreteWall', { detail: .5, macro: .06, grime: .12, dirt: .6, dirtCol: [.6, .58, .54], wear: .4, edgeCol: [.7, .69, .66] });
 mat('concreteFloor', 'concreteFloor', { detail: .35, macro: .18, grime: .16, dirt: .3, dirtCol: [.6, .58, .54] });
 mat('asphalt', 'asphalt', { detail: .3, macro: .06, vary: 1 });

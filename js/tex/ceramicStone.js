@@ -85,12 +85,12 @@ set('terrazzo', 1, 1024, 512, .12, .2, `
     float k2 = aa(d, R) * step(1. - prob, hf(vec2(id, 3.), s)) * (1. - on);
     c = mix(c, terrazzoCol(hf(vec2(id, 4.), s), hf(vec2(id, 5.), s)) * (.93 + .12 * vn(q / R * 3., vec2(4096), s + 3)), k2); on = max(on, k2); }`);
 
-// Limestone ashlar, 400 x 300 mm blocks in lime mortar: bedding bands 2-10 cm, shell fragments, sparse clustered pits stretched
-// along the bed, claw tooling on some blocks, arrises softened and now and then chipped, each block its own tone.
+// Limestone ashlar, 400 x 300 mm blocks in lime mortar: bedding bands 2-10 cm, shell fragments, a few fine pores of uneven size
+// in loose clusters (gone to the texel by about 3 m), straight joints with a smooth mortar bed, claw tooling on some blocks, arrises softened and now and then chipped, each block its own tone.
 set('limestone', 1.2, 1024, 1024, .82, .3, `
   Cell C = tiles(uv, vec2(3., 4.), .5, 3);
-  float e = C.e + 2.5 * (gn(uv * 40., vec2(40), 7) - .5);
-  float sh = jointH(e, 6., 3. + 6. * C.r.z), face = jointMask(e, 6.);
+  float e = C.e + 1. * (gn(uv * 40., vec2(40), 7) - .5); // sawn arrises: straight, a millimetre's wander
+  float sh = jointH(e, 6., 6. + 4. * C.r.z), face = jointMask(e, 6.); // an arris eased over 6-10 mm: never so steep that its far side turns from the eye
   float bed = uv.y * 30. + C.r.x * 50. + 2. * (fbm(uv * vec2(3., 4.), vec2(3., 4.), 3, 5) - .5); // bedding, 40 mm per unit
   float band = fbm(vec2(bed, C.f.x * .8), vec2(4096), 4, 9);
   vec3 stone = cellCol(vec3(.63, .57, .47), C.r, .05) * (.84 + .32 * st(band, 2.2)) * (1. + .04 * multi(uv, 13));
@@ -98,14 +98,14 @@ set('limestone', 1.2, 1024, 1024, .82, .3, `
   vec3 sv = vorv(uv * 40., vec2(40), 17, .8); vec2 sp = sv.xy * 30.; float sr = 1.5 + 5.5 * hf(vec2(sv.z * 251., 1.), 17); // shell fragments: crescents 3-14 mm
   float shell = aa(abs(length(sp) - sr), .5) * step(0., dot(sp, vec2(cos(sv.z * 40.), sin(sv.z * 40.)))) * step(.8, hf(vec2(sv.z * 251., 2.), 17));
   vec2 pu = uv + .003 * vec2(gn(uv * 90., vec2(90), 19) - .5, gn(uv * 90., vec2(90), 20) - .5);
-  float pit = pits(vec2(pu.x, pu.y * 2.), 20., 9., .5, 21) * ss(.45, .6, fbm(uv * 6. + C.r.y * 3., vec2(6), 4, 23)); // irregular, stretched along the bed, in clusters
+  float pit = pits(pu, 30., 2.6, .22, 21) * ss(.5, .62, fbm(uv * 6. + C.r.y * 3., vec2(6), 4, 23)); // fine pores, 2.6 mm at most, most far smaller, sparse and clustered
   float tool = step(.5, C.r.w) * .05 * sin(dot(C.f * C.mm, vec2(.94, .34)) * 1.1) * (.5 + .5 * vn(C.f * 8., vec2(4096), 25)); // claw tooling, 6 mm apart
   float chp = chip(C, uv, 22., .35, 27);
-  float hF = (fbm(uv * 50. + C.r.xy * 9., vec2(50), 4, 29) - .5) + .2 * (vn(uv * 600., vec2(600), 28) - .5) + .8 * (fbm(C.f * 3. + C.r.zw * 9., vec2(4096), 3, 30) - .5) + tool + .06 * shell - 2. * pit - 3.5 * chp;
-  h = mix(-4. + .25 * fbm(uv * 120., vec2(120), 3, 31), hF, sh);
-  stone = mix(stone, vec3(.76, .71, .61), shell * .6); stone *= 1. - .45 * pit; stone = mix(stone, vec3(.7, .65, .56), chp * .7);
+  float hF = (fbm(uv * 50. + C.r.xy * 9., vec2(50), 4, 29) - .5) + .2 * (vn(uv * 600., vec2(600), 28) - .5) + .8 * (fbm(C.f * 3. + C.r.zw * 9., vec2(4096), 3, 30) - .5) + tool + .06 * shell - .8 * pit - 3.5 * chp;
+  h = mix(-2. + .15 * fbm(uv * 60., vec2(60), 2, 31), hF, sh); // the mortar bed struck smooth: no grain finer than the bake holds (it sparkled as a dotted line)
+  stone = mix(stone, vec3(.76, .71, .61), shell * .6); stone *= 1. - .3 * pit; stone = mix(stone, vec3(.7, .65, .56), chp * .7);
   stone = mix(stone, stone * vec3(.88, .9, .82), ss(.6, .74, fbm(uv * 7. + 3., vec2(7), 5, 33)) * .4);
-  c = mix(vec3(.5, .47, .41) * (.85 + .3 * fbm(uv * 150., vec2(150), 3, 35)), stone, face);
+  c = mix(vec3(.5, .47, .41) * (.88 + .24 * fbm(uv * 75., vec2(75), 2, 35)), stone, face);
   r = mix(.95, cellGloss(.8, C.r, .06) + .06 * fbm(uv * 20., vec2(20), 3, 37) + .1 * pit - .1 * shell, face); t = face;`);
 
 // Travertine, 600 x 300 mm vein-cut blocks, honed: wavy cream, tan, ivory and rust bands, voids of 2-30 mm stretched along them
