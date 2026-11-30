@@ -72,13 +72,21 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0;
     gl_FragColor = vec4(col, A); }`;
 function bakeClouds(s) {
   const rt = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false });
+  const raw = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false }); // the march, before the 3x3 that takes out its jitter
   const u = { uSun: { value: V(...s.dir).normalize() }, uGlow: { value: V(...s.sky[2]) }, uHor: { value: V(...s.sky[1]) }, uZen: { value: V(...s.sky[0]) }, uCov: { value: s.sky[4][0] }, uY0: { value: 0 } };
   const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: BAKE, depthTest: false, depthWrite: false }));
   const sc = new THREE.Scene(), was = renderer.getRenderTarget(), gl = renderer.getContext(), px = new Uint8Array(4), S = 16;
-  q.frustumCulled = false; sc.add(q); const oc = new THREE.OrthographicCamera(); renderer.compile(sc, oc); const t = performance.now(); // the march alone timed, not its compile
+  // The march's start is jittered per texel by interleaved gradient noise, whose every 3x3 block holds the whole spread of offsets: the
+  // mean of each 3x3 (f) is the smooth integral. Left in, the panorama's texels magnified by the zoom showed the jitter as a woven grid.
+  const f = new THREE.Mesh(q.geometry, new THREE.ShaderMaterial({ uniforms: { t: { value: raw.texture } }, vertexShader: q.material.vertexShader, depthTest: false, depthWrite: false,
+    fragmentShader: `uniform sampler2D t; void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 s = vec4(0.);
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texelFetch(t, ivec2((p.x + x + ${CW}) % ${CW}, clamp(p.y + y, 0, ${CH - 1})), 0);
+      gl_FragColor = s / 9.; }` })), fs = new THREE.Scene(); f.frustumCulled = false; fs.add(f);
+  q.frustumCulled = false; sc.add(q); const oc = new THREE.OrthographicCamera(); renderer.compile(sc, oc); renderer.compile(fs, oc); const t = performance.now(); // the march alone timed, not its compile
   for (let i = 0; i < S; i++) { // strips, each its own draw: no one GPU job long enough to trip the driver's watchdog
-    rt.texture.generateMipmaps = i === S - 1; rt.scissorTest = true; rt.scissor.set(0, i * CH / S, CW, CH / S); renderer.setRenderTarget(rt); renderer.render(sc, oc); }
-  renderer.setRenderTarget(was); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // wait for it, to time it
+    raw.scissorTest = true; raw.scissor.set(0, i * CH / S, CW, CH / S); renderer.setRenderTarget(raw); renderer.render(sc, oc); }
+  rt.texture.generateMipmaps = true; renderer.setRenderTarget(rt); renderer.render(fs, oc);
+  renderer.setRenderTarget(was); raw.dispose(); f.material.dispose(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // wait for it, to time it
   performance.measure('load: clouds baked', { start: t }); q.geometry.dispose(); q.material.dispose();
   return rt.texture;
 }
