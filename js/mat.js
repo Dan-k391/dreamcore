@@ -19,7 +19,7 @@ const dirt = { aoMap: grime, aoMapIntensity: .7 };
 // (dirtCol multiplies); wear: lightening toward edgeCol on rounded convex edges; vary: break up the repeat (isotropic sets
 // only); sheen: velvet-like grazing light; back: back-face albedo factor; emit: emissive colour and level (the set's pattern
 // modulates it); everything else is a material property.
-const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh'];
+const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook'];
 // The shader every library material shares (one program, whatever the material): maps sampled by the geometry's UVs in metres
 // (build.js box-projects them) or triplanar in world space, a micro detail, macro variation, dirt and edge wear from the geometry.
 const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; varying vec3 vLW, vLN; varying vec2 vLUv;
@@ -239,7 +239,7 @@ const libCache = new Map();
 function M(z, name, o = {}) {
   const key = (z ? z.id : '') + '|' + name + '|' + JSON.stringify(o);
   let m = libCache.get(key);
-  if (!m) { m = libMat(name, o); libCache.set(key, m); if (z) z.mats.push(m); }
+  if (!m) { m = libMat(name, o); libCache.set(key, m); if (z) z.mats.push(m); if (o.nook) z.nook.mats.push(m); } // nook: its own material, reflecting the zone's roofed corner (lights.js)
   return m;
 }
 // The pools' light: what the tiles and the water share to look up the light picture each sheet traces forward through the simulation's

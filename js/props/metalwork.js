@@ -112,7 +112,7 @@ const turnTo = (g, dir) => g.applyQuaternion(new THREE.Quaternion().setFromUnitV
 // both faces, no overhead closer (the floor spring closes it).
 function door(z, x, y, zc, ry = 0, o = {}) {
   const Wc = o.w ?? 1, dbl = o.double ?? Wc > 1.3, K = parts(o.leaf === false ? 'frame' : dbl ? 'doubleDoor' : 'door'), Hc = 2.24, FU = .1, FD = .075, open = o.openable ? 0 : o.open ?? 0, piv = !!(o.openable || o.pivot);
-  const S = o.shade ? { shade: o.shade } : {}; // o.shade: lit as if that far back (mat.js), for a door's far copy on a portal with no turn
+  const S = { ...o.shade && { shade: o.shade }, ...o.nook && { nook: 1 } }; // o.shade: lit as if that far back (mat.js), for a door's far copy on a portal with no turn; o.nook: standing in its zone's roofed corner, lit and reflecting from inside it
   const F = M(z, 'paintedSteel', { color: o.frame ?? 0xe9e5dc, dirt: .35, dirtCol: [.5, .45, .38], wear: .3, ...S });
   const Lf = o.leafMat ?? M(z, 'paintedSteel', { color: o.color ?? 0x3a6d98, dirt: .35, dirtCol: [.5, .45, .38], wear: .3, ...S });
   const St = M(z, 'brushedSteel', S), Al = M(z, 'anodised', { color: 0xc8c8c4, roughness: .42, ...S }), Rb = M(z, 'rubber', { color: 0x2a2826, ...S });

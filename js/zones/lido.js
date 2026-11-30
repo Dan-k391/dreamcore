@@ -68,9 +68,9 @@ for (const x of [21.433, 25.867]) B(Li, x, .9, 5.6, x + .7, 5.4, 6.3);
 B(Pl, 16.8, 5.4, -.002, 31.2, 6, 6.5); B(Li, 17.7, 5.3, .36, 30.3, 5.4, 5.6); // the roof slab and the ceiling under it
 // the place's doorway, facing south into the loggia, is the hotel hallway's east room door 34.8 (zones/hotel.js, found in build.js's doors): a portal from that
 // frame's middle (x 5.05) to the back wall's back face; the door's copy stands in the reveal (one leaf in both spaces), open into the loggia; a plain frame cased round this face
-door(z, X0 + 24, .9, Z0 + .295, 0, { leaf: false, pivot: true, frame: 0xe4dccb });
+door(z, X0 + 24, .9, Z0 + .295, 0, { leaf: false, pivot: true, frame: 0xe4dccb, nook: true }); // nook: the loggia's reflections, not the open deck's sky (its steel floor plate showed a flat blue patch at the doorway)
 { const d = doors.find(d => d.zone === zones.hT && d.at[0] > 4 && d.at[1] === 34.8), [h] = portal([5.05, 0, 34.8, -PI / 2], [X0 + 24, .9, Z0, 0], 1, 2.24, d);
-  h.to.door = door(z, ...via(h, 5.05, 0, 34.8, PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d }); d.u = d.to = 1; d.set(1, -1); }
+  h.to.door = door(z, ...via(h, 5.05, 0, 34.8, PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1, nook: 1 }), frame: 0xd8ccb4, copy: d, nook: true }); d.u = d.to = 1; d.set(1, -1); }
 for (const x of [22.3, 25.7]) sconce(z, X0 + x, 2.75, Z0 + .36, 0, { power: 14 }); // warm lamps either side of it
 mallBench(z, X0 + 20, .9, Z0 + 3.2, 0); mallBench(z, X0 + 28, .9, Z0 + 3.2, 0); // benches in the shade, facing the water
 
