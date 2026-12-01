@@ -17,7 +17,7 @@ import { initializePortalShadows } from './shadow-pass.js';
 //  4. inside that picture, openings seen through it are drawn the same way, recursively, each scissored and culled to its rectangle (clipped
 //     to its parent's); one under LIM.minpx px across, or past LIM.depth levels, ends in a flat fill of its far zone's distance colour.
 import * as THREE from 'three';
-import { renderer, scene, camera, clip } from './core.js';
+import { renderer, scene, camera, clip, inR } from './core.js';
 import { ends, side, across, live, keyOf, colliders } from './build.js';
 import { under } from './sky.js';
 import { ponds } from './water.js'; // its pool hooks run inside the far pictures
@@ -139,7 +139,7 @@ function drawPocket(e, mat, cam, level) {
 // Not along a link inside one place (the dev yard's pair): its lamps were carried into their own place. shortcut: one link a lamp, and none past the first level
 const _mi = new THREE.Matrix4();
 function carry(e, moved = []) {
-  if (LIM.carry && !scene.overrideMaterial && e.zone !== e.to.zone) for (const l of lamps) { const q = l.position;
+  if (LIM.carry && !scene.overrideMaterial && e.zone !== e.to.zone && !e.twin && !e.to.twin) for (const l of lamps) { const q = l.position;
     if (!l.intensity || moved.includes(l) || side(e, q.x, q.z) <= 0 || q.distanceTo(e.p) > l.distance + e.w) continue;
     const u = l.userData.home ??= [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]; u[0].copy(l.matrixWorld); u[1].copy(l.target.matrixWorld); u[2].copy(l.shadow.matrix);
     l.matrixWorld.premultiply(e.M); l.target.matrixWorld.premultiply(e.M); l.shadow.matrix.multiply(_mi.copy(e.M).invert()); moved.push(l); }
@@ -152,9 +152,10 @@ const carryAt = (at, moved, skip) => { for (const f of ends) if (f !== skip && l
 let due = null;
 initializePortalShadows(() => { for (const m of shy) m.visible = true; }, () => { const f = due; due = null; f?.(); });
 // A leaf swung past its end's plane stands in whatever really lies behind that wall (the hallway's lido door stood among the cinema's seats): the main draw
-// leaves a door's meshes out for an eye behind its end's plane. Not its shadows (three lists what it draws before the shadow pass, which shows them again:
-// the leaf's shadow falls through the link), nor the far pictures (cut at the plane by clip), nor a two-faced opening (its other face is seen from there).
-let shy = []; const _eye = new THREE.Vector3(), shyFor = c => { _eye.setFromMatrixPosition(c.matrixWorld); return ends.filter(e => e.door && !e.twin && side(e, _eye.x, _eye.z) < -.1).flatMap(e => e.door.meshes).filter(m => m.visible); };
+// leaves a door's meshes out for an eye behind its end's plane in another place. Not in its own place (a free-standing door like the field's blue door can be
+// walked around), not its shadows (three lists what it draws before the shadow pass, which shows them again), nor the far pictures (cut at the plane by clip),
+// nor a two-faced opening (its other face is seen from there).
+let shy = []; const _eye = new THREE.Vector3(), shyFor = c => { _eye.setFromMatrixPosition(c.matrixWorld); return ends.filter(e => e.door && !e.twin && (!e.zone || !inR(_eye.x, _eye.z, ...e.zone.box)) && side(e, _eye.x, _eye.z) < -.1).flatMap(e => e.door.meshes).filter(m => m.visible); };
 const home = moved => { for (const l of moved) { const u = l.userData.home; l.matrixWorld.copy(u[0]); l.target.matrixWorld.copy(u[1]); l.shadow.matrix.copy(u[2]); } };
 function pass(cam, level, lim, rt, out) {
   const at = _at.setFromMatrixPosition(cam.matrixWorld), list = []; // not _p: rectOf() writes the corners there, and every end after the first was tested against one
