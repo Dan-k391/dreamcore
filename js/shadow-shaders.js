@@ -24,13 +24,14 @@ const LAMP_ATLAS = [4608, 3456], LAMP_NEAR = .5; // the lamps' shadow atlas: nin
 // The sun's near map (sky.js): NEAR_T texels square over NEAR_M metres of ground round the feet, faded into the sky's own map over the last FADE_M.
 // Its uniforms are shared by every program as an array and a plain object (three's uniform cloning copies those by reference; a render target's texture it drops)
 const NEAR_T = 4096, NEAR_M = 16, FADE_M = 1;
-const sunNear = { map: new THREE.WebGLRenderTarget(NEAR_T, NEAR_T, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), at: { x: 0, y: 0, z: -1, w: -1 } }; // at: its uv = the far map's * xy + zw (off: never inside)
+const sunNearDepth = Object.assign(new THREE.DepthTexture(NEAR_T, NEAR_T), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); // raw hardware depth (no compareFunction), so contact shadows can read .r directly
+const sunNear = { map: null, depth: sunNearDepth, at: { x: 0, y: 0, z: -1, w: -1 }, max: { x: 1, y: 1 } }; // map allocated in sky.js via depthTarget; at: its uv = far * xy + zw; max: drawn extent in uv (off: never inside)
 
 // Anything outside a light's shadow frustum counts as shadowed instead of lit. The sun's shadow map then only has to
 // cover the one hall it shines into; every enclosed zone is dark to it for free.
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('float shadow = 1.0;', 'float shadow = 0.0;')
-  .replace('unpackRGBAToDepth( texture2D( depths, uv ) )', 'unpackRGBAToDepth( textureLod( depths, uv, 0.0 ) )'); // no mips: the same texel, and no gradient, so the lookup can sit in a real branch
-// The sun's soft lookup: 6 x 6 raw taps of RGBA-packed depth weighted as a 5-texel box (the end taps by the fraction inside it, so a tap enters and
+  .replace('unpackRGBAToDepth( texture2D( depths, uv ) )', 'textureLod( depths, uv, 0.0 ).r'); // depth-only maps, no mips: the same texel, and no gradient, so the lookup can sit in a real branch
+// The sun's soft lookup: 6 x 6 raw taps of hardware depth weighted as a 5-texel box (the end taps by the fraction inside it, so a tap enters and
 // leaves the window at weight 0: no steps). Of a texel staircase along an edge it keeps nothing of period 5 and 0.47 of period 8, where the Gaussian
 // before it (sigma 1 texel) kept 0.75 of 8: with the near map's 4 mm texels (sky.js) the edge is clean and still sharp.
 // Raw taps, not the hardware's compare, for the contact rule below. Lamps: getShadow( sampler2DShadow ) further down.
@@ -42,20 +43,20 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
   const P = a.slice(0, i) + `#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
       vec2 texelSize = vec2( 1.0 ) / shadowMapSize, f = fract( shadowCoord.xy * shadowMapSize + 0.5 ), uv = shadowCoord.xy - f * texelSize;
       vec3 ax = vec3( -2.0, -1.0, 0.0 ) - f.x, bx = vec3( 1.0, 2.0, 3.0 ) - f.x, ay = vec3( -2.0, -1.0, 0.0 ) - f.y, by = vec3( 1.0, 2.0, 3.0 ) - f.y; // each tap's distance in texels
-      vec3 wxa = clamp( 3.0 - abs( ax ), 0.0, 1.0 ), wxb = clamp( 3.0 - abs( bx ), 0.0, 1.0 ), wya = clamp( 3.0 - abs( ay ), 0.0, 1.0 ), wyb = clamp( 3.0 - abs( by ), 0.0, 1.0 ); // a 5-texel box
+      vec3 wxa = vec3( 1.0 - f.x, 1.0, 1.0 ), wxb = vec3( 1.0, 1.0, f.x ), wya = vec3( 1.0 - f.y, 1.0, 1.0 ), wyb = vec3( 1.0, 1.0, f.y ); // a 5-texel box (weights sum to 5 each axis, 25 total)
       float z = shadowCoord.z;
       vec3 ${R.map(r => `da${r}, db${r}`).join(', ')};
       /*fetch*/${fetch('shadowMap')}
       ${R.map(r => `vec3 ra${r} = step( vec3( z ), da${r} ), rb${r} = step( vec3( z ), db${r} );`).join(' ')}
       /*contact*/
-      shadow = ( ${R.map(r => `${WY(r)} * ( dot( wxa, ra${r} ) + dot( wxb, rb${r} ) )`).join(' + ')} ) / ( dot( wxa + wxb, vec3( 1.0 ) ) * dot( wya + wyb, vec3( 1.0 ) ) );
+      shadow = ( ${R.map(r => `${WY(r)} * ( dot( wxa, ra${r} ) + dot( wxb, rb${r} ) )`).join(' + ')} ) * 0.04;
     ` + a.slice(j), k = P.indexOf('	float getShadow( sampler2D'), m = P.indexOf('	vec2 cubeToUV');
   if (k < 0 || m < k || !P.includes('uniform sampler2D spotShadowMap[ NUM_SPOT_LIGHT_SHADOWS ];')) throw new Error("three's shadowmap_pars_fragment changed");
   // The sun's own copy of the lookup carries the contact rule (below). As one function with the lamps', each program's nine lamp lookups carried it too, and the scene compiled in twice the time
   if (!P.includes('uniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];')) throw new Error("three's shadowmap_pars_fragment changed");
   THREE.ShaderChunk.shadowmap_pars_fragment = P.slice(0, k).replace('uniform sampler2D spotShadowMap[ NUM_SPOT_LIGHT_SHADOWS ];', 'uniform sampler2DShadow lampShadowMap;')
-    .replace('uniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];', '$& uniform sampler2D sunNearMap[ 1 ]; uniform vec4 sunNearAt;') + `
-  #define SHADOW_TAP( S, x, y ) unpackRGBAToDepth( textureLod( S, uv + vec2( x, y ) * texelSize, 0.0 ) )
+    .replace('uniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];', '$& uniform sampler2D sunNearMap[ 1 ]; uniform vec4 sunNearAt; uniform vec2 sunNearMax;') + `
+  #define SHADOW_TAP( S, x, y ) textureLod( S, uv + vec2( x, y ) * texelSize, 0.0 ).r
   // how much of a row's taps, by their weights k, show a back face just in front of the receiver's plane (contact, below): each 1 within e, 0 by 2 e.
   // Summed, not the most sure tap: the max traced the texel staircase of a low blocker's footprint (jagged blocks of shade by a lounger's wheel and leg)
   float shadowNear( vec3 q, vec3 k, float e ) { return dot( k, clamp( 2.0 - mix( vec3( 1.0 ), q, vec3( greaterThan( q, vec3( 0.0 ) ) ) ) / e, 0.0, 1.0 ) ); }
@@ -98,7 +99,7 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
 // one texture unit for all nine. three's own spotShadowMap is no longer read, so it takes none. Every lit program's uniforms are cloned from a ShaderLib
 // entry, or for a ShaderMaterial with lights merged from UniformsLib.lights (three throws on a lit one without it): both carry lampShadowMap from here.
 const lampDepth = Object.assign(new THREE.DepthTexture(...LAMP_ATLAS), { compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-for (const u of [THREE.UniformsLib.lights, ...Object.values(THREE.ShaderLib).map(s => s.uniforms)]) if (u.spotShadowMap) Object.assign(u, { lampShadowMap: { value: lampDepth }, sunNearMap: { value: [sunNear.map.texture] }, sunNearAt: { value: sunNear.at } });
+for (const u of [THREE.UniformsLib.lights, ...Object.values(THREE.ShaderLib).map(s => s.uniforms)]) if (u.spotShadowMap) Object.assign(u, { lampShadowMap: { value: lampDepth }, sunNearMap: { value: [sunNearDepth] }, sunNearAt: { value: sunNear.at }, sunNearMax: { value: sunNear.max } });
 THREE.ShaderChunk.shadowmask_pars_fragment = THREE.ShaderChunk.shadowmask_pars_fragment.replace('getShadow( spotShadowMap[ i ]', 'getShadow( lampShadowMap').replace('spotLight.shadowRadius', 'spotLight.lampAtlasBlock');
 // Contact. Casters draw their back faces, so inside a solid reads lit: where a floor meets a wall's shaded foot, the taps that fell inside the
 // wall saw its back face just behind the floor and counted lit, a sawtooth of light along the joint (the lido loggia's end wall). A tap that
@@ -115,10 +116,14 @@ for (const [map, sh, coord, sun] of [['spotShadowMap', 'spotLightShadow', 'vSpot
   if (!THREE.ShaderChunk.lights_fragment_begin.includes(from)) throw new Error("three's lights_fragment_begin changed");
   THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(from, `
     ${sun ? `shadowDz = shadowGrad( ${coord}[ i ] ); // screen derivatives here, outside the branch` : ''}
-    if ( directLight.visible && receiveShadow && ( dot( geometryNormal, directLight.direction ) > 0.0 || dot( geometryClearcoatNormal, directLight.direction ) > 0.0 ) ) ${sun ? `{
-      // the near map inside its box and the sky's own map's frustum (outside that, shade: enclosed zones stay dark), the far one past it, both across the fade
-      vec4 c = ${coord}[ i ]; vec2 n = c.xy * sunNearAt.xy + sunNearAt.zw, q = min( n, 1.0 - n );
-      float m = c.x >= 0.0 && c.x <= 1.0 && c.y >= 0.0 && c.y <= 1.0 ? clamp( ${(NEAR_M / FADE_M).toFixed(1)} * min( q.x, q.y ) - ${(NEAR_M / FADE_M * 6 / NEAR_T).toFixed(4)}, 0.0, 1.0 ) : 0.0; // 0 within 6 texels of its rim: the kernel's taps stay inside
+    if ( directLight.visible && receiveShadow && ( dot( geometryNormal, directLight.direction ) > 0.0
+    #ifdef USE_CLEARCOAT
+      || dot( geometryClearcoatNormal, directLight.direction ) > 0.0
+    #endif
+    ) ) ${sun ? `{
+      // the near map inside its drawn box (sunNearMax) and the sky's own map's frustum (outside that, shade: enclosed zones stay dark), the far one past it, both across the fade
+      vec4 c = ${coord}[ i ]; vec2 n = c.xy * sunNearAt.xy + sunNearAt.zw, q = min( n, sunNearMax - n );
+      float m = c.x >= 0.0 && c.x <= 1.0 && c.y >= 0.0 && c.y <= 1.0 ? clamp( ${(NEAR_M / FADE_M).toFixed(1)} * min( q.x, q.y ) - ${(NEAR_M / FADE_M * 6 / NEAR_T).toFixed(4)}, 0.0, 1.0 ) : 0.0; // 0 within 6 texels of its drawn rim: the kernel's taps stay inside
       vec2 dz = shadowDz; float t = 0.0;
       for ( int j = 0; j < 2; j ++ ) { bool nr = j == 1; float w = nr ? m : 1.0 - m; if ( w > 0.0 ) { shadowDz = nr ? dz / sunNearAt.xy : dz;
         t += w * getSunShadow( ${map}[ i ], sunNearMap[ 0 ], nr, nr ? vec2( ${NEAR_T}.0 ) : ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.sunDepthPerMetre, nr ? vec4( n, c.zw ) : c ); } }

@@ -13,8 +13,8 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { renderer, camera, quadVS } from './core.js';
 
 const DIRS = 2, STEPS = 4, CAP = 16; // slices and steps a frame (16 depth taps against 36, at a quarter of the pixels); weight of history at most
-const rt = f => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: f, magFilter: f, depthBuffer: false });
-const raw = rt(THREE.NearestFilter), hist = [rt(THREE.LinearFilter), rt(THREE.LinearFilter)]; // history filtered for atmos (on Low and Medium it is half the render's size)
+const rt = (f, format = THREE.RGBAFormat) => new THREE.WebGLRenderTarget(1, 1, { format, type: THREE.HalfFloatType, minFilter: f, magFilter: f, depthBuffer: false });
+const raw = rt(THREE.NearestFilter, THREE.RGFormat), hist = [rt(THREE.LinearFilter), rt(THREE.LinearFilter)]; // history filtered for atmos (on Low and Medium it is half the render's size)
 
 const gtao = new THREE.ShaderMaterial({ name: 'ao.gtao', depthTest: false, depthWrite: false, blending: THREE.NoBlending,
   uniforms: { tNormal: { value: null }, tDepth: { value: null }, uP: { value: new THREE.Matrix4() }, uPI: { value: new THREE.Matrix4() }, uR: { value: 2 }, uJ: { value: new THREE.Vector2() }, uK: { value: 0 }, far: { value: 1 },
@@ -62,17 +62,22 @@ const temporal = new THREE.ShaderMaterial({ name: 'ao.temporal', depthTest: fals
   vertexShader: quadVS,
   // per depth texel: raw (ao, eye distance) at half size, this frame's texels on depth texels R * i + uJ; history (ao, eye distance, weight)
   fragmentShader: `uniform highp sampler2D tRaw, tHist, tDepth; uniform mat4 uPI, uReV, uPP; uniform vec2 uJ; uniform float uR, uReset;
-    vec2 at(ivec2 p) { return texelFetch(tRaw, clamp(p, ivec2(0), textureSize(tRaw, 0) - 1), 0).xy; }
     void main() {
       ivec2 p = ivec2(gl_FragCoord.xy); vec2 ds = vec2(textureSize(tDepth, 0)), uv = (vec2(p) + .5) / ds;
-      vec4 r = uPI * vec4(vec3(uv, texelFetch(tDepth, p, 0).x) * 2. - 1., 1.); vec3 vp = r.xyz / r.w; float z = -vp.z;
-      vec2 rp = (vec2(p) - uJ) / uR, f = fract(rp); ivec2 r0 = ivec2(floor(rp)), rc = ivec2(floor(rp + .5));
+      float d0 = texelFetch(tDepth, p, 0).x;
+      if (d0 >= 1.) { gl_FragColor = vec4(1., 1e4, 1., 1.); return; }
+      vec4 r = uPI * vec4(vec3(uv, d0) * 2. - 1., 1.); vec3 vp = r.xyz / r.w; float z = -vp.z;
+      vec2 rp = (vec2(p) - uJ) / uR, f = fract(rp); ivec2 r0 = ivec2(floor(rp)), rc = ivec2(floor(rp + .5)), rs = textureSize(tRaw, 0) - 1;
+      vec2 g3[9];
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+        g3[(y + 1) * 3 + (x + 1)] = texelFetch(tRaw, clamp(rc + ivec2(x, y), ivec2(0), rs), 0).xy;
       // the depth step to the smoother neighbour on each axis around the nearest raw texel: a plane's own slope, never the jump at a silhouette
-      float zc = at(rc).y, sl = max(min(abs(at(rc + ivec2(1, 0)).y - zc), abs(at(rc - ivec2(1, 0)).y - zc)), min(abs(at(rc + ivec2(0, 1)).y - zc), abs(at(rc - ivec2(0, 1)).y - zc)));
+      float zc = g3[4].y, sl = max(min(abs(g3[5].y - zc), abs(g3[3].y - zc)), min(abs(g3[7].y - zc), abs(g3[1].y - zc)));
       float tol = .01 * z + 2. * sl, bs = 0., bn = 0., lo = 1., hi = 0., cs = 0., cw = 0., conf = 0.;
-      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 t = rc + ivec2(x, y); vec2 v = at(t); float d = abs(v.y - z);
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 v = g3[(y + 1) * 3 + (x + 1)]; float d = abs(v.y - z);
         if (d < tol) { bs += v.x; bn++; lo = min(lo, v.x); hi = max(hi, v.x); }
-        ivec2 o = t - r0; if (o.x >= 0 && o.x <= 1 && o.y >= 0 && o.y <= 1) { // the four around: bilinear, weighed by depth
+        ivec2 o = rc + ivec2(x, y) - r0; if (o.x >= 0 && o.x <= 1 && o.y >= 0 && o.y <= 1) { // the four around: bilinear, weighed by depth
           float q = (o.x == 1 ? f.x : 1. - f.x) * (o.y == 1 ? f.y : 1. - f.y) * exp(-d / (.02 * z + sl)); cs += q * v.x; cw += q; conf = max(conf, q); } }
       if (bn < .5) { lo = 0.; hi = 1.; } // nothing near in depth (thinner than the grid): no clamp
       float cur = cw > 1e-6 ? cs / cw : 1., blur = bn > .5 ? bs / bn : cur;
@@ -87,7 +92,9 @@ const temporal = new THREE.ShaderMaterial({ name: 'ao.temporal', depthTest: fals
         if (abs(h.y - zp) < tp) { ha += b * h.x; hn += b * h.z; w += b; } }
       float n = w > .05 ? min(hn / w, max(2., ${CAP}. * exp(-4. * length(hp - vec2(p))))) : 0., // moving: each resample blurs history a little, so it counts for less 
         hv = w > .05 ? clamp(ha / w, lo - .02, hi + .02) : 0.;
-      if (n < 1.) { bs = 0.; bn = 0.; for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 v = at(rc + ivec2(x, y)); if (abs(v.y - z) < tol + sl) { bs += v.x; bn++; } } if (bn > .5) blur = bs / bn; } // just uncovered: wider, about the old denoise's reach
+      if (n < 1.) { bs = 0.; bn = 0.; for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        vec2 v = abs(x) <= 1 && abs(y) <= 1 ? g3[(y + 1) * 3 + (x + 1)] : texelFetch(tRaw, clamp(rc + ivec2(x, y), ivec2(0), rs), 0).xy;
+        if (abs(v.y - z) < tol + sl) { bs += v.x; bn++; } } if (bn > .5) blur = bs / bn; } // just uncovered: wider, about the old denoise's reach
       cur = mix(cur, blur, 1. / (1. + 4. * n)); conf = max(conf, .05); // little history: the neighbours' mean, so a fresh frame is not grain
       gl_FragColor = vec4((hv * n + cur * conf) / (n + conf), z, min(n + conf, ${CAP}.), 1.);
     }`,

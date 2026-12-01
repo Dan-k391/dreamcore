@@ -1,6 +1,6 @@
 // The field on the hills, through the doorway at the north end of the hotel hallway.
 import * as THREE from 'three';
-import { scene, uTime, sunDir, dry, zones, defZone } from '../core.js';
+import { scene, camera, uTime, sunDir, dry, zones, defZone, sunNear } from '../core.js';
 import { hash, ss } from '../tex.js';
 import { M, P, wallMat, paintedBall } from '../mat.js';
 import { colliders, flats, seeThrough, skyOnly, onSun, loose, add, block, box, portal, RoundedBoxGeometry } from '../build.js';
@@ -98,9 +98,9 @@ let updateGrass;
     }
     return tile.layers[layer.index] = { roots: new Float32Array(roots), shapes: new Float32Array(shapes) };
   };
-  const vertexShader = `#include <packing>
+  const vertexShader = `#include <clipping_planes_pars_vertex>
     attribute vec4 aRoot, aShape;
-    uniform vec3 uCam; uniform vec2 uFade, uShadowTexel; uniform float uTime, uPixelHeight; uniform mat4 uSM; uniform sampler2D tShadow;
+    uniform vec3 uCam; uniform vec2 uFade, uShadowTexel, sunNearMax; uniform vec4 sunNearAt; uniform float uTime, uPixelHeight, uNearTexel; uniform mat4 uSM; uniform sampler2D tShadow, sunNearMap;
     centroid varying vec3 vPosition, vNormal, vAcross; centroid varying vec2 vBlade; centroid varying float vSeed, vLight, vCoverage;
     void main() {
       float distanceToEye = distance(aRoot.xz, uCam.xz), fade = 1. - smoothstep(uFade.x, uFade.y, distanceToEye);
@@ -122,16 +122,28 @@ let updateGrass;
       vNormal = normalize(cross(across, tangent)); vAcross = across; vPosition = world; vBlade = vec2(position.x, along); vSeed = seed;
       vec4 shadow = uSM * vec4(aRoot.xyz + vec3(0., .2, 0.), 1.); vLight = 0.;
       if (shadow.x > 0. && shadow.x < 1. && shadow.y > 0. && shadow.y < 1. && shadow.z < 1.) {
-        vLight = .25 * (step(shadow.z - .0009, unpackRGBAToDepth(texture2D(tShadow, shadow.xy + uShadowTexel * vec2(-.7, -.7))))
-          + step(shadow.z - .0009, unpackRGBAToDepth(texture2D(tShadow, shadow.xy + uShadowTexel * vec2(.7, -.7))))
-          + step(shadow.z - .0009, unpackRGBAToDepth(texture2D(tShadow, shadow.xy + uShadowTexel * vec2(-.7, .7))))
-          + step(shadow.z - .0009, unpackRGBAToDepth(texture2D(tShadow, shadow.xy + uShadowTexel * vec2(.7, .7)))));
+        vec2 nuv = shadow.xy * sunNearAt.xy + sunNearAt.zw, q = min(nuv, sunNearMax - nuv);
+        if (min(q.x, q.y) > 2. * uNearTexel) {
+          vLight = .25 * (step(shadow.z - .0009, textureLod(sunNearMap, nuv + uNearTexel * vec2(-.7, -.7), 0.).r)
+            + step(shadow.z - .0009, textureLod(sunNearMap, nuv + uNearTexel * vec2(.7, -.7), 0.).r)
+            + step(shadow.z - .0009, textureLod(sunNearMap, nuv + uNearTexel * vec2(-.7, .7), 0.).r)
+            + step(shadow.z - .0009, textureLod(sunNearMap, nuv + uNearTexel * vec2(.7, .7), 0.).r));
+        } else {
+          vLight = .25 * (step(shadow.z - .0009, textureLod(tShadow, shadow.xy + uShadowTexel * vec2(-.7, -.7), 0.).r)
+            + step(shadow.z - .0009, textureLod(tShadow, shadow.xy + uShadowTexel * vec2(.7, -.7), 0.).r)
+            + step(shadow.z - .0009, textureLod(tShadow, shadow.xy + uShadowTexel * vec2(-.7, .7), 0.).r)
+            + step(shadow.z - .0009, textureLod(tShadow, shadow.xy + uShadowTexel * vec2(.7, .7), 0.).r));
+        }
       }
-      gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
+      vec4 mvPosition = viewMatrix * vec4(world, 1.);
+      gl_Position = projectionMatrix * mvPosition;
+      #include <clipping_planes_vertex>
     }`;
-  const fragmentShader = `uniform vec3 uCam, uSun;
+  const fragmentShader = `#include <clipping_planes_pars_fragment>
+    uniform vec3 uCam, uSun;
     centroid varying vec3 vPosition, vNormal, vAcross; centroid varying vec2 vBlade; centroid varying float vSeed, vLight, vCoverage;
     void main() {
+      #include <clipping_planes_fragment>
       vec2 blade = clamp(vBlade, vec2(-1., 0.), vec2(1.));
       float along = blade.y, across = abs(blade.x), openness = smoothstep(.015, .72, along);
       vec3 normal = normalize(vNormal + vAcross * blade.x * .24); if (!gl_FrontFacing) normal = -normal;
@@ -150,14 +162,16 @@ let updateGrass;
   for (const [index, layer] of layers.entries()) {
     layer.index = index;
     const geometry = new THREE.InstancedBufferGeometry(), positions = [], indices = [], capacity = Math.ceil(Math.PI * (layer.end + 6) ** 2 / (tileSize * tileSize)) * 256 * layer.leaves;
+    layer.capacity = capacity;
     for (let section = 0; section < layer.sections; section++) positions.push(-1, section / layer.sections, 0, 1, section / layer.sections, 0);
     positions.push(0, 1, 0);
     for (let section = 0; section < layer.sections - 1; section++) { const base = section * 2; indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3); }
     indices.push(layer.sections * 2 - 2, layer.sections * 2 - 1, layer.sections * 2);
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); geometry.setIndex(indices);
-    for (const name of ['aRoot', 'aShape']) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    // Lazy-allocated on first updateGrass() (~97 MB RAM+VRAM saved while indoors)
+    for (const name of ['aRoot', 'aShape']) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(4), 4).setUsage(THREE.DynamicDrawUsage));
     geometry.instanceCount = 0;
-    const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { uTime, uCam: { value: grassCamera }, uSun: { value: sunDir }, uFade: { value: new THREE.Vector2(layer.start, layer.end) }, uPixelHeight: { value: 0 }, uSM: { value: new THREE.Matrix4() }, tShadow: { value: null }, uShadowTexel: { value: new THREE.Vector2() } }, vertexShader, fragmentShader });
+    const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, clipping: true, uniforms: { uTime, uCam: { value: grassCamera }, uSun: { value: sunDir }, uFade: { value: new THREE.Vector2(layer.start, layer.end) }, uPixelHeight: { value: 0 }, uSM: { value: new THREE.Matrix4() }, tShadow: { value: null }, uShadowTexel: { value: new THREE.Vector2() }, sunNearMap: { value: sunNear.depth }, sunNearAt: { value: sunNear.at }, sunNearMax: { value: sunNear.max }, uNearTexel: { value: 1 / sunNear.depth.image.width } }, vertexShader, fragmentShader });
     const mesh = new THREE.Mesh(geometry, material); mesh.name = `field-grass-${layer.name}`; mesh.frustumCulled = false; mesh.userData.grassLayer = layer;
     grass.push(mesh); scene.add(mesh); seeThrough.push(mesh); skyOnly.hill.push(mesh);
   }
@@ -198,7 +212,12 @@ let updateGrass;
         if (e.length) tile.edge.push(e); else tile.whole = true;
       } }
     for (const mesh of grass) {
-      const layer = mesh.userData.grassLayer, rootAttribute = mesh.geometry.attributes.aRoot, shapeAttribute = mesh.geometry.attributes.aShape;
+      const layer = mesh.userData.grassLayer;
+      if (mesh.geometry.attributes.aRoot.count < layer.capacity) {
+        for (const name of ['aRoot', 'aShape']) mesh.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(layer.capacity * 4), 4).setUsage(THREE.DynamicDrawUsage));
+        delete mesh.geometry._maxInstanceCount;
+      }
+      const rootAttribute = mesh.geometry.attributes.aRoot, shapeAttribute = mesh.geometry.attributes.aShape;
       let count = 0;
       for (const tile of candidates) if (tile.distance < layer.end + 3) {
         const data = tileData(tile.tileX, tile.tileZ, layer), R = data.roots, S = data.shapes;
@@ -234,11 +253,11 @@ onSun.push(sun => {
   for (const mesh of grass) {
     mesh.material.uniforms.uSM.value = sun.shadow.matrix;
     mesh.material.uniforms.uShadowTexel.value.set(1 / sun.shadow.mapSize.x, 1 / sun.shadow.mapSize.y);
-    mesh.onBeforeRender = renderer => { const target = renderer.getRenderTarget(); mesh.material.uniforms.tShadow.value = sun.shadow.map.texture; mesh.material.uniforms.uPixelHeight.value = target?.samples > 1 ? target.height : 0; };
+    mesh.onBeforeRender = renderer => { const target = renderer.getRenderTarget(); mesh.material.uniforms.tShadow.value = sun.shadow.map.depthTexture; mesh.material.uniforms.uPixelHeight.value = target?.samples > 1 ? target.height : 0; };
   }
   const previous = scene.onBeforeRender;
   scene.onBeforeRender = function (renderer, world, viewCamera, ...rest) {
     previous.call(this, renderer, world, viewCamera, ...rest);
-    if (grass[0].visible) updateGrass(viewCamera);
+    if (grass[0].visible && !world.overrideMaterial && (viewCamera === camera || viewCamera.userData.portal)) updateGrass(viewCamera);
   };
 });
