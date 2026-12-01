@@ -93,7 +93,7 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
   function play(name, x, y, z, o = {}) {
     const make = makers[name] || (name.startsWith('step.') && (s => footstep(name.slice(5), s, 0, 1, s & 1, sr))); if (!make || shots >= CAP.shots || quiet && !o.loud) return false;
     const zn = o.zone || L.zoneAt(x, z) || cur, b = bus(zn); b.on || wake(b);
-    const [px, py, pz] = portalPos(x, y, z, zn);
+    const [px, py, pz] = o.raw ? [x, y, z] : portalPos(x, y, z, zn);
     const s = ac.createBufferSource(), g = gain(o.gain ?? 1), p = panner(px, py, pz, o.ref ?? 1.5), sh = filt('lowpass', shade(px, py, pz), .5); s.buffer = take(name, make, o.takes || 6); s.playbackRate.value = (o.rate || 1) * (.97 + .06 * rnd());
     s.connect(g).connect(sh).connect(p).connect(b.pt); shots++; mk(s); mk(g); mk(p); mk(sh); s.onended = () => { shots--; done(4); s.disconnect(); p.disconnect(); };
     s.start(o.at ?? now()); return true;
@@ -199,7 +199,7 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
         if (t > s.next) { const p = (.25 + .25 * rnd()) * (b.a.seaLv || 1), up = 1.8 + rnd(); s.next = t + 6 + 6 * rnd(); s.env.setTargetAtTime(p * .5, t, up / 3); s.env.setTargetAtTime(p * .18, t + up, 1.4); s.env.setTargetAtTime(.1, t + up + 2.5, 1.5); s.f.setTargetAtTime(1300, t, up / 2); s.f.setTargetAtTime(380, t + up, 1.5); } }
       if (b.a.crickets) { b.crickets ||= [0, 1, 2].map(i => ({ a: rnd() * 6.28, d: 9 + 14 * rnd(), next: t + rnd() * 3, left: 0 }));
         for (const c of b.crickets) if (t > c.next) { if (c.left <= 0) { c.left = 5 + 15 * rnd() | 0; c.next = t + 3 + 8 * rnd(); continue; } c.left--; c.next = t + .55 + .3 * rnd();
-          play('cricket', st.x + Math.cos(c.a) * c.d, .3, st.z + Math.sin(c.a) * c.d, { gain: .35 * b.a.crickets, ref: 3, takes: 4, at: t + rnd() * .08, zone: b.z }); } }
+          play('cricket', st.x + Math.cos(c.a) * c.d, .3, st.z + Math.sin(c.a) * c.d, { gain: .35 * b.a.crickets, ref: 3, takes: 4, at: t + rnd() * .08, zone: b.z, raw: true }); } }
     }
   }
   // ---- the body ----

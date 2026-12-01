@@ -113,10 +113,17 @@ dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
 dome.onBeforeRender = (r, sc, c) => { dome.position.setFromMatrixPosition(c.matrixWorld); dome.updateMatrixWorld(); }; // always centred on whoever is looking
 Object.assign(sky.material.uniforms.sunPosition.value, V(-1, .5, -.32).normalize()); sky.material.uniforms.turbidity.value = 2; sky.material.uniforms.rayleigh.value = 3.5;
 sky.material.uniforms.mieCoefficient.value = .004; sky.material.uniforms.mieDirectionalG.value = .85;
-const sunRT = (w, h, depth = Object.assign(new THREE.DepthTexture(w, h), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), onRestore = () => {}) => depthTarget(renderer, w, h, depth, onRestore);
+const onSunRestore = rt => {
+  if (sun.shadow.map === rt) sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true;
+  else for (const f of Object.values(fars)) if (f.map === rt) { drop(f); break; }
+};
+const sunRT = (w, h, depth = Object.assign(new THREE.DepthTexture(w, h), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), onRestore) => {
+  const rt = depthTarget(renderer, w, h, depth, () => onRestore ? onRestore(rt) : onSunRestore(rt));
+  return rt;
+};
 const sun = new THREE.DirectionalLight(0xfff0dc, 15);
 sun.castShadow = true; sun.shadow.mapSize.set(4096, 8192); sun.shadow.bias = 0; sun.shadow.normalBias = .03; sun.shadow.autoUpdate = false;
-sun.shadow.map = sunRT(4096, 8192, undefined, () => { sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true; });
+sun.shadow.map = sunRT(4096, 8192);
 // No depth bias: casters draw their back faces, so a lit face is a wall's thickness in front of its own shadow and needs none, while
 // any bias (-.0004 was 3.6 cm at far 90) let the sun past the end of a wall into the inside corner it makes: a bright sliver up the joint.
 scene.add(sun, sun.target);
@@ -249,7 +256,7 @@ function under(k, v) { // v: the eye taken through (its spot)
     if (k === skyNow) { s.map = liveSkyShadow.map; s.matrix.copy(liveSkyShadow.matrix); s.mapSize.copy(FULL); } // back to this side's, inside a far picture
     else if (skies[k].light > 0) { const far = farOf(k, o); far.t = performance.now();
       if (!far.map) { // drawn once, whole (aim() put the camera on the whole map)
-        s.mapSize.copy(FULL); s.map = sunRT(FULL.x, FULL.y, undefined, () => drop(far)); s.needsUpdate = SM.needsUpdate = true;
+        s.mapSize.copy(FULL); s.map = sunRT(FULL.x, FULL.y); s.needsUpdate = SM.needsUpdate = true;
         const ac = renderer.autoClear, cp = renderer.clippingPlanes; renderer.autoClear = false; renderer.clippingPlanes = []; // three's own shadow pass turns clipping off; this draw is not in it: the portal's clip plane (core.js), taken in the eye's space, cut every caster away
         try { standIn(); renderer.render(kick, camera); }
         catch (error) { s.map?.dispose(); throw error; }

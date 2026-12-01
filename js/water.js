@@ -768,11 +768,13 @@ for (const r of [...sheets.flatMap(S => S.sim), mirrorRT]) renderer.initRenderTa
 for (const S of sheets) lightGrid(S); // their grids now, while the GPU compiles
 renderer.setRenderTarget(sheets[0].light); renderer.compile(sheets[0].grid, lightCam);
 renderer.setRenderTarget(sheets[0].sim[1]); renderer.compile(simQuad._mesh, lightCam);
-{ const w = new THREE.Scene(), g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3));
-  w.overrideMaterial = depthOnlyMat; w.add(new THREE.Mesh(g, depthOnlyMat), new THREE.InstancedMesh(g, depthOnlyMat, 1));
-  renderer.setRenderTarget(deepZ); renderer.compile(w, camera); g.dispose(); }
 renderer.setRenderTarget(null);
-const warmWater = () => { for (const S of sheets) { S.stir = S.amp = 0; S.lightDirty = false; light(S); } // the light pictures, flat
+const warmWater = () => {
+  const t = renderer.getRenderTarget(), w = new THREE.Scene(), g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+  const ic = new THREE.InstancedMesh(g, depthOnlyMat, 1); ic.setColorAt(0, CLEAR);
+  w.add(new THREE.Mesh(g, depthOnlyMat), new THREE.InstancedMesh(g, depthOnlyMat, 1), ic);
+  renderer.setRenderTarget(deepZ); renderer.compile(w, camera, scene); renderer.setRenderTarget(t); g.dispose(); ic.instanceColor.dispose?.();
+  for (const S of sheets) { S.stir = S.amp = 0; S.lightDirty = false; light(S); } // the light pictures, flat
   waveStep(sheets[0], []); }; // one step of still water (which stays still): the wave step's program used at load, not when a pool is first disturbed
 for (const w of ponds) for (const u of [w.material.uniforms, w.tileU]) for (const k in u) if (u[k].value?.isTexture && !u[k].value.isRenderTargetTexture) renderer.initTexture(u[k].value);
 function waveStep(S, drops) {
