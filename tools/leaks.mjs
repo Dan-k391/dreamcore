@@ -1,9 +1,9 @@
 // Light leaks: a shadow map that lacks a wall lets its light through it. Run on the real game (?dev&bare) through browse.mjs:
 //   node tools/leaks.mjs [--port 8200] [--fast] [--every n] [--only id,id] [--json out.json]
 // Slow: four linear HDR views at each walk point versus all maps drawn fresh with all layers.
-// Back up fixed atlas blocks and both active sun maps (colour AND depth); restore before walking on.
+// Back up lamp block depth and both active sun maps (colour AND depth); restore before walking on.
 // Per-light repairs are independent and evaluated only when the combined reference reveals a leak.
-// Fast: production full draws versus forced all-layer production draws, all four packed-depth colour bytes.
+// Fast: production full draws versus forced all-layer production draws, actual lamp hardware depth and all four packed sun colour bytes.
 // Exit nonzero on differences/leaks, missing samples, invalid frames, or page errors.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';

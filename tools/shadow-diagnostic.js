@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { depthTarget, copyDepth } from '../js/depth-target.js';
+import { lampDepthReader } from './lamp-depth.js';
 import { lights } from '/js/lights.js';
 import { sun, nearSun, shown } from '/js/sky.js';
 import { drawShadowMaps } from '/js/shadow-pass.js';
@@ -10,28 +12,35 @@ export function shadowDiagnostic(dev) {
   const entries = () => [...lights.map((l, i) => ({ name: `lamp ${i}`, light: l, s: l.shadow })),
     { name: 'sun', light: sun, s: sun.shadow }, ...(nearSun.box ? [{ name: 'sun near', light: sun, s: nearSun, near: true }] : [])];
   const rect = e => e.s.block || [0, 0, e.s.mapSize.x, e.s.mapSize.y];
-  const blit = (a, b, from, to) => {
-    r.state.setScissorTest(false);
-    r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, r.properties.get(a).__webglFramebuffer);
-    r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, r.properties.get(b).__webglFramebuffer);
-    for (const bit of [gl.COLOR_BUFFER_BIT, gl.DEPTH_BUFFER_BIT]) gl.blitFramebuffer(...from, ...to, bit, gl.NEAREST);
-    r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null); r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  const blit = (a, b, from, to, lamp) => {
+    if (lamp) copyDepth(r, a, b, from, to);
+    else {
+      r.state.setScissorTest(false);
+      r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, r.properties.get(a).__webglFramebuffer);
+      r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, r.properties.get(b).__webglFramebuffer);
+      try { for (const bit of [gl.COLOR_BUFFER_BIT, gl.DEPTH_BUFFER_BIT]) gl.blitFramebuffer(...from, ...to, bit, gl.NEAREST); }
+      finally { r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null); r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); }
+    }
     const error = gl.getError(); if (error !== gl.NO_ERROR) throw Error(`shadow backup/restore failed: ${error}, ${from} -> ${to}`);
   };
-  function reference(e, inspect, all = true) {
+  function reference(e, inspect) {
     const s = e.s, m = s.map, [x, y, w, h] = rect(e);
     if (!m || !(w > 0 && h > 0)) throw Error(`missing shadow: ${e.name}`);
-    const backup = new THREE.WebGLRenderTarget(w, h), target = r.getRenderTarget(), face = r.getActiveCubeFace(), level = r.getActiveMipmapLevel();
+    const lamp = !!s.block, backup = lamp ? depthTarget(r, w, h) : new THREE.WebGLRenderTarget(w, h), target = r.getRenderTarget(), face = r.getActiveCubeFace(), level = r.getActiveMipmapLevel();
     const mask = camera.layers.mask, up = SM.needsUpdate, render = SM.render, nu = s.needsUpdate, matrix = s.matrix.clone(), scissor = m.scissor.clone(), scissorTest = m.scissorTest;
-    r.initRenderTarget(backup);
-    blit(m, backup, [x, y, x + w, y + h], [0, 0, w, h]);
-    let back;
+    let back, backedUp = false;
     try {
-      if (all) camera.layers.enableAll();
+      if (!lamp) r.initRenderTarget(backup);
+      blit(m, backup, [x, y, x + w, y + h], [0, 0, w, h], lamp);
+      backedUp = true;
       if (e.light !== sun) back = shown(e.light.e?.zone.sky || 'day');
       m.scissor.set(x, y, w, h); m.scissorTest = true;
-      const draw = (light = e.light) => { if (all) camera.layers.enableAll(); light.shadow.needsUpdate = SM.needsUpdate = true; drawShadowMaps([light], scene, camera); };
-      // Keep N.next and its live shader mapping intact: N.draw must not publish a new mapping.
+      const draw = (light = e.light) => {
+        camera.layers.enableAll();
+        light.shadow.needsUpdate = SM.needsUpdate = true;
+        drawShadowMaps([light], scene, camera);
+      };
+      // Use the near map's current coordinates, including when its next update is pending.
       SM.render = () => { if (e.near) { s.needsUpdate = false; nearSun.draw(draw); } else draw(); };
       // r170 requires its current render state; enter via renderer.render, never call the pass outside it.
       const kick = new THREE.WebGLRenderTarget(1, 1);
@@ -41,24 +50,60 @@ export function shadowDiagnostic(dev) {
       return inspect(backup, m, [x, y, w, h]);
     } finally {
       back?.(); SM.render = render; SM.needsUpdate = up; s.needsUpdate = nu; s.matrix.copy(matrix); camera.layers.mask = mask;
-      blit(backup, m, [0, 0, w, h], [x, y, x + w, y + h]);
-      m.scissor.copy(scissor); m.scissorTest = scissorTest;
-      r.setRenderTarget(target, face, level); backup.dispose();
+      try { if (backedUp) blit(backup, m, [0, 0, w, h], [x, y, x + w, y + h], lamp); }
+      finally {
+        m.scissor.copy(scissor); m.scissorTest = scissorTest;
+        r.setRenderTarget(target, face, level); backup.dispose();
+      }
     }
   }
-  // RGBA-packed depth colour (not hardware depth): terminal fast/cache checks redraw through production; one CPU copy per region, not per atlas user.
-  const capture = () => { const error = gl.getError(); if (error !== gl.NO_ERROR) throw Error(`GL error before shadow capture in ${dev.state().zone}: ${error}`);
-    return entries().map(e => { const [x,y,w,h] = rect(e), bytes = new Uint8Array(w*h*4);
-    r.readRenderTargetPixels(e.s.map,x,y,w,h,bytes); return {e, bytes}; }); };
-  const difference = saved => saved.map(({e, bytes}) => { const [x,y,w,h] = rect(e), row = new Uint8Array(w*32*4); let diff=0, content=0;
-    for (let j=0;j<h;j+=32) { const n=Math.min(32,h-j); r.readRenderTargetPixels(e.s.map,x,y+j,w,n,row);
-      for(let k=0;k<w*n*4;k+=4) { const at=j*w*4+k;
-        if(row[k]!==bytes[at] || row[k+1]!==bytes[at+1] || row[k+2]!==bytes[at+2] || row[k+3]!==bytes[at+3]) diff++;
-        if(row[k]!==255 || row[k+1]!==255 || row[k+2]!==255 || row[k+3]!==255) content++; }
-    }
-    const error=gl.getError(); if(error!==gl.NO_ERROR) throw Error(`shadow readback failed in ${dev.state().zone} ${error}: ${e.name} ${x},${y},${w},${h} target ${e.s.map.width}x${e.s.map.height}`);
-    return {name:e.name,diff,content}; });
-  const force = () => { for(const e of entries()) e.s.needsUpdate=true; SM.needsUpdate=true; r.render(scene,camera); };
+  function checkError() {
+    const error = gl.getError();
+    if (error !== gl.NO_ERROR) throw Error(`shadow diagnostic GL error in ${dev.state().zone}: ${error}`);
+  }
+  function withReader(fn) {
+    checkError();
+    const [, , w, h] = lights[0].shadow.block, reader = lampDepthReader(r, w, h);
+    try { return fn(reader); } finally { reader.dispose(); }
+  }
+  // Lamp bytes represent actual hardware depth; sun bytes retain packed colour.
+  const capture = () => withReader(reader => entries().map(e => {
+    const region = rect(e), [x, y, w, h] = region, bytes = new Uint8Array(w * h * 4);
+    if (e.s.block) reader.read(e.s.map, region, bytes);
+    else r.readRenderTargetPixels(e.s.map, x, y, w, h, bytes);
+    checkError();
+    return { e, bytes };
+  }));
+  // The GPU encodes a clear lamp texel as little-endian float32 1.0. Interpret
+  // these four bytes the same way as the read buffers on any CPU.
+  const lampClear = new Uint32Array(Uint8Array.of(0, 0, 128, 63).buffer)[0];
+  const difference = saved => withReader(reader => {
+    const [, , lampWidth, lampHeight] = lights[0].shadow.block;
+    const lampBytes = new Uint8Array(lampWidth * lampHeight * 4);
+    return saved.map(({ e, bytes }) => {
+      const region = rect(e), [x, y, w, h] = region, lamp = !!e.s.block;
+      const rows = lamp ? h : 32, clear = lamp ? lampClear : 0xffffffff;
+      const current = lamp ? reader.read(e.s.map, region, lampBytes) : new Uint8Array(w * rows * 4);
+      const actual = new Uint32Array(current.buffer), expected = new Uint32Array(bytes.buffer);
+      let diff = 0, content = 0;
+      for (let row = 0; row < h; row += rows) {
+        const count = Math.min(rows, h - row);
+        if (!lamp) r.readRenderTargetPixels(e.s.map, x, y + row, w, count, current);
+        const offset = row * w;
+        for (let i = 0; i < w * count; i++) {
+          if (actual[i] !== expected[offset + i]) diff++;
+          if (actual[i] !== clear) content++;
+        }
+      }
+      checkError();
+      return { name: e.name, diff, content };
+    });
+  });
+  function force() {
+    for (const e of entries()) e.s.needsUpdate = true;
+    SM.needsUpdate = true;
+    r.render(scene, camera);
+  }
   const references = (list, inspect) => list.length ? reference(list[0], () => references(list.slice(1), inspect)) : inspect();
   return { entries, reference, references, capture, difference, force };
 }

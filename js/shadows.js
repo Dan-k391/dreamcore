@@ -1,21 +1,17 @@
 // Shadow coverage and static lamp cache. Physics owns the membership of looseRoot;
 // this traversal list never reparents the moving meshes.
 import * as THREE from 'three';
+import { depthTarget, copyDepth } from './depth-target.js';
 import { renderer } from './core.js';
 import { lights } from './lights.js';
 import { sun, shown as skyShown, nearSun } from './sky.js';
 import { drawShadowMaps, initializeShadowCache } from './shadow-pass.js';
 export const looseRoot = new THREE.Object3D();
 
-const SM = renderer.shadowMap, gl = renderer.getContext(), atlas = lights[0].shadow.map, noClear = () => {};
+const SM = renderer.shadowMap, atlas = lights[0].shadow.map, noClear = () => {};
 let cache = null; // the lamps' atlas without the loose things: each lamp's block copied when it is drawn in full
 const _s = new THREE.Sphere(), _sm = new THREE.Matrix4(), _f = new THREE.Frustum(), _m = new THREE.Matrix4(), _v = new THREE.Vector4(), _lo = new THREE.Vector3(), _hi = new THREE.Vector3(), _c = Array.from({ length: 8 }, () => new THREE.Vector4());
-function blit(a, b, [x0, y0, x1, y1]) { // texels [x0, x1) x [y0, y1) of render target a into b, colour and depth; three's record of the bindings left as its own copies leave it
-  const st = renderer.state, P = renderer.properties;
-  st.bindFramebuffer(gl.READ_FRAMEBUFFER, P.get(a).__webglFramebuffer); st.bindFramebuffer(gl.DRAW_FRAMEBUFFER, P.get(b).__webglFramebuffer);
-  try { for (const bit of [gl.COLOR_BUFFER_BIT, gl.DEPTH_BUFFER_BIT]) gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, bit, gl.NEAREST); // apart: one blit of both is ten times slower (ANGLE)
-  } finally { st.bindFramebuffer(gl.READ_FRAMEBUFFER, null); st.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); }
-}
+const blit = (a, b, rect) => copyDepth(renderer, a, b, rect);
 function cover(o, s) { // the texels o can be drawn to in shadow s's map (its cameras as last drawn): a lamp's, per view (lights.js), else one box
   if (!o.visible || o.count === 0) return null;
   return s.views ? s.views.map(v => box(o, v.m, v.r)) : box(o, _sm.multiplyMatrices(s.camera.projectionMatrix, s.camera.matrixWorldInverse), [0, 0, s.mapSize.x, s.mapSize.y]); // mapSize: the near map is drawn into a corner of its target (sky.js)
@@ -59,7 +55,7 @@ function renderCachedShadows(ls, scene, cam) {
         // one lamp at a time, three's clear held to its block
         for (const k of new Set(full.map(sk))) { const back = skyShown(k); try { for (const l of full.filter(l => sk(l) === k)) { atlas.scissor.set(...l.shadow.block); atlas.scissorTest = true; drawShadowMaps([l], scene, cam); SM.needsUpdate = true; } } finally { atlas.scissorTest = false; back?.(); } }
       } finally { kids.forEach((m, i) => m.visible = shown[i]); }
-      if (!cache) { cache = new THREE.WebGLRenderTarget(atlas.width, atlas.height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); renderer.initRenderTarget(cache); }
+      if (!cache) cache = depthTarget(renderer, atlas.width, atlas.height);
       for (const { shadow: s } of full) { const [x, y, w, h] = s.block; blit(atlas, cache, [x, y, x + w, y + h]); s.cached = true; }
     }
     for (const l of all) { const s = l.shadow, was = s.drawn; s.drawn = new Map(kids.map(o => [o, [pose(o), cover(o, s)]]));
