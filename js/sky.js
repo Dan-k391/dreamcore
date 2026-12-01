@@ -159,7 +159,6 @@ function aim(k, o = null) { // the sun, its shadow camera and the dome as sky k 
   if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; v.uCl.value.set(...(s.sky[4] || [0, .99955, .9998, 9])); v.tCl.value = s.clouds || null; }
   sun.color.set(s.color); sun.position.copy(sunDir).multiplyScalar(d).add(sun.target.position.set(at[0], 2, at[1]));
   Object.assign(sun.shadow.camera, { left: -r[0], right: r[0], top: r[1], bottom: -r[1], near: 1, far: Math.max(90, 2.2 * d) }); sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.radius = 1 / (sun.shadow.camera.far - 1); // stored depth per metre (core.js, contact)
 }
 // A sky's clouds are baked the first time it is the live sky or a zone with a portal onto it is entered (about .5-.9 s at 2560 wide on this GPU,
 // too long for every load): the step through a doorway hides the hitch, where the first frame the far door is in view would show it; under() bakes
@@ -216,7 +215,9 @@ km.frustumCulled = false; kick.add(km); km.onBeforeRender = () => { const m = ca
 // Stand-ins for the scene's lights in that scene, the same kinds and counts (three passes over them: their shadows neither auto nor asked), so
 // the far map's casters key to the depth programs the near map's draw compiled at load; with no lights they keyed apart and compiled on first sight
 const stand = new Map(), standIn = () => { scene.traverse(o => { if (!o.isLight || stand.has(o)) return; const p = new o.constructor(); p.castShadow = o.castShadow; p.map = o.map ?? null;
-  if (p.shadow) p.shadow.autoUpdate = p.shadow.needsUpdate = false; stand.set(o, p); kick.add(p); });
+  if (p.shadow) p.shadow.autoUpdate = p.shadow.needsUpdate = false;
+  if (o.isSpotLight) p.shadow.lampAtlasBlock = o.shadow.lampAtlasBlock;
+  stand.set(o, p); kick.add(p); });
   for (const [o, p] of stand) { let v = !!o.parent; for (let q = o; q && v; q = q.parent) v = q.visible; p.visible = v; } };
 function shown(k) { // what sky k shows visible, what the one put now shows hidden (also for a lamp's shadow map under its place's sky, physics.js); returns the way back
   if (!k || k === cur || !skies[k]) return null;

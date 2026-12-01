@@ -21820,6 +21820,8 @@ function WebGLLights( extensions ) {
 					shadowUniforms.shadowBias = shadow.bias;
 					shadowUniforms.shadowNormalBias = shadow.normalBias;
 					shadowUniforms.shadowRadius = shadow.radius;
+					// Dreamcore r170 adapter (js/shadow-shaders.js): actual sorted light, refreshed on every setup.
+					shadowUniforms.sunDepthPerMetre = 1 / ( shadow.camera.far - shadow.camera.near );
 					shadowUniforms.shadowMapSize = shadow.mapSize;
 
 					state.directionalShadow[ directionalLength ] = shadowUniforms;
@@ -21874,6 +21876,8 @@ function WebGLLights( extensions ) {
 					shadowUniforms.shadowBias = shadow.bias;
 					shadowUniforms.shadowNormalBias = shadow.normalBias;
 					shadowUniforms.shadowRadius = shadow.radius;
+					// Dreamcore r170 adapter: atlas identity belongs to this light, never its sorted index.
+					shadowUniforms.lampAtlasBlock = shadow.lampAtlasBlock ?? 0;
 					shadowUniforms.shadowMapSize = shadow.mapSize;
 
 					state.spotShadow[ spotLength ] = shadowUniforms;

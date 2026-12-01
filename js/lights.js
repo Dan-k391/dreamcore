@@ -14,7 +14,7 @@ import seen from './seen.js';
 // for all nine): along its axis (768 x 768) and the half toward the axis of each of the four sideways views (768 x 384; a cone is at most 1.45 rad),
 // 378 texels per unit of tangent and 6 more past every seam (the kernel's reach). three draws them as a point light's six faces: one viewport each
 // (mapSize 1 x 1, so a viewport is in texels), one camera each (a camera's projection is uploaded only when the camera changes). shadow.matrix takes a
-// point into the lamp's own space with w its reach (the fragment picks the view and projects); shadow.radius is the block's index. The colour is still
+// point into the lamp's own space with w its reach (the fragment picks the view and projects); shadow.lampAtlasBlock is the block's index. The colour is still
 // drawn (physics.js, tools/leaks.mjs read it).
 const atlas = new THREE.WebGLRenderTarget(...LAMP_ATLAS, { depthTexture: lampDepth });
 renderer.initRenderTarget(atlas); // allocated now: a lamp never yet given a fixture has an undrawn block, and a shadow sampler on an unallocated texture is a GL error on every draw
@@ -38,7 +38,7 @@ const lights = Array.from({ length: 9 }, (_, i) => {
   // no depth bias, as the sun (sky.js): casters draw their back faces; -.001 of perspective depth grows with distance squared
   // (24 cm at 11 m for a 40 m flood), letting a lamp past a thin slab or the foot of a wall as a bright strip along the joint
   l.castShadow = true; s.bias = 0; s.normalBias = .03; s.autoUpdate = false; l.k = 0;
-  s.map = atlas; s.mapSize.set(1, 1); s.radius = i; s.block = [x, y, 1536, 1152]; s.base = s.camera; s.updateMatrices = lampViews;
+  s.map = atlas; s.mapSize.set(1, 1); s.lampAtlasBlock = i; s.block = [x, y, 1536, 1152]; s.base = s.camera; s.updateMatrices = lampViews;
   s._viewportCount = 5; s._viewports = VIEWS.map(v => new THREE.Vector4(x + v[1], y + v[2], v[3], v[4]));
   s.cams = VIEWS.map(() => new THREE.PerspectiveCamera()); s.views = s._viewports.map(r => ({ m: new THREE.Matrix4(), r: r.toArray() })); // views: each one's matrix as last drawn and its texels (physics.js)
   scene.add(l, l.target); return l;
