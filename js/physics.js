@@ -8,7 +8,9 @@ import { renderer, camera, uTime, WY, inR } from './core.js';
 import { colliders, flats, loose, rings, doors, clear, out } from './build.js';
 import { ponds } from './water.js';
 import { lights } from './lights.js';
-import { sun, shown as skyShown, nearSun } from './sky.js';
+import { sun, nearSun } from './sky.js';
+
+import { looseRoot } from './shadows.js';
 
 const h = 1 / 60, G = 9.8;
 const pondAt = (x, z) => ponds.find(w => inR(x, z, w.rect.x, w.rect.y, w.rect.z, w.rect.w));
@@ -24,11 +26,7 @@ const kindOf = g => g.n > 1 ? 1 : g.float ? 0 : 3;
 const wakes = []; // [pond, x, z, size]: ripples the loose things leave this step, for player.js to hand to ripple()
 let ms = 0; // milliseconds the last frame's steps took
 
-// ---------- shadows: the shadow maps are drawn only when asked; a body that has moved a centimetre asks the lights that reach it ----------
-// A lamp asks with shadow.loose, not needsUpdate (the sun does ask with needsUpdate: no cache for its big map): such a map is redrawn from its cache, a copy (colour and depth) of the map with the
-// loose things left out, taken whenever the map is drawn in full. Where a loose thing was when the map was last drawn and where it is
-// now, the cache is copied back; then the loose things are drawn over it. The depth test keeps the nearest caster whatever the order,
-// and a loose thing that did not move draws what is already there, so this is the full redraw to the bit, at the loose things' cost.
+// Ask only the maps reached by a moving body; cache rendering lives in shadows.js.
 const _p = new THREE.Vector3();
 function reshade(x, y, z, r) {
   for (const l of lights) if (l.intensity > 0 && l.position.distanceTo(_p.set(x, y, z)) < l.distance + r) { l.shadow.loose = true; renderer.shadowMap.needsUpdate = true; }
@@ -36,68 +34,6 @@ function reshade(x, y, z, r) {
     if (_p.x > c.left - r && _p.x < c.right + r && _p.y > c.bottom - r && _p.y < c.top + r) { sun.shadow.loose = renderer.shadowMap.needsUpdate = true; } // the sun has no cache (128 MB): it is redrawn whole, but only inside the box round what moved (SM.render)
     const b = nearSun.box; if (b && _p.x > b[0] - r && _p.x < b[1] + r && _p.y > b[2] - r && _p.y < b[3] + r) nearSun.loose = renderer.shadowMap.needsUpdate = true; } // the near map the same way (sky.js)
 }
-const SM = renderer.shadowMap, drawShadows = SM.render, gl = renderer.getContext(), looseRoot = new THREE.Object3D(), atlas = lights[0].shadow.map, noClear = () => {};
-let cache = null; // the lamps' atlas without the loose things: each lamp's block copied when it is drawn in full
-const _s = new THREE.Sphere(), _sm = new THREE.Matrix4(), _f = new THREE.Frustum(), _m = new THREE.Matrix4(), _v = new THREE.Vector4(), _lo = new THREE.Vector3(), _hi = new THREE.Vector3(), _c = Array.from({ length: 8 }, () => new THREE.Vector4());
-function blit(a, b, [x0, y0, x1, y1]) { // texels [x0, x1) x [y0, y1) of render target a into b, colour and depth; three's record of the bindings left as its own copies leave it
-  const st = renderer.state, P = renderer.properties;
-  st.bindFramebuffer(gl.READ_FRAMEBUFFER, P.get(a).__webglFramebuffer); st.bindFramebuffer(gl.DRAW_FRAMEBUFFER, P.get(b).__webglFramebuffer);
-  for (const bit of [gl.COLOR_BUFFER_BIT, gl.DEPTH_BUFFER_BIT]) gl.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, bit, gl.NEAREST); // apart: one blit of both is ten times slower (ANGLE)
-  st.bindFramebuffer(gl.READ_FRAMEBUFFER, null); st.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-}
-function cover(o, s) { // the texels o can be drawn to in shadow s's map (its cameras as last drawn): a lamp's, per view (lights.js), else one box
-  if (!o.visible || o.count === 0) return null;
-  return s.views ? s.views.map(v => box(o, v.m, v.r)) : box(o, _sm.multiplyMatrices(s.camera.projectionMatrix, s.camera.matrixWorldInverse), [0, 0, s.mapSize.x, s.mapSize.y]); // mapSize: the near map is drawn into a corner of its target (sky.js)
-}
-const grow = (u, q) => { u[0] = Math.min(u[0], q[0]); u[1] = Math.min(u[1], q[1]); u[2] = Math.max(u[2], q[2]); u[3] = Math.max(u[3], q[3]); };
-function box(o, m, [X, Y, W, H]) { // o's bounding box under the view matrix m, projected, rounded out, in the viewport's texels
-  _m.copy(m); let lo, hi; // the corners of its geometry's box, or round an instanced mesh's sphere (in the world)
-  if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); _s.copy(o.boundingSphere).applyMatrix4(o.matrixWorld); lo = _lo.setScalar(-_s.radius).add(_s.center); hi = _hi.setScalar(_s.radius).add(_s.center); }
-  else { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); lo = g.boundingBox.min; hi = g.boundingBox.max; _m.multiply(o.matrixWorld); } // a door's leaf: its sphere is twice its size
-  for (let k = 0; k < 8; k++) _c[k].set(k & 1 ? hi.x : lo.x, k & 2 ? hi.y : lo.y, k & 4 ? hi.z : lo.z, 1).applyMatrix4(_m);
-  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, past = 0; const at = q => { x0 = Math.min(x0, q.x / q.w); x1 = Math.max(x1, q.x / q.w); y0 = Math.min(y0, q.y / q.w); y1 = Math.max(y1, q.y / q.w); };
-  for (let k = 0; k < 8; k++) { const a = _c[k], da = a.z + a.w; if (da >= 0) { at(a); if (a.z > a.w) past++; } // the box cut at the lamp's near plane (as the GPU cuts it), not
-    for (const b of [1, 2, 4]) if (!(k & b)) { const q = _c[k | b], db = q.z + q.w; if (da < 0 !== db < 0) at(_v.copy(a).lerp(q, da / (da - db))); } } // a corner behind the lamp taken as anywhere (a lamp just above a doorway: the whole map, every frame of its door's swing)
-  if (x0 > x1 || past === 8) return null; // wholly behind the lamp or past its reach (a door's copy 200 m above the portal room's lamps)
-  x0 = X + Math.max(0, Math.floor((x0 + 1) / 2 * W) - 1); y0 = Y + Math.max(0, Math.floor((y0 + 1) / 2 * H) - 1); x1 = X + Math.min(W, Math.ceil((x1 + 1) / 2 * W) + 1); y1 = Y + Math.min(H, Math.ceil((y1 + 1) / 2 * H) + 1);
-  return x0 < x1 && y0 < y1 ? [x0, y0, x1, y1] : null;
-}
-const pose = o => [o.visible, o.count, o.instanceMatrix?.version, ...o.matrixWorld.elements]; // what decides what o draws
-sun.shadow.record = () => new Map(looseRoot.children.map(o => [o, [pose(o), cover(o, sun.shadow)]])); // where each loose thing stood and drew, in the map just drawn (sky.js keeps the far map's)
-SM.render = function (ls, scene, cam) {
-  if (!SM.enabled || !SM.needsUpdate) return;
-  const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel(); // the blits rebind: put back what three was drawing to
-  const sunDraw = () => { if ((sun.shadow.needsUpdate || sun.shadow.loose) && ls.includes(sun)) { const s = sun.shadow, m = s.map, u = [1e9, 1e9, -1e9, -1e9]; // the sun, loose things and all: in full when asked, else
-    if (!s.needsUpdate && m && s.drawn) for (const o of looseRoot.children) { const [p0, r0] = s.drawn.get(o) || [], p = pose(o); if (!p0 || p.some((v, i) => v !== p0[i])) for (const q of [r0, cover(o, s)]) if (q) grow(u, q); }
-    else u.splice(0, 4, -1, 0, 0, 0); // only where what moved was and is (a drifting ring asks every step: the whole map was .3 ms at 1440p, the ring's box a fraction)
-    if (u[0] < u[2]) { const W = s.mapSize.x, H = s.mapSize.y, crop = u[0] >= 0; s.needsUpdate = true;
-      if (crop) { // the box alone: drawn and cleared within the scissor, and three culls by the box's frustum (its camera unchanged: narrowing it changed every texel's depth in its last bits)
-        m.scissor.set(u[0], u[1], u[2] - u[0], u[3] - u[1]); m.scissorTest = true; const x0 = u[0] / W * 2 - 1, x1 = u[2] / W * 2 - 1, y0 = u[1] / H * 2 - 1, y1 = u[3] / H * 2 - 1;
-        s.getFrustum = function () { _m.set(2 / (x1 - x0), 0, 0, -(x1 + x0) / (x1 - x0), 0, 2 / (y1 - y0), 0, -(y1 + y0) / (y1 - y0), 0, 0, 1, 0, 0, 0, 0, 1).multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse); return _f.setFromProjectionMatrix(_m); }; }
-      try { drawShadows.call(SM, [sun], scene, cam); } finally { m.scissorTest = false; delete s.getFrustum; }
-      SM.needsUpdate = true; s.drawn = s.record(); }
-    s.loose = s.needsUpdate = false; } };
-  sunDraw(); if ((nearSun.needsUpdate || nearSun.loose) && ls.includes(sun)) nearSun.draw(sunDraw); // the near map: the same draw, swapped in (sky.js)
-  const all = ls.filter(l => l !== sun && (l.shadow.needsUpdate || l.shadow.loose)), full = all.filter(l => l.shadow.needsUpdate || !l.shadow.cached), kids = looseRoot.children;
-  if (full.length) { // in full: everything but the loose things, kept
-    const shown = kids.map(m => m.visible); kids.forEach(m => m.visible = false);
-    for (const l of full) l.shadow.needsUpdate = true;
-    const sk = l => l.e?.zone.sky || 'day'; // each lamp under its own place's sky: a lamp ranked through a portal into a place under another sky drew its map with that place hidden (no shadows in the picture through)
-    // one lamp at a time, three's clear held to its block
-    for (const k of new Set(full.map(sk))) { const back = skyShown(k); try { for (const l of full.filter(l => sk(l) === k)) { atlas.scissor.set(...l.shadow.block); atlas.scissorTest = true; drawShadows.call(SM, [l], scene, cam); SM.needsUpdate = true; } } finally { atlas.scissorTest = false; back?.(); } }
-    kids.forEach((m, i) => m.visible = shown[i]);
-    if (!cache) { cache = new THREE.WebGLRenderTarget(atlas.width, atlas.height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); renderer.initRenderTarget(cache); }
-    for (const { shadow: s } of full) { const [x, y, w, h] = s.block; blit(atlas, cache, [x, y, x + w, y + h]); s.cached = true; }
-  }
-  for (const l of all) { const s = l.shadow, was = s.drawn; s.drawn = new Map(kids.map(o => [o, [pose(o), cover(o, s)]]));
-    if (!full.includes(l)) { const u = s.views.map(() => [1e9, 1e9, -1e9, -1e9]); // per view, one box round where what moved was and is: a blit costs more than its texels (ANGLE)
-      for (const [o, [p, r]] of s.drawn) { const [p0, r0] = was.get(o); if (p.some((v, i) => v !== p0[i])) for (const q of [r0, r]) if (q) q.forEach((b, v) => b && grow(u[v], b)); }
-      const go = u.filter(b => b[0] < b[2]); if (go.length) for (const b of go) blit(cache, atlas, b); else { s.loose = false; continue; } } // nothing that moved reaches this map, before or now: it is as it was (a lamp near a swinging door whose cone misses it)
-    s.needsUpdate = true; s.loose = false; }
-  const clear = renderer.clear; renderer.clear = noClear; // the loose things over the static depth just put back; outside the box they draw what is there
-  try { drawShadows.call(SM, ls, looseRoot, cam); } finally { renderer.clear = clear; renderer.setRenderTarget(target, face, level); }
-};
-
 // ---------- balls ----------
 const groups = loose.map(s => {
   const n = s.pos.length / 3, [x1, z1, x2, z2] = s.region, r = s.r, C = .5; // C: the cell size of the group's own list of solids

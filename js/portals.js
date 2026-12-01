@@ -1,3 +1,4 @@
+import { initializePortalShadows } from './shadow-pass.js';
 // What is seen through a portal (build.js portal()): drawn into the very buffers the scene pass and the AO pass draw into, so AO,
 // fog, shafts, bloom and grade treat the two sides as one picture and there is no frame to see.
 //
@@ -21,6 +22,7 @@ import { ends, side, across, live, keyOf, colliders } from './build.js';
 import { under } from './sky.js';
 import { ponds } from './water.js'; // its pool hooks run inside the far pictures
 import { groups } from './physics.js';
+import { lights as lamps } from './lights.js';
 import { through } from './seen.js';
 
 const LIM = { depth: 8, minpx: 6, fill: 1, cull: true, carry: true }, // levels at most (each costs what its far zone submits in its cone: 0.05 to 0.8 Mtri; past 8 the gallery loop's openings are 13 px across at 2560x1440); the narrow side in px under which an opening ends; the end fill's brightness (endFill)
@@ -134,9 +136,8 @@ function drawPocket(e, mat, cam, level) {
 // Carried from inside three's shadow pass (due, below): a lamp whose map is due is drawn from its own place first. Was: a due lamp was not carried, so on
 // a crossing into another sky (sky.js setSky: every lamp's map due) the hallway's lamps left the laundromat and the glasshouse for a frame (portals.mjs step)
 // Not along a link inside one place (the dev yard's pair): its lamps were carried into their own place. shortcut: one link a lamp, and none past the first level
-const lamps = [], _mi = new THREE.Matrix4();
+const _mi = new THREE.Matrix4();
 function carry(e, moved = []) {
-  if (!lamps.length) scene.traverse(o => o.isSpotLight && lamps.push(o));
   if (LIM.carry && !scene.overrideMaterial && e.zone !== e.to.zone) for (const l of lamps) { const q = l.position;
     if (!l.intensity || moved.includes(l) || side(e, q.x, q.z) <= 0 || q.distanceTo(e.p) > l.distance + e.w) continue;
     const u = l.userData.home ??= [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]; u[0].copy(l.matrixWorld); u[1].copy(l.target.matrixWorld); u[2].copy(l.shadow.matrix);
@@ -147,7 +148,8 @@ function carry(e, moved = []) {
 // (else at a crossing the hallway seen back through the door lost the light from the doors beside it, which the main draw had given it)
 const carryAt = (at, moved, skip) => { for (const f of ends) if (f !== skip && live(f) && side(f, at.x, at.z) > 0 && f.p.distanceTo(at) < 30) carry(f.to, moved); return moved; };
 // due: the carrying for the draw under way, run when its shadow maps are drawn (three reads the lamps for the picture right after, render() put their matrices first)
-let due = null; const sm = renderer.shadowMap, drawShadows = sm.render; sm.render = function (...a) { for (const m of shy) m.visible = true; drawShadows.apply(this, a); const f = due; due = null; f?.(); };
+let due = null;
+initializePortalShadows(() => { for (const m of shy) m.visible = true; }, () => { const f = due; due = null; f?.(); });
 // A leaf swung past its end's plane stands in whatever really lies behind that wall (the hallway's lido door stood among the cinema's seats): the main draw
 // leaves a door's meshes out for an eye behind its end's plane. Not its shadows (three lists what it draws before the shadow pass, which shows them again:
 // the leaf's shadow falls through the link), nor the far pictures (cut at the plane by clip), nor a two-faced opening (its other face is seen from there).
@@ -165,11 +167,18 @@ function pass(cam, level, lim, rt, out) {
     const v = cams[level]; v.projectionMatrix.copy(cam.projectionMatrix); v.projectionMatrixInverse.copy(cam.projectionMatrixInverse); v.near = cam.near; v.far = cam.far;
     v.matrixWorld.multiplyMatrices(e.M, cam.matrixWorld); v.matrixWorld.decompose(v.position, v.quaternion, v.scale); v.updateMatrixWorld(true); v.userData.mask = e.to.mask; v.userData.rect = r;
     const was = clip.clone(); clip.normal.copy(e.to.n); clip.constant = -e.to.n.dot(e.to.p) + 4e-3; // keep what lies in front of the far end, from the pocket's 4 mm on (at 1 mm, what crossed the plane lost a 3 mm band to both pictures: a strip of the far room down a swinging leaf)
-    deep = depthOf(e.to, v, r); const back = under(e.to.zone.sky || 'day', v, e.to, deep); // a far place under another sky: its sun, dome and shadow map for its picture and those inside it (sky.js), only what this opening shows
-    const vis = [...ponds.map(w => [w, w.seen]), ...groups.filter(g => g.seen).map(g => [g.mesh, g.seen])].map(([o, s]) => [o, o.visible, o.visible = o.visible || s.includes(e.to.zone.id)]); // the pools and loose things drawn from the far zone (player.js, physics.js show those of the eye's)
-    const lit = []; if (!level) due = () => carryAt(v.position, carry(e, lit), e.to); ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse); draw(scene, v); due = null; crop = null; ref = -1; home(lit); if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
-    pass(v, level + 1, r, rt, e.to);
-    clip.copy(was); back?.(); for (const [o, v] of vis) o.visible = v;
+    let back; const vis = [], lit = [];
+    try {
+      deep = depthOf(e.to, v, r); back = under(e.to.zone.sky || 'day', v, e.to, deep);
+      for (const [o, s] of [...ponds.map(w => [w, w.seen]), ...groups.filter(g => g.seen).map(g => [g.mesh, g.seen])]) {
+        vis.push([o, o.visible]); o.visible = o.visible || s.includes(e.to.zone.id);
+      }
+      if (!level) due = () => carryAt(v.position, carry(e, lit), e.to);
+      ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse);
+      try { draw(scene, v); } finally { due = null; crop = null; ref = -1; home(lit); }
+      if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
+      pass(v, level + 1, r, rt, e.to);
+    } finally { clip.copy(was); back?.(); for (const [o, visible] of vis) o.visible = visible; }
     scissor(rt, r); if (k < 1 && !scene.overrideMaterial) { dim.material.uniforms.uK.value = k; dim.material.stencilRef = level; draw(dimming, cam); } take.material.stencilRef = TAKEN | level; draw(taking, cam);
   }
 }

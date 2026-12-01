@@ -1,3 +1,4 @@
+import { drawShadowMaps, initializeSunCasters } from './shadow-pass.js';
 // The sun, the skies and switching between them.
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
@@ -149,7 +150,6 @@ function skyOfMesh(o) {
   return ownSky.get(o);
 }
 let skyNow; const own = {}; // own: each sky's meshes (skyOfMesh), as found at the last switch
-const rawShadows = renderer.shadowMap.render; // three's own (physics.js wraps it later with its caches, for the sun's one map)
 // Where sky k's shadow map is aimed for an eye at p: a place's own ground where one asks for it (build.js spots: the glasshouse, whose glazing bars
 // want 7 mm texels), else the sky's at/r. aimed: the spot the sun is aimed by now (null: the sky's own)
 const spotOf = (k, p) => p && spots.find(q => q[0] === k && inR(p.x, p.z, q[1], q[2], q[3], q[4])) || null; let aimed = null;
@@ -172,8 +172,8 @@ function setSky(k, p = camera.position, z = null) { // p: the eye it is for (a s
   const far = fars[fk(k, o)];
   if (far?.full && far.map && sh.map) { // crossing into the far sky: its map is drawn already (whole: from the plane an opening shows everything), and this side's becomes the far one (a swap, no redraw)
     [sh.map, far.map] = [far.map, sh.map]; [sh.drawn, far.drawn] = [far.drawn, sh.drawn]; _m.copy(sh.matrix); sh.matrix.copy(far.matrix); far.matrix.copy(_m); delete fars[fk(k, o)]; fars[fk(old, was)] = Object.assign(far, { k: old, o: was, rect: [0, 0, FULL.x, FULL.y] });
-    sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sh.updateMatrices(sun); // its camera as it drew that map (physics.js boxes the loose things by it)
-    sh.loose = renderer.shadowMap.needsUpdate = true; // the loose things that moved since it was drawn (physics.js, by its record)
+    sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); sh.updateMatrices(sun); // its camera as it drew that map (shadows.js boxes the loose things by it)
+    sh.loose = renderer.shadowMap.needsUpdate = true; // the loose things that moved since it was drawn (shadows.js, by its record)
   } else { if (far) drop(far); sh.needsUpdate = renderer.shadowMap.needsUpdate = true; } // sky k's far map, not whole, is drawn again when next needed
   for (const q of Object.values(skies)) for (const o of q.show) o.visible = false;
   for (const o of s.show) o.visible = true;
@@ -204,14 +204,15 @@ const seals = {}, sealsOf = k => seals[k] ||= ends.filter(e => (e.zone?.sky || '
   q.matrixWorld.compose(_c.copy(e.p).addScaledVector(e.n, -.17).setY(e.p.y + e.h / 2), _sq.setFromAxisAngle(_up, e.ry), _c2.set(e.w + .1, e.h + .1, .3)); return q; }); // world matrix by hand: the far draw runs with the scene's world update off
 const sealGeo = new THREE.BoxGeometry(1, 1, 1), sealMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide });
 const _sq = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _c2 = new THREE.Vector3();
-const sunShadows = function (ls, sc, cam) { const q = sc === scene && ls.includes(sun) ? sealsOf(cur) : []; if (q.length) sc.add(...q); try { rawShadows.call(this, ls, sc, cam); } finally { if (q.length) sc.remove(...q); } };
-renderer.shadowMap.render = sunShadows; // physics.js wraps this one
+sun.shadow.sunSeals = true;
+initializeSunCasters(() => sealsOf(cur));
 let cur, depth = 0; const back = []; // cur: the sky put now; back: each nesting level's way back
 // three draws a shadow map only inside a render() (its programs need the render state): the far one is drawn by the one empty mesh of a scene of its own, as it is drawn
 const kick = new THREE.Scene(), km = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
-km.frustumCulled = false; kick.add(km); km.onBeforeRender = () => { const m = camera.layers.mask; camera.layers.enableAll(); // three culls casters by the viewing camera's layers (build.js wraps its
-  renderer.shadowMap.needsUpdate = true; // three's pass over the stand-ins (below) cleared it
-  try { sunShadows.call(renderer.shadowMap, [sun], scene, camera); } finally { camera.layers.mask = m; } };                  // usual draw for this; this one is three's own)
+km.frustumCulled = false; kick.add(km); km.onBeforeRender = () => {
+  renderer.shadowMap.needsUpdate = true; // the stand-in pass cleared it
+  drawShadowMaps([sun], scene, camera); // raw traversal, inside the stand-in render state
+};
 // Stand-ins for the scene's lights in that scene, the same kinds and counts (three passes over them: their shadows neither auto nor asked), so
 // the far map's casters key to the depth programs the near map's draw compiled at load; with no lights they keyed apart and compiled on first sight
 const stand = new Map(), standIn = () => { scene.traverse(o => { if (!o.isLight || stand.has(o)) return; const p = new o.constructor(); p.castShadow = o.castShadow; p.map = o.map ?? null;
@@ -219,7 +220,7 @@ const stand = new Map(), standIn = () => { scene.traverse(o => { if (!o.isLight 
   if (o.isSpotLight) p.shadow.lampAtlasBlock = o.shadow.lampAtlasBlock;
   stand.set(o, p); kick.add(p); });
   for (const [o, p] of stand) { let v = !!o.parent; for (let q = o; q && v; q = q.parent) v = q.visible; p.visible = v; } };
-function shown(k) { // what sky k shows visible, what the one put now shows hidden (also for a lamp's shadow map under its place's sky, physics.js); returns the way back
+function shown(k) { // what sky k shows visible, what the one put now shows hidden (also for a lamp's shadow map under its place's sky, shadows.js); returns the way back
   if (!k || k === cur || !skies[k]) return null;
   const off = seeThrough.off ? new Set(seeThrough) : null, vis = [], swap = (o, v) => { if (o.visible !== v && !(v && off?.has(o))) { vis.push(o); o.visible = v; } }; // off: the AO pass hides these (post.js); a far picture in it keeps them hidden (sky k's clouds and grass took AO: dark grain on the sky seen through)
   for (const q of Object.values(skies)) for (const o of q.show) swap(o, false);
@@ -231,20 +232,26 @@ function under(k, v) { // v: the eye taken through (its spot)
   if (!k || k === cur || !skies[k]) return null;
   cloud(k); const s = sun.shadow, SM = renderer.shadowMap, b = back[depth] ||= { m: new THREE.Matrix4() };
   Object.assign(b, { k: cur, o: aimed, i: sun.intensity, l: sun.userData.light, map: s.map, nu: s.needsUpdate, up: SM.needsUpdate, unshow: shown(k) }); (b.size ||= new THREE.Vector2()).copy(s.mapSize); b.m.copy(s.matrix); depth++;
-  if (cur === skyNow) { near.map = s.map; near.matrix.copy(s.matrix); near.o = aimed; }
-  const o = k === skyNow ? near.o : spotOf(k, v?.position); aim(k, o); cur = k; sun.intensity = skies[k].light * (b.l ? b.i / b.l : 1); sun.userData.light = skies[k].light; sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
-  if (k === skyNow) { s.map = near.map; s.matrix.copy(near.matrix); s.mapSize.copy(FULL); } // back to this side's, inside a far picture
-  else { const far = farOf(k, o); far.t = performance.now();
-    if (!far.map) { // drawn once, whole (aim() put the camera on the whole map)
-      s.mapSize.copy(FULL); s.map = null; s.needsUpdate = SM.needsUpdate = true; // three makes it
-      const ac = renderer.autoClear, cp = renderer.clippingPlanes; renderer.autoClear = false; renderer.clippingPlanes = []; // three's own shadow pass turns clipping off; this draw is not in it: the portal's clip plane (core.js), taken in the eye's space, cut every caster away
-      standIn(); try { renderer.render(kick, camera); } finally { renderer.autoClear = ac; renderer.clippingPlanes = cp; }
-      Object.assign(far, { map: s.map, rect: [0, 0, FULL.x, FULL.y], full: true, drawn: s.record?.() }); far.matrix.copy(s.matrix); draws++; }
-    s.map = far.map; s.matrix.copy(far.matrix); s.mapSize.set(...farSize(far)); }
-  s.needsUpdate = false; SM.needsUpdate = false; // nothing is drawn into a shadow map under another sky than this side's
-  b.at = { ...sunNear.at }; Object.assign(sunNear.at, k === skyNow ? N.at : OFF); // shortcut: a place under another sky seen through a portal has its far map alone (no near map of its own; fine at the distance it is seen from); give it one if one is ever looked at from close by
-  return () => { Object.assign(sunNear.at, b.at); depth--; b.unshow?.(); cur = b.k; aim(b.k, b.o); sun.intensity = b.i; sun.userData.light = b.l; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); s.updateMatrices(sun); // its camera back on this sun (a far draw left it on that one: physics.js reshade asked nothing for a ball rolling in the field)
+  b.at = { ...sunNear.at };
+  const restore = () => { Object.assign(sunNear.at, b.at); depth--; b.unshow?.(); cur = b.k; aim(b.k, b.o); sun.intensity = b.i; sun.userData.light = b.l; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); s.updateMatrices(sun); // its camera back on this sun (a far draw left it on that one: physics.js reshade asked nothing for a ball rolling in the field)
     s.map = b.map; s.matrix.copy(b.m); s.mapSize.copy(b.size); s.needsUpdate = b.nu; SM.needsUpdate = b.up; };
+  try {
+    if (cur === skyNow) { near.map = s.map; near.matrix.copy(s.matrix); near.o = aimed; }
+    const o = k === skyNow ? near.o : spotOf(k, v?.position); aim(k, o); cur = k; sun.intensity = skies[k].light * (b.l ? b.i / b.l : 1); sun.userData.light = skies[k].light; sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
+    if (k === skyNow) { s.map = near.map; s.matrix.copy(near.matrix); s.mapSize.copy(FULL); } // back to this side's, inside a far picture
+    else { const far = farOf(k, o); far.t = performance.now();
+      if (!far.map) { // drawn once, whole (aim() put the camera on the whole map)
+        s.mapSize.copy(FULL); s.map = null; s.needsUpdate = SM.needsUpdate = true; // three makes it
+        const ac = renderer.autoClear, cp = renderer.clippingPlanes; renderer.autoClear = false; renderer.clippingPlanes = []; // three's own shadow pass turns clipping off; this draw is not in it: the portal's clip plane (core.js), taken in the eye's space, cut every caster away
+        try { standIn(); renderer.render(kick, camera); }
+        catch (error) { s.map?.dispose(); throw error; }
+        finally { renderer.autoClear = ac; renderer.clippingPlanes = cp; }
+        Object.assign(far, { map: s.map, rect: [0, 0, FULL.x, FULL.y], full: true, drawn: s.record?.() }); far.matrix.copy(s.matrix); draws++; }
+      s.map = far.map; s.matrix.copy(far.matrix); s.mapSize.set(...farSize(far)); }
+    s.needsUpdate = false; SM.needsUpdate = false; // nothing is drawn into a shadow map under another sky than this side's
+    Object.assign(sunNear.at, k === skyNow ? N.at : OFF); // shortcut: a place under another sky seen through a portal has its far map alone (no near map of its own; fine at the distance it is seen from); give it one if one is ever looked at from close by
+    return restore;
+  } catch (error) { restore(); throw error; }
 }
 setInterval(() => { for (const far of Object.values(fars)) if (far.map && !depth && performance.now() - far.t > FREE) drop(far); }, 250); // the far map, unused a while (its opening out of sight), let go
 setSky('day');
@@ -253,8 +260,13 @@ setSky('day');
 // at any height of sun), the sky's own map past it. The sky's camera with its sides drawn in: the same direction and depth range, so its uv is the far map's
 // scaled and shifted (sunNear.at) and the contact rule's depths hold. Snapped to its texels; moved and drawn again when the feet are 2 m from its middle,
 // on a change of sky or aim (follow), and inside the box round a loose thing that moved (physics.js, as for the far map). Only the live sky's (under() turns it off).
-const OFF = { ...sunNear.at }, _n = new THREE.Vector3(), N = { map: sunNear.map, mapSize: new THREE.Vector2(sunNear.map.width, sunNear.map.height), matrix: new THREE.Matrix4(),
-  drawn: null, needsUpdate: false, loose: false, box: null, key: null, inv: new THREE.Matrix4(), at: { ...OFF }, next: null };
+const nearLight = new THREE.DirectionalLight(); // never added to the scene: light counts/program keys stay unchanged
+nearLight.matrixWorld = sun.matrixWorld; nearLight.target = sun.target; nearLight.castShadow = true;
+const OFF = { ...sunNear.at }, _n = new THREE.Vector3(), N = nearLight.shadow;
+N.copy(sun.shadow); // distinct camera identity, projection uploads and coverage record
+Object.assign(N, { sunSeals: true, autoUpdate: false, map: sunNear.map, drawn: null, needsUpdate: false, loose: false, box: null, key: null,
+  inv: new THREE.Matrix4(), at: { ...OFF }, next: null });
+N.mapSize.set(sunNear.map.width, sunNear.map.height);
 N.follow = (x, y, z) => { // once a frame, the feet
   const s = sun.shadow, key = sun.intensity > 0 && skyNow + spots.indexOf(aimed);
   if (key !== N.key) { N.key = key; N.box = N.c = null; Object.assign(sunNear.at, N.at = { ...OFF }); if (!key) return; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); s.updateMatrices(sun); N.inv.copy(s.camera.matrixWorldInverse); N.camera.copy(s.camera); }
@@ -272,14 +284,12 @@ N.follow = (x, y, z) => { // once a frame, the feet
   N.needsUpdate = renderer.shadowMap.needsUpdate = true;
 };
 N.reset = () => { N.key = null; };
-const NF = ['map', 'drawn', 'needsUpdate', 'loose', 'camera']; N.camera = sun.shadow.camera.clone(); // its own camera: three uploads a program's projection only on a change of camera, so the far map's, drawn just before in the same pass with the same camera, stayed on
-N.draw = f => { // f: physics.js's draw of the sun's map, run on the near one (swapped into sun.shadow and back)
+N.draw = draw => {
   if (cur !== skyNow || !N.box) return;
-  const s = sun.shadow, full = N.needsUpdate, swap = () => { for (const k of NF) [s[k], N[k]] = [N[k], s[k]]; _m.copy(s.matrix); s.matrix.copy(N.matrix); N.matrix.copy(_m); _sz.copy(s.mapSize); s.mapSize.copy(N.mapSize); N.mapSize.copy(_sz); };
-  swap(); try { f(); } finally { swap(); }
-  if (full && N.next) { Object.assign(sunNear.at, Object.assign(N.at, N.next)); N.next = null; } // its uv where the map is drawn, not before
+  const full = N.needsUpdate;
+  draw(nearLight);
+  if (full && N.next) { Object.assign(sunNear.at, Object.assign(N.at, N.next)); N.next = null; } // publish only after the map is drawn
 };
-const _sz = new THREE.Vector2();
 const farSun = k => { const m = k === cur ? null : k === skyNow ? near : Object.values(fars).find(q => q.k === k && q.map) || null; return m && { map: m.map, matrix: m.matrix, dir: _d.set(...skies[k].dir).normalize() }; }, _d = new THREE.Vector3(); // sky k's sun and shadow map if not the one put now (post.js: shafts past an opening onto another sky; this side's, from inside dev.under)
 const farMap = () => ({ maps: Object.values(fars).filter(q => q.map).map(q => ({ k: q.k, rect: q.rect, size: farSize(q), MB: farSize(q)[0] * farSize(q)[1] * 8 / 2 ** 20 })), draws }); // tools: the far skies' maps now
 export { sky, dome, sun, skies, skyNow, setSky, under, shown, farSun, farMap, N as nearSun };

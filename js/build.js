@@ -1,3 +1,4 @@
+import { enableShadowLayers } from './shadow-pass.js';
 // The level builder: shapes go into one list per material and are merged into one mesh each at the end (merge(), run by level.js).
 // The registries here are how places hand things to the rest of the game without knowing about each other.
 import * as THREE from 'three';
@@ -232,8 +233,7 @@ function merge() { // once every place is built (level.js)
   camera.layers.enableAll(); // until the first frame sets it: everything compiles and bakes as before
   // three culls shadow casters by the viewing camera's layers, not the shadow camera's: a map redrawn while you stand in one zone
   // would lack every wall that zone cannot see, and its light would pour through them once you walk round (the backrooms' sun wedge).
-  const sm = renderer.shadowMap, drawShadows = sm.render;
-  sm.render = (lights, s, cam) => { const m = cam.layers.mask; cam.layers.enableAll(); drawShadows.call(sm, lights, s, cam); cam.layers.mask = m; };
+  enableShadowLayers();
   for (const e of new Set(ends.flatMap(e => [e, e.to]))) { const f = e.p.clone().addScaledVector(e.n, .3); e.zone = zoneAt(f.x, f.z); e.mask = maskAt(f.x, f.z); e.bit = bits.has(e.zone?.id) ? 1 << bits.get(e.zone.id) : 1; }
   console.assert(ends.every(e => e.zone && e.w === e.to.w && e.h === e.to.h), 'a portal end outside every zone, or its two ends of different sizes');
   scene.onBeforeRender = (r, s, cam) => {
