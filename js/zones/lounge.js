@@ -56,14 +56,21 @@ const hash = k => { const v = Math.sin(k * 127.1 + 311.7) * 43758.5; return v - 
 // a round-cornered loop at height y, half sizes a, b, corner radius r (cushion piping)
 const loop = (a, b, r, y) => { const p = []; for (const [cx, cz, a0] of [[a - r, b - r, 0], [-(a - r), b - r, PI / 2], [-(a - r), -(b - r), PI], [a - r, -(b - r), 1.5 * PI]])
   for (let i = 0; i <= 4; i++) { const t = a0 + i / 4 * PI / 2; p.push([cx + r * Math.cos(t), y, cz + r * Math.sin(t)]); } return p; };
-// an upholstered cushion w x h x d about its middle: rounded, its faces crowned (the filling), seams piped all round both faces
+// an upholstered cushion w x h x d about its middle: rounded, its faces crowned (the filling), seams piped all round both faces (cached per size)
+const cushCache = new Map();
 function cushion(m, w, h, d, k = .018, pipe = true) {
-  const r = Math.min(.045, h * .45), g = smooth(RB(w, h, d, r, 4)), p = g.attributes.position, seed = hash(w * 7 + d * 13);
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), zz = p.getZ(i), f = Math.max(0, 1 - (2 * x / w) ** 2) * Math.max(0, 1 - (2 * zz / d) ** 2);
-    p.setY(i, y + Math.sign(y) * k * Math.pow(f, .7) * Math.min(1, Math.abs(y) / (h / 2)) + .002 * Math.sin(x * 31 + seed * 6) * Math.sin(zz * 27) * f); }
-  g.computeVertexNormals();
-  const parts = [[m, g]];
-  if (pipe) for (const s of [-1, 1]) parts.push([Vp, uvs(tube(loop(w / 2 - r * .28, d / 2 - r * .28, r * .8, s * (h / 2 - r * .28)), .0048, 48, 6, true))]);
+  const key = `${w.toFixed(4)},${h.toFixed(4)},${d.toFixed(4)},${k},${pipe}`;
+  let base = cushCache.get(key);
+  if (!base) {
+    const r = Math.min(.045, h * .45), g = smooth(RB(w, h, d, r, 4)), p = g.attributes.position, seed = hash(w * 7 + d * 13);
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), zz = p.getZ(i), f = Math.max(0, 1 - (2 * x / w) ** 2) * Math.max(0, 1 - (2 * zz / d) ** 2);
+      p.setY(i, y + Math.sign(y) * k * Math.pow(f, .7) * Math.min(1, Math.abs(y) / (h / 2)) + .002 * Math.sin(x * 31 + seed * 6) * Math.sin(zz * 27) * f); }
+    g.computeVertexNormals();
+    const pipes = pipe ? [-1, 1].map(s => uvs(tube(loop(w / 2 - r * .28, d / 2 - r * .28, r * .8, s * (h / 2 - r * .28)), .0048, 48, 6, true))) : [];
+    cushCache.set(key, base = [g, pipes]);
+  }
+  const parts = [[m, base[0].clone()]];
+  for (const pg of base[1]) parts.push([Vp, pg.clone()]);
   return parts;
 }
 const place = (parts, x, y, zc, ry = 0, rx = 0, rz = 0) => { for (const [m, g] of parts) add(m, at(g.clone().rotateX(rx).rotateZ(rz), x, y, zc, ry)); };
@@ -267,3 +274,4 @@ varying vec3 vW, vN; uniform float t; uniform vec3 uD;
   for (const [x, zc] of [[21.08, 6.9], [21.12, 7.12], [21.06, 9.6]]) add(G(0xd8c8a8), at(lathe([[0, 0], [.036, 0], [.038, .09], [.034, .09], [.032, .006], [0, .006]], 32), x, T, zc));
   add(Brs, at(lathe([[0, 0], [.08, 0], [.095, .16], [.1, .17], [.09, .17], [.085, .03], [0, .03]], 40), 21.5, T, 9.0));
 }
+for (const [g, ps] of cushCache.values()) { g.dispose(); ps.forEach(p => p.dispose()); } cushCache.clear();

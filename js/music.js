@@ -31,9 +31,11 @@ function voice(k, dest, m, t, o) {
   if (pan) { out = ac.createStereoPanner(); out.pan.value = pan; out.connect(dest); n++; }
   if (cut) { const b = ac.createBiquadFilter(); b.frequency.setValueAtTime(f * cut[0], t); b.frequency.setTargetAtTime(f * cut[1], t, cut[2]); b.connect(out); out = b; n++; }
   let mg; if (fm) { const mo = ac.createOscillator(); mg = ac.createGain(); mo.frequency.value = f * fm[0]; mg.gain.setValueAtTime(f * fm[1], t); mg.gain.setTargetAtTime(f * fm[1] * .12, t, fm[2]);
-    mo.connect(mg); mo.start(t); mo.stop(t + a + h + rel * 6); n += 2; }
+    mo.connect(mg); mo.onended = () => { mo.disconnect(); mg.disconnect(); }; mo.start(t); mo.stop(t + a + h + rel * 6); n += 2; }
   for (const [r, v, d = 1, ty = type] of parts) {
-    const os = ac.createOscillator(), g = ac.createGain(), e = t + a + (h + rel * 6) * d; os.type = ty; os.frequency.value = f * r; if (wow) wow.connect(os.detune);
+    const os = ac.createOscillator(), g = ac.createGain(), e = t + a + (h + rel * 6) * d; os.type = ty; os.frequency.value = f * r;
+    if (wow) { wow.connect(os.detune); os.onended = () => { try { wow.disconnect(os.detune); } catch {} os.disconnect(); g.disconnect(); }; }
+    else os.onended = () => { os.disconnect(); g.disconnect(); };
     if (mg && r === parts[0][0]) mg.connect(os.frequency);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * v, t + a); g.gain.setTargetAtTime(0, t + a + h * d, rel * d);
     os.connect(g).connect(out); os.start(t); os.stop(e); n += 2; end = Math.max(end, e);

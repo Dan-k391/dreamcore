@@ -2,7 +2,7 @@
 // Materials: js/tex/wood.js. Convention, the yard and the inventory: docs/props.md.
 import * as THREE from 'three';
 import { M } from '../mat.js';
-import { add, put, solidAt, round, RoundedBoxGeometry } from '../build.js';
+import { add, put, solidAt, round, onMerged, RoundedBoxGeometry } from '../build.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -59,6 +59,7 @@ const lathe = (prof, seg = 64) => new THREE.LatheGeometry(prof.map(([r, y]) => n
 // ends (legs, seat rail, raked back upright and arm in one casting, a window under the arm). 1.8 m, seat at 0.465 m.
 const BACK = Math.atan(.217); // the back upright's rake: 12 degrees
 let benchEnd = null;
+onMerged(() => { benchEnd?.dispose(); benchEnd = null; });
 function parkBench(z, x, y, zc, ry = 0, o = {}) {
   const R = rng(seed(x, zc)), W = M(z, 'benchWood'), C = M(z, 'castIron', { color: o.iron ?? 0x1f2c25, roughness: .62 }), S = M(z, 'galvanised');
   const L = o.length ?? 1.8, xi = L / 2 - .034, Ls = 2 * xi - .004, P = g => put(g, x, y, zc, ry);
@@ -118,32 +119,39 @@ function mallBench(z, x, y, zc, ry = 0, o = {}) {
 // ---- a palm frond: a curved, tapering rachis (bare petiole for its first 30%), then folded leaflets in sub-opposite pairs, longest
 // at mid-length, held up in a shallow V, drooping under their own weight. Adds to the leaf material; ~1.8k triangles at full size.
 // base: Vector3, az: compass of its plane, el: elevation at the base, bend: how far it arches over (rad), len: m, R: random.
+const _hz = V(), _h = V(), _p = V(), _sd = V(), _T = V(), _Sd = V(), _N = V(), _Pp = V(), _D = V(), _Wv = V(), _Nl = V(), _c = V(), _wv = V(), _nl = V();
 function frond(Lf, P, base, az, el, bend, len, R, o = {}) {
-  const sc = o.scale ?? 1, nPt = 22, hz = V(Math.sin(az), 0, Math.cos(az)), twist = (R() - .5) * .3, pts = [];
-  let p = base.clone();
-  for (let i = 0; i < nPt; i++) { pts.push(p.clone()); const s = i / (nPt - 1), th = el - bend * Math.pow(s, 1.4), h = hz.clone().applyAxisAngle(UP, twist * s);
-    p.addScaledVector(h, Math.cos(th) * len / (nPt - 1)).addScaledVector(UP, Math.sin(th) * len / (nPt - 1)); }
-  const midV = (Math.floor(R() * 12) + .5) / 24, side = V().crossVectors(hz, UP).normalize();
-  add(Lf, P(sweep(pts, i => { const s = i / (nPt - 1), w = sc * lerp(.05, .006, Math.pow(s, .6)) * (1 + (o.flare ?? 1.6) * (1 - ss(0, .12, s))); return ellipse(w / 2, w * .32, 7); }, side,
+  const sc = o.scale ?? 1, nPt = 22, twist = (R() - .5) * .3, pts = [];
+  _hz.set(Math.sin(az), 0, Math.cos(az)); _p.copy(base);
+  for (let i = 0; i < nPt; i++) { pts.push(_p.clone()); const s = i / (nPt - 1), th = el - bend * Math.pow(s, 1.4); _h.copy(_hz).applyAxisAngle(UP, twist * s);
+    _p.addScaledVector(_h, Math.cos(th) * len / (nPt - 1)).addScaledVector(UP, Math.sin(th) * len / (nPt - 1)); }
+  const midV = (Math.floor(R() * 12) + .5) / 24; _sd.crossVectors(_hz, UP).normalize();
+  add(Lf, P(sweep(pts, i => { const s = i / (nPt - 1), w = sc * lerp(.05, .006, Math.pow(s, .6)) * (1 + (o.flare ?? 1.6) * (1 - ss(0, .12, s))); return ellipse(w / 2, w * .32, 7); }, _sd,
     { uvf: (i, L, f) => [L, midV + f * .002] })), true); // the rachis takes the colour of a leaflet's midrib
-  const fr = i => { const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, nPt - 1)], T = b.clone().sub(a).normalize(), s2 = V().crossVectors(T, UP).normalize(); return [pts[i], T, s2, V().crossVectors(s2, T)]; };
   const pos = [], uv = [], idx = [], s0 = o.bare ?? .3, step = (o.pitch ?? .042) / len, e = o.vee ?? .5, age = o.age ?? .5, nk = 6;
   for (let s = s0, side2 = 1; s < .985; s += step / 2, side2 = -side2) {
-    const fi = s * (nPt - 1), i0 = Math.floor(fi), [Pa, T, Sd, N] = fr(i0), Pp = Pa.clone().lerp(pts[Math.min(i0 + 1, nPt - 1)], fi - i0);
+    const fi = s * (nPt - 1), i0 = Math.floor(fi), iPrev = i0 > 0 ? i0 - 1 : 0, iNext = i0 + 1 < nPt ? i0 + 1 : nPt - 1;
+    _T.subVectors(pts[iNext], pts[iPrev]).normalize(); _Sd.crossVectors(_T, UP).normalize(); _N.crossVectors(_Sd, _T);
+    _Pp.copy(pts[i0]).lerp(pts[iNext], fi - i0);
     const q = (s - s0) / (1 - s0), ll = sc * (.14 + .46 * Math.sin(Math.PI * Math.pow(q, .65))) * (.85 + .3 * R()), W = sc * .034 * (.8 + .4 * R());
     const A = lerp(o.fwd0 ?? .95, o.fwd1 ?? .5, q) + (R() - .5) * .2, ee = e + (R() - .5) * .25, dr = ll * (o.droop ?? .3) * (.7 + .6 * R());
-    const D = T.clone().multiplyScalar(Math.cos(A)).addScaledVector(Sd, side2 * Math.sin(A)).multiplyScalar(Math.cos(ee)).addScaledVector(N, Math.sin(ee)).normalize();
-    const Wv = V().crossVectors(D, N).normalize(), Nl = V().crossVectors(Wv, D).normalize(); if (Nl.dot(N) < 0) Nl.negate();
+    _D.copy(_T).multiplyScalar(Math.cos(A)).addScaledVector(_Sd, side2 * Math.sin(A)).multiplyScalar(Math.cos(ee)).addScaledVector(_N, Math.sin(ee)).normalize();
+    _Wv.crossVectors(_D, _N).normalize(); _Nl.crossVectors(_Wv, _D).normalize(); if (_Nl.dot(_N) < 0) _Nl.negate();
     // which leaflet of the palmLeaf set: rows 0-3 yellower (old fronds, the young tips of a frond), 8-11 deep green; rows 3, 7, 11
     // dry toward the tip, so a dry one is placed with its tip at u .985 of the set (wood.js)
     const dryTip = ll < .43 && R() < .02 + .5 * age * age, gs = .55 * age + .45 * q + .3 * (R() - .5), grp = gs > .7 ? 0 : gs > .38 ? 1 : 2;
     const li = grp * 4 + (dryTip ? 3 : Math.floor(R() * 3)), ou = dryTip ? .4925 - ll + 2 : R() * 4, b0 = pos.length / 3;
     const fold = .48 + .2 * R(), tw = (R() - .5) * 1.1, curl = (R() - .5) * .25 * ll; // folded along the midrib, twisting and swept a little sideways
+    const v0 = (li + .01) / 24, v1 = (li + .5) / 24, v2 = (li + .99) / 24;
     for (let k = 0; k <= nk; k++) {
-      const t = k / nk, hw = W / 2 * Math.min(1, .45 + 3.7 * t) * Math.pow(1 - t, .55), c = Pp.clone().addScaledVector(D, ll * t).addScaledVector(UP, -dr * t * t).addScaledVector(Wv, curl * t * t);
-      const wv = Wv.clone().applyAxisAngle(D, tw * t), nl = Nl.clone().applyAxisAngle(D, tw * t), fk = fold * (1 - .4 * t);
-      for (const a of [-1, 0, 1]) { const q2 = c.clone().addScaledVector(wv, a * hw * Math.cos(fk)).addScaledVector(nl, Math.abs(a) * hw * Math.sin(fk));
-        pos.push(q2.x, q2.y, q2.z); uv.push(ll * t + ou, (li + .01 + .49 * (a + 1)) / 24); }
+      const t = k / nk, hw = W / 2 * Math.min(1, .45 + 3.7 * t) * Math.pow(1 - t, .55);
+      _c.copy(_Pp).addScaledVector(_D, ll * t).addScaledVector(UP, -dr * t * t).addScaledVector(_Wv, curl * t * t);
+      _wv.copy(_Wv).applyAxisAngle(_D, tw * t); _nl.copy(_Nl).applyAxisAngle(_D, tw * t);
+      const fk = fold * (1 - .4 * t), cw = hw * Math.cos(fk), sn = hw * Math.sin(fk), u0 = ll * t + ou;
+      pos.push(_c.x - _wv.x * cw + _nl.x * sn, _c.y - _wv.y * cw + _nl.y * sn, _c.z - _wv.z * cw + _nl.z * sn,
+        _c.x, _c.y, _c.z,
+        _c.x + _wv.x * cw + _nl.x * sn, _c.y + _wv.y * cw + _nl.y * sn, _c.z + _wv.z * cw + _nl.z * sn);
+      uv.push(u0, v0, u0, v1, u0, v2);
     }
     for (let k = 0; k < nk; k++) for (let a = 0; a < 2; a++) { const v = b0 + k * 3 + a; idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4); }
   }

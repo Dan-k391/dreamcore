@@ -1,6 +1,7 @@
 // The metro platform after the last train: one side platform beside one track in a trench, under a shallow vault, both tunnel
 // mouths going to black. Far from everything (x 692..748, z -605..-593); reached later through the entry doorway in the back wall.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dry, zones, defZone } from '../core.js';
 import { M, P } from '../mat.js';
 import { add, block, box, solid, round, flats, slab, lit, put, portal, via, doors, RoundedBoxGeometry } from '../build.js';
@@ -38,10 +39,12 @@ defZone('mT', { music: 'metro', ...dry, amb: { hum: .4, vent: .4, ventF: 220, ru
   block(Ln, X0, -.001, -598.86, XP - .002, .0015, -598.76); // the painted line behind the strip, 1.5 mm thick, stopping short of the platform's end face
   for (let x = X0 + 1; x < XP; x += 1) for (const [a, b] of [[-599.25, -598.86], [-598.76, ZW]]) block(Br, x - .002, -.002, a, x + .002, .0015, b); // brass divider strips 1.5 mm proud of the terrazzo, broken where the line crosses
   box(B, 692, YB - .2, ZF, 748, YB, ZE); box(B, XP, YB - .2, ZE, X1, YB, ZW);
-  { // tactile blister tiles: 400 mm square, 6 x 6 flat-topped domes 5 mm proud
-    const d = new THREE.LatheGeometry([[.0125, 0], [.0118, .0028], [.008, .0048], [0, .0052]].map(([a, b]) => new THREE.Vector2(a, b)), 8), gs = [];
-    for (let x = X0; x < XP - .2; x += .4) { A(Y, rb(.396, .004, .396, .0015, 1).translate(x + .2, -.002, -599.45)); for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) gs.push(d.clone().translate(x + .0333 + i * .0667, 0, -599.65 + .0333 + j * .0667)); }
-    gs.forEach(g => A(Y, g));
+  { // tactile blister tiles: 400 mm square, 6 x 6 flat-topped domes 5 mm proud (merged once per tile, cloned along platform)
+    const d = new THREE.LatheGeometry([[.0125, 0], [.0118, .0028], [.008, .0048], [0, .0052]].map(([a, b]) => new THREE.Vector2(a, b)), 8), domes = [];
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) domes.push(d.clone().translate(.0333 + i * .0667, 0, -599.65 + .0333 + j * .0667));
+    const tile = mergeGeometries(domes); tile.userData.noFloor = true; d.dispose(); domes.forEach(g => g.dispose());
+    for (let x = X0; x < XP - .2; x += .4) { A(Y, rb(.396, .004, .396, .0015, 1).translate(x + .2, -.002, -599.45)); const g = tile.clone().translate(x, 0, 0); g.userData.noFloor = true; A(Y, g); }
+    tile.dispose();
   }
   // floors that are not at 0: the trench and tunnels (sleepers stand 12 cm proud of the bed), the bay
   flats.push([692, ZF, 748, ZE, (x, zz) => Math.abs(zz - ZT) < 1.2 && ((x - 692.17) / .65 % 1 + 1) % 1 < .4 ? YB + .12 : YB], [XP, ZE, X1, ZW, () => YB]);

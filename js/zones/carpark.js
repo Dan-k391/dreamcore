@@ -2,14 +2,14 @@
 import * as THREE from 'three';
 import { dry, zones, defZone } from '../core.js';
 import { M, P, neon } from '../mat.js';
-import { add, put, block, box, solid, round, lit, portal, RoundedBoxGeometry } from '../build.js';
+import { add, put, block, box, solid, round, lit, portal, onMerged, RoundedBoxGeometry } from '../build.js';
 import { mastLamp, opalPanel } from '../props/lights.js';
 import { bin } from '../props/metalwork.js';
 
 // A 500 mm traffic cone, to the kit's standard (docs/props.md) but only this place has one: a black recycled-rubber base 360 mm square
 // with rounded corners and a raised collar, the hollow body moulded in orange PVC with a flared foot and a rolled lip at the top, a
 // retroreflective sleeve 130 mm deep heat-shrunk round its middle (a thin band above it), scuffed and dusty. Feet at y 0.
-const coneBody = (() => { const r = y => .132 + (.03 - .132) * (y - .075) / (.488 - .075); // the cone's outer radius at height y
+let coneBody = (() => { const r = y => .132 + (.03 - .132) * (y - .075) / (.488 - .075); // the cone's outer radius at height y
   const V = (a, b) => new THREE.Vector2(a, b), base = new THREE.Shape(), q = .18, c = .045;
   for (const [sx, sy, a] of [[1, 1, 0], [-1, 1, .5], [-1, -1, 1], [1, -1, 1.5]]) base.absarc(sx * (q - c), sy * (q - c), c, a * Math.PI, (a + .5) * Math.PI);
   base.holes.push(new THREE.Path().absarc(0, 0, .09, 0, 2 * Math.PI, true)); // the base is a ring: the body's hollow shows through from above in the real thing
@@ -36,8 +36,9 @@ const rb = (w, h, d, r = .004, s = 2) => new RoundedBoxGeometry(w, h, d, s, Math
 const cy = (r, h, seg = 12) => new THREE.CylinderGeometry(r, r, h, seg); // upright; rotateX / rotateZ to lay it down
 const hexNut = () => cy(.015, .012, 6).translate(0, .006, 0);
 const alongX = (sh, x1, x2) => new THREE.ExtrudeGeometry(sh, { depth: x2 - x1, bevelEnabled: false, curveSegments: 8 }).rotateY(-Math.PI / 2).translate(x2, 0, 0); // a (z, y) profile run along x
-const can = (() => { const V = (a, b) => new THREE.Vector2(a, b); // a 330 ml can: rolled foot, straight wall, necked shoulder, rim
+let can = (() => { const V = (a, b) => new THREE.Vector2(a, b); // a 330 ml can: rolled foot, straight wall, necked shoulder, rim
   return new THREE.LatheGeometry([V(0, .004), V(.024, .001), V(.029, 0), V(.032, .006), V(.033, .012), V(.033, .1), V(.029, .111), V(.027, .114), V(.0275, .1165), V(.026, .117), V(.024, .113), V(0, .113)], 20); })();
+onMerged(() => { if (coneBody) { for (const g of Object.values(coneBody)) g.dispose(); coneBody = null; } can?.dispose(); can = null; });
 
 // ---- bus shelter: a 4 x 1.3 m galvanised barrel roof on curved rafters over two eave beams, five 80 mm square posts on bolted
 // base plates, gutters on both eaves with end caps and a downpipe; back and ends glazed in gasketed frames (road dirt splashed up

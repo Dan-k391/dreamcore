@@ -234,7 +234,7 @@ function lifeguardChair(zz, x, y, zc, ry = 0) {
 // numerals, black hands at ten past ten. Own frame: its back on the wall at z 0, centre at the given height, face toward +z.
 function wallClock(zz, x, y, zc, ry = 0, rd = .55) {
   const Cs = M(zz, 'paintedSteel', { color: 0x1f2b2a, roughness: .35 }), Bz = zz.metal, Hd = M(zz, 'paintedSteel', { color: 0x141414, roughness: .4 }), A = (m, g, own) => add(m, put(g, x, y, zc, ry), own);
-  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 1024; g.fillStyle = '#efe7d4'; g.fillRect(0, 0, 1024, 1024);
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 512; g.scale(.5, .5); g.fillStyle = '#efe7d4'; g.fillRect(0, 0, 1024, 1024);
   g.translate(512, 512); g.fillStyle = '#1b1a17';
   for (let i = 0; i < 60; i++) { g.save(); g.rotate(i * PI / 30); if (i % 5) g.fillRect(-4, -490, 8, 30); else g.fillRect(-11, -490, 22, 78); g.restore(); }
   g.font = '600 92px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';

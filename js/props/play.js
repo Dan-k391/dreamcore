@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scene } from '../core.js';
 import { M } from '../mat.js';
-import { add, put, spot, solidAt, round, RoundedBoxGeometry } from '../build.js';
+import { add, put, spot, solidAt, round, onMerged, RoundedBoxGeometry } from '../build.js';
 
 const V3 = THREE.Vector3, PI = Math.PI, cl = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -90,7 +90,7 @@ const place = (list, x, y, zc, ry, name) => { if (name) cost[name] = { tris: Mat
 // ---------- the swing set ----------
 // Two moulded rubber belt seats on galvanised chain from bearing hangers, on a 76 mm painted steel top beam carried by two
 // A-frames of 60 mm legs in cast saddle fittings, each leg welded to a base plate bolted down. 3.3 m long, beam at 2.4 m.
-const linkG = (() => { const Li = .036, Wi = .014, w = .004, rc = Wi / 2 + w, yc = (Li - Wi) / 2, pts = []; // one 8 mm chain link, 36 mm inside
+let linkG = (() => { const Li = .036, Wi = .014, w = .004, rc = Wi / 2 + w, yc = (Li - Wi) / 2, pts = []; // one 8 mm chain link, 36 mm inside
   for (let k = 0; k <= 4; k++) { const a = PI * k / 4; pts.push([rc * Math.cos(a), yc + rc * Math.sin(a), 0]); }
   for (let k = 0; k <= 4; k++) { const a = PI + PI * k / 4; pts.push([rc * Math.cos(a), -yc + rc * Math.sin(a), 0]); }
   return sweep(pts, circ(w, 4, PI / 4), { closed: true, up: [0, 0, 1] }); })();
@@ -329,7 +329,8 @@ const pitBall = (z, r = .1) => ({ geometry: new THREE.SphereGeometry(r, 14, 10),
 // ---------- pool lane rope ----------
 // Floats 110 mm across, each a moulded spool of three finned discs, threaded on a stainless cable between two anchors;
 // 5 m of red at each end, then blue and white. Lying on the water at the points' height. pts [[x, y, zc], [x, y, zc]].
-const floatG = lathe([[.005, -.05], [.03, -.05], [.052, -.042], [.054, -.034], [.03, -.028], [.03, -.006], [.055, -.003], [.055, .003], [.03, .006], [.03, .028], [.054, .034], [.052, .042], [.03, .05], [.005, .05]], 0, 12, 1);
+let floatG = lathe([[.005, -.05], [.03, -.05], [.052, -.042], [.054, -.034], [.03, -.028], [.03, -.006], [.055, -.003], [.055, .003], [.03, .006], [.03, .028], [.054, .034], [.052, .042], [.03, .05], [.005, .05]], 0, 12, 1);
+onMerged(() => { linkG?.dispose(); linkG = null; floatG?.dispose(); floatG = null; });
 function laneRope(z, pts, o = {}) {
   const [a, b] = pts.map(p => new V3(...p)), dir = b.clone().sub(a), len = dir.length(), n = Math.floor((len - .3) / .1), cols = o.colors ?? [0xd23a2a, 0x2f6fd0, 0xf2efe6], E = o.ends ?? 5; // o.ends: metres of red at each end
   const mats = cols.map(c => M(z, 'hardPlastic', { color: c })), G = M(z, 'galvanised'), d = dir.clone().normalize(), parts = new Map(mats.map(m => [m, []]));

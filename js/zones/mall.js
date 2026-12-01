@@ -20,17 +20,24 @@ const smooth = g => { g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = 
 const uvs = g => { g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); return g; }; // add() projects them
 const hash = (k, seed) => { const v = Math.sin(k * 127.1 + seed * 311.7) * 43758.5; return v - Math.floor(v); };
 // a folded piece of cloth (a jumper, a towel): layers with a round folded edge and two soft lobes at the open edge, wrinkled; w across, d deep, t thick
+const foldCache = new Map();
 function fold(w, d, t, seed) {
-  const s = new THREE.Shape(), r = t / 2, q = t / 4, n = 5;
-  s.moveTo(-w / 2 + r, 0); for (let i = 1; i <= n; i++) s.lineTo(-w / 2 + r + (w - r - q) * i / n, 0);
-  s.absarc(w / 2 - q, q, q, -PI / 2, PI / 2); s.absarc(w / 2 - q - .004, 3 * q, q, -PI / 2, PI / 2);
-  for (let i = n - 1; i >= 0; i--) s.lineTo(-w / 2 + r + (w - r - q - .004) * i / n, t); s.absarc(-w / 2 + r, r, r, PI / 2, 1.5 * PI);
-  const g = new THREE.ExtrudeGeometry(s, { depth: d, steps: 4, bevelEnabled: true, bevelThickness: t * .3, bevelSize: t * .12, bevelSegments: 1, curveSegments: 3 }).translate(0, 0, -d / 2);
-  const p = g.attributes.position, ph = [0, 1, 2].map(k => hash(k, seed));
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), zz = p.getZ(i), top = y / t;
+  const key = `${w.toFixed(4)},${d.toFixed(4)}`, t0 = .046;
+  let base = foldCache.get(key);
+  if (!base) {
+    const s = new THREE.Shape(), r = t0 / 2, q = t0 / 4, n = 5;
+    s.moveTo(-w / 2 + r, 0); for (let i = 1; i <= n; i++) s.lineTo(-w / 2 + r + (w - r - q) * i / n, 0);
+    s.absarc(w / 2 - q, q, q, -PI / 2, PI / 2); s.absarc(w / 2 - q - .004, 3 * q, q, -PI / 2, PI / 2);
+    for (let i = n - 1; i >= 0; i--) s.lineTo(-w / 2 + r + (w - r - q - .004) * i / n, t0); s.absarc(-w / 2 + r, r, r, PI / 2, 1.5 * PI);
+    const g0 = new THREE.ExtrudeGeometry(s, { depth: d, steps: 4, bevelEnabled: true, bevelThickness: t0 * .3, bevelSize: t0 * .12, bevelSegments: 1, curveSegments: 3 }).translate(0, 0, -d / 2);
+    foldCache.set(key, base = smooth(g0));
+  }
+  const g = base.clone(), p = g.attributes.position, sy = t / t0, ph = [0, 1, 2].map(k => hash(k, seed));
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i) * sy, zz = p.getZ(i), top = y / t;
     const dy = t * .12 * Math.sin(x * 29 + ph[0] * 6) * Math.sin(zz * 21 + ph[1] * 6) + top * t * .14 * (1 - (2 * zz / d) ** 2) - top * .003 * Math.exp(-(((x - (ph[2] - .5) * .03) / .016) ** 2));
     p.setY(i, y + dy * (.3 + .7 * top)); }
-  return smooth(g);
+  g.computeVertexNormals();
+  return g;
 }
 // a plain garment hung by its neck at the origin, front +z: a soft body (shoulders sloping, folds deepening toward the hem) and two sleeves at its sides
 function garment(len, wid, dep, seed, sleeves = true) {
@@ -205,4 +212,5 @@ defZone('mL', { music: 'mall', ...dry, amb: { vent: 1.3, ventF: 260 }, grp: 'm',
   bin(z, -12.5, 0, 35.05, 0, { color: 0x4a4038 }); bin(z, 1.3, 0, 47.4, 0, { color: 0x4a4038 }); // between the benches; by the hotel door
   signPost(z, -24.9, 0, 39, Math.PI / 2, { color: 0x3b4a52 }); // a wayfinding sign beside the soft play opening, left blank
   pottedPlant(z, 1.3, 0, 43.75); pottedPlant(z, -26.15, 0, 33.55); pottedPlant(z, -26.15, 0, 38.45, 2); // by the hotel door and the soft play opening
+  for (const g of foldCache.values()) g.dispose(); foldCache.clear();
 }

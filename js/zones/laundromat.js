@@ -2,9 +2,9 @@
 // Far from everything (x 595-605, z -608..-594; the street it looks onto to z -570). Reached by the entry doorway in the back wall.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { dry, zones, defZone, scene } from '../core.js';
+import { dry, zones, defZone } from '../core.js';
 import { M, neon } from '../mat.js';
-import { add, block, box, solid, round, turned, put, spot, solidAt, onSun, portal, via, doors, RoundedBoxGeometry } from '../build.js';
+import { add, block, box, solid, round, turned, put, spot, solidAt, portal, via, doors, RoundedBoxGeometry } from '../build.js';
 import { troffer, streetLamp } from '../props/lights.js';
 import { door, shopfront, drain, bin } from '../props/metalwork.js';
 import { kerb } from '../props/structure.js';
@@ -207,7 +207,8 @@ cart(602.55, -596.3, .35); cart(598.7, -604.7, 1.45);
   K.p(Ch, RB(.08, .12, .01, .004).translate(.27, 1.05, .373)); K.p(Rb, RB(.007, .045, .004, .0015).translate(.27, 1.06, .378));
   K.p(lampLens, RB(.09, .045, .012, .008).translate(.25, 1.52, .3735)); K.p(Ch, RB(.1, .055, .006, .003).translate(.25, 1.52, .369));
   K.p(Ch, fwd(lathe([[.017, 0], [.017, .006], [.014, .01], [0, .011]], 20)).translate(.3, .85, .37));
-  K.p(Dk, new THREE.BoxGeometry(.58, .2, .01).translate(-.08, .3, .367)); // the flap's housing 2 mm proud of the cabinet K.p(Dc, RB(.56, .18, .014, .005).rotateX(-.08).translate(-.08, .3, .376));
+  K.p(Dk, new THREE.BoxGeometry(.58, .2, .01).translate(-.08, .3, .367)); // the flap's housing 2 mm proud of the cabinet
+  K.p(Dc, RB(.56, .18, .014, .005).rotateX(-.08).translate(-.08, .3, .376));
   K.place(595.95, 0, -604.5, PI / 2); solidAt(595.95, 0, -604.5, PI / 2, 0, .91, 0, .86, 1.82, .74);
   const C = kit(); // change machine on the wall, front +z: a note slot in its bezel, a coin cup, the lamp, the lock
   C.p(Dc, RB(.42, .64, .26, .012).translate(0, 0, 0)); C.p(Dk, RB(.15, .04, .02, .008).translate(0, .16, .13)); C.p(Rb, RB(.11, .006, .004, .002).translate(0, .16, .141));
@@ -241,13 +242,3 @@ cart(602.55, -596.3, .35); cart(598.7, -604.7, 1.45);
   // unseen walls where the street runs into the dark: along its back either side of the shop, and across both ends (a run once left the level here)
   solid(570, -.5, -594.2, 595.3, 4, -594); solid(604.7, -.5, -594.2, 630, 4, -594); solid(569.8, -.5, -594.2, 570, 4, -570.6); solid(630, -.5, -594.2, 630.2, 4, -570.6);
 }
-
-// Drawn only when the camera is near (any pass, the probe bakes included): far away the whole place is out of sight anyway, and
-// no other place's view pays for its meshes. Runs once the level is merged (onSun comes after merge).
-onSun.push(() => {
-  const mine = new Set([...z.mats, ...zx.mats, lampLens]), meshes = [];
-  scene.traverse(o => { if (o.isMesh && mine.has(o.material)) meshes.push(o); });
-  const prev = scene.onBeforeRender;
-  scene.onBeforeRender = function (r, sc, c, ...a) { prev.call(this, r, sc, c, ...a); const p = near.setFromMatrixPosition(c.matrixWorld), on = p.x > 555 && p.x < 645 && p.z > -640 && p.z < -550; for (const m of meshes) m.visible = on; };
-});
-const near = new THREE.Vector3();

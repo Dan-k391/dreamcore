@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { zones, scene } from '../core.js';
 import { M } from '../mat.js';
-import { ladders, add, put, solidAt, round, spot, turned, turn, box, doors, boxUV, RoundedBoxGeometry } from '../build.js';
+import { ladders, add, put, solidAt, round, spot, turned, turn, box, doors, boxUV, onMerged, RoundedBoxGeometry } from '../build.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), V2 = (x, y) => new THREE.Vector2(x, y);
 const cost = {}; // triangles per object, filled as they are built (read by the yard check)
@@ -14,6 +14,7 @@ const cost = {}; // triangles per object, filled as they are built (read by the 
 // small repeated parts (nuts, screws, welds, hinges) built once and copied: once(key, build) hands out a clone of the cached shape.
 const segs = r => Math.max(8, Math.min(24, Math.round(6 + r * 300)));
 const shapes = new Map(), once = (key, f) => { if (!shapes.has(key)) shapes.set(key, f()); return shapes.get(key).clone(); };
+onMerged(() => { for (const g of shapes.values()) g.dispose(); shapes.clear(); });
 const rbox = (w, h, d, r = .003, seg = 2) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
 const cyl = (r, h, seg = segs(r), r2 = r) => new THREE.CylinderGeometry(r2, r, h, seg, 1);
 const lathe = (pr, seg = 24) => new THREE.LatheGeometry(pr.map(([r, y]) => V2(Math.max(r, 1e-4), y)), seg); // [[radius, y], ...] bottom to top

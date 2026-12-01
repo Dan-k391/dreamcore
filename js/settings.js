@@ -17,7 +17,7 @@ function apply() {
   setQuality({ ...levels[s.q], res: s.res }); $('pr').value = s.res; setLang(s.lang); $('pl').value = s.lang; showPlaces();
   $('pv').value = s.vol; $('pu').value = s.mus; $('pm').setAttribute('aria-pressed', s.muted); $('pf').setAttribute('aria-pressed', s.fps); $('py').setAttribute('aria-pressed', s.vsync); hooks.vsync?.(s.vsync);
   qBtns.forEach((b, i) => b.setAttribute('aria-pressed', i === s.q));
-  showFps(s.fps && (!isDev || dev.fps)); // under ?dev (the photo and test tools) only when a hook asks
+  showFps(s.fps && (!isDev || window.dev?.fps)); // under ?dev (the photo and test tools) only when a hook asks
 }
 function fromSound() { s.muted = sound.muted; $('pm').setAttribute('aria-pressed', s.muted); save(); } // the M key
 function load() { // also the test's stand-in for a reload
@@ -37,12 +37,12 @@ qBtns.forEach((b, i) => b.onclick = () => set({ q: i }));
 // P opens the panel by pausing (Esc's way when the mouse is captured, the overlay directly in the bare-cursor mode) and closes it by resuming; F shows or hides the fps.
 o.addEventListener('click', () => document.activeElement?.blur?.()); // a panel button keeping focus would catch Space (jump) during play
 addEventListener('keydown', e => {
-  if (e.repeat || isDev && !dev.fps) return;
+  if (e.repeat || isDev && !window.dev?.fps) return;
   if (e.code === 'KeyF') set({ fps: !s.fps });
   if (e.code !== 'KeyP') return;
   if (o.style.display !== 'none') o.click();
   else if (document.pointerLockElement) document.exitPointerLock();
-  else { o.style.display = ''; for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) dispatchEvent(new KeyboardEvent('keyup', { code: c })); } // let go of held keys, as Esc does
+  else { o.style.display = ''; for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'KeyV', 'KeyX', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) dispatchEvent(new KeyboardEvent('keyup', { code: c })); } // let go of held keys, as Esc does
 });
 
 // ---------- fps: real intervals between game frames (main.js calls hooks.frame once each), the number 4 times a second, the last ~8 s of frame times as a line ----------
@@ -68,6 +68,6 @@ function showFps(on) {
   if (on && !hooks.frame) { last = 0; hooks.frame = tick; } else if (!on) hooks.frame = null;
 }
 
-if (isDev) Object.defineProperty(dev, 'settings', { value: { load, s, levels } }); // fps: set dev.fps = true, then dev.settings.load()
+if (isDev && window.dev) Object.defineProperty(window.dev, 'settings', { value: { load, s, levels } }); // fps: set dev.fps = true, then dev.settings.load()
 load();
 export { s, hooks };

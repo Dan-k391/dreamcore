@@ -6,7 +6,7 @@ import { zones } from './core.js';
 import { lights } from './lights.js';
 import { look as mixed, bloom, film } from './post.js';
 import { ponds } from './water.js';
-import { params, sanitize } from './look.params.js';
+import { params, byId, sanitize } from './look.params.js';
 import applied from './look.applied.js';
 
 const base = new Map(); // material -> { r, c, k } as built; fixtures' colour and pools' scatter as built
@@ -14,7 +14,7 @@ const fix0 = new Map(), scat0 = new Map(), bloom0 = { t: bloom.threshold, r: blo
 let cur = sanitize({});
 const ids = () => Object.keys(zones);
 const val = (L, z, p) => { const a = L.all[p.id], b = L.zones[z]?.[p.id]; return p.kind === 'mul' ? (a ?? 1) * (b ?? 1) : (a ?? 0) + (b ?? 0); };
-const lampC = w => new THREE.Color(1, 1 - .12 * w, 1 - .4 * w); // warmth: +1 amber, -.5 paler (the lamps' own colour is warm already)
+const lampC = w => { const r = 1, g = 1 - .12 * w, b = 1 - .4 * w, m = Math.max(r, g, b, 1); return new THREE.Color(r / m, g / m, b / m); }; // warmth: +1 amber, -.5 paler, channels <= 1 (the lamps' own colour is warm already)
 const fixU = z => z.mats.find(m => m.userData.envU?.uLampCol)?.userData.envU.uLampCol;
 
 function set(look) {
@@ -35,7 +35,7 @@ function set(look) {
     if (z.ag) z.ag.u.uAGk.value = v['light.bounce']; // the ambient grid's share (lights.js, mat.js agLight)
   }
   for (const w of ponds) { const p = w.material.uniforms, z = w.zone.id; if (!scat0.has(w)) scat0.set(w, p.uScatter.value.clone());
-    const v = id => val(L, z, params.find(p => p.id === id));
+    const v = id => val(L, z, byId[id]);
     p.uLook.value.set(1 / v('water.clarity'), v('water.reflect'), v('water.waves'), v('light.strength') * v('light.ambient') ** .5); // the plan is the floor as baked: direct and ambient light together
     p.uScatter.value.copy(scat0.get(w)).multiplyScalar(v('water.scatter') * v('light.strength')); }
   for (const l of lights) if (l.e) { l.color.set(l.e.color); if (l.e.zone.lk) l.color.multiply(l.e.zone.lk.warmC); } // intensities: relight, every frame
