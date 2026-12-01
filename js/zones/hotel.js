@@ -1,8 +1,7 @@
 // The hotel hallway behind where you start.
 import * as THREE from 'three';
 import { dry, zones, defZone } from '../core.js';
-import { hotelTex } from '../tex.js';
-import { dirt, P, M, sign, voidMat } from '../mat.js';
+import { P, M, sign, voidMat } from '../mat.js';
 import { add, block, box, solid, round, put, solidAt, portal, via, lit, flats, RoundedBoxGeometry } from '../build.js';
 import { door } from '../props/metalwork.js';
 import { sconce, opalPanel, volume } from '../props/lights.js';
@@ -35,7 +34,7 @@ const links = {}; // its openable doors onto the gallery and the lift lobby (bel
 const LINK = { 1: [27.6, 31.2, 38.4], '-1': [27.6] }; // west 27.6 and east 27.6 open on the gallery, west 38.4 and 31.2 on the lift lobby
 { // hotel hallway x[2.6,5] z[21.4,51.6], through a door behind where you start: patterned carpet, damask above dark stained boarding to a
   // dado rail, a picture rail, numbered room doors in their frames, a sconce between each pair, opal panels down the ceiling
-  const z = zones.hT, h = 2.8, C = P(z, { map: hotelTex.map, normalMap: hotelTex.normalMap, ...dirt });
+  const z = zones.hT, h = 2.8, C = M(z, 'hotelCarpet');
   const W = M(z, 'damask', { color: 0xe0cba0 }), Pl = M(z, 'plaster', { color: 0xe9dcc0 }), Wd = M(z, 'hardwood', { color: 0x6a4030, swap: 1 });
   const Rl = M(z, 'gelcoat', { color: 0x4a2c1e, wear: 0, roughness: .3, macro: .05 }), Br = M(z, 'brass', { roughness: .3, dirt: .6 }), K = P(z, { color: 0x050403, roughness: 1 });
   const OPEN = { 1: [24, 49], '-1': [34.8, 42, 45.6, 49] }, GATE = { 1: 34.8, '-1': 38.4 }; // OPEN: the room doors standing open onto the floodlit courts and the sunken lounge (west), the sky lido, the laundromat, the metro and the glasshouse (east; each a portal, declared there with the door's copy); GATE: the west and east doors open on the vestibule

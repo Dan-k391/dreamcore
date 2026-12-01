@@ -64,7 +64,7 @@ Tried and dropped: computed straight joints (the bake holding the tile faces onl
 
 `M(zone, name, options)` in `js/mat.js` returns a cached material: the same call returns the same material, so repeated use costs no extra draw calls. It is registered with the zone, so it gets the zone's baked light. Use `M(null, ...)` for emitters no zone lights.
 
-`wallMat`, `poolMats`, `lampOn` / `lampOff`, `P(zone, { ...concrete })` and `hotelTex` already return library materials.
+`wallMat`, `poolMats`, and `lampOn` / `lampOff` return library materials. `P(zone, options)` creates a plain material with the zone?s ambient light.
 
 ## Options (in `mat()` or at the call)
 

@@ -2,13 +2,12 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { scene, renderer, quadVS, uTime, V, WY, sunDir } from './core.js';
-import { maxA, grime, wn0, sets, LIB, libTex, detailTex } from './tex.js';
+import { maxA, wn0, sets, LIB, libTex, detailTex } from './tex.js';
 
 // ---------- materials ----------
 // Budget: 16 texture units. The lamps' shadow atlas + the sun's two maps (the sky's, the near one) leave 13: a library material uses 4 (its two maps, the shared detail, env; 5 with the fixture atlas,
 // which also holds the indoor zones' ambient grids), pool tiles 5 (plus the pool's light picture; 6 with the atlas). Nothing may use more than 13.
 const S = o => new THREE.MeshStandardMaterial(o);
-const dirt = { aoMap: grime, aoMapIntensity: .7 };
 
 // ---------- the material library ----------
 // The materials themselves (name: its texture set and these options) are made in the family files, js/tex/<family>.js.
@@ -308,9 +307,7 @@ function tileFX(m, z) {
   return m;
 }
 const poolMats = z => { z.tile = tileFX(libMat('poolTile'), z); z.mats.push(z.tile); z.metal = M(z, 'chrome'); }; // a pool room's tiles and metal fittings: each pool place calls this
-const P = (z, o) => { // a material that takes the zone's ambient light. Given one of tex.js's old shared texture handles, the library material that replaced it
-  const lib = o.lib || o.map?.lib;
-  if (lib) { const { lib: _, map, normalMap, roughnessMap, aoMap, aoMapIntensity, ...rest } = o; return M(z, lib, rest); }
+const P = (z, o) => { // a plain material that takes the zone's ambient light
   const m = S(o); m.onBeforeCompile = envCompile; m.userData.envU = envBoxU(); z.mats.push(m); return m; };
 const neon = (c, k = 6) => { const m = S({ color: 0, emissive: c, emissiveIntensity: k }); noCast.add(m); return m; };
 const voidMat = S({ color: 0x040404, roughness: 1 });
@@ -333,4 +330,4 @@ function paintedBall(z, r, paint, o) {
 const beachBall = z => paintedBall(z, .25, (x, y, zc) => Math.abs(y) > .93 ? 0xf4f0e6 : [0xe8402e, 0xf4f0e6, 0xf6c22b, 0xf4f0e6, 0x2f7fd8, 0xf4f0e6][Math.floor((Math.atan2(zc, x) / Math.PI + 1) * 3) % 6], { roughness: .28 }); // six vinyl gores, white caps
 const wallMat = (z, color, o) => M(z, 'plaster', { color, ...o }); // painted plaster in any colour
 
-export { FT, FA, NL, S, M, libMat, LIB, dirt, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };
+export { FT, FA, NL, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };

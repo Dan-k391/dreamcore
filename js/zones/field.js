@@ -1,7 +1,7 @@
 // The field on the hills, through the doorway at the north end of the hotel hallway.
 import * as THREE from 'three';
 import { scene, uTime, sunDir, dry, zones, defZone } from '../core.js';
-import { hash, noise, fbm, ss, makeTex, concrete } from '../tex.js';
+import { hash, ss } from '../tex.js';
 import { M, P, wallMat, paintedBall } from '../mat.js';
 import { colliders, flats, seeThrough, skyOnly, onSun, loose, add, block, box, portal, RoundedBoxGeometry } from '../build.js';
 import { streetLamp } from '../props/lights.js';
@@ -22,7 +22,7 @@ const padOff = (x, z) => { const dx = x - FD[0], dz = z - FD[2]; return [Math.ab
 const hill = (x, z) => { const h = rise(x, z), [a, n] = padOff(x, z); if (a > 1.2 || n > 1.2) return h; const lv = FD[1] - .025; return lv + (h - lv) * ss(0, 1.2, Math.hypot(Math.max(a, 0), Math.max(n, 0))); };
 const grass = [];
 let updateGrass;
-{ const z = zones.fD, W = wallMat(z, 0xf4f1ea), G = M(z, 'fieldTurf'), stone = P(z, { ...concrete, color: 0xd8d2c4 }),
+{ const z = zones.fD, W = wallMat(z, 0xf4f1ea), G = M(z, 'fieldTurf'), stone = M(z, 'concreteFloor', { color: 0xd8d2c4 }),
     red = P(z, { color: 0xc8322c, roughness: .35 }), blue = P(z, { color: 0x2f6fc0, roughness: .35 }), y0 = 3.2;
   const groundCompile = G.onBeforeCompile, groundProgram = G.customProgramCacheKey();
   G.onBeforeCompile = function (shader, renderer) {

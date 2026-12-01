@@ -7,11 +7,6 @@ import { renderer, quadVS } from './core.js';
 
 // ---------- procedural textures (albedo + normal + roughness from one function) ----------
 const hash = (x, y) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-const noise = (x, y, p) => { // tileable value noise, integer period p
-  const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), w = (i, j) => hash(i % p, j % p);
-  return (w(xi, yi) * (1 - sx) + w(xi + 1, yi) * sx) * (1 - sy) + (w(xi, yi + 1) * (1 - sx) + w(xi + 1, yi + 1) * sx) * sy;
-};
-const fbm = (u, v, p, o) => { let a = 0, k = .5; for (let i = 0; i < o; i++, p *= 2, k *= .5) a += k * noise(u * p, v * p, p); return a; };
 const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const maxA = renderer.capabilities.getMaxAnisotropy();
 
@@ -36,7 +31,6 @@ function makeTex(n, meters, fn, bump = 1) {
   return { map: T(col, true), normalMap: T(nor), roughnessMap: T(rgh) };
 }
 
-const grime = makeTex(256, 9, (u, v) => [0, 0, 0, 0, .5 + .8 * fbm(u, v, 3, 5)]).roughnessMap; // large-scale mottling, breaks up tiling
 const waves = (s, n) => { // tileable ripple heightfield -> water normal map, on an n x n grid
   const w = []; for (let i = 0; i < 14; i++) w.push([Math.round(hash(i, s) * 12 - 6) || 1, Math.round(hash(i, s + 9) * 12 - 6), hash(i, s + 5) * 6.28]);
   // sin(A + B) = sin A cos B + cos A sin B, A from the column and B from the row: tables of 14 x n instead of 14 sines a texel
@@ -168,6 +162,5 @@ async function bakeLibrary() { // run once, after every place has asked for its 
 }
 
 // The shared materials the places used before the library, as handles P() in mat.js turns into library materials (see mat.js).
-const concrete = { lib: 'concreteFloor' }, hotelTex = { map: { lib: 'hotelCarpet' }, normalMap: { lib: 'hotelCarpet' } };
 
-export { hash, noise, fbm, ss, maxA, makeTex, grime, waves, wn0, concrete, hotelTex, sets, LIB, libTex, detailTex, bakeLibrary, libStats };
+export { hash, ss, maxA, makeTex, waves, wn0, sets, LIB, libTex, detailTex, bakeLibrary, libStats };
