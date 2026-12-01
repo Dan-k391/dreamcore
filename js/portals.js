@@ -147,7 +147,11 @@ function carry(e, moved = []) {
 // (else at a crossing the hallway seen back through the door lost the light from the doors beside it, which the main draw had given it)
 const carryAt = (at, moved, skip) => { for (const f of ends) if (f !== skip && live(f) && side(f, at.x, at.z) > 0 && f.p.distanceTo(at) < 30) carry(f.to, moved); return moved; };
 // due: the carrying for the draw under way, run when its shadow maps are drawn (three reads the lamps for the picture right after, render() put their matrices first)
-let due = null; const sm = renderer.shadowMap, drawShadows = sm.render; sm.render = function (...a) { drawShadows.apply(this, a); const f = due; due = null; f?.(); };
+let due = null; const sm = renderer.shadowMap, drawShadows = sm.render; sm.render = function (...a) { for (const m of shy) m.visible = true; drawShadows.apply(this, a); const f = due; due = null; f?.(); };
+// A leaf swung past its end's plane stands in whatever really lies behind that wall (the hallway's lido door stood among the cinema's seats): the main draw
+// leaves a door's meshes out for an eye behind its end's plane. Not its shadows (three lists what it draws before the shadow pass, which shows them again:
+// the leaf's shadow falls through the link), nor the far pictures (cut at the plane by clip), nor a two-faced opening (its other face is seen from there).
+let shy = []; const _eye = new THREE.Vector3(), shyFor = c => { _eye.setFromMatrixPosition(c.matrixWorld); return ends.filter(e => e.door && !e.twin && side(e, _eye.x, _eye.z) < -.1).flatMap(e => e.door.meshes).filter(m => m.visible); };
 const home = moved => { for (const l of moved) { const u = l.userData.home; l.matrixWorld.copy(u[0]); l.target.matrixWorld.copy(u[1]); l.shadow.matrix.copy(u[2]); } };
 function pass(cam, level, lim, rt, out) {
   const at = _at.setFromMatrixPosition(cam.matrixWorld), list = []; // not _p: rectOf() writes the corners there, and every end after the first was tested against one
@@ -172,7 +176,8 @@ function pass(cam, level, lim, rt, out) {
 // The hook: right after the scene is drawn from the main camera (any pass: colour, or the AO pass's normals with its override material).
 renderer.render = (s, c) => {
   const lit = [], au = s.matrixWorldAutoUpdate; if (s === scene && c === camera && au) due = () => { carryAt(_at.setFromMatrixPosition(c.matrixWorld), lit); if (lit.length) s.matrixWorldAutoUpdate = false; }; // a render inside this one would put them back
-  try { draw(s, c); } finally { due = null; home(lit); s.matrixWorldAutoUpdate = au; }
+  if (s === scene && c === camera) for (const m of shy = shyFor(c)) m.visible = false;
+  try { draw(s, c); } finally { due = null; home(lit); s.matrixWorldAutoUpdate = au; for (const m of shy) m.visible = true; shy = []; }
   if (s !== scene || c !== camera || !ends.length || !renderer.getRenderTarget()) return;
   const tg = renderer.getRenderTarget(); if (!tg.stencilBuffer && tg.depthTexture?.format !== THREE.DepthStencilFormat) return; // no stencil, no clip: a far side would cover the whole picture (a test's capture target); none is drawn
   if (!warm.has(s.overrideMaterial)) { warm.add(s.overrideMaterial); const t = tg.clone(); t.setSize(1, 1); if (t.depthTexture) { t.depthTexture = new THREE.DepthTexture(1, 1, tg.depthTexture.type); t.depthTexture.format = tg.depthTexture.format; } renderer.setRenderTarget(t); // its own 1 px depth: a clone shares the original's full-size one, which left the twin incomplete (every warm-up draw a GL error, and no warm-up) // drawn, not only compiled: ANGLE makes a program's variant for the target's formats on its first draw (2-3 ms on first sight of a portal), so once into a 1 px twin of each pass's target
