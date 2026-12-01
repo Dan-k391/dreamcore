@@ -5,8 +5,8 @@ import { scene, renderer, quadVS, uTime, V, WY, sunDir } from './core.js';
 import { maxA, grime, wn0, sets, LIB, libTex, detailTex } from './tex.js';
 
 // ---------- materials ----------
-// Budget: 16 texture units. 9 lamp shadows + 1 sun shadow leave 6: a library material uses 4 (its two maps, the shared detail, env; 5 with the fixture atlas,
-// which also holds the indoor zones' ambient grids), pool tiles 5 (plus the pool's light picture; 6 with the atlas). Nothing may use more than 6.
+// Budget: 16 texture units. The lamps' shadow atlas + the sun's shadow leave 14: a library material uses 4 (its two maps, the shared detail, env; 5 with the fixture atlas,
+// which also holds the indoor zones' ambient grids), pool tiles 5 (plus the pool's light picture; 6 with the atlas). Nothing may use more than 14.
 const S = o => new THREE.MeshStandardMaterial(o);
 const dirt = { aoMap: grime, aoMapIntensity: .7 };
 
@@ -222,7 +222,7 @@ function libMat(name, o = {}) {
   const props = {};
   for (const k in o) {
     if (libKeys.includes(k)) continue;
-    // a library material's maps are its own: another map would take one of the 6 texture units left and be ignored or overwritten
+    // a library material's maps are its own: another map would take one of the texture units left and be ignored or overwritten
     if (/map$/i.test(k)) throw new Error(`library material ${name}: no ${k} (the library packs its own maps)`);
     props[k] = o[k];
   }

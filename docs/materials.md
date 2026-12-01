@@ -80,7 +80,7 @@ Tried and dropped: computed straight joints (the bake holding the tile faces onl
 - `sheen`: pile seen along its length (at the rim) lighter, end-on darker; the rim lobe is as bright for a dark yarn as a light one (velvet about 1, carpets .2-.4). `back`, `emit: [colour, level]`.
 - `floor`: the height its dirt gathers at (default 0). `tri: 1`: triplanar in world space. `uv: [u, v]`: metres per unit of the geometry's own UVs, with `add(mat, geo, true)`. `swap: 1`: turn the grain 90 degrees. `shade: [x, y, z]`: lit as if standing that far back: every lookup by world position (sun and lamp shadows, lamps, fixtures, ambient grid, reflection box, the world-space pattern) takes the point minus it; its own program (define `SHADE`), others untouched. For the far side of a portal with no turn (the terrace sky door's copy, `door(..., { shade })`, and the paving past it); the geometry's own UVs are not shifted, so place the far end a whole number of texture repeats away.
 - `mesh: [pitch, wire]` (metres; pitch < 0 a square mesh, else diamonds): a wire mesh with no texture, the wires worked out per pixel from the geometry's own UVs (metres), box-filtered over 3 pixels and eased to the mesh's mean density where the pitch is unresolved, so it never crawls or beats; the wires' share is a blended alpha (alpha to coverage drew its 4 steps as moire arcs), their round section bends the normal close up. It casts through a depth material that keeps each 4 x 4 block of shadow texels to the wires' share by an ordered dither: a coarse map casts an even part shadow, a fine one the diamonds. One more program; put its mesh in `seeThrough` (no AO) and give it `mesh.customDepthMaterial = mat.userData.depth` (three reads it from the mesh; without it the mesh casts solid). `chainLink`, `netCord` (the courts).
-- Any `MeshStandardMaterial` property, except maps: a `*Map` option throws (a library material packs its own maps into the 6 free texture units).
+- Any `MeshStandardMaterial` property, except maps: a `*Map` option throws (a library material packs its own maps into the free texture units).
 
 ## Pool optics
 
@@ -96,7 +96,7 @@ A pool seen through a doorway is shaded the same way, from pictures made for the
 
 ## Limits
 
-- 16 texture units per material, 10 of them taken by shadow maps: a library material uses 4 (its two maps, the shared detail, env), pool tiles 5.
+- 16 texture units per material, 2 of them taken by shadow maps (the lamps' atlas, the sun's): a library material uses 4 (its two maps, the shared detail, env), pool tiles 5.
 - Shader programs take 200-400 ms each to compile here, so library materials share one shader variant. Do not add a variant per material.
 - Texture memory for the whole game: 400 MB at most. Tint one set into many colours instead of baking each colour.
 - The library may add at most 2 s to load (production now: about 1.7 s for 13 sets).

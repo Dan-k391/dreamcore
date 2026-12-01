@@ -1,6 +1,6 @@
 // The shared lamp pool, relighting as you move, and the ambient bakes.
 import * as THREE from 'three';
-import { renderer, scene, camera, V, zones, inR, lampDepth } from './core.js';
+import { renderer, scene, camera, V, zones, inR, lampDepth, LAMP_ATLAS, LAMP_NEAR } from './core.js';
 import { seaMat, noCast, FT, FA, NL, bakingU } from './mat.js'; // NL: the fixture arrays' length in every lit program
 import { ENV, emitters, loose, rings, colliders, floorH, flats, ends, side, across, carry, live, gap } from './build.js';
 import { setSky } from './sky.js';
@@ -10,17 +10,37 @@ import seen from './seen.js';
 
 // lamps: nine shadow-casting spotlights are shared by every light fixture in the level and follow the player from
 // fixture to fixture, fading out before they move. More fixtures cost nothing; the world can grow without more lights.
-const lights = lampDepth.map(depthTexture => {
-  const l = new THREE.SpotLight(0xffffff, 0, 16, 1.45, 1, 2);
+// Each lamp's shadow: five views from the lamp, cube style, drawn into its own 1536 x 1152 block of one atlas (core.js lampDepth, getShadow, one texture unit
+// for all nine): along its axis (768 x 768) and the half toward the axis of each of the four sideways views (768 x 384; a cone is at most 1.45 rad),
+// 378 texels per unit of tangent and 6 more past every seam (the kernel's reach). three draws them as a point light's six faces: one viewport each
+// (mapSize 1 x 1, so a viewport is in texels), one camera each (a camera's projection is uploaded only when the camera changes). shadow.matrix takes a
+// point into the lamp's own space with w its reach (the fragment picks the view and projects); shadow.radius is the block's index. The colour is still
+// drawn (physics.js, tools/leaks.mjs read it).
+const atlas = new THREE.WebGLRenderTarget(...LAMP_ATLAS, { depthTexture: lampDepth });
+renderer.initRenderTarget(atlas); // allocated now: a lamp never yet given a fixture has an undrawn block, and a shadow sampler on an unallocated texture is a GL error on every draw
+const E = 384 / 378, rows = (x, y, z) => new THREE.Matrix4().set(...x, 0, ...y, 0, ...z, 0, 0, 0, 0, 1); // E: a view's reach in tangent, guard band and all
+const VIEWS = [ // the lamp's space to the view's camera, its cell in the block, its lowest tangent up the cell (a side view: none below 0, that is behind the lamp)
+  [rows([1, 0, 0], [0, 1, 0], [0, 0, 1]), 0, 0, 768, 768, -E], [rows([0, 1, 0], [0, 0, -1], [-1, 0, 0]), 768, 0, 768, 384, 0], [rows([0, -1, 0], [0, 0, -1], [1, 0, 0]), 768, 384, 768, 384, 0],
+  [rows([-1, 0, 0], [0, 0, -1], [0, -1, 0]), 0, 768, 768, 384, 0], [rows([1, 0, 0], [0, 0, -1], [0, 1, 0]), 768, 768, 768, 384, 0]];
+const _t = new THREE.Vector3();
+function lampViews(light, vp = 0) { // three's per-viewport update (WebGLShadowMap.render): the camera of view vp, and the lamp's space
+  const base = this.base, f = light.distance || 500, n = LAMP_NEAR, v = VIEWS[vp], c = this.cams[vp];
+  if (vp === 0) { base.position.setFromMatrixPosition(light.matrixWorld); _t.setFromMatrixPosition(light.target.matrixWorld).sub(base.position);
+    // the sideways views square to the room (a lamp shining down: along x and z), so its upright and level edges run along the texels
+    const down = Math.abs(_t.y) > .7 * _t.length(); base.up.set(0, +!down, +down); base.lookAt(_t.add(base.position)); base.updateMatrixWorld();
+    this.matrix.copy(base.matrixWorldInverse); this.matrix.elements[15] = f; }
+  c.matrixWorldInverse.multiplyMatrices(v[0], base.matrixWorldInverse); c.matrixWorld.copy(c.matrixWorldInverse).invert();
+  c.projectionMatrix.makePerspective(-E * n, E * n, E * n, v[5] * n, n, f); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); c.near = n; c.far = f;
+  this.camera = c; this.views[vp].m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); this._frustum.setFromProjectionMatrix(this.views[vp].m);
+}
+const lights = Array.from({ length: 9 }, (_, i) => {
+  const l = new THREE.SpotLight(0xffffff, 0, 16, 1.45, 1, 2), s = l.shadow, x = i % 3 * 1536, y = Math.floor(i / 3) * 1152;
   // no depth bias, as the sun (sky.js): casters draw their back faces; -.001 of perspective depth grows with distance squared
   // (24 cm at 11 m for a 40 m flood), letting a lamp past a thin slab or the foot of a wall as a bright strip along the joint
-  l.castShadow = true; l.shadow.mapSize.setScalar(1024); l.shadow.bias = 0; l.shadow.normalBias = .03; l.shadow.autoUpdate = false; l.k = 0;
-  l.shadow.map = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture }); // what every lit program reads it by (core.js lampDepth); the colour is still drawn (physics.js, tools/leaks.mjs read it)
-  // The map turned 45 degrees about a lamp shining down. An upright edge is a line through the map's centre: with the map square to the room, a post in front of
-  // a wall lay almost along the texel rows and its shadow stepped once every 8 to 24 texels, which no kernel smooths (the backrooms wallpaper; a 2048 map only
-  // halved the steps). Turned, it and the room's own edges cross the texels diagonally: a staircase of period 1.4, which the tent removes.
-  l.shadow.camera.up.set(1, 0, 1).normalize();
-  renderer.initRenderTarget(l.shadow.map); // allocated now: a lamp never yet given a fixture has an undrawn map, and a shadow sampler on an unallocated texture is a GL error on every draw
+  l.castShadow = true; s.bias = 0; s.normalBias = .03; s.autoUpdate = false; l.k = 0;
+  s.map = atlas; s.mapSize.set(1, 1); s.radius = i; s.block = [x, y, 1536, 1152]; s.base = s.camera; s.updateMatrices = lampViews;
+  s._viewportCount = 5; s._viewports = VIEWS.map(v => new THREE.Vector4(x + v[1], y + v[2], v[3], v[4]));
+  s.cams = VIEWS.map(() => new THREE.PerspectiveCamera()); s.views = s._viewports.map(r => ({ m: new THREE.Matrix4(), r: r.toArray() })); // views: each one's matrix as last drawn and its texels (physics.js)
   scene.add(l, l.target); return l;
 });
 // The zones that set the mood at (x, z) with their shares, the zone you are in first: near an opening the neighbour's share rises

@@ -25,7 +25,7 @@ async function page(o) {
     const ls = [...L.lights, S.sun], found = [], hook = scene.onBeforeRender;
     const maps = (all) => { ls.forEach(l => l.shadow.needsUpdate = true); SM.needsUpdate = true; if (all) { scene.onBeforeRender = () => {}; camera.layers.enableAll(); }
       r.render(scene, camera); scene.onBeforeRender = hook;
-      return ls.map(l => { const m = l.shadow.map, a = new Uint8Array(m.width * m.height * 4); r.readRenderTargetPixels(m, 0, 0, m.width, m.height, a); return a; }); };
+      return ls.map(l => { const m = l.shadow.map, [x, y, w, h] = l.shadow.block || [0, 0, m.width, m.height], a = new Uint8Array(w * h * 4); r.readRenderTargetPixels(m, x, y, w, h, a); return a; }); }; // a lamp: its block of the atlas (lights.js)
     for (const q of zl) { if (o.only && !o.only.split(',').includes(q.id)) continue;
       dev.reset((q.box[0] + q.box[2]) / 2, (q.box[1] + q.box[3]) / 2); dev.step(1);
       const got = maps(false), ref = maps(true), bad = got.map((g, i) => { let n = 0; for (let k = 0; k < g.length; k += 4) if (g[k] !== ref[i][k] || g[k + 1] !== ref[i][k + 1]) n++; return n; });
