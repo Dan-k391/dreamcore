@@ -161,6 +161,4 @@ async function bakeLibrary() { // run once, after every place has asked for its 
   libStats.ms += performance.now() - t0;
 }
 
-// The shared materials the places used before the library, as handles P() in mat.js turns into library materials (see mat.js).
-
 export { hash, ss, maxA, makeTex, waves, wn0, sets, LIB, libTex, detailTex, bakeLibrary, libStats };
