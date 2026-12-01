@@ -220,6 +220,9 @@ function merge() { // once every place is built (level.js)
       scene.add(mesh); if (m === seaMat) sea = mesh;
     }
   }
+  // The merged meshes own their buffers. The build and early-compile queues can now release the source geometry.
+  geo.clear();
+  early.length = 0;
   // rings and floating balls stay in their pool: on its zone's layer, or they are drawn from every place whose view they fall in (the
   // pool hall's rings drew from the great baths, 2 km off, through every wall between)
   const own = (m, x, z) => { const id = zoneAt(x, z)?.id; if (bits.has(id)) m.layers.set(bits.get(id)); };
