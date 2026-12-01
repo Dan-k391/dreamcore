@@ -1,6 +1,6 @@
 // Regression suite: loads the game with and without ?dev through tools/browse.mjs, walks the routes between places with dev.go
 // and checks where you end up. One line per check; exit code 1 if any fails.
-//   node tools/test.mjs [--port 8200] [--all] [--only area,area] [--list]   (default prints only failed checks and a final count; --all prints every line)
+//   node tools/test.mjs [--port 8200] [--all] [--only area,area] [--jobs n] [--list]   (default prints only failed checks and a final count; --all prints every line)
 //   Each area is its own child process (--child <area>) with its own browsers; areas that measure time (perf) run alone first, the rest side by side.
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,12 +28,18 @@ if (argv.includes('--list')) { for (const [a, [n, , d]] of Object.entries(AREAS)
 if (!A) { // the scheduler: one child per area
   const want = oi < 0 ? Object.keys(AREAS) : (argv[oi + 1] || '').split(','), unknown = want.filter(a => !AREAS[a]);
   if (unknown.length) { console.error(`unknown area: ${unknown.join(', ')} (areas: ${Object.keys(AREAS).join(', ')})`); process.exit(2); }
-  const go = a => new Promise(done => { const t0 = Date.now(), p = spawn(process.execPath, [fileURLToPath(import.meta.url), '--port', i < 0 ? '8200' : argv[i + 1], '--child', a, ...(argv.includes('--all') ? ['--all'] : [])]); let out = '';
+  const ji = argv.indexOf('--jobs'), jobs = Number(ji < 0 ? process.env.JOBS || 5 : argv[ji + 1]);
+  if (!Number.isInteger(jobs) || jobs < 1) { console.error('--jobs and JOBS must be positive integers'); process.exit(2); }
+  const go = (a, peers = 1) => new Promise(done => {
+    const t0 = Date.now(), args = [fileURLToPath(import.meta.url), '--port', i < 0 ? '8200' : argv[i + 1], '--child', a];
+    if (argv.includes('--all')) args.push('--all');
+    const p = spawn(process.execPath, args, { env: { ...process.env, DREAMCORE_TEST_WORKERS: String(peers) } });
+    let out = '';
     p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d); p.on('error', e => out += `\n${e.message}`); p.on('close', (code, signal) => done({ a, out: out.trim(), code, signal, s: (Date.now() - t0) / 1000 })); });
   const t0 = Date.now(), res = [];
   for (const a of want.filter(a => AREAS[a][1])) res.push(await go(a));
-  const queue = want.filter(a => !AREAS[a][1]), ji = argv.indexOf('--jobs'), jobs = +(ji < 0 ? process.env.JOBS || 5 : argv[ji + 1]); // the GPU is shared: past a few browsers at once, everything only gets slower
-  await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { for (let a; a = queue.shift();) res.push(await go(a)); }));
+  const queue = want.filter(a => !AREAS[a][1]), workers = Math.min(jobs, queue.length);
+  await Promise.all(Array.from({ length: workers }, async () => { for (let a; a = queue.shift();) res.push(await go(a, workers)); }));
   let p = 0, f = 0;
   for (const a of want) { const r = res.find(r => r.a === a), lines = r.out.split('\n').map(l => l.trimEnd()), m = /^(\d+) passed, (\d+) failed$/.exec(lines.at(-1)), n = m ? +m[1] + +m[2] : 0;
     if (m) { p += +m[1]; f += +m[2]; } else { f++; lines.push('FAIL ' + a + ' area crashed'); }
@@ -176,15 +182,27 @@ if (solidArea.length !== solids.length) throw new Error(`solidArea has ${solidAr
 const mine = solids.filter((_, k) => AN[solidArea[k]] === A);
 if (mine.length) {
   const loose = run(base + '?dev&bare', `(async () => { const P = Math.PI, out = []; for (const f of [${mine.map(([, e]) => `async () => { ${e} }`).join(',')}]) out.push(await f()); return out; })()`);
-  if (on('solid')) check('solids page loads without console errors', !loose.errors.length, loose.errors.join(' | ').slice(0, 600));
-  else if (loose.errors.length) check(`${A}: its solids page loads without console errors`, false, loose.errors.join(' | ').slice(0, 600));
-  mine.forEach(([name, , ok], k) => { const got = loose.result?.[k]; let pass = false; try { pass = got !== undefined && ok(got); } catch {} check(name, pass, pass ? '' : 'got ' + JSON.stringify(got)); });
+  const results = loose.result, usable = Array.isArray(results), errors = loose.errors.join(' | ').slice(0, 600);
+  if (on('solid') || errors || !usable) check(`${A}: solids page returned its results without errors`, usable && !errors, errors || (usable ? '' : 'missing results'));
+  if (usable) mine.forEach(([name, , ok], k) => { const got = results[k]; let pass = false; try { pass = got !== undefined && ok(got); } catch {} check(name, pass, pass ? '' : 'got ' + JSON.stringify(got)); });
 }
 
 // Cost guards: a place drawn under another place's sky shows as draw calls at the terrace lookout (42 when only the terrace is
 // drawn, 238 with the main building); a shader compiled late (a hitch on first sight) shows as programs growing on a tour of every zone, four ways, and through the far-off doorways.
 if (on('load') || on('perf')) {
-const cost = run(base + '?dev#702.5,649.4,1.5708,-0.2', `(async () => { const cd = (await import('/js/build.js')).doors.find(d => d.at[0] === 674 && !d.of); cd.set(0); cd.u = cd.to = 0; dev.hold = true; dev.step(2); const look = dev.info().calls, p0 = dev.renderer.info.programs.length;
+const cost = run(base + '?dev#702.5,649.4,1.5708,-0.2', `(async () => { dev.hold = true;
+  const { doors, ends } = await import('/js/build.js'), cd = doors.find(d => d.at[0] === 674 && !d.of);
+  cd.set(0); cd.u = cd.to = 0; const p0 = dev.renderer.info.programs.length;
+  // A settled live view needs completed portal-occlusion queries. One synchronous step(60) starves their delivery,
+  // expires the eight-frame visibility cache and measures conservative fallback draws instead (portals.js hiddenEnd).
+  dev.reset(702.5, 649.4, 1.5708, -.2);
+  const gl = dev.renderer.getContext();
+  for (let i = 0; i < 60; i++) {
+    dev.step(1); gl.finish();
+    const pending = ends.flatMap(e => [...(e.vis?.values() || [])].flatMap(q => q.pending));
+    while (pending.some(q => !gl.getQueryParameter(q.query, gl.QUERY_RESULT_AVAILABLE))) await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  const look = dev.info().calls;
   for (const z of Object.values(dev.zones)) for (const yaw of [0, 1.57, 3.14, 4.71]) dev.go(z.probe.x, z.probe.z, yaw);
   const P = Math.PI, R = ['KeyW', 'ShiftLeft']; dev.go(3.8, 50.5, P, R, 6); dev.go(3.8, 668, 0, R, 5); dev.go(65.5, 14, -P / 2, R, 6); dev.go(683, 14, P / 2, R, 5); dev.go(34, 49.4, -P / 2, R, 7); dev.go(652, 649.4, P / 2, R, 5);
   const took = n => Math.round(performance.getEntriesByName(n)[0]?.duration ?? 1e9);

@@ -14,7 +14,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const url = arg('url'), shot = arg('shot'), wait = +arg('wait', 90000), settle = +arg('settle', 4000), [w, h] = arg('size', '1280x720').split('x').map(Number);
+// A functional suite area shares GPU time with the other workers. Its transport
+// deadline scales with that contention. Tests measure their own performance budgets.
+const defaultWait = 90000 * (Number(process.env.DREAMCORE_TEST_WORKERS) || 1);
+const url = arg('url'), shot = arg('shot'), wait = +arg('wait', defaultWait), settle = +arg('settle', 4000), [w, h] = arg('size', '1280x720').split('x').map(Number);
 const expr = arg('eval-file') ? readFileSync(arg('eval-file'), 'utf8') : arg('eval');
 if (!url) { console.error('usage: node tools/browse.mjs --url URL [--eval EXPR | --eval-file FILE] [--shot FILE.png] [--size WxH] [--wait MS] [--settle MS] [--no-ready]'); process.exit(2); }
 const exe = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',

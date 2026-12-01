@@ -43,20 +43,20 @@ Loads the page in a private headless browser on the real GPU, waits for `dev.rea
 
 The regression suite: the page loads with and without `?dev` with no console errors or failed asserts; walks between places land where they should; solids, the ball pit, rings and loose balls behave; physics stays within its cost. Prints one line per area (seconds, passed / failed), then only the failed checks and a final `N passed, M failed (total seconds)`; `--all` prints every line. Run the areas your change touches while working (`--only move,solid`), the whole suite once on the final result; it must be green. `--list` prints the areas with their check counts; an unknown area is an error (exit 2).
 
-Areas (122 checks; every check is in exactly one; alone, in seconds on the lead's machine):
+Each check belongs to one area. Run `node tools/test.mjs --list` for the current counts.
 
-- `perf` (5, 36 s): the checks that measure time (library bake, ready, first sign, openings, the two physics budgets). It runs alone, first: other browsers on the GPU would change its numbers.
-- `seen` (1, 217 s): `tools/pvs.mjs --check`, js/seen.js covers what each zone sees; the longest single check, so the full run is about as long as it.
-- `move` (54, 116 s): the walks between places, solid ends of walks, jumping, hopping, portals (`tools/portals.mjs --only 0,1`; `12,13` walk and hop: the hotel–field doorway; `14-17,20-27` walk: the court door and the other far-off doorways), through each far-off doorway both ways (sky and mood as a fresh load), the flume run, noclip, every ladder.
-- `load` (12, 74 s): page loads without errors, draw calls at the lookout, no late shader compile, frame ceilings, `dreamcore.html`, no other host, production.
-- `water` (11): pool pictures against direct renders, shared pictures, optics, the mall floor's reflection, skipped pool pictures, sky visibility restored after plan and live captures, and reflected exterior light blocked by the prism room's opaque wall while remaining visible through its window.
-- `solid` (11, 48 s): what stops you (benches, door leaf, shelter, arch, flume deck), coplanar faces, nothing pops at an opening.
-- `light` (2, 41 s): every shadow map has every caster; the loose-things shadow cache.
-- `look` (10, about 30 s): zone culling, mood at openings, no grey wash through a far-off doorway, settings panel, stationary grass viewport, the look layer (a look set and cleared gives the same frame back).
-- `loose` (14, 25 s): balls, rings, the pit.
-- `sound` (1, 12 s): music.
+- `perf` measures library bake, ready, first sign, openings and the two physics budgets. It runs first with the GPU to itself.
+- `seen` uses `tools/pvs.mjs --check` to check what each zone sees against `js/seen.js`.
+- `move` covers the walks between places, solid ends of walks, jumping, hopping, portals (`tools/portals.mjs --only 0,1`; `12,13` walk and hop: the hotel–field doorway; `14-17,20-27` walk: the court door and the other far-off doorways), through each far-off doorway both ways (sky and mood as a fresh load), the flume run, noclip, every ladder.
+- `load` covers page loads without errors, draw calls at the lookout, no late shader compile, frame ceilings, `dreamcore.html`, no other host, production.
+- `water` covers pool pictures against direct renders, shared pictures, optics, the mall floor's reflection, skipped pool pictures, sky visibility restored after plan and live captures, and reflected exterior light blocked by the prism room's opaque wall while remaining visible through its window.
+- `solid` checks collisions with the benches, door leaf, shelter, arch and flume deck. It also checks for coplanar faces and popping at openings.
+- `light` checks that each shadow map contains every caster and that the loose-object cache matches a full redraw.
+- `look` covers zone culling, mood at openings, no grey wash through a far-off doorway, settings panel, stationary grass viewport, the look layer (a look set and cleared gives the same frame back).
+- `loose` covers balls, rings and the pit.
+- `sound` covers music.
 
-The full run starts each area as its own child process (`--child <area>`, internal) with its own browsers, `perf` alone first, then the rest 5 at a time (`--jobs`, or `JOBS=`), longest first: more at once only slows every one (the GPU is shared). All areas serially add up to about 11 minutes; a full run takes about 5 (was 8 min 44 s as one run). A check that depends on state another leaves (the pit's balls, the rings) stays in the same area, in order. Inside an area the checks run as before. A new behaviour worth keeping gets a small check here. The stationary grass viewport check (`tools/grass-viewport.js`) widens the window without moving or advancing time and compares its rendered pixels with a freshly rebuilt view; it catches projection changes missing from the patch cache.
+The scheduler runs each area in a child process with its own browsers. After `perf`, up to five areas share the GPU. Set `--jobs` or `JOBS` to a positive integer to change the limit. The default browser timeout is 90 seconds per concurrent area. Explicit tool timeouts take precedence. The performance checks keep their own budgets. The summary includes the elapsed time per area and for the whole run. A check that depends on state another leaves (the pit's balls, the rings) stays in the same area, in order. Inside an area the checks run as before. A new behaviour worth keeping gets a small check here. The stationary grass viewport check (`tools/grass-viewport.js`) widens the window without moving or advancing time and compares its rendered pixels with a freshly rebuilt view; it catches projection changes missing from the patch cache.
 
 ## `tools/shots.mjs`
 
@@ -64,7 +64,7 @@ The full run starts each area as its own child process (`--child <area>`, intern
 
 One repeatable photo per viewpoint. It freezes time, resets the shader clock and runs 90 frames, so the same code differs run to run by well under 1/255 on average.
 
-- Default: ONE browser and ONE page load for all views (24 views in about a minute). Each view starts with `dev.reset(x, z, yaw, pitch)`, so a photo does not depend on the views before it (checked: single load vs `--fresh` max 0.36 / mean 0.14, two single runs and a reversed order max 0.4).
+- The default run uses one browser and one page load for every entry in `tools/views.json`. Each view starts with `dev.reset(x, z, yaw, pitch)`, so a photo does not depend on the views before it (checked: single load vs `--fresh` max 0.36 / mean 0.14, two single runs and a reversed order max 0.4).
 - `--fresh`: a new browser and page load per view (three at a time), the old behaviour, the reference and the fallback.
 
 - Default list: `tools/views.json`, `[{name, hash}]`.
