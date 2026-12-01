@@ -5,8 +5,8 @@ import { scene, renderer, quadVS, uTime, V, WY, sunDir } from './core.js';
 import { maxA, grime, wn0, sets, LIB, libTex, detailTex } from './tex.js';
 
 // ---------- materials ----------
-// Budget: 16 texture units. The lamps' shadow atlas + the sun's shadow leave 14: a library material uses 4 (its two maps, the shared detail, env; 5 with the fixture atlas,
-// which also holds the indoor zones' ambient grids), pool tiles 5 (plus the pool's light picture; 6 with the atlas). Nothing may use more than 14.
+// Budget: 16 texture units. The lamps' shadow atlas + the sun's two maps (the sky's, the near one) leave 13: a library material uses 4 (its two maps, the shared detail, env; 5 with the fixture atlas,
+// which also holds the indoor zones' ambient grids), pool tiles 5 (plus the pool's light picture; 6 with the atlas). Nothing may use more than 13.
 const S = o => new THREE.MeshStandardMaterial(o);
 const dirt = { aoMap: grime, aoMapIntensity: .7 };
 

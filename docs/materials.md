@@ -96,7 +96,7 @@ A pool seen through a doorway is shaded the same way, from pictures made for the
 
 ## Limits
 
-- 16 texture units per material, 2 of them taken by shadow maps (the lamps' atlas, the sun's): a library material uses 4 (its two maps, the shared detail, env), pool tiles 5.
+- 16 texture units per material, 3 of them taken by shadow maps (the lamps' atlas, the sun's two): a library material uses 4 (its two maps, the shared detail, env), pool tiles 5.
 - Shader programs take 200-400 ms each to compile here, so library materials share one shader variant. Do not add a variant per material.
 - Texture memory for the whole game: 400 MB at most. Tint one set into many colours instead of baking each colour.
 - The library may add at most 2 s to load (production now: about 1.7 s for 13 sets).

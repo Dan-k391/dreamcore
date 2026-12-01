@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { renderer, camera, uTime, V, WY, zones, inR } from './core.js';
 import { colliders, emitters, ladders, doors, ends, side, across, carry, spin, live, behind, reveal, floorH as bedH, pools, clear, out, near } from './build.js';
-import { setSky, sun } from './sky.js';
+import { setSky, sun, nearSun } from './sky.js';
 import { ponds, sheets, ripple, resetWater } from './water.js';
 import { relight, zone0, lights, weights } from './lights.js';
 import { composer, look, atmos, bloom, film } from './post.js';
@@ -271,6 +271,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   if (me.shoved) { const sx = p.x, sz = p.z; p.x = me.x; p.z = me.z; if (!collide(p, feet)) { p.x = sx; p.z = sz; } } // a ring or ball held against something stops the body
   looseCost.ms = drawLoose(wts.map(q => q[0].id));
   mood(wts, 1 - Math.exp(-dt * 8));
+  nearSun.follow(camera.position.x, feet, camera.position.z);
   composer.render(dt);
 };
 // The look is where you stand: each zone in weights() has a share, eased toward it in time (about 0.12 s) so a teleport or the small
@@ -300,7 +301,7 @@ function resetAll(x, z, yaw, pitch) {
   zone = zoneAt(x, z) || zones.bA; enter(zone, true); // as lights.js picks zone0
   resetWater(); resetLoose();
   const wts = weights(x, z, zone); setSky(zone.sky || 'day', undefined, zone); relight(camera.position, zone, 1, wts); relight(camera.position, zone, 1, wts);
-  for (const l of lights) l.shadow.needsUpdate = true; sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true; // the loose things moved: every shadow is drawn again
+  for (const l of lights) l.shadow.needsUpdate = true; sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true; nearSun.reset(); // the loose things moved: every shadow is drawn again
   mood(wts, 1);
 }
 
