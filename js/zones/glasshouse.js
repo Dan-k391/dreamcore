@@ -1,6 +1,5 @@
 // The glasshouse at dusk: an empty Victorian palm house far from everything, reached through a dark recess in its brick back wall.
 import * as THREE from 'three';
-import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { scene, uTime, V, dry, zones, defZone } from '../core.js';
 import { M, P, noCast } from '../mat.js';
 import { add, block, box, solid, round, turned, put, spot, spots, portal, via, doors } from '../build.js';
@@ -35,14 +34,44 @@ spots.push(['dusk', 820, -612, 860, -588, [X0, Z0], [15, 8]]);
   const Wd = M(z, 'weatheredWood', { color: 0xb8ab94 }), Hose = M(z, 'rubber', { color: 0x3f6a3c, roughness: .5 }), Reel = M(z, 'paintedSteel', { color: 0x48684e, roughness: .45, wear: .5, edgeCol: [.3, .28, .25] });
   const Lawn = M(z, 'grassGround', { color: 0x58663e }), Hedge = M(z, 'mulch', { color: 0x2a4026, roughness: .9 }), Br = M(z, 'brass', { roughness: .3, dirt: .7 });
 
-  // ---- construction helpers: a chamfered box (no razor edges), a bar between two points, a convex slab (panes), a round bar
+  // ---- construction helpers: a chamfered box (no razor edges), a bar between two points, a flat prism slab (panes), a round bar
   const cache = new Map();
-  const cbox = (w, h, d, c = .003, back = true) => { // back false: only the front (+z) edges rounded, the back is never seen
+  const cbox = (w, h, d, c = .003, back = true) => { // back false: only the front (+z) edges chamfered, the back is never seen
     const k = `${w.toFixed(4)},${h.toFixed(4)},${d.toFixed(4)},${c},${back}`;
     if (!cache.has(k) && !c) cache.set(k, new THREE.BoxGeometry(w, h, d)); // c 0: a plain box, for what is never seen close
-    if (!cache.has(k)) { const a = w / 2, b = h / 2, e = d / 2, q = Math.min(c, a / 2, b / 2, e / 2), p = [];
-      for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) p.push(...(sz < 0 && !back ? [V(sx * a, sy * b, -e)] : [V(sx * (a - q), sy * b, sz * (e - q)), V(sx * a, sy * (b - q), sz * (e - q)), V(sx * (a - q), sy * (b - q), sz * e)]));
-      const g = new ConvexGeometry(p); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); cache.set(k, g); }
+    if (!cache.has(k)) {
+      const a = w / 2, b = h / 2, e = d / 2, q = Math.min(c, a / 2, b / 2, e / 2), pos = [];
+      const tri = (A, B, C) => {
+        const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        if (nx * (A[0] + B[0] + C[0]) + ny * (A[1] + B[1] + C[1]) + nz * (A[2] + B[2] + C[2]) < 0) pos.push(A[0], A[1], A[2], C[0], C[1], C[2], B[0], B[1], B[2]);
+        else pos.push(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]);
+      };
+      const quad = (A, B, C, D) => { tri(A, B, C); tri(A, C, D); };
+      const X = (sx, sy, sz) => [sx * a, sy * (b - q), sz * (e - q)];
+      const Y = (sx, sy, sz) => [sx * (a - q), sy * b, sz * (e - q)];
+      const Z = (sx, sy, sz) => [sx * (a - q), sy * (b - q), sz * e];
+      if (back) {
+        for (const sx of [-1, 1]) quad(X(sx, -1, -1), X(sx, 1, -1), X(sx, 1, 1), X(sx, -1, 1));
+        for (const sy of [-1, 1]) quad(Y(-1, sy, -1), Y(1, sy, -1), Y(1, sy, 1), Y(-1, sy, 1));
+        for (const sz of [-1, 1]) quad(Z(-1, -1, sz), Z(1, -1, sz), Z(1, 1, sz), Z(-1, 1, sz));
+        for (const sy of [-1, 1]) for (const sz of [-1, 1]) quad(Y(-1, sy, sz), Y(1, sy, sz), Z(1, sy, sz), Z(-1, sy, sz));
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) quad(X(sx, -1, sz), X(sx, 1, sz), Z(sx, 1, sz), Z(sx, -1, sz));
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) { quad(X(sx, sy, -1), X(sx, sy, 1), Y(sx, sy, 1), Y(sx, sy, -1)); for (const sz of [-1, 1]) tri(X(sx, sy, sz), Y(sx, sy, sz), Z(sx, sy, sz)); }
+      } else {
+        const Bk = (sx, sy) => [sx * a, sy * b, -e];
+        quad(Z(-1, -1, 1), Z(1, -1, 1), Z(1, 1, 1), Z(-1, 1, 1));
+        quad(Bk(-1, -1), Bk(1, -1), Bk(1, 1), Bk(-1, 1));
+        for (const sx of [-1, 1]) { quad(Bk(sx, -1), Bk(sx, 1), X(sx, 1, 1), X(sx, -1, 1)); quad(X(sx, -1, 1), X(sx, 1, 1), Z(sx, 1, 1), Z(sx, -1, 1)); }
+        for (const sy of [-1, 1]) { quad(Bk(-1, sy), Bk(1, sy), Y(1, sy, 1), Y(-1, sy, 1)); quad(Y(-1, sy, 1), Y(1, sy, 1), Z(1, sy, 1), Z(-1, sy, 1)); }
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) { tri(X(sx, sy, 1), Y(sx, sy, 1), Z(sx, sy, 1)); tri(Bk(sx, sy), X(sx, sy, 1), Y(sx, sy, 1)); }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+      cache.set(k, g);
+    }
     return cache.get(k).clone();
   };
   const basis = (a, b, up) => { const A = V(...a), B = V(...b), y = B.clone().sub(A), L = y.length(); y.divideScalar(L);
@@ -50,8 +79,22 @@ spots.push(['dusk', 820, -612, 860, -588, [X0, Z0], [15, 8]]);
     return [new THREE.Matrix4().makeBasis(V().crossVectors(y, w), y, w).setPosition(A.add(B).multiplyScalar(.5)), L]; };
   const bar = (m, a, b, w, d, up = [0, 1, 0], c = .003) => { const [T, L] = basis(a, b, up); add(m, cbox(w, L, d, c).applyMatrix4(T)); };
   const rod = (m, a, b, r, s = 12) => { const [T, L] = basis(a, b, [1, 0, 0]); add(m, new THREE.CylinderGeometry(r, r, L, s, 1).applyMatrix4(T)); };
-  const slab = (m, pts, n, t) => { const g = new ConvexGeometry(pts.flatMap(p => [V(...p).addScaledVector(n, t / 2), V(...p).addScaledVector(n, -t / 2)]));
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); add(m, g); };
+  const slab = (m, pts, n, t) => {
+    const h = t / 2, hx = n.x * h, hy = n.y * h, hz = n.z * h;
+    const ux = pts[1][0] - pts[0][0], uy = pts[1][1] - pts[0][1], uz = pts[1][2] - pts[0][2];
+    const vx = pts[2][0] - pts[0][0], vy = pts[2][1] - pts[0][1], vz = pts[2][2] - pts[0][2];
+    const q = (uy * vz - uz * vy) * n.x + (uz * vx - ux * vz) * n.y + (ux * vy - uy * vx) * n.z < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts;
+    const pos = new Float32Array(108); let o = 0;
+    const F = (i, s) => { pos[o++] = q[i][0] + s * hx; pos[o++] = q[i][1] + s * hy; pos[o++] = q[i][2] + s * hz; };
+    F(0, 1); F(1, 1); F(2, 1); F(0, 1); F(2, 1); F(3, 1);
+    F(0, -1); F(2, -1); F(1, -1); F(0, -1); F(3, -1); F(2, -1);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) & 3; F(i, 1); F(i, -1); F(j, -1); F(i, 1); F(j, -1); F(j, 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(72), 2));
+    add(m, g);
+  };
   const lathe = (prof, seg = 48) => new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), seg);
   const ring = (r, t, a = PI * 2, s = 48, rs = 8) => new THREE.TorusGeometry(r, t, rs, s, a);
   const pick = () => { const u = R(); return BR[u < .5 ? 0 : u < .85 ? 1 : 2]; };
@@ -232,11 +275,24 @@ spots.push(['dusk', 820, -612, 860, -588, [X0, Z0], [15, 8]]);
   for (const zc of [-600.65, -599.35]) for (let x = 830.02; x < 849.98; x += .073) if (!inApron(x + .03, zc, 2.3)) add(BR[1], cbox(.065, .1, .1, .005).translate(x + .0325, -.04, zc));
   for (let k = 0; k < 8; k++) { const r = 1.43 + k * .104, n = Math.floor(2 * PI * r / .208), dt = 2 * PI / n, ln = 2 * r * Math.sin(dt / 2) - .006, top = k === 7;
     for (let i = 0; i < n; i++) { const t = i * dt + k * .5 * dt; add(top ? BR[1] : BRp, cbox(ln, top ? .1 : .05, top ? .065 : .1, .005).rotateY(-t - PI / 2).translate(X0 + r * Math.cos(t), top ? -.04 : -.017, Z0 + r * Math.sin(t))); } }
-  // gravel: rounded pebbles bedded in the grit wherever there is no path, apron, bed or staging
-  const peb = new THREE.IcosahedronGeometry(1, 0);
-  for (let k = 0; k < 2100; k++) { const x = 830.1 + 19.8 * R(), zz = -603.48 + 6.96 * R();
-    if (Math.abs(zz - Z0) < .72 || inApron(x, zz, 2.3) || (zz < -601.98 && x > 842.35) || (zz > -598.02 && x > 831.55 && (x < 837.65 || x > 842.35))) continue;
-    const r = .006 + .013 * R() ** 2; add(Peb, peb.clone().scale(r * (.8 + .5 * R()), r * .6, r * (.8 + .5 * R())).rotateY(R() * 6.3).translate(x, -.006 + r * .25, zz)); }
+  // gravel: rounded pebbles bedded in the grit wherever there is no path, apron, bed or staging (pre-batched into one geometry)
+  { const peb = new THREE.IcosahedronGeometry(1, 0), sp = peb.attributes.position.array, sn = peb.attributes.normal.array, nv = sp.length / 3, list = [];
+    for (let k = 0; k < 2100; k++) { const x = 830.1 + 19.8 * R(), zz = -603.48 + 6.96 * R();
+      if (Math.abs(zz - Z0) < .72 || inApron(x, zz, 2.3) || (zz < -601.98 && x > 842.35) || (zz > -598.02 && x > 831.55 && (x < 837.65 || x > 842.35))) continue;
+      const r = .006 + .013 * R() ** 2, sx = r * (.8 + .5 * R()), sy = r * .6, sz = r * (.8 + .5 * R()), ry = R() * 6.3;
+      list.push(x, -.006 + r * .25, zz, sx, sy, sz, Math.cos(ry), Math.sin(ry)); }
+    const cnt = list.length / 8, pos = new Float32Array(cnt * nv * 3), nor = new Float32Array(cnt * nv * 3), uv = new Float32Array(cnt * nv * 2);
+    for (let p = 0, o = 0; p < list.length; p += 8) {
+      const tx = list[p], ty = list[p + 1], tz = list[p + 2], sx = list[p + 3], sy = list[p + 4], sz = list[p + 5], cs = list[p + 6], sn0 = list[p + 7], ix = 1 / sx, iy = 1 / sy, iz = 1 / sz;
+      for (let i = 0; i < sp.length; i += 3, o += 3) {
+        const vx = sp[i] * sx, vy = sp[i + 1] * sy, vz = sp[i + 2] * sz;
+        pos[o] = vx * cs + vz * sn0 + tx; pos[o + 1] = vy + ty; pos[o + 2] = -vx * sn0 + vz * cs + tz;
+        let nx = sn[i] * ix, ny = sn[i + 1] * iy, nz = sn[i + 2] * iz; const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl; nor[o] = nx * cs + nz * sn0; nor[o + 1] = ny; nor[o + 2] = -nx * sn0 + nz * cs;
+      }
+    }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); pg.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); pg.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    Peb.userData.noFloor = true; add(Peb, pg); peb.dispose(); }
 
   // ---- the basin: a round cast-stone kerb with a rolled rim, still water in it
   add(Bs, lathe([[1.0, .05], [1.3, .05], [1.36, .055], [1.38, .07], [1.36, .09], [1.33, .1], [1.32, .38], [1.34, .4], [1.37, .42], [1.38, .45], [1.37, .475], [1.34, .485], [1.16, .485], [1.135, .475], [1.125, .46], [1.12, .3], [1.0, .3]], 96).translate(X0, -.05, Z0), true); // its top at .435, the water at .39
@@ -345,4 +401,5 @@ spots.push(['dusk', 820, -612, 860, -588, [X0, Z0], [15, 8]]);
     for (let k = 0; k < 34; k++) { const t = R(), x = 831 + 18 * R(), zz = Z0 + (R() - .5) * 1.4, az = R() * 6.3, D = V(Math.cos(az), .0, Math.sin(az)); if (inApron(x, zz, 1.45)) continue;
       blade(pos, uv, idx, V(x, .012, zz), D, V(0, 1, 0), .12 + .1 * t, .02 + .01 * R(), -.012, .25 + .3 * R(), [3, 7, 11][k % 3], 4, .4925 - .2); }
     add(Lfd, leafG(pos, uv, idx), true); }
+  for (const g of cache.values()) g.dispose(); cache.clear();
 }

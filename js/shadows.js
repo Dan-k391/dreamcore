@@ -47,24 +47,33 @@ function renderCachedShadows(ls, scene, cam) {
       s.loose = s.needsUpdate = false; } };
     if (ls.includes(sun)) { sunDraw(); if (nearSun.needsUpdate || nearSun.loose) nearSun.draw(sunDraw); }
     const all = ls.filter(l => l !== sun && (l.shadow.needsUpdate || l.shadow.loose)), full = all.filter(l => l.shadow.needsUpdate || !l.shadow.cached), kids = looseRoot.children;
+    const sk = l => l.e?.zone.sky || 'day'; // each lamp under its own place's sky: a lamp ranked through a portal into a place under another sky drew its map with that place hidden (no shadows in the picture through)
     if (full.length) { // in full: everything but the loose things, kept
       const shown = kids.map(m => m.visible); kids.forEach(m => m.visible = false);
       try {
         for (const l of full) l.shadow.needsUpdate = true;
-        const sk = l => l.e?.zone.sky || 'day'; // each lamp under its own place's sky: a lamp ranked through a portal into a place under another sky drew its map with that place hidden (no shadows in the picture through)
         // one lamp at a time, three's clear held to its block
         for (const k of new Set(full.map(sk))) { const back = skyShown(k); try { for (const l of full.filter(l => sk(l) === k)) { atlas.scissor.set(...l.shadow.block); atlas.scissorTest = true; drawShadowMaps([l], scene, cam); SM.needsUpdate = true; } } finally { atlas.scissorTest = false; back?.(); } }
       } finally { kids.forEach((m, i) => m.visible = shown[i]); }
       if (!cache) cache = depthTarget(renderer, atlas.width, atlas.height);
       for (const { shadow: s } of full) { const [x, y, w, h] = s.block; blit(atlas, cache, [x, y, x + w, y + h]); s.cached = true; }
     }
+    const dueLamps = [];
     for (const l of all) { const s = l.shadow, was = s.drawn; s.drawn = new Map(kids.map(o => [o, [pose(o), cover(o, s)]]));
       if (!full.includes(l)) { const u = s.views.map(() => [1e9, 1e9, -1e9, -1e9]); // per view, one box round where what moved was and is: a blit costs more than its texels (ANGLE)
         for (const [o, [p, r]] of s.drawn) { const [p0, r0] = was.get(o); if (p.some((v, i) => v !== p0[i])) for (const q of [r0, r]) if (q) q.forEach((b, v) => b && grow(u[v], b)); }
         const go = u.filter(b => b[0] < b[2]); if (go.length) for (const b of go) blit(cache, atlas, b); else { s.loose = false; continue; } } // nothing that moved reaches this map, before or now: it is as it was (a lamp near a swinging door whose cone misses it)
-      s.needsUpdate = true; s.loose = false; }
-    const clear = renderer.clear; renderer.clear = noClear; // the loose things over the static depth just put back; outside the box they draw what is there
-    try { drawShadowMaps(ls, looseRoot, cam); } finally { renderer.clear = clear; }
+      s.needsUpdate = true; s.loose = false; dueLamps.push(l); }
+    if (dueLamps.length) {
+      const clear = renderer.clear; renderer.clear = noClear; // the loose things over the static depth just put back; outside the box they draw what is there
+      try {
+        for (const k of new Set(dueLamps.map(sk))) {
+          const back = skyShown(k);
+          try { SM.needsUpdate = true; drawShadowMaps(dueLamps.filter(l => sk(l) === k), looseRoot, cam); }
+          finally { back?.(); }
+        }
+      } finally { renderer.clear = clear; }
+    }
   } catch (error) {
     // A failed static pass may have cleared a light's ask before its cache copy.
     // Retry from complete maps, never from a partially restored atlas.

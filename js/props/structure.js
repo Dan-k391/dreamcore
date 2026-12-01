@@ -7,7 +7,7 @@
 // bake their arris wear as geometry (chop: chips with fresh broken faces) instead of the shader's edge wear, which dashes along fine fillets.
 import * as THREE from 'three';
 import { M } from '../mat.js';
-import { add, put, spot, solidAt, round } from '../build.js';
+import { add, put, spot, solidAt, round, onMerged } from '../build.js';
 
 const PI = Math.PI;
 
@@ -152,6 +152,7 @@ function cat(gs) { // non-indexed geometries into one
 
 // Cost, for the kit's report: triangles and materials per object (the last call of each), read with ?dev as `tally` of this module.
 const tally = {}; let cur = '';
+onMerged(() => { for (const k in tally) delete tally[k]; });
 const put3 = (m, g) => { const t = tally[cur] ??= { calls: 0, tris: 0, mats: new Set() }; t.tris += (g.index ? g.index.count : g.attributes.position.count) / 3; t.mats.add(m.userData.lib + (m.color ? '#' + m.color.getHexString() : '')); add(m, g, true); };
 const begin = name => { cur = name; const t = tally[name] ??= { calls: 0, tris: 0, mats: new Set() }; t.calls++; };
 
@@ -159,34 +160,86 @@ const begin = name => { cur = name; const t = tally[name] ??= { calls: 0, tris: 
 // Returns [what is left, the broken faces (flat, UVs in metres about cu, cv)]; caps false for a skin (paint) with nothing behind it.
 function chop(g, chips, caps = true, cu = 1.65, cv = 1.2) {
   if (g.index) g = g.toNonIndexed();
-  const P = g.attributes.position.array, Nr = g.attributes.normal.array, Uv = g.attributes.uv.array;
-  let tris = [];
-  for (let j = 0; j < P.length / 3; j += 3) tris.push([0, 1, 2].map(k => { const i = j + k; return [P[3 * i], P[3 * i + 1], P[3 * i + 2], Nr[3 * i], Nr[3 * i + 1], Nr[3 * i + 2], Uv[2 * i], Uv[2 * i + 1]]; }));
-  const side = (pl, p) => pl[0] * p[0] + pl[1] * p[1] + pl[2] * p[2] - pl[3], lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  if (!chips.length) return [g, mk([], [], [])];
+  let pos = g.attributes.position.array, nor = g.attributes.normal.array, uv = g.attributes.uv.array;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+  }
+  const active = [];
+  for (let c = 0; c < chips.length; c++) {
+    const ch = chips[c]; let hit = true;
+    for (let p = 0; p < ch.length; p++) { const pl = ch[p]; if (pl[0] * (pl[0] >= 0 ? x1 : x0) + pl[1] * (pl[1] >= 0 ? y1 : y0) + pl[2] * (pl[2] >= 0 ? z1 : z0) <= pl[3]) { hit = false; break; } }
+    if (hit) active.push(ch);
+  }
+  if (!active.length) return [g, mk([], [], [])];
+  const side = (pl, p) => pl[0] * p[0] + pl[1] * p[1] + pl[2] * p[2] - pl[3];
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t, a[5] + (b[5] - a[5]) * t, a[6] + (b[6] - a[6]) * t, a[7] + (b[7] - a[7]) * t];
   const split = (poly, pl) => { const a = [], b = [];
     for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], sp = side(pl, p), sq = side(pl, q); (sp <= 0 ? a : b).push(p); if ((sp <= 0) !== (sq <= 0)) { const x = lerp(p, q, sp / (sp - sq)); a.push(x); b.push(x); } }
     return [a, b]; };
-  const cap = [];
-  for (const ch of chips) {
-    const next = [], sec = ch.map(() => []);
-    for (const t of tris) {
-      ch.forEach((pl, i) => { for (let k = 0; k < 3; k++) { const p = t[k], q = t[(k + 1) % 3], sp = side(pl, p), sq = side(pl, q); if ((sp <= 0) !== (sq <= 0)) sec[i].push(lerp(p, q, sp / (sp - sq))); } });
-      if (ch.some(pl => t.every(p => side(pl, p) <= 0))) { next.push(t); continue; }
-      let rest = [t];
-      for (const pl of ch) { const r2 = []; for (const poly of rest) { const [a, b] = split(poly, pl); for (let k = 1; k + 1 < a.length; k++) next.push([a[0], a[k], a[k + 1]]); if (b.length > 2) r2.push(b); } rest = r2; }
+  const capPos = [], capNor = [], capUv = [];
+  for (let ci = 0; ci < active.length; ci++) {
+    const ch = active[ci], np = ch.length, sec = caps ? ch.map(() => []) : null, nPos = [], nNor = [], nUv = [], nVerts = pos.length / 3;
+    for (let j = 0; j < nVerts; j += 3) {
+      const i0 = 3 * j, i1 = i0 + 3, i2 = i0 + 6;
+      const ax = pos[i0], ay = pos[i0 + 1], az = pos[i0 + 2], bx = pos[i1], by = pos[i1 + 1], bz = pos[i1 + 2], cx = pos[i2], cy = pos[i2 + 1], cz = pos[i2 + 2];
+      let keepWhole = false;
+      for (let pi = 0; pi < np; pi++) {
+        const pl = ch[pi], p0 = pl[0], p1 = pl[1], p2 = pl[2], d = pl[3];
+        const s0 = p0 * ax + p1 * ay + p2 * az - d, s1 = p0 * bx + p1 * by + p2 * bz - d, s2 = p0 * cx + p1 * cy + p2 * cz - d;
+        if (caps) {
+          const b0 = s0 <= 0, b1 = s1 <= 0, b2 = s2 <= 0;
+          if (b0 !== b1) { const t = s0 / (s0 - s1); sec[pi].push([ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t]); }
+          if (b1 !== b2) { const t = s1 / (s1 - s2); sec[pi].push([bx + (cx - bx) * t, by + (cy - by) * t, bz + (cz - bz) * t]); }
+          if (b2 !== b0) { const t = s2 / (s2 - s0); sec[pi].push([cx + (ax - cx) * t, cy + (ay - cy) * t, cz + (az - cz) * t]); }
+        }
+        if (s0 <= 0 && s1 <= 0 && s2 <= 0) keepWhole = true;
+      }
+      const u0 = 2 * j;
+      if (keepWhole) {
+        nPos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+        nNor.push(nor[i0], nor[i0 + 1], nor[i0 + 2], nor[i1], nor[i1 + 1], nor[i1 + 2], nor[i2], nor[i2 + 1], nor[i2 + 2]);
+        nUv.push(uv[u0], uv[u0 + 1], uv[u0 + 2], uv[u0 + 3], uv[u0 + 4], uv[u0 + 5]);
+        continue;
+      }
+      let rest = [[[ax, ay, az, nor[i0], nor[i0 + 1], nor[i0 + 2], uv[u0], uv[u0 + 1]], [bx, by, bz, nor[i1], nor[i1 + 1], nor[i1 + 2], uv[u0 + 2], uv[u0 + 3]], [cx, cy, cz, nor[i2], nor[i2 + 1], nor[i2 + 2], uv[u0 + 4], uv[u0 + 5]]]];
+      for (let pi = 0; pi < np; pi++) {
+        const pl = ch[pi], r2 = [];
+        for (let ri = 0; ri < rest.length; ri++) {
+          const [a, b] = split(rest[ri], pl);
+          for (let k = 1; k + 1 < a.length; k++) {
+            const v0 = a[0], v1 = a[k], v2 = a[k + 1];
+            nPos.push(v0[0], v0[1], v0[2], v1[0], v1[1], v1[2], v2[0], v2[1], v2[2]);
+            nNor.push(v0[3], v0[4], v0[5], v1[3], v1[4], v1[5], v2[3], v2[4], v2[5]);
+            nUv.push(v0[6], v0[7], v1[6], v1[7], v2[6], v2[7]);
+          }
+          if (b.length > 2) r2.push(b);
+        }
+        rest = r2;
+      }
     }
-    if (caps) ch.forEach((n, i) => {
-      const pts = sec[i]; if (pts.length < 3) return;
+    if (caps) for (let pi = 0; pi < np; pi++) {
+      const n = ch[pi], pts = sec[pi]; if (pts.length < 3) continue;
       const e1 = nrm(Math.abs(n[1]) < .9 ? [n[2], 0, -n[0]] : [0, -n[2], n[1]]), e2 = [n[1] * e1[2] - n[2] * e1[1], n[2] * e1[0] - n[0] * e1[2], n[0] * e1[1] - n[1] * e1[0]];
-      const c = [0, 1, 2].map(k => pts.reduce((s, p) => s + p[k], 0) / pts.length), rel = p => [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
-      let poly = pts.map(p => [p, Math.atan2(dot3(rel(p), e2), dot3(rel(p), e1))]).sort((a, b) => a[1] - b[1]).map(a => a[0]);
-      ch.forEach((pj, j) => { if (j !== i && poly.length > 2) poly = split(poly, pj)[1]; });
-      for (let k = 1; k + 1 < poly.length; k++) cap.push([poly[0], poly[k], poly[k + 1]].map(p => [p[0], p[1], p[2], n[0], n[1], n[2], cu + dot3(rel(p), e1), cv + dot3(rel(p), e2)]));
-    });
-    tris = next;
+      let mx = 0, my = 0, mz = 0; for (let k = 0; k < pts.length; k++) { mx += pts[k][0]; my += pts[k][1]; mz += pts[k][2]; }
+      mx /= pts.length; my /= pts.length; mz /= pts.length;
+      let poly = pts.map(p => [p, Math.atan2((p[0] - mx) * e2[0] + (p[1] - my) * e2[1] + (p[2] - mz) * e2[2], (p[0] - mx) * e1[0] + (p[1] - my) * e1[1] + (p[2] - mz) * e1[2])]).sort((a, b) => a[1] - b[1]).map(a => a[0]);
+      for (let j = 0; j < np; j++) if (j !== pi && poly.length > 2) {
+        const pl = ch[j], out3 = [];
+        for (let k = 0; k < poly.length; k++) { const p = poly[k], q = poly[(k + 1) % poly.length], sp = side(pl, p), sq = side(pl, q); if (sp > 0) out3.push(p); if ((sp <= 0) !== (sq <= 0)) { const t = sp / (sp - sq); out3.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]); } }
+        poly = out3;
+      }
+      for (let k = 1; k + 1 < poly.length; k++) for (const p of [poly[0], poly[k], poly[k + 1]]) {
+        const rx = p[0] - mx, ry = p[1] - my, rz = p[2] - mz;
+        capPos.push(p[0], p[1], p[2]); capNor.push(n[0], n[1], n[2]);
+        capUv.push(cu + rx * e1[0] + ry * e1[1] + rz * e1[2], cv + rx * e2[0] + ry * e2[1] + rz * e2[2]);
+      }
+    }
+    pos = nPos; nor = nNor; uv = nUv;
   }
-  const out = list => { const pos = [], nor = [], uv = []; for (const t of list) for (const p of t) { pos.push(p[0], p[1], p[2]); nor.push(p[3], p[4], p[5]); uv.push(p[6], p[7]); } return mk(pos, nor, uv); };
-  return [out(tris), out(cap)];
+  return [mk(pos, nor, uv), mk(capPos, capNor, capUv)];
 }
 // A V-shaped chip out of an arris at point p on it: out its outward direction, al along it, dp deep, the facets a radians off out (smaller: longer)
 const notch = (p, out, al, dp, a) => [1, -1].map(s => { const n = nrm(out.map((v, i) => v * Math.cos(a) + s * al[i] * Math.sin(a))); return [...n, dot3(n, p) - dp * Math.cos(a)]; });

@@ -54,6 +54,7 @@ const groups = loose.map(s => {
   if (n > 1) g.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3((x1 + x2) / 2, .5, (z1 + z2) / 2), Math.hypot(x2 - x1, 3, z2 - z1) / 2); // the region's: wherever its balls go, so they are culled with the room
   if (s.fine) { // a finer shape for the balls near the eye (fine()); the far ones keep the plain one, where its edges are under a pixel
     const m = g.fine = new THREE.InstancedMesh(s.fine, g.mesh.material, n); m.count = 0; m.castShadow = g.mesh.castShadow; m.receiveShadow = g.mesh.receiveShadow;
+    m.layers.mask = g.mesh.layers.mask; m.userData.zone = g.mesh.userData.zone;
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * n), 3); m.boundingSphere = g.mesh.boundingSphere; g.mesh.parent.add(m); g.hi = new Uint8Array(n);
   }
   draw(g, 1);
@@ -144,7 +145,7 @@ function stepGroup(g, me) {
     if (y - r < fy + .01) { let nx = 0, ny = 1, nz = 0; if (g.slope) { nx = g.floor(x - .1, z) - g.floor(x + .1, z); nz = g.floor(x, z - .1) - g.floor(x, z + .1); ny = .2; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l; }
       const pen = r - (y - fy) * ny; if (pen > 0) { x += nx * pen; y += ny * pen; z += nz * pen; } hit = 1; }
     const cl = g.cells[Math.min(g.cw - 1, Math.max(0, Math.floor((x - g.x1) / .5))) + g.cw * Math.min(g.ch - 1, Math.max(0, Math.floor((z - g.z1) / .5)))];
-    for (const c of cl) if (y + r > c[4] - .01 && y - r < c[5] + .01 && clear(c, x, y, z, r + .005)) { if (out.y > 0) hit = 1; if (clear(c, x, y, z, r)) { const l = Math.hypot(out.x, out.y, out.z) || 1, vn = -(v[i] * out.x + v[i + 1] * out.y + v[i + 2] * out.z) / l; if (vn > .7 && out.y <= 0) knock(x, y, z, vn, kindOf(g)); x += out.x; y += out.y; z += out.z; } }
+    for (const c of cl) if (y + r > c[4] - .01 && y - r < c[5] + .01 && clear(c, x, y, z, r + .005)) { if (out.y > 0) hit = 1; const l = Math.hypot(out.x, out.y, out.z); if (l > .005) { const vn = -(v[i] * out.x + v[i + 1] * out.y + v[i + 2] * out.z) / l; if (vn > .7 && out.y <= 0) knock(x, y, z, vn, kindOf(g)); const s = (l - .005) / l; x += out.x * s; y += out.y * s; z += out.z * s; } }
     p[i] = x; p[i + 1] = y; p[i + 2] = z;
     for (let q = 0, m = many ? around(g, x, y, z, 2 * r) : 0; q < m; q++) { const c = found[q]; if (c === b) continue; const j = 3 * c, dx = p[i] - p[j], dy = p[i + 1] - p[j + 1], dz = p[i + 2] - p[j + 2], d2 = dx * dx + dy * dy + dz * dz;
       if (d2 >= 4.2 * r * r || d2 < 1e-12) continue;
@@ -193,7 +194,20 @@ function draw(g, all) { // write the bodies that moved since they were last draw
 // The balls within FINE of the eye are drawn by the fine mesh and shrunk to nothing in the plain one; only a change is uploaded to it.
 const FINE = 1.6;
 function fine(g) {
-  const { p, hi, n } = g, a = g.mesh.instanceMatrix.array, f = g.fine.instanceMatrix.array, c = g.mesh.instanceColor.array, fc = g.fine.instanceColor.array, e = camera.position, m = g.mesh.count;
+  const e = camera.position;
+  const cx = e.x < g.x1 ? g.x1 - e.x : e.x > g.x2 ? e.x - g.x2 : 0;
+  const cz = e.z < g.z1 ? g.z1 - e.z : e.z > g.z2 ? e.z - g.z2 : 0;
+  if (cx * cx + cz * cz >= FINE * FINE) {
+    if (g.fine.count) {
+      const { hi, n } = g, a = g.mesh.instanceMatrix.array;
+      let changed = false;
+      for (let b = 0; b < n; b++) if (hi[b]) { hi[b] = 0; a[16 * b] = a[16 * b + 5] = a[16 * b + 10] = 1; changed = true; }
+      if (changed) g.mesh.instanceMatrix.needsUpdate = true;
+      g.fine.count = 0;
+    }
+    return;
+  }
+  const { p, hi, n } = g, a = g.mesh.instanceMatrix.array, f = g.fine.instanceMatrix.array, c = g.mesh.instanceColor.array, fc = g.fine.instanceColor.array, m = g.mesh.count;
   let k = 0, changed = false, moved = false;
   for (let b = 0, i = 0; b < n; b++, i += 3) {
     const dx = p[i] - e.x, dy = p[i + 1] - e.y, dz = p[i + 2] - e.z, on = b < m && dx * dx + dy * dy + dz * dz < FINE * FINE ? 1 : 0;
@@ -267,7 +281,7 @@ function drawLoose(near) { // once a frame, after the steps: meshes, and the sha
   for (const g of groups) if (!g.drawn) { draw(g, 0); g.drawn = true;
     if (g.moved > .002) { const [x1, z1, x2, z2] = g.region; if (g.n > 1) reshade((x1 + x2) / 2, 0, (z1 + z2) / 2, Math.hypot(x2 - x1, z2 - z1) / 2); else reshade(g.p[0], g.p[1], g.p[2], g.r); g.moved = 0; } }
   for (const f of floaters) { f.m.position.set(f.x, f.y, f.z); f.m.rotation.set(f.az, f.yaw, f.ax);
-    const s = f.shade; if (near.includes(f.w.zone.id) && Math.hypot(f.x - s[0], f.z - s[2]) + Math.abs(f.y - s[1]) + .5 * (Math.abs(f.ax - s[3]) + Math.abs(f.az - s[4])) > .002) { reshade(f.x, f.y, f.z, RO); f.shade = [f.x, f.y, f.z, f.ax, f.az]; } } // its pose when its shadow was last drawn; only from its own room or near its doorways, as its slow drift can't be seen from further through one. Every 2 mm it moves redraws it, a third of a sun texel on the floor, under a pixel at 3 m (was 4 cm: the shadow lagged the ring and jumped after it; every step made a drifting ring, 0.4 mm a step for ever, cost a redraw every frame)
+    const s = f.shade; if (near.includes(f.w.zone.id) && Math.hypot(f.x - s[0], f.z - s[2]) + Math.abs(f.y - s[1]) + .5 * (Math.abs(f.ax - s[3]) + Math.abs(f.az - s[4])) > .002) { reshade(f.x, f.y, f.z, RO); s[0] = f.x; s[1] = f.y; s[2] = f.z; s[3] = f.ax; s[4] = f.az; } } // its pose when its shadow was last drawn; only from its own room or near its doorways, as its slow drift can't be seen from further through one. Every 2 mm it moves redraws it, a third of a sun texel on the floor, under a pixel at 3 m (was 4 cm: the shadow lagged the ring and jumped after it; every step made a drifting ring, 0.4 mm a step for ever, cost a redraw every frame)
   const took = ms + performance.now() - t0; ms = 0; return took;
 }
 

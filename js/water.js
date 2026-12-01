@@ -35,9 +35,39 @@ let captured = false, frameNo = 0, epoch = 0, farTaken = false, madeAt = -Infini
 // with the same projection, so a pool seen through an opening is the pool seen after stepping through. Its pictures are cut to the opening's
 // screen rectangle (c.userData.rect) and made again for each far picture that holds a pool, after the main view's water is drawn.
 const eyeOf = c => c === camera || !!c.userData.portal;
+const gl = renderer.getContext();
+let anyLightDirty = false, isLightDraw = false;
+function flushLights() {
+  if (!anyLightDirty) return;
+  anyLightDirty = false;
+  for (let i = 0; i < sheets.length; i++) { const S = sheets[i]; if (S.lightDirty) { S.lightDirty = false; light(S); } }
+}
+{ // flush deferred light(S) updates before any non-wave-sim render (multi-substep frames trace once; water-optics reads immediately)
+  const baseRender = renderer.render;
+  renderer.render = function (s, c, ...rest) {
+    if (anyLightDirty && !isLightDraw && s !== simQuad._mesh) flushLights();
+    return baseRender.call(this, s, c, ...rest);
+  };
+}
+const drainQueries = (dropAll = false) => {
+  for (let i = 0; i < ponds.length; i++) {
+    const w = ponds[i], q = w.q, pending = q.pending;
+    if (!pending.length) continue;
+    if (dropAll) { for (let j = 0; j < pending.length; j++) gl.deleteQuery(pending[j].query); pending.length = 0; q.last = null; continue; }
+    while (pending.length && gl.getQueryParameter(pending[0].query, gl.QUERY_RESULT_AVAILABLE)) {
+      const e = pending.shift();
+      e.hidden = !gl.getQueryParameter(e.query, gl.QUERY_RESULT);
+      gl.deleteQuery(e.query);
+      if (e.epoch === epoch) q.last = e;
+    }
+    while (pending.length && (pending[0].epoch !== epoch || frameNo - pending[0].frame > 16)) {
+      gl.deleteQuery(pending.shift().query);
+    }
+  }
+};
 const beforeScene = scene.onBeforeRender;
 scene.onBeforeRender = function (r, s, c, ...args) {
-  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; fit(performance.now() - madeAt < 60000); } // no pool picture made for a minute: its targets freed (at 2160 lines about 480 MB; after 1 s, every pool coming back into view made them again: 17-56 ms)
+  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; drainQueries(); fit(performance.now() - madeAt < 60000); } // no pool picture made for a minute: its targets freed (at 2160 lines about 480 MB; after 1 s, every pool coming back into view made them again: 17-56 ms)
   else if (c.userData.portal && !s.overrideMaterial) captured = false; // a far picture: its own captures
   beforeScene.call(this, r, s, c, ...args);
 };
@@ -67,7 +97,49 @@ const uDeep = { value: new THREE.Matrix4() }, uDeepW = { value: new THREE.Vector
 // picture's depth (deepZ); a full-screen pass copies it into the deep picture's own depth, a hair nearer wherever the eye's picture sees the same point
 // (the same eye and light, so the same colour), and the shading pass that follows fails the depth test there and leaves those pixels clear (alpha 0).
 // The water takes the eye's picture's colour for whatever share of a deep lookup is clear. Only the strips the eye cannot see are shaded twice.
-const deepZ = new THREE.WebGLRenderTarget(1, 1, { format: THREE.RedFormat, type: THREE.UnsignedByteType }); deepZ.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType);
+function depthOnlyTarget(width, height) { // depth-only D32F framebuffer: no colour attachment allocated
+  const depth = new THREE.DepthTexture(width, height, THREE.FloatType);
+  const target = new THREE.WebGLRenderTarget(width, height, { depthTexture: depth });
+  const canvas = renderer.domElement;
+  let framebuffer;
+  function allocate() {
+    const read = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), draw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    try {
+      depth.needsUpdate = true;
+      renderer.initTexture(depth);
+      framebuffer = gl.createFramebuffer();
+      if (!framebuffer) throw new Error('Could not allocate a depth framebuffer');
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, renderer.properties.get(depth).__webglTexture, 0);
+      gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Incomplete depth-only framebuffer');
+      renderer.setRenderTargetFramebuffer(target, framebuffer);
+    } catch (error) {
+      if (framebuffer) gl.deleteFramebuffer(framebuffer);
+      framebuffer = null;
+      depth.dispose();
+      renderer.properties.remove(target);
+      throw error;
+    } finally {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw);
+    }
+  }
+  function lost() { depth.dispose(); framebuffer = null; }
+  function restore() { allocate(); }
+  target.addEventListener('dispose', () => {
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', restore);
+    if (framebuffer) gl.deleteFramebuffer(framebuffer);
+    framebuffer = null;
+    depth.dispose();
+    renderer.properties.remove(target);
+  });
+  allocate();
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', restore);
+  return target;
+}
+let deepZ = depthOnlyTarget(1, 1);
 const uLensCut = { value: new THREE.Vector4(0, 0, 1, 1) }, uMaskCut = { value: new THREE.Vector4(0, 0, 1, 1) }, seenGLSL = `float seen(vec2 u) { // distance to the nearest underwater surface at that place. The underwater picture's projection is skewed so its near
       float d = texture2D(tUnderZ, u).x; vec2 q = u * 2. - 1.; // plane lies on the water (that is how it clips), so depth is undone with that matrix's own third row
       return d > .999999 || any(lessThan(u, uLensCut.xy)) || any(greaterThan(u, uLensCut.zw)) ? 1e4 : -uLens[3][2] / (uLens[0][2] * q.x / uLens[0][0] + uLens[1][2] * q.y / uLens[1][1] - uLens[2][2] - (d * 2. - 1.)); }`; // outside the cut: not drawn this frame
@@ -80,34 +152,47 @@ const maskMat = new THREE.ShaderMaterial({ uniforms: { tDeepZ: { value: deepZ.de
       if (abs(seen(u + h) - c.w) < e && abs(seen(u - h) - c.w) < e && abs(seen(u + vec2(h.x, -h.y)) - c.w) < e && abs(seen(u - vec2(h.x, -h.y)) - c.w) < e) gl_FragDepth = d - 4e-7; }` }), maskQuad = new FullScreenQuad(maskMat); // seen there: nudged nearer, so not shaded
 { const t = renderer.getRenderTarget(); renderer.setRenderTarget(deep); const warm = (async () => renderer.compileAsync?.(maskQuad._mesh, camera))(); renderer.setRenderTarget(t); // compiled at load, not on the first pool seen
   try { await warm; } catch (e) { console.warn('compiling ahead failed, compiling as drawn instead', e); } }
-let listed = -1; const mats = [], objs = [];
-const lists = () => { // the scene's materials and cullable things, gathered once a frame for the captures (a walk of the scene each capture cost the CPU more)
-  if (listed === frameNo) return; listed = frameNo; mats.length = objs.length = 0; const seen = new Set();
-  scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) if (!seen.has(m)) { seen.add(m); mats.push(m); } if ((o.isMesh || o.isLine || o.isPoints) && o.frustumCulled) objs.push(o); });
+const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false });
+let listSig = -1, listEpoch = -1; const mats = [], objs = []; let wasCW = new Uint8Array(0), wasVis = new Uint8Array(0);
+const sceneSig = () => { const ch = scene.children; let s = ch.length * 31; for (let i = 0; i < ch.length; i++) s = (s * 31 + ch[i].children.length) | 0; return s; };
+const lists = () => { // the scene's materials and cullable things, cached across frames until scene structure changes
+  const sig = sceneSig();
+  if (sig === listSig && epoch === listEpoch) return;
+  listSig = sig; listEpoch = epoch; mats.length = objs.length = 0; const seen = new Set();
+  scene.traverse(o => {
+    const mat = o.material;
+    if (mat) {
+      if (Array.isArray(mat)) { for (let i = 0; i < mat.length; i++) { const m = mat[i]; if (m && !seen.has(m)) { seen.add(m); mats.push(m); } } }
+      else if (!seen.has(mat)) { seen.add(mat); mats.push(mat); }
+    }
+    if ((o.isMesh || o.isLine || o.isPoints) && o.frustumCulled) objs.push(o);
+  });
+  if (wasCW.length < mats.length) { wasCW = new Uint8Array(mats.length); wasVis = new Uint8Array(mats.length); }
 };
-const depthOnly = draw => { // every material depth only, see-through ones not at all
-  lists(); const was = mats.map(m => [m.colorWrite, m.visible]);
-  for (const m of mats) { m.colorWrite = false; if (m.transparent || !m.depthWrite) m.visible = false; }
-  try { draw(); } finally { mats.forEach((m, i) => { m.colorWrite = was[i][0]; m.visible = was[i][1]; }); }
+const depthOnly = draw => { // depth-only override material, see-through and custom-vertex shaders skipped
+  lists(); const n = mats.length;
+  for (let i = 0; i < n; i++) { const m = mats[i]; wasCW[i] = m.colorWrite ? 1 : 0; wasVis[i] = m.visible ? 1 : 0; m.colorWrite = false; if (m.transparent || !m.depthWrite || m.isShaderMaterial) m.visible = false; }
+  const prev = scene.overrideMaterial; scene.overrideMaterial = depthOnlyMat;
+  try { draw(); } finally { scene.overrideMaterial = prev; for (let i = 0; i < n; i++) { const m = mats[i]; m.colorWrite = !!wasCW[i]; m.visible = !!wasVis[i]; } }
 };
 const CROP = new THREE.Matrix4(), cut = new THREE.Frustum(), hide = [];
 const captureUnder = capture => { // the three pictures drawn with what lies wholly outside the target's cut (scissors) left out, and the lens after a depth pre-pass
   const draw = renderer.render; // (fewer shaded pixels where things overlap)
   renderer.render = function (world, view) {
-    if (world !== scene || world.overrideMaterial || (view !== lens.camera && view !== mirror.camera && view !== deepCam)) return draw.call(this, world, view);
+    if (world !== scene || (world.overrideMaterial && world.overrideMaterial !== depthOnlyMat) || (view !== lens.camera && view !== mirror.camera && view !== deepCam)) return draw.call(this, world, view);
     const t = this.getRenderTarget(), sc = t.scissor, x0 = sc.x / t.width * 2 - 1, x1 = (sc.x + sc.z) / t.width * 2 - 1, y0 = sc.y / t.height * 2 - 1, y1 = (sc.y + sc.w) / t.height * 2 - 1;
     if (waterViews.cutCull && t.scissorTest && x1 > x0 && y1 > y0) { // the cut as a frustum: the picture's projection stretched so the cut fills it
       CROP.set(2 / (x1 - x0), 0, 0, -(x1 + x0) / (x1 - x0), 0, 2 / (y1 - y0), 0, -(y1 + y0) / (y1 - y0), 0, 0, 1, 0, 0, 0, 0, 1);
       cut.setFromProjectionMatrix(CROP.multiply(view.projectionMatrix).multiply(view.matrixWorldInverse));
-      lists(); for (const o of objs) if (o.visible && !cut.intersectsObject(o)) hide.push(o); // (a thing under a hidden parent is hidden and shown again: no change)
-      for (const o of hide) o.visible = false;
+      lists(); for (let i = 0; i < objs.length; i++) { const o = objs[i]; if (o.visible && !cut.intersectsObject(o)) hide.push(o); } // (a thing under a hidden parent is hidden and shown again: no change)
+      for (let i = 0; i < hide.length; i++) hide[i].visible = false;
     }
     try {
-      if (view !== lens.camera || !waterViews.depth) return draw.call(this, world, view);
+      if (view !== lens.camera || !waterViews.depth || world.overrideMaterial) return draw.call(this, world, view);
       depthOnly(() => draw.call(this, world, view));
       const autoClear = this.autoClear; this.autoClear = false;
       try { return draw.call(this, world, view); } finally { this.autoClear = autoClear; }
-    } finally { for (const o of hide) o.visible = true; hide.length = 0; }
+    } finally { for (let i = 0; i < hide.length; i++) hide[i].visible = true; hide.length = 0; }
   };
   try { capture(); } finally { renderer.render = draw; }
 };
@@ -123,16 +208,20 @@ const drawDeep = c => { // c: the wide camera. Its projection times the squash (
   try {
     if (!waterViews.mask) { renderer.setRenderTarget(deep); renderer.clear(); renderer.render(scene, deepCam); return; } // plain: every pixel shaded (diagnostic A/B)
     deepZ.scissor.copy(deep.scissor); deepZ.scissorTest = deep.scissorTest; renderer.autoClear = false;
-    renderer.setRenderTarget(deepZ); renderer.clear(); depthOnly(() => renderer.render(scene, deepCam));
+    renderer.setRenderTarget(deepZ); renderer.clearDepth(); depthOnly(() => renderer.render(scene, deepCam));
     maskMat.uniforms.uDeepInv.value.copy(uDeep.value).invert(); maskMat.uniforms.uView.value.copy(c.matrixWorldInverse);
     renderer.setRenderTarget(deep); renderer.setClearColor(0, 0); renderer.clear(); maskQuad.render(renderer); renderer.render(scene, deepCam);
   } finally { renderer.setClearColor(CLEAR, al); renderer.autoClear = ac; renderer.setRenderTarget(t); renderer.shadowMap.autoUpdate = au; }
 };
 const BUF = new THREE.Vector2(), fit = (on = true) => { // follow the drawing buffer (resize, pixel ratio, render scale): three resizes the depth texture with the target; off: 1 x 1
   renderer.getDrawingBufferSize(BUF); const w = on ? Math.ceil(BUF.x * OVER) : 1, h = on ? Math.ceil(BUF.y * OVER) : 1;
-  if (under.width !== w || under.height !== h) { under.setSize(w, h); deep.setSize(w, h); deepZ.setSize(w, h); renderer.initRenderTarget(deep); renderer.initRenderTarget(deepZ); const t = renderer.getRenderTarget(); renderer.initRenderTarget(under); renderer.setRenderTarget(t); } // init leaves no framebuffer bound, and this runs inside the frame's render
+  if (under.width !== w || under.height !== h) {
+    under.setSize(w, h); deep.setSize(w, h);
+    deepZ.dispose(); deepZ = depthOnlyTarget(w, h); maskMat.uniforms.tDeepZ.value = deepZ.depthTexture;
+    renderer.initRenderTarget(deep); const t = renderer.getRenderTarget(); renderer.initRenderTarget(under); renderer.setRenderTarget(t); // init leaves no framebuffer bound, and this runs inside the frame's render
+  }
 };
-const wideCam = new THREE.PerspectiveCamera(), gl = renderer.getContext(), P = new THREE.Vector3(), M4 = new THREE.Matrix4(), frustum = new THREE.Frustum(), LO = new THREE.Vector3(), HI = new THREE.Vector3();
+const wideCam = new THREE.PerspectiveCamera(), P = new THREE.Vector3(), M4 = new THREE.Matrix4(), frustum = new THREE.Frustum(), LO = new THREE.Vector3(), HI = new THREE.Vector3();
 // Is this pool certainly hidden? Each frame its proxy, the water widened 1.5 m and raised 3 m, is drawn invisibly after everything opaque
 // inside an occlusion query. A result arrives a frame or more late, so it is trusted only while fresh (8 frames, no dev.reset since; at 2160 lines the GPU runs 5 or more behind) and
 // while the eye has moved under 15 cm since (a run at 60 fps: 10 cm a frame). The proxy is that large because an edge near the eye (a lintel mid-jump) sweeps a wide band of
@@ -140,34 +229,61 @@ const wideCam = new THREE.PerspectiveCamera(), gl = renderer.getContext(), P = n
 // trusted while the eye is within 40 cm of a solid (the body is 30 cm round): jumping into a door head opens metres of a far room per cm. A result
 // covers only what was on screen: unless the whole proxy was, the view must not have turned, zoomed or changed shape since (even narrower: an edge sliver under a pixel moves with the projection). Anything else is
 // unknown, which counts as seen. Rendered in one task (dev.step(n), tools/shots.mjs) no result is ever ready, so nothing is skipped.
+const nearSolid = (x, y, z) => {
+  for (let i = 0; i < colliders.length; i++) {
+    const k = colliders[i];
+    if (x < k[0] - .4 || x > k[2] + .4 || z < k[1] - .4 || z > k[3] + .4 || y < k[4] - .4 || y > k[5] + .4) continue;
+    const dx = x < k[0] ? k[0] - x : x > k[2] ? x - k[2] : 0;
+    const dy = y < k[4] ? k[4] - y : y > k[5] ? y - k[5] : 0;
+    const dz = z < k[1] ? k[1] - z : z > k[3] ? z - k[3] : 0;
+    if (dx * dx + dy * dy + dz * dz < .16) return true;
+  }
+  return false;
+};
 const hidden = (w, c) => {
   const e = w.q.last; // after a far picture's captures the shared pictures hold that eye's view: nothing is skipped until the main view makes them again
   if (c !== camera || farTaken || !waterViews.cull || !e?.hidden || e.epoch !== epoch || frameNo - e.frame > 8 || P.setFromMatrixPosition(c.matrixWorld).distanceTo(e.pos) > .15) return false;
   const p = c.projectionMatrix.elements;
-  return (e.inside || (e.quat.angleTo(c.quaternion) < 1e-5 && p[0] === e.p0 && p[5] === e.p5))
-    && !colliders.some(k => Math.hypot(Math.max(k[0] - P.x, 0, P.x - k[2]), Math.max(k[4] - P.y, 0, P.y - k[5]), Math.max(k[1] - P.z, 0, P.z - k[3])) < .4);
+  return (e.inside || (e.quat.angleTo(c.quaternion) < 1e-5 && p[0] === e.p0 && p[5] === e.p5)) && !nearSolid(P.x, P.y, P.z);
 };
 const FACES = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]], CV = Array.from({ length: 8 }, () => new THREE.Vector4()), EYE = new THREE.Vector3();
 const NEAR = [[0, 0, 1, -.01]], WIDE = [...NEAR, [-1, 0, OVER, 0], [1, 0, OVER, 0], [0, -1, OVER, 0], [0, 1, OVER, 0]], SCREEN = [...NEAR, [-1, 0, 1, 0], [1, 0, 1, 0], [0, -1, 1, 0], [0, 1, 1, 0]];
 const screenOf = c => { const r = c.userData.rect; return r ? [...NEAR, [1, 0, -r[0], 0], [-1, 0, r[2], 0], [0, 1, -r[1], 0], [0, -1, r[3], 0]] : SCREEN; }; // a far picture's screen: its opening's rectangle (NDC) // (x, y, w, 1) in clip space: in front of the eye, inside the wide pictures, on the screen
-const clip = (poly, planes) => { // a convex polygon of [x, y, w, ...] (clip space, then anything carried along) cut to the kept side of every plane (Sutherland-Hodgman)
-  for (const [a, b, k, d] of planes) {
-    const out = [], s = q => a * q[0] + b * q[1] + k * q[2] + d;
-    poly.forEach((p, i) => { const q = poly[(i + 1) % poly.length], sp = s(p), sq = s(q), t = sp / (sp - sq); if (sp >= 0) out.push(p); if ((sp >= 0) !== (sq >= 0)) out.push(p.map((v, j) => v + (q[j] - v) * t)); });
-    poly = out;
+const _clipA = new Float64Array(16 * 5), _clipB = new Float64Array(16 * 5); // flat scratch buffers for 5-float clipped vertices [x, y, w, X, Z]
+const clipFlat = (n, planes) => {
+  let src = _clipA, dst = _clipB;
+  for (let pi = 0; pi < planes.length && n > 0; pi++) {
+    const pl = planes[pi], a = pl[0], b = pl[1], k = pl[2], d = pl[3];
+    let out = 0;
+    for (let i = 0; i < n; i++) {
+      const i0 = i * 5, i1 = ((i + 1) % n) * 5;
+      const p0 = src[i0], p1 = src[i0 + 1], p2 = src[i0 + 2], p3 = src[i0 + 3], p4 = src[i0 + 4];
+      const q0 = src[i1], q1 = src[i1 + 1], q2 = src[i1 + 2], q3 = src[i1 + 3], q4 = src[i1 + 4];
+      const sp = a * p0 + b * p1 + k * p2 + d, sq = a * q0 + b * q1 + k * q2 + d;
+      if (sp >= 0) { const o = out++ * 5; dst[o] = p0; dst[o + 1] = p1; dst[o + 2] = p2; dst[o + 3] = p3; dst[o + 4] = p4; }
+      if ((sp >= 0) !== (sq >= 0)) {
+        const t = sp / (sp - sq), o = out++ * 5;
+        dst[o] = p0 + (q0 - p0) * t; dst[o + 1] = p1 + (q1 - p1) * t; dst[o + 2] = p2 + (q2 - p2) * t; dst[o + 3] = p3 + (q3 - p3) * t; dst[o + 4] = p4 + (q4 - p4) * t;
+      }
+    }
+    const tmp = src; src = dst; dst = tmp; n = out;
   }
-  return poly;
+  return [src, n];
 };
+const HALF_OVER = .5 / OVER;
 const project = (lo, hi, c, r, cut = 0, xz) => { // widen r (u0, v0, u1, v1 in the wide pictures), and xz (x0, z0, x1, z1 in the world) if given, by the box lo..hi seen from c.
   const m = M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); // cut 0: false if any of it lies behind the eye; else by its part in front of the eye (NEAR), in the wide pictures (WIDE) or on the screen (SCREEN)
   for (let i = 0; i < 8; i++) if (CV[i].set(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z, 1).applyMatrix4(m).w < .01 && !cut) return false;
   EYE.setFromMatrixPosition(c.matrixWorld); // within 5 cm of the box the near plane's own cut through it could be missed below: take all
   if (cut && EYE.x > lo.x - .05 && EYE.x < hi.x + .05 && EYE.y > lo.y - .05 && EYE.y < hi.y + .05 && EYE.z > lo.z - .05 && EYE.z < hi.z + .05) { r[0] = r[1] = 0; r[2] = r[3] = 1; if (xz) { xz[0] = Math.min(xz[0], lo.x); xz[1] = Math.min(xz[1], lo.z); xz[2] = Math.max(xz[2], hi.x); xz[3] = Math.max(xz[3], hi.z); } return true; }
-  for (const f of FACES) { // each face clipped (Sutherland-Hodgman) to the kept side of every plane: the bound of what is left is the bound of the box's kept part
-    for (const [x, y, w, X, Z] of clip(f.map(i => [CV[i].x, CV[i].y, CV[i].w, i & 1 ? hi.x : lo.x, i & 4 ? hi.z : lo.z]), cut || [])) {
-      const u = x / w * .5 / OVER + .5, v = y / w * .5 / OVER + .5;
-      r[0] = Math.min(r[0], u); r[1] = Math.min(r[1], v); r[2] = Math.max(r[2], u); r[3] = Math.max(r[3], v);
-      if (xz) { xz[0] = Math.min(xz[0], X); xz[1] = Math.min(xz[1], Z); xz[2] = Math.max(xz[2], X); xz[3] = Math.max(xz[3], Z); }
+  for (let fi = 0; fi < 6; fi++) { // each face clipped (Sutherland-Hodgman) to the kept side of every plane: the bound of what is left is the bound of the box's kept part
+    const f = FACES[fi];
+    for (let j = 0; j < 4; j++) { const idx = f[j], o = j * 5, cv = CV[idx]; _clipA[o] = cv.x; _clipA[o + 1] = cv.y; _clipA[o + 2] = cv.w; _clipA[o + 3] = idx & 1 ? hi.x : lo.x; _clipA[o + 4] = idx & 4 ? hi.z : lo.z; }
+    const [buf, n] = cut ? clipFlat(4, cut) : [_clipA, 4];
+    for (let j = 0; j < n; j++) {
+      const o = j * 5, w = buf[o + 2], u = buf[o] / w * HALF_OVER + .5, v = buf[o + 1] / w * HALF_OVER + .5;
+      if (u < r[0]) r[0] = u; if (v < r[1]) r[1] = v; if (u > r[2]) r[2] = u; if (v > r[3]) r[3] = v;
+      if (xz) { const X = buf[o + 3], Z = buf[o + 4]; if (X < xz[0]) xz[0] = X; if (Z < xz[1]) xz[1] = Z; if (X > xz[2]) xz[2] = X; if (Z > xz[3]) xz[3] = Z; }
     }
   }
   return true;
@@ -181,24 +297,52 @@ const scissor = (rt, r, flip) => { // past the bound by the mirror's four taps (
 // refracted angle, up to 1.13 at a grazing view) and no way sideways. Ripples turn it by at most SLACK[0] outward or inward and SLACK[1] sideways per metre down
 // (measured: a run and a jump into the pool hall's water reach .27 and .15); only steeper splashes are held to that.
 const SLACK = [.4, .3], A0 = (l, h) => { const s = .75 * l / Math.hypot(l, h); return s / Math.sqrt(1 - s * s); }; // l: from the eye's foot, h: the eye over the surface
+const _scM = [1, 1, 0, 0], _scL = [1, 1, 0, 0], _scD = [1, 1, 0, 0];
 const reach = (o, c, floor, squash, r) => { // widen r by every point a ray from this pool's surface on screen can reach, to the sheet's deepest floor (and 10 cm past it, the
   // deep march's overshoot), squashed for the deep picture; false if that cannot be bounded so (some of it near or behind the eye)
-  const m = M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), H = WY - floor + .1, ex = c.matrixWorld.elements[12], ez = c.matrixWorld.elements[14];
-  const e = m.elements, cl = (x, y, z) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[3] * x + e[7] * y + e[11] * z + e[15]];
-  const put = (x, y, z) => { const [X, Y, w] = cl(x, WY - (WY - y) * squash, z); if (w < .01) return false; // y squashed toward the surface
-    const u = X / w * .5 / OVER + .5, v = Y / w * .5 / OVER + .5; r[0] = Math.min(r[0], u); r[1] = Math.min(r[1], v); r[2] = Math.max(r[2], u); r[3] = Math.max(r[3], v); return true; };
-  const poly = clip([[o.x, o.y], [o.z, o.y], [o.z, o.w], [o.x, o.w]].map(([x, z]) => [...cl(x, WY, z), x, z]), screenOf(c));
-  if (!poly.length) return true; // none of it on screen
+  const e = M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements, H = WY - floor + .1, ex = c.matrixWorld.elements[12], ez = c.matrixWorld.elements[14];
+  const e0 = e[0], e1 = e[1], e3 = e[3], e4 = e[4], e5 = e[5], e7 = e[7], e8 = e[8], e9 = e[9], e11 = e[11], e12 = e[12], e13 = e[13], e15 = e[15];
+  const put = (x, y, z) => {
+    const ys = WY - (WY - y) * squash, w = e3 * x + e7 * ys + e11 * z + e15;
+    if (w < .01) return false; // y squashed toward the surface
+    const u = (e0 * x + e4 * ys + e8 * z + e12) / w * HALF_OVER + .5, v = (e1 * x + e5 * ys + e9 * z + e13) / w * HALF_OVER + .5;
+    if (u < r[0]) r[0] = u; if (v < r[1]) r[1] = v; if (u > r[2]) r[2] = u; if (v > r[3]) r[3] = v;
+    return true;
+  };
+  const cx0 = o.x, cz0 = o.y, cx1 = o.z, cz1 = o.w;
+  const e4W = e4 * WY + e12, e5W = e5 * WY + e13, e7W = e7 * WY + e15;
+  _clipA[0] = e0 * cx0 + e8 * cz0 + e4W; _clipA[1] = e1 * cx0 + e9 * cz0 + e5W; _clipA[2] = e3 * cx0 + e11 * cz0 + e7W; _clipA[3] = cx0; _clipA[4] = cz0;
+  _clipA[5] = e0 * cx1 + e8 * cz0 + e4W; _clipA[6] = e1 * cx1 + e9 * cz0 + e5W; _clipA[7] = e3 * cx1 + e11 * cz0 + e7W; _clipA[8] = cx1; _clipA[9] = cz0;
+  _clipA[10] = e0 * cx1 + e8 * cz1 + e4W; _clipA[11] = e1 * cx1 + e9 * cz1 + e5W; _clipA[12] = e3 * cx1 + e11 * cz1 + e7W; _clipA[13] = cx1; _clipA[14] = cz1;
+  _clipA[15] = e0 * cx0 + e8 * cz1 + e4W; _clipA[16] = e1 * cx0 + e9 * cz1 + e5W; _clipA[17] = e3 * cx0 + e11 * cz1 + e7W; _clipA[18] = cx0; _clipA[19] = cz1;
+  const [poly, pn] = clipFlat(4, screenOf(c));
+  if (!pn) return true; // none of it on screen
   const hy = c.matrixWorld.elements[13] - WY, D = Math.hypot(A0(.3, hy) + SLACK[0], SLACK[1]) * H + .02; // right under the eye the outward direction is any: a square that holds every way
-  if (Math.min(...poly.map(p => p[3])) < ex + .3 && Math.max(...poly.map(p => p[3])) > ex - .3 && Math.min(...poly.map(p => p[4])) < ez + .3 && Math.max(...poly.map(p => p[4])) > ez - .3)
-    for (const [x, z] of [[ex, ez], ...poly.map(p => [p[3], p[4]]).filter(([x, z]) => Math.hypot(x - ex, z - ez) < .3)]) for (let i = 0; i < 5; i++) if (!put(x + (i & 1 ? D : -D) * (i < 4), WY - H * (i < 4), z + (i & 2 ? D : -D) * (i < 4))) return false;
-  for (let i = 0; i < poly.length; i++) { // along the surface's outline, finely enough that the outward direction turns under .03 rad a step, each point's
-    const [, , , x0, z0] = poly[i], [, , , x1, z1] = poly[(i + 1) % poly.length]; // cone (a pyramid down to the floor): their hull holds every ray of the inside too
-    const n = Math.min(128, Math.ceil(Math.abs(Math.atan2((x0 - ex) * (z1 - ez) - (z0 - ez) * (x1 - ex), (x0 - ex) * (x1 - ex) + (z0 - ez) * (z1 - ez))) / .03) + 1);
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < pn; i++) { const px = poly[i * 5 + 3], pz = poly[i * 5 + 4]; if (px < minX) minX = px; if (px > maxX) maxX = px; if (pz < minZ) minZ = pz; if (pz > maxZ) maxZ = pz; }
+  if (minX < ex + .3 && maxX > ex - .3 && minZ < ez + .3 && maxZ > ez - .3) {
+    const yBot = WY - H;
+    if (!put(ex - D, yBot, ez - D) || !put(ex + D, yBot, ez - D) || !put(ex - D, yBot, ez + D) || !put(ex + D, yBot, ez + D) || !put(ex, WY, ez)) return false;
+    for (let i = 0; i < pn; i++) {
+      const px = poly[i * 5 + 3], pz = poly[i * 5 + 4];
+      if ((px - ex) * (px - ex) + (pz - ez) * (pz - ez) < .09) {
+        if (!put(px - D, yBot, pz - D) || !put(px + D, yBot, pz - D) || !put(px - D, yBot, pz + D) || !put(px + D, yBot, pz + D) || !put(px, WY, pz)) return false;
+      }
+    }
+  }
+  const s0 = SLACK[0] + .02, s1 = SLACK[1] + .02, yBot = WY - H;
+  for (let i = 0; i < pn; i++) { // along the surface's outline, finely enough that the outward direction turns under .03 rad a step, each point's
+    const i0 = i * 5, i1 = ((i + 1) % pn) * 5, x0 = poly[i0 + 3], z0 = poly[i0 + 4], x1 = poly[i1 + 3], z1 = poly[i1 + 4]; // cone (a pyramid down to the floor): their hull holds every ray of the inside too
+    const dx0 = x0 - ex, dz0 = z0 - ez, dx1 = x1 - ex, dz1 = z1 - ez;
+    const n = Math.min(128, Math.ceil(Math.abs(Math.atan2(dx0 * dz1 - dz0 * dx1, dx0 * dx1 + dz0 * dz1)) / .03) + 1);
+    const invN = 1 / n, exStep = (x1 - x0) * invN, ezStep = (z1 - z0) * invN;
     for (let j = 0; j < n; j++) {
-      const x = x0 + (x1 - x0) * j / n, z = z0 + (z1 - z0) * j / n, l = Math.hypot(x - ex, z - ez); if (!put(x, WY, z)) return false;
-      if (l < .3) continue; const ax = (x - ex) / l, az = (z - ez) / l, a0 = A0(l, hy);
-      for (const [a, b] of [[a0 - SLACK[0] - .02, -SLACK[1] - .02], [a0 - SLACK[0] - .02, SLACK[1] + .02], [a0 + SLACK[0] + .02, -SLACK[1] - .02], [a0 + SLACK[0] + .02, SLACK[1] + .02]]) if (!put(x + H * (a * ax - b * az), WY - H, z + H * (a * az + b * ax))) return false;
+      const x = x0 + exStep * j, z = z0 + ezStep * j, l = Math.hypot(x - ex, z - ez); if (!put(x, WY, z)) return false;
+      if (l < .3) continue;
+      const ax = (x - ex) / l, az = (z - ez) / l, a0 = A0(l, hy), aLo = (a0 - s0) * H, aHi = (a0 + s0) * H, bS = s1 * H;
+      const bzx = bS * az, bzz = bS * ax;
+      const xLo = x + aLo * ax, zLo = z + aLo * az, xHi = x + aHi * ax, zHi = z + aHi * az;
+      if (!put(xLo + bzx, yBot, zLo - bzz) || !put(xLo - bzx, yBot, zLo + bzz) || !put(xHi + bzx, yBot, zHi - bzz) || !put(xHi - bzx, yBot, zHi + bzz)) return false;
     }
   }
   return true;
@@ -207,17 +351,18 @@ const scissors = (users, c) => { // the pictures cut to what these pools' pixels
   // screen to its end (reach); the deep picture along the same ray squashed. Only from above: below the plane the pictures are whole. The mirror at a point
   // 9 m along the mirrored ray (below the surface, further from the eye than the surface), eased toward the picture's edge one axis at a time, never past it:
   // so there the whole box in front of the eye counts, unclipped by the picture's sides
-  const m = [1, 1, 0, 0], l = [1, 1, 0, 0], d = [1, 1, 0, 0];
+  _scM[0] = _scM[1] = _scL[0] = _scL[1] = _scD[0] = _scD[1] = 1; _scM[2] = _scM[3] = _scL[2] = _scL[3] = _scD[2] = _scD[3] = 0;
   const above = c.matrixWorld.elements[13] > WY + .001;
-  for (const { rect: o, sheet: { rect, floor } } of users) {
-    if (above && !(reach(o, c, floor, 1, l) && reach(o, c, floor, SQUASH, d))) { // near the eye: the sheet's box, cut to the wide picture
-      project(LO.set(rect.x, floor - .1, rect.y), HI.set(rect.z, WY, rect.w), c, l, WIDE);
-      project(LO.set(rect.x, WY - SQUASH * (WY - floor + .1), rect.y), HI.set(rect.z, WY, rect.w), c, d, WIDE);
+  for (let i = 0; i < users.length; i++) {
+    const { rect: o, sheet: { rect, floor } } = users[i];
+    if (above && !(reach(o, c, floor, 1, _scL) && reach(o, c, floor, SQUASH, _scD))) { // near the eye: the sheet's box, cut to the wide picture
+      project(LO.set(rect.x, floor - .1, rect.y), HI.set(rect.z, WY, rect.w), c, _scL, WIDE);
+      project(LO.set(rect.x, WY - SQUASH * (WY - floor + .1), rect.y), HI.set(rect.z, WY, rect.w), c, _scD, WIDE);
     }
-    project(LO.set(o.x - 9, WY - 9, o.y - 9), HI.set(o.z + 9, WY, o.w + 9), c, m, NEAR);
+    project(LO.set(o.x - 9, WY - 9, o.y - 9), HI.set(o.z + 9, WY, o.w + 9), c, _scM, NEAR);
   }
-  if (!above) { l.splice(0, 4, 0, 0, 1, 1); d.splice(0, 4, 0, 0, 1, 1); }
-  scissor(mirrorRT, m, true); scissor(under, l, false); scissor(deep, d, false);
+  if (!above) { _scL[0] = _scL[1] = _scD[0] = _scD[1] = 0; _scL[2] = _scL[3] = _scD[2] = _scD[3] = 1; }
+  scissor(mirrorRT, _scM, true); scissor(under, _scL, false); scissor(deep, _scD, false);
   const u = under.scissor, W = under.width, H = under.height; uMaskCut.value.set(u.x / W, u.y / H, (u.x + u.z) / W, (u.y + u.w) / H); // the deep picture leans on the lens only inside its cut, cut or not (so cull off changes nothing)
   if (waterViews.cull) uLensCut.value.copy(uMaskCut.value); else { uLensCut.value.set(0, 0, 1, 1); mirrorRT.scissorTest = under.scissorTest = deep.scissorTest = false; }
 };
@@ -255,25 +400,53 @@ const simQuad = new FullScreenQuad(simMat);
 // after (flat water: exactly 1), added up where the light folds over itself; S.lp a texel, 4 samples, half-float red, mipmapped, cleared to none.
 // The slope is the drawn one (a cubic B-spline over the 5 cm cells, so no facets) plus uLift - 1 (up to uGain.x - 1, see GAIN0) times that of the ripples longer than about 20 cm:
 // at a metre of depth a wade's gentle ripples barely focus, and their light would fade seconds before the reflections stop moving.
-const lightMat = new THREE.ShaderMaterial({ uniforms: { tSim: { value: null }, tGround: { value: null }, uGain: { value: new THREE.Vector2(14, .1) }, uLift: { value: 1 }, uFade: { value: 1 }, uPx: { value: null }, uPond: { value: null }, uCells: { value: new THREE.Vector2() }, uTexel: { value: 0 }, uCausDir: { value: null }, uFloor: { value: 0 } },
+const lightMat = new THREE.ShaderMaterial({ uniforms: { tSim: { value: null }, tGround: { value: null }, uGain: { value: new THREE.Vector2(14, .1) }, uLift: { value: 1 }, uFade: { value: 1 }, uPx: { value: null }, uPond: { value: null }, uCells: { value: new THREE.Vector2() }, uTexel: { value: 0 }, uCausDir: { value: new THREE.Vector3(0, 1, 0) }, uFloor: { value: 0 } },
   blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide, // folds turn cells over
   vertexShader: `#define POOL_VERTEX
+    attribute vec4 aTile; attribute vec2 aSpan;
     uniform sampler2D tSim, tGround; uniform vec2 uPx, uCells, uGain; uniform vec4 uPond; uniform float uCaus, uFloor, uFade, uLift; uniform vec3 uCausDir; varying vec2 vS;
     ${causticsGLSL}
     vec2 cell(vec3 p) { return (p.xz - uPond.xy) / (uPond.zw - uPond.xy) * uCells; } // in the height map's 5 cm cells
-    vec2 slope(vec2 t, float k, float m) { // -grad of the height as a cubic B-spline over 4 x 4 knots k cells apart (t: in knots; m: knots a metre): smooth slope and curvature, so the light has no 5 cm facets
+    vec2 slope1(vec2 t, float m) { // -grad of height as a cubic B-spline over 4 x 4 adjacent cells using 4 hardware bilinear taps per axis (8 total)
       vec2 f = fract(t), e = 1. - f, n = vec2(textureSize(tSim, 0)), q = floor(t) - 1.;
+      vec2 f2 = f * f, f3 = f2 * f, e3 = e * e * e;
+      vec2 w0 = e3 * (1. / 6.), w1 = (3. * f3 - 6. * f2 + 4.) * (1. / 6.), w3 = f3 * (1. / 6.);
+      vec2 W0 = w0 + w1, W1 = 1. - W0, a0 = w1 / W0, a1 = w3 / W1;
+      vec2 D = .5 * (1. + 2. * f - 2. * f2), d1n = .5 * (4. * f - 3. * f2), d3 = .5 * f2;
+      vec2 b0 = d1n / D, b1 = d3 / D;
+      vec2 invN = 1. / n;
+      vec2 ux = (q.x + vec2(.5 + b0.x, 2.5 + b1.x)) * invN.x;
+      vec2 vz = (q.y + vec2(.5 + a0.y, 2.5 + a1.y)) * invN.y;
+      float gx = D.x * (
+        W0.y * (textureLod(tSim, vec2(ux.x, vz.x), 0.).r - textureLod(tSim, vec2(ux.y, vz.x), 0.).r) +
+        W1.y * (textureLod(tSim, vec2(ux.x, vz.y), 0.).r - textureLod(tSim, vec2(ux.y, vz.y), 0.).r)
+      );
+      vec2 vx = (q.x + vec2(.5 + a0.x, 2.5 + a1.x)) * invN.x;
+      vec2 uz = (q.y + vec2(.5 + b0.y, 2.5 + b1.y)) * invN.y;
+      float gz = D.y * (
+        W0.x * (textureLod(tSim, vec2(vx.x, uz.x), 0.).r - textureLod(tSim, vec2(vx.x, uz.y), 0.).r) +
+        W1.x * (textureLod(tSim, vec2(vx.y, uz.x), 0.).r - textureLod(tSim, vec2(vx.y, uz.y), 0.).r)
+      );
+      return vec2(gx, gz) * m;
+    }
+    vec2 slope2(vec2 t, float m) { // -grad over 10 cm knots (k = 2: each tap is the 2 x 2 cell mean)
+      vec2 f = fract(t), e = 1. - f, invN = 1. / vec2(textureSize(tSim, 0)), q = floor(t) - 1.;
       vec4 wx = vec4(e.x * e.x * e.x, 3. * f.x * f.x * f.x - 6. * f.x * f.x + 4., -3. * f.x * f.x * f.x + 3. * f.x * f.x + 3. * f.x + 1., f.x * f.x * f.x) / 6., wz = vec4(e.y * e.y * e.y, 3. * f.y * f.y * f.y - 6. * f.y * f.y + 4., -3. * f.y * f.y * f.y + 3. * f.y * f.y + 3. * f.y + 1., f.y * f.y * f.y) / 6.;
       vec4 dx = vec4(-e.x * e.x, 3. * f.x * f.x - 4. * f.x, -3. * f.x * f.x + 2. * f.x + 1., f.x * f.x) * .5, dz = vec4(-e.y * e.y, 3. * f.y * f.y - 4. * f.y, -3. * f.y * f.y + 2. * f.y + 1., f.y * f.y) * .5;
       vec2 g = vec2(0.);
-      for (int b = 0; b < 4; b++) for (int a = 0; a < 4; a++) { float h = textureLod(tSim, ((q + vec2(a, b)) * k + k * .5) / n, 0.).r; g -= vec2(dx[a] * wz[b], wx[a] * dz[b]) * h; } // k = 2: between four cells, their mean
+      for (int b = 0; b < 4; b++) for (int a = 0; a < 4; a++) { float h = textureLod(tSim, ((q + vec2(a, b)) * 2. + 1.) * invN, 0.).r; g -= vec2(dx[a] * wz[b], wx[a] * dz[b]) * h; }
       return g * m;
     }
     float below(vec3 p) { return p.y - texelFetch(tGround, ivec2(clamp(cell(p), vec2(0.), uCells - 1.)), 0).r; } // > 0: still in the water
     void main() {
-      vec2 s = position.xy + uPond.xy; vS = position.xy; // local: world coordinates lose the derivatives' precision far out (the baths)
-      vec2 g = slope(position.xy * 20. - .5, 1., 20.), G = slope(position.xy * 10. - .5, 2., 10.); // the drawn slope; and the same over 10 cm knots, without the sim's finest (grid-scale) ripples
-      g += (uLift - 1.) * G; g *= uFade / sqrt(1. + dot(g, g) / (uGain.y * uGain.y)); // the light's: the longer ripples' slope times a gain (small ripples focus at this depth too), eased off toward uGain.y so a hard splash stays a net, not a tangle
+      vec2 local = aTile.xy + min(position.xy, aSpan) * aTile.zw;
+      vec2 s = local + uPond.xy; vS = local; // local: world coordinates lose the derivatives' precision far out (the baths)
+      vec2 g = vec2(0.);
+      if (uFade > 0.) {
+        g = slope1(local * 20. - .5, 20.);
+        if (uLift > 1.) g += (uLift - 1.) * slope2(local * 10. - .5, 10.);
+        g *= uFade / sqrt(1. + dot(g, g) / (uGain.y * uGain.y)); // the light's: the longer ripples' slope times a gain (small ripples focus at this depth too), eased off toward uGain.y so a hard splash stays a net, not a tangle
+      }
       vec3 ray = refract(-normalize(uCausDir), normalize(vec3(g.x, 1., g.y)), .75), o = vec3(s.x, ${WY}, s.y), p = o;
       if (below(o + ray * .001) > 0.) { // a dry vertex (a wall or column stands there) stays where it is
         float lo = 0., hi = (${WY} - uFloor + .05) / -ray.y, dt = hi / 24.;
@@ -289,24 +462,43 @@ const lightMat = new THREE.ShaderMaterial({ uniforms: { tSim: { value: null }, t
   fragmentShader: `uniform float uTexel; varying vec2 vS;
     void main() { vec2 x = dFdx(vS), y = dFdy(vS); gl_FragColor = vec4(min(abs(x.x * y.y - x.y * y.x) / uTexel, 16.), 0., 0., 1.); }` }); // the surface area this texel's light came from, over its own; at most 16
 const lightCam = new THREE.Camera();
-function lightGrid(S) { // a grid over each of the sheet's pools, in the sheet's own coordinates
-  const sp = S.lp, pos = [], idx = [];
+const TILE = 64;
+const tileGeo = (() => { // single shared 64 x 64 cell patch instanced across all pools (saves ~734 MB RAM+VRAM)
+  const pos = new Float32Array((TILE + 1) * (TILE + 1) * 3), idx = new Uint16Array(TILE * TILE * 6);
+  for (let j = 0, p = 0; j <= TILE; j++) for (let i = 0; i <= TILE; i++) { pos[p++] = i; pos[p++] = j; pos[p++] = 0; }
+  for (let j = 0, q = 0; j < TILE; j++) for (let i = 0; i < TILE; i++) { const k = j * (TILE + 1) + i; idx[q++] = k; idx[q++] = k + 1; idx[q++] = k + TILE + 1; idx[q++] = k + 1; idx[q++] = k + TILE + 2; idx[q++] = k + TILE + 1; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); return g;
+})();
+function lightGrid(S) { // instanced tile grid over each of the sheet's pools, matching exact texel-aligned cell spacing
+  const sp = S.lp, tiles = [], spans = [];
   for (const [x1, z1, x2, z2] of S.rects) {
-    const nx = Math.ceil((x2 - x1) / sp), nz = Math.ceil((z2 - z1) / sp), b = pos.length / 3;
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) pos.push(x1 - S.rect.x + (x2 - x1) * i / nx, z1 - S.rect.y + (z2 - z1) * j / nz, 0);
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = b + j * (nx + 1) + i; idx.push(k, k + 1, k + nx + 1, k + 1, k + nx + 2, k + nx + 1); }
+    const nx = Math.ceil((x2 - x1) / sp), nz = Math.ceil((z2 - z1) / sp), dx = (x2 - x1) / nx, dz = (z2 - z1) / nz, ox = x1 - S.rect.x, oz = z1 - S.rect.y;
+    for (let j0 = 0; j0 < nz; j0 += TILE) for (let i0 = 0; i0 < nx; i0 += TILE) {
+      tiles.push(ox + i0 * dx, oz + j0 * dz, dx, dz);
+      spans.push(Math.min(TILE, nx - i0), Math.min(TILE, nz - j0));
+    }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const g = new THREE.InstancedBufferGeometry();
+  g.index = tileGeo.index; g.attributes.position = tileGeo.attributes.position;
+  g.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(tiles), 4));
+  g.setAttribute('aSpan', new THREE.InstancedBufferAttribute(new Float32Array(spans), 2));
+  g.instanceCount = spans.length / 2;
   const m = new THREE.Mesh(g, lightMat); m.frustumCulled = false; S.grid = new THREE.Scene(); S.grid.add(m);
 }
 function light(S) {
-  Object.assign(lightMat.uniforms, { tSim: { value: S.sim[0].texture }, tGround: { value: S.ground }, uPx: { value: S.px }, uPond: { value: S.rect }, uCausDir: S.ponds[0].tileU.uCausDir, uFloor: { value: S.floor } });
-  lightMat.uniforms.uFade.value = fade(S); lightMat.uniforms.uLift.value = Math.min(lightMat.uniforms.uGain.value.x, Math.max(1, GAIN0 / Math.max(S.amp, 1e-9))); lightMat.uniforms.uCells.value.set(S.ground.image.width, S.ground.image.height); lightMat.uniforms.uTexel.value = (S.rect.z - S.rect.x) * (S.rect.w - S.rect.y) / (S.light.width * S.light.height);
-  const t = renderer.getRenderTarget(), c = renderer.getClearColor(new THREE.Color()), a = renderer.getClearAlpha(), ac = renderer.autoClear;
-  renderer.setClearColor(0, 0); renderer.setRenderTarget(S.light); renderer.clear(); renderer.autoClear = false; renderer.render(S.grid, lightCam);
-  if (S.out) { const o = S.out.rt; o.viewport.set(...S.out.at, S.light.width, S.light.height); o.scissor.copy(o.viewport); o.scissorTest = true; // into its part of the zone's picture
-    copy.material.uniforms.t.value = S.light.texture; renderer.setRenderTarget(o); copy.render(renderer); o.viewport.set(0, 0, o.width, o.height); o.scissor.copy(o.viewport); o.scissorTest = false; }
-  renderer.autoClear = ac; renderer.setClearColor(c, a); renderer.setRenderTarget(t);
+  const U = lightMat.uniforms;
+  U.tSim.value = S.sim[0].texture; U.tGround.value = S.ground; U.uPx.value = S.px; U.uPond.value = S.rect;
+  U.uCausDir.value.copy(S.ponds[0].tileU.uCausDir.value); U.uFloor.value = S.floor;
+  U.uFade.value = fade(S); U.uLift.value = Math.min(U.uGain.value.x, Math.max(1, GAIN0 / Math.max(S.amp, 1e-9)));
+  U.uCells.value.set(S.ground.image.width, S.ground.image.height);
+  U.uTexel.value = (S.rect.z - S.rect.x) * (S.rect.w - S.rect.y) / (S.light.width * S.light.height);
+  const t = renderer.getRenderTarget(), a = renderer.getClearAlpha(), ac = renderer.autoClear; renderer.getClearColor(CLEAR);
+  isLightDraw = true;
+  try {
+    renderer.setClearColor(0, 0); renderer.setRenderTarget(S.light); renderer.clear(); renderer.autoClear = false; renderer.render(S.grid, lightCam);
+    if (S.out) { const o = S.out.rt; o.viewport.set(...S.out.at, S.light.width, S.light.height); o.scissor.copy(o.viewport); o.scissorTest = true; // into its part of the zone's picture
+      copy.material.uniforms.t.value = S.light.texture; renderer.setRenderTarget(o); copy.render(renderer); o.viewport.set(0, 0, o.width, o.height); o.scissor.copy(o.viewport); o.scissorTest = false; }
+  } finally { isLightDraw = false; renderer.autoClear = ac; renderer.setClearColor(CLEAR, a); renderer.setRenderTarget(t); }
 }
 // A zone holding more than one sheet (the lido: a causeway between two) gives its tiles one picture over them all, each sheet's copied into its
 // part, since a tile material has no texture unit for a second (a tile reading one sheet's picture under another sheet moved with the wrong water).
@@ -327,16 +519,16 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       // Undo the mirror camera's oblique projection using its inverse's last row.
       return depth > .999999 ? 1e4 : 1. / dot(uMirrorW, vec4(uv * 2. - 1., depth * 2. - 1., 1.));
     }
-    vec2 reflectionUV(vec3 ray, vec2 here) {
+    vec2 reflectionUV(vec3 ray, vec2 here, vec4 start) {
       // Stop at the first captured surface, not a point beyond a nearby wall. The
       // old fixed-distance lookup could cross the capture's water clip plane and
       // read exterior sky where the actual reflected ray hits opaque masonry.
-      vec4 start = clip(vW);
       vec4 delta = projectionMatrix * viewMatrix * vec4(ray, 0.);
       float lo = 0.;
       for (int i = 1; i <= 24; i++) {
-        float hi = 9. * pow(float(i) / 24., 2.);
+        float u = float(i) * (1. / 24.), hi = 9. * u * u;
         vec4 sampleClip = start + delta * hi;
+        if (sampleClip.w <= .01) break;
         vec2 uv = mirrorUV(sampleClip);
         if (off(uv)) break;
         if (sampleClip.w >= mirrorSeen(uv)) {
@@ -350,7 +542,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
         }
         lo = hi;
       }
-      vec2 fallback = onScreen(here, wide(clip(vW + ray * 9.)));
+      vec2 fallback = onScreen(here, wide(start + delta * 9.));
       return vec2(1. - fallback.x, fallback.y);
     }
     vec2 plan(vec2 xz) { vec2 s = (xz - uPond.xy) / (uPond.zw - uPond.xy); return vec2(s.x, 1. - s.y); } // a world position's place in the pool's top-down picture
@@ -365,7 +557,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       vec3 n = normalize(vec3(hx * 10. * body * uLook.z, 1., hz * 10. * body * uLook.z)), V = normalize(cameraPosition - vW);
       if (uTest > 0.) n = vec3(0., 1., 0.); // ?dev measurement: flat
       vec3 R = reflect(-V, n); R.y = -max(R.y, .03); // mirrored: the mirror picture shows the room upside-down below the surface
-      vec2 ru = reflectionUV(R, here), o = vec2(.0007, 0.); // four taps: a real surface is never a perfect mirror
+      vec2 ru = reflectionUV(R, here, c0), o = vec2(.0007, 0.); // four taps: a real surface is never a perfect mirror
       vec3 refl = (texture2D(tMirror, ru + o.xy).rgb + texture2D(tMirror, ru - o.xy).rgb + texture2D(tMirror, ru + o.yx).rgb + texture2D(tMirror, ru - o.yx).rgb) * .25;
       vec3 T = refract(-V, n, uTest == 1. ? 1. : .75); // air to water (?dev measurement: straight through)
       if (uTest != 1.) { vec2 ra = vW.xz - cameraPosition.xz; float rl = length(ra), y = max(-T.y, .001); ra = rl > 1e-4 ? ra / rl : vec2(1., 0.); vec2 si = vec2(-ra.y, ra.x); // held to where reach() looks for it:
@@ -379,20 +571,22 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
         if (found) { for (int i = 0; i < 6; i++) { float tm = .5 * (lo + hi); vec3 q = vW + T * tm; if (q.y < ground(q.xz)) hi = tm; else lo = tm; } t = hi; }
       }
       float tH = t; // the height map's answer
+      vec4 cStep = projectionMatrix * viewMatrix * vec4(T, 0.);
       if (uMain > 0.) { float lo = 0., st = t / 16.; // the height map's columns are their colliders, a few cm proud of the stone, and it has no rails or rungs: so the
-        for (int i = 1; i <= 16; i++) { float ti = st * float(i); vec4 cq = clip(vW + T * ti); vec2 uq = wide(cq); float dz = off(uq) ? -1. : cq.w - seen(uq); // first point the ray reaches
-          if (dz > 0. && dz < .1 + st) { float hi = ti; for (int k = 0; k < 4; k++) { float tm = .5 * (lo + hi); vec4 cm = clip(vW + T * tm); if (cm.w > seen(wide(cm))) hi = tm; else lo = tm; }
-            if (seen(wide(clip(vW + T * lo))) - seen(wide(clip(vW + T * hi))) < .1 + .03 * cq.w) t = hi; break; } // just behind the
+        for (int i = 1; i <= 16; i++) { float ti = st * float(i); vec4 cq = c0 + cStep * ti; vec2 uq = wide(cq); float dz = off(uq) ? -1. : cq.w - seen(uq); // first point the ray reaches
+          if (dz > 0. && dz < .1 + st) { float hi = ti; for (int k = 0; k < 4; k++) { float tm = .5 * (lo + hi); vec4 cm = c0 + cStep * tm; if (cm.w > seen(wide(cm))) hi = tm; else lo = tm; }
+            if (seen(wide(c0 + cStep * lo)) - seen(wide(c0 + cStep * hi)) < .1 + .03 * cq.w) t = hi; break; } // just behind the
           lo = ti; } // underwater picture's surface is what it really meets, and the picture holds it; the height map stays the fallback where the picture has nothing
       } // ...unless the picture's depth jumps there: then the ray went behind an edge the camera sees over (a step's nosing), not into a surface, and the height map's point stands
-      vec3 hit = vW + T * t; vec4 ch = clip(hit); vec2 hu = wide(ch);
+      vec3 hit = vW + T * t; vec4 ch = c0 + cStep * t; vec2 hu = wide(ch);
       float live = off(hu) ? 0. : uMain * (1. - smoothstep(.05 + .02 * ch.w, .14 + .05 * ch.w, abs(ch.w - seen(hu)))); // can the camera see the point the ray reached? (its depth there must match)
       vec3 eye = texture2D(tUnder, hu).rgb, dc = vec3(0.); float dl = 0.;
       if (uMain > 0. && live < 1.) { float lo = 0., st = (tH + .05) / 16.; // the eye's picture cannot see where the ray went: follow it through the deep picture
-        for (int i = 1; i <= 16; i++) { float ti = st * float(i); vec4 cq = uDeep * vec4(vW + T * ti, 1.); vec2 uq = cq.xy / cq.w * .5 + .5; float dz = off(uq) ? -1. : cq.w - deepSeen(uq);
-          if (dz > 0. && dz < .1 + st) { float hi = ti; for (int k = 0; k < 5; k++) { float tm = .5 * (lo + hi); vec4 cm = uDeep * vec4(vW + T * tm, 1.); if (cm.w > deepSeen(cm.xy / cm.w * .5 + .5)) hi = tm; else lo = tm; }
-            vec4 c2 = uDeep * vec4(vW + T * hi, 1.); vec2 u2 = c2.xy / c2.w * .5 + .5;
-            dl = off(u2) ? 0. : 1. - smoothstep(.05 + .02 * c2.w, .14 + .05 * c2.w, abs(c2.w - deepSeen(u2))); vec4 dd = texture2D(tDeep, u2); dc = dd.rgb + (1. - dd.a) * texture2D(tUnder, wide(clip(vW + T * hi))).rgb; // what is clear there the eye's picture holds
+        vec4 d0 = uDeep * vec4(vW, 1.), dStep = uDeep * vec4(T, 0.);
+        for (int i = 1; i <= 16; i++) { float ti = st * float(i); vec4 cq = d0 + dStep * ti; vec2 uq = cq.xy / cq.w * .5 + .5; float dz = off(uq) ? -1. : cq.w - deepSeen(uq);
+          if (dz > 0. && dz < .1 + st) { float hi = ti; for (int k = 0; k < 5; k++) { float tm = .5 * (lo + hi); vec4 cm = d0 + dStep * tm; if (cm.w > deepSeen(cm.xy / cm.w * .5 + .5)) hi = tm; else lo = tm; }
+            vec4 c2 = d0 + dStep * hi; vec2 u2 = c2.xy / c2.w * .5 + .5;
+            dl = off(u2) ? 0. : 1. - smoothstep(.05 + .02 * c2.w, .14 + .05 * c2.w, abs(c2.w - deepSeen(u2))); vec4 dd = texture2D(tDeep, u2); dc = dd.rgb + (1. - dd.a) * texture2D(tUnder, wide(c0 + cStep * hi)).rgb; // what is clear there the eye's picture holds
             t = mix(hi, t, live); hit = vW + T * t; break; }
           lo = ti; }
       }
@@ -404,7 +598,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       vec3 refr = mix(mix(still, dc, dl), eye, live) * exp(-vec3(.42, .085, .06) * t * uLook.x); // red is absorbed first
       refr += uScatter * (1. - exp(-.3 * t)); // and the water itself scatters the room's light back, giving deep water a pale body
       vec3 col = mix(refr, refl, (.02 + .98 * pow(1. - max(dot(V, n), 0.), 5.)) * uLook.y);
-      col = mix(texture2D(tUnder, here).rgb, col, body); // thin water shows what is under it, unbent and untinted
+      if (body < 1.) col = mix(texture2D(tUnder, here).rgb, col, body); // thin water shows what is under it, unbent and untinted
       col += refl * .3 * smoothstep(0., .015, gap) * (1. - smoothstep(.015, .06, gap)); // a wet glint along the contact line
       gl_FragColor = vec4(col, 1.);
       #include <tonemapping_fragment>
@@ -421,10 +615,10 @@ const sheets = [...new Set(sheetOf)].map(id => {
   if (rects.length > RECTS) throw new Error(`a sheet of water joins ${rects.length} pools; the wave step takes ${RECTS}`);
   const x1 = Math.min(...rects.map(r => r[0])), z1 = Math.min(...rects.map(r => r[1])), x2 = Math.max(...rects.map(r => r[2])), z2 = Math.max(...rects.map(r => r[3]));
   const floor = Math.min(...mine.map(p => p[4])), wetAt = (x, z) => rects.some(r => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
-  const rt = () => new THREE.WebGLRenderTarget(Math.round((x2 - x1) * 20), Math.round((z2 - z1) * 20), { type: THREE.HalfFloatType, depthBuffer: false }); // 5cm cells
+  const rt = () => new THREE.WebGLRenderTarget(Math.round((x2 - x1) * 20), Math.round((z2 - z1) * 20), { format: THREE.RGFormat, type: THREE.HalfFloatType, depthBuffer: false }); // 5cm cells
   const sim = [rt(), rt()], rect = new THREE.Vector4(x1, z1, x2, z2), px = new THREE.Vector2(.05 / (x2 - x1), .05 / (z2 - z1));
   const wet = Array.from({ length: RECTS }, (_, i) => { const r = rects[i]; return r ? new THREE.Vector4((r[0] - x1) / (x2 - x1), (r[1] - z1) / (z2 - z1), (r[2] - x1) / (x2 - x1), (r[3] - z1) / (z2 - z1)) : new THREE.Vector4(); });
-  const ppm = Math.min(80, 4096 / Math.max(x2 - x1, z2 - z1)), planRT = new THREE.WebGLRenderTarget(Math.round((x2 - x1) * ppm), Math.round((z2 - z1) * ppm), { type: THREE.HalfFloatType }); // the plan: 80 pixels a metre where it fits
+  const ppm = Math.min(80, 4096 / Math.max(x2 - x1, z2 - z1)), planRT = new THREE.WebGLRenderTarget(Math.round((x2 - x1) * ppm), Math.round((z2 - z1) * ppm), { type: THREE.HalfFloatType, depthBuffer: false }); // the plan: 80 pixels a metre where it fits; depth renderbuffer attached only during drawPlan()
   const gw = Math.round((x2 - x1) * 20), gh = Math.round((z2 - z1) * 20), heights = new Float32Array(gw * gh), solid = colliders.filter(c => !c[6] && c[5] > WY && c[4] < 1.7 && c[2] > x1 && c[0] < x2 && c[3] > z1 && c[1] < z2); // boxes standing in the water
   for (let j = 0, i = 0; j < gh; j++) for (let k = 0; k < gw; k++, i++) { // the height map: the walking floor, or the surface itself where a wall or column stands in the water or the ground is dry
     const x = x1 + (k + .5) / 20, z = z1 + (j + .5) / 20;
@@ -451,7 +645,7 @@ for (const zid of new Set(pools.map(p => p[5]))) { // the zone-wide light pictur
   const lp = ss[0].lp, x1 = Math.min(...ss.map(S => S.rect.x)), z1 = Math.min(...ss.map(S => S.rect.y)), x2 = Math.max(...ss.map(S => S.rect.z)), z2 = Math.max(...ss.map(S => S.rect.w));
   if (ss.some(S => S.lp !== lp)) throw new Error(`zone ${zid}: its sheets' light pictures differ in scale`);
   const rt = new THREE.WebGLRenderTarget(Math.round((x2 - x1) / lp), Math.round((z2 - z1) / lp), { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), rect = new THREE.Vector4(x1, z1, x2, z2);
-  for (const S of ss) S.out = { rt, rect, at: [Math.round((S.rect.x - x1) / lp), Math.round((S.rect.y - z1) / lp)] };
+  for (const S of ss) { S.out = { rt, rect, at: [Math.round((S.rect.x - x1) / lp), Math.round((S.rect.y - z1) / lp)] }; S.light.texture.generateMipmaps = false; S.light.texture.minFilter = THREE.LinearFilter; }
 }
 const occMat = new THREE.ShaderMaterial({ vertexShader: waterVS, fragmentShader: 'void main() { gl_FragColor = vec4(0.); }', colorWrite: false }); // waterVS: the same depth as the water's, to the bit
 const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
@@ -468,11 +662,26 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
   w.drawPlan = z => { // once per zone, while that zone's lamps are lit for its bake: the part of this pool that lies in its room, into this pool's part of the sheet's plan
     const c1 = Math.max(x1, z.box[0]), d1 = Math.max(z1, z.box[1]), c2 = Math.min(x2, z.box[2]), d2 = Math.min(z2, z.box[3]); if (c1 >= c2 || d1 >= d2) return; // so where a pool runs on into the next room (a channel into a pool hall) it is drawn under that room's lamps, as the live view shows it
     const tu = Object.values(zones).filter(q => q.tileU), caus = tu.map(q => q.tileU.uCaus.value), target = renderer.getRenderTarget(), R = S.rect, k = S.ppm, u = x => Math.round((x - R.x) * k), v = z => Math.round((R.w - z) * k);
+    if (!renderer.properties.get(planRT).__webglFramebuffer) renderer.initRenderTarget(planRT);
+    const fbo = renderer.properties.get(planRT).__webglFramebuffer, rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, planRT.width, planRT.height);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    renderer.state.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
     planRT.viewport.set(u(x1), v(z2), u(x2) - u(x1), v(z1) - v(z2)); planRT.scissor.set(u(c1), v(d2), u(c2) - u(c1), v(d1) - v(d2)); planRT.scissorTest = true;
     const skyVisible = sky.visible;
-    for (const q of tu) q.tileU.uCaus.value = 0; sky.visible = false; renderer.setRenderTarget(planRT); renderer.render(scene, planCam); // caustics off, since the plan is a still and they move
-    planRT.viewport.set(0, 0, planRT.width, planRT.height); planRT.scissor.copy(planRT.viewport); planRT.scissorTest = false;
-    tu.forEach((q, i) => q.tileU.uCaus.value = caus[i]); sky.visible = skyVisible; renderer.setRenderTarget(target);
+    try {
+      for (const q of tu) q.tileU.uCaus.value = 0; sky.visible = false; renderer.setRenderTarget(planRT); renderer.render(scene, planCam); // caustics off, since the plan is a still and they move
+    } finally {
+      planRT.viewport.set(0, 0, planRT.width, planRT.height); planRT.scissor.copy(planRT.viewport); planRT.scissorTest = false;
+      tu.forEach((q, i) => q.tileU.uCaus.value = caus[i]); sky.visible = skyVisible;
+      renderer.state.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null);
+      gl.deleteRenderbuffer(rb);
+      renderer.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+      renderer.setRenderTarget(target);
+    }
   };
   for (let x = x1 + .05; x < x2; x += .1) for (let z = z1 + .05; z < z2; z += .1) console.assert(Object.values(zones).some(q => q.mats.length && inR(x, z, ...q.box)), 'a pool reaches past every room: its plan has a hole there', x, z); // drawPlan's parts cover it
   w.tileU.uLight.value = (S.out?.rt ?? S.light).texture; w.tileU.uPond.value = S.out?.rect ?? S.rect;
@@ -556,10 +765,16 @@ function twin(x1, z1, x2, z2, wetAt) { // over a sheet's box: faces next to dry 
 for (const r of [...sheets.flatMap(S => S.sim), mirrorRT]) renderer.initRenderTarget(r);
 // the light pictures' and the wave step's programs: handed to the GPU now and first drawn once the scene's programs are made (lights.js
 // warmWater, before the bakes, which see the light pictures); drawn here, they waited behind the scene's programs, 0.7 s of the load
-for (const S of sheets) lightGrid(S); // their grids now, while the GPU compiles (up to 0.17 s a sheet)
+for (const S of sheets) lightGrid(S); // their grids now, while the GPU compiles
 renderer.setRenderTarget(sheets[0].light); renderer.compile(sheets[0].grid, lightCam);
-renderer.setRenderTarget(sheets[0].sim[1]); renderer.compile(simQuad._mesh, lightCam); renderer.setRenderTarget(null);
-const warmWater = () => { for (const S of sheets) { S.stir = S.amp = 0; light(S); } // the light pictures, flat
+renderer.setRenderTarget(sheets[0].sim[1]); renderer.compile(simQuad._mesh, lightCam);
+renderer.setRenderTarget(null);
+const warmWater = () => {
+  const t = renderer.getRenderTarget(), w = new THREE.Scene(), g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+  const ic = new THREE.InstancedMesh(g, depthOnlyMat, 1); ic.setColorAt(0, CLEAR);
+  w.add(new THREE.Mesh(g, depthOnlyMat), new THREE.InstancedMesh(g, depthOnlyMat, 1), ic);
+  renderer.setRenderTarget(deepZ); renderer.compile(w, camera, scene); renderer.setRenderTarget(t); g.dispose(); ic.instanceColor.dispose?.();
+  for (const S of sheets) { S.stir = S.amp = 0; S.lightDirty = false; light(S); } // the light pictures, flat
   waveStep(sheets[0], []); }; // one step of still water (which stays still): the wave step's program used at load, not when a pool is first disturbed
 for (const w of ponds) for (const u of [w.material.uniforms, w.tileU]) for (const k in u) if (u[k].value?.isTexture && !u[k].value.isRenderTargetTexture) renderer.initTexture(u[k].value);
 function waveStep(S, drops) {
@@ -573,19 +788,21 @@ function ripple(S, drops) { // one 60Hz step of a sheet's waves, with up to DROP
   const kick = drops.reduce((a, d) => a + Math.abs(d[2] || 0), 0);
   if (S.stir || kick) {
     S.stir = S.stir * DAMP + kick; S.amp = Math.max(S.amp * DAMP, ...drops.map(d => Math.abs(d[2] || 0)));
-    if (S.stir > QUIET) { waveStep(S, drops); light(S); } else { S.stir = S.amp = 0; calm(S); }
+    if (S.stir > QUIET) { waveStep(S, drops); S.lightDirty = true; anyLightDirty = true; } else { S.stir = S.amp = 0; calm(S); }
   }
   if (S.twin.used) S.twin.step(drops.slice(0, DROPS)); // only a sheet with something floating on it (physics.js marks them) needs the copy
 }
 
 function resetWater() { // ?dev only (dev.reset): every pool flat and still, as at load, on the GPU and in the CPU's copy
-  for (const S of sheets) { calm(S); S.stir = S.amp = 0; S.twin.h.fill(0); S.twin.u.fill(0); S.twin.v.fill(0); }
+  anyLightDirty = false;
+  for (const S of sheets) { S.lightDirty = false; calm(S); S.stir = S.amp = 0; S.twin.h.fill(0); S.twin.u.fill(0); S.twin.v.fill(0); }
+  drainQueries(true);
   epoch++; // and no visibility result from before counts
 }
 function calm(S) { // the sheet's waves zeroed and its light traced flat
-  const t = renderer.getRenderTarget(), c = renderer.getClearColor(new THREE.Color()), a = renderer.getClearAlpha(); renderer.setClearColor(0, 0);
+  const t = renderer.getRenderTarget(), a = renderer.getClearAlpha(); renderer.getClearColor(CLEAR); renderer.setClearColor(0, 0);
   for (const r of S.sim) { renderer.setRenderTarget(r); renderer.clear(); }
-  renderer.setRenderTarget(t); renderer.setClearColor(c, a); light(S);
+  renderer.setRenderTarget(t); renderer.setClearColor(CLEAR, a); S.lightDirty = false; light(S);
 }
 
 export { ponds, warmWater, sheets, ripple, resetWater, uTest, waterViews };

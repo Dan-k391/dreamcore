@@ -57,7 +57,7 @@ const behind = (e, c) => Math.max(side(e, c[0], c[1]), side(e, c[2], c[1]), side
 function add(mat, g, ownUV = false) { // ownUV: keep the geometry's own UVs (a library material's `uv` option says how many metres one unit is)
   g = g.index ? g.toNonIndexed() : g;
   if (!ownUV) boxUV(g);
-  if (Object.keys(zones).length !== early.zones) { early.zones = Object.keys(zones).length; compileEarly(); } // a new place has begun: the last ones' materials are done
+  if (early.length) { let nz = 0; for (const _ in zones) nz++; if (nz !== early.zones) { early.zones = nz; compileEarly(); } } // a new place has begun: the last ones' materials are done
   if (!geo.has(mat)) early.push([mat, g]);
   geo.has(mat) ? geo.get(mat).push(g) : geo.set(mat, [g]);
 }
@@ -67,13 +67,14 @@ function add(mat, g, ownUV = false) { // ownUV: keep the geometry's own UVs (a l
 // gives them (a PMREM of an ENV cube) and drawn into a target, as the level is: three keys each program as it will be drawn, and
 // lights.js's compileAsync finds them made (?dev: 62 programs either way). lights.js hands the programs the fixtures' uniforms it swaps in later.
 const ENV = 256, early = [], pre = new THREE.Scene(), preRT = new THREE.WebGLRenderTarget(1, 1), envPH = new THREE.Texture();
+const litMats = new Set([seaMat]), litSeen = new Map();
 envPH.mapping = THREE.CubeUVReflectionMapping; envPH.image = { width: 3 * ENV, height: 4 * ENV }; // PMREMGenerator's layout for a cube of ENV
 for (let i = 0; i < 10; i++) { const l = i ? new THREE.SpotLight() : new THREE.DirectionalLight(); l.castShadow = true; pre.add(l); }
 function compileEarly() {
-  if (!early.length) return;
-  const lit = new Set([seaMat, ...Object.values(zones).flatMap(z => z.mats)]);
+  if (!early.length || !pre.children.length) return;
+  for (const k in zones) { const z = zones[k], ms = z.mats; let i = litSeen.get(z) || 0; if (i < ms.length) { for (; i < ms.length; i++) litMats.add(ms[i]); litSeen.set(z, i); } }
   renderer.setRenderTarget(preRT);
-  for (const [m, g] of early) { const e = m.envMap; if (lit.has(m)) m.envMap = envPH; const o = new THREE.Mesh(g, m); o.receiveShadow = m !== seaMat; renderer.compile(o, camera, pre); m.envMap = e; }
+  for (const [m, g] of early) { const e = m.envMap; if (litMats.has(m)) m.envMap = envPH; const o = new THREE.Mesh(g, m); o.receiveShadow = m !== seaMat; renderer.compile(o, camera, pre); m.envMap = e; }
   renderer.setRenderTarget(null); renderer.getContext().flush(); early.length = 0;
 }
 function boxUV(g) { // world-space UVs by the face's main axis (a moving part takes them from its own space)
@@ -128,7 +129,6 @@ function slab(mat, axis, at, depth, a1, a2, y1, y2, cuts, through = false) { // 
 const room = (z, x1, z1, x2, z2, h) => { box(z.carpet, x1, -.2, z1, x2, 0, z2); box(z.ceil, x1, h, z1, x2, h + .2, z2); };
 const wall = (z, x1, z1, x2, z2, h = H) => { box(z.paper, x1, 0, z1, x2, h, z2); box(z.trim, x1 - .012, 0, z1 - .012, x2 + .012, .1, z2 + .012); };
 const fixture = (z, x, y, zc, power, seg) => { (z.fix ||= []).push(V(x, y, zc)); z.fix.at(-1).w = power; z.fix.at(-1).seg = seg; console.assert(z.fix.length <= NL, 'over ' + NL + ' fixtures in ' + z.id); }; // a light every material of this zone computes, shadowed by a map baked at load (lights.js), up to 24 a zone; seg [dx, dy, dz]: a line of light from p - seg to p + seg (a cove's strip), its power spread evenly along it
-const tube = (pts, r, seg, mat) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V(...p))), seg, r, 16), mat); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
 const lit = (z, x, y, zc, power, to = [x, 0, zc], angle = 1.35, dist = 12, color = 0xffdfb0) => emitters.push({ zone: z, p: V(x, y, zc), t: V(...to), power, angle, dist, color });
 // Kit objects (js/props/, docs/props.md) are built about their own origin, feet at y 0, front toward +z, and set in the world by put():
 // turned by ry about the vertical, then moved to x, y, z. spot() is where a point of the object's own plan lands; solidAt() the solid
@@ -136,7 +136,7 @@ const lit = (z, x, y, zc, power, to = [x, 0, zc], angle = 1.35, dist = 12, color
 const put = (g, x, y, z, ry = 0) => g.rotateY(ry).translate(x, y, z);
 const spot = (x, z, ry, px, pz) => [x + px * Math.cos(ry) + pz * Math.sin(ry), z - px * Math.sin(ry) + pz * Math.cos(ry)];
 const solidAt = (x, y, z, ry, cx, cy, cz, w, h, d) => { const [a, b] = spot(x, z, ry, cx, cz); turned(a, b, w / 2, d / 2, ry, y + cy - h / 2, y + cy + h / 2); };
-const floorH = (x, z, list = flats) => { let y = 0; for (const f of list) if (inR(x, z, f[0], f[1], f[2], f[3])) y = f[4](x, z); return y; };
+const floorH = (x, z, list = nearFlats(x, z)) => { let y = 0; for (let i = 0; i < list.length; i++) { const f = list[i]; if (inR(x, z, f[0], f[1], f[2], f[3])) y = f[4](x, z); } return y; };
 // The shortest move that takes a ball of radius r at (x, y, z) out of solid c, into `out`; false if they don't touch.
 // y = null: a circle on the plan, height ignored (the caller tests heights).
 const out = { x: 0, y: 0, z: 0 };
@@ -187,24 +187,60 @@ while (groups.length > 31) { let best, cost = Infinity; // cost: zone-from-zone 
 const bits = new Map(groups.flatMap((g, i) => g.ids.map(id => [id, i + 1]))), masks = new Map(), _c = new THREE.Vector3();
 for (const [id, list] of Object.entries(seen)) if (bits.has(id)) masks.set(id, [id, ...list].reduce((m, q) => m | (bits.has(q) ? 1 << bits.get(q) : 0), 1));
 let zl; // the zones as a list, made once merge() starts: zoneAt runs once per piece of geometry
-const zoneAt = (x, z) => { for (const q of zl) { const b = q.box; if (x > b[0] && x < b[2] && z > b[1] && z < b[3]) return q; } };
+function zoneAt(x, z, useReveal = false) {
+  if (useReveal) for (let i = 0; i < ends.length; i++) if (reveal(ends[i], x, z)) return ends[i].zone;
+  const list = zl || Object.values(zones);
+  for (let i = 0; i < list.length; i++) { const q = list[i], b = q.box; if (x > b[0] && x < b[2] && z > b[1] && z < b[3]) return q; }
+}
 function maskAt(x, z) { // the layers a camera at (x, z) draws: -1 is all
   let m = 0, any = false;
-  for (const q of Object.values(zones)) if (inR(x, z, ...q.box)) { any = true; const k = masks.get(q.id); if (k === undefined) return -1; m |= k; }
+  const list = zl || Object.values(zones);
+  for (let i = 0; i < list.length; i++) { const q = list[i], b = q.box; if (x > b[0] && x < b[2] && z > b[1] && z < b[3]) { any = true; const k = masks.get(q.id); if (k === undefined) return -1; m |= k; } }
   return any ? m : -1;
 }
-// What the feet stand on (sound.js): the top of every slab, step and box, kept by its material's name on a 2 m grid. A curved or tall shape
-// (a hill, a lathe) is left out: its bounding box's top is not a floor. Looked up a few times a second, never per frame.
+// 2D spatial hash (4 m cells) for colliders and flats, built in merge(): zero allocations per query.
+const SC = 4, EMPTY = [], colRes = [], mergedCbs = [];
+const onMerged = fn => mergedCbs.push(fn);
+let colGrid = null, colMarks = null, colStamp = 0, flatGrid = null;
+function nearColliders(x, z, r = 0) {
+  if (!colGrid) return colliders;
+  const i1 = Math.floor((x - r) / SC), i2 = Math.floor((x + r) / SC), k1 = Math.floor((z - r) / SC), k2 = Math.floor((z + r) / SC);
+  colRes.length = 0;
+  if (i1 === i2 && k1 === k2) {
+    const cell = colGrid.get((i1 + 32768) * 65536 + k1 + 32768);
+    if (cell) for (let j = 0; j < cell.length; j++) colRes.push(colliders[cell[j]]);
+    return colRes;
+  }
+  const st = ++colStamp;
+  for (let i = i1; i <= i2; i++) for (let k = k1; k <= k2; k++) {
+    const cell = colGrid.get((i + 32768) * 65536 + k + 32768);
+    if (!cell) continue;
+    for (let j = 0; j < cell.length; j++) { const idx = cell[j]; if (colMarks[idx] !== st) { colMarks[idx] = st; colRes.push(colliders[idx]); } }
+  }
+  return colRes;
+}
+function nearFlats(x, z) {
+  if (!flatGrid) return flats;
+  return flatGrid.get((Math.floor(x / SC) + 32768) * 65536 + Math.floor(z / SC) + 32768) || EMPTY;
+}
+// What the feet stand on (sound.js): the top of every walkable floor, step, ramp, bench and platform, kept by its material's name on a 2 m grid.
+// Walls, ceilings, bricks, pebbles, tactile domes and tiny decorative parts are left out. Looked up only on footfalls/landings/jumps.
+const nonFloor = new Set(['ceilingTile', 'wallpaper', 'damask', 'palmLeaf', 'palmTrunk', 'glass', 'frostedGlass', 'roadPaint', 'bollardPaint', 'opalPanel', 'troffer', 'trofferOff', 'frostedGlobe', 'ledTube', 'ledOptic', 'poolLens', 'neonTube', 'backlitPanel']);
 const floors = new Map(), FC = 2;
-function addFloor(g, name) {
-  const b = g.boundingBox; if (b.max.y - b.min.y > .6 && g.attributes.position.count > 36) return;
+function addFloor(g, name, z) {
+  if (nonFloor.has(name) || g.userData.noFloor) return;
+  const b = g.boundingBox, dx = b.max.x - b.min.x, dy = b.max.y - b.min.y, dz = b.max.z - b.min.z;
+  if (dx < .04 || dz < .04 || dx * dz < .04) return;
+  if (dy > .6 && (g.attributes.position.count > 36 || Math.min(dx, dz) < .6)) return;
+  if (z?.env && b.min.y >= z.env[1][1] - .05) return;
   const i1 = Math.floor(b.min.x / FC), i2 = Math.floor(b.max.x / FC), k1 = Math.floor(b.min.z / FC), k2 = Math.floor(b.max.z / FC); if ((i2 - i1 + 1) * (k2 - k1 + 1) > 4000) return;
-  const e = [b.min.x, b.min.z, b.max.x, b.max.z, b.max.y, name, (b.max.x - b.min.x) * (b.max.z - b.min.z)];
-  for (let i = i1; i <= i2; i++) for (let k = k1; k <= k2; k++) { const key = i * 65536 + k, l = floors.get(key); l ? l.push(e) : floors.set(key, [e]); }
+  const e = [b.min.x, b.min.z, b.max.x, b.max.z, b.max.y, name, dx * dz];
+  for (let i = i1; i <= i2; i++) for (let k = k1; k <= k2; k++) { const key = (i + 32768) * 65536 + k + 32768, l = floors.get(key); l ? l.push(e) : floors.set(key, [e]); }
 }
 function floorAt(x, z, feet) { // the material (or `userData.surface`) of the highest top under (x, z) level with the soles; on a tie the smaller piece (a rug on a floor)
-  let best = null; for (const e of floors.get(Math.floor(x / FC) * 65536 + Math.floor(z / FC)) || [])
-    if (x >= e[0] && x <= e[2] && z >= e[1] && z <= e[3] && e[4] > feet - .15 && e[4] < feet + .06 && (!best || e[4] > best[4] + .005 || e[4] > best[4] - .005 && e[6] < best[6])) best = e;
+  let best = null; const list = floors.get((Math.floor(x / FC) + 32768) * 65536 + Math.floor(z / FC) + 32768);
+  if (list) for (let i = 0; i < list.length; i++) { const e = list[i];
+    if (x >= e[0] && x <= e[2] && z >= e[1] && z <= e[3] && e[4] > feet - .15 && e[4] < feet + .06 && (!best || e[4] > best[4] + .005 || e[4] > best[4] - .005 && e[6] < best[6])) best = e; }
   return best ? best[5] : null;
 }
 function merge() { // once every place is built (level.js)
@@ -213,23 +249,51 @@ function merge() { // once every place is built (level.js)
   zl = Object.values(zones);
   for (const [m, list] of geo) {
     const parts = new Map();
-    const fl = m.userData.surface || m.userData.lib;
-    for (const g of list) { g.computeBoundingBox(); if (fl) addFloor(g, fl); g.boundingBox.getCenter(_c); const id = m === seaMat ? '' : zoneAt(_c.x, _c.z)?.id || ''; parts.has(id) ? parts.get(id).push(g) : parts.set(id, [g]); }
+    const fl = m.userData.noFloor ? null : (m.userData.surface || m.userData.lib);
+    for (const g of list) { g.computeBoundingBox(); g.boundingBox.getCenter(_c); const q = m === seaMat ? null : zoneAt(_c.x, _c.z); if (fl) addFloor(g, fl, q); const id = q?.id || ''; parts.has(id) ? parts.get(id).push(g) : parts.set(id, [g]); }
     for (const [id, part] of parts) {
       const mesh = new THREE.Mesh(mergeGeometries(part), m); mesh.castShadow = !noCast.has(m); mesh.receiveShadow = m !== seaMat; mesh.userData.zone = id;
       if (bits.has(id)) mesh.layers.set(bits.get(id));
       scene.add(mesh); if (m === seaMat) sea = mesh;
     }
   }
-  // The merged meshes own their buffers. The build and early-compile queues can now release the source geometry.
+  // The merged meshes own their buffers. The build and early-compile queues and pre-compile resources can now be released.
   geo.clear();
   early.length = 0;
-  // rings and floating balls stay in their pool: on its zone's layer, or they are drawn from every place whose view they fall in (the
+  litMats.clear(); litSeen.clear();
+  preRT.dispose(); envPH.dispose(); pre.clear();
+  // Build 4 m spatial hashes for colliders (padding swinging door leaves to cover their full sweep) and flats (preserving override order).
+  const doorPad = new Map();
+  for (const d of doors) for (const k of d.k) doorPad.set(k, d.at);
+  colGrid = new Map(); colMarks = new Int32Array(colliders.length);
+  for (let idx = 0; idx < colliders.length; idx++) {
+    const c = colliders[idx], at = doorPad.get(c);
+    const x1 = at ? Math.min(c[0], at[0] - 1.5) : c[0], z1 = at ? Math.min(c[1], at[1] - 1.5) : c[1];
+    const x2 = at ? Math.max(c[2], at[0] + 1.5) : c[2], z2 = at ? Math.max(c[3], at[1] + 1.5) : c[3];
+    const i1 = Math.floor(x1 / SC), i2 = Math.floor(x2 / SC), k1 = Math.floor(z1 / SC), k2 = Math.floor(z2 / SC);
+    for (let i = i1; i <= i2; i++) for (let k = k1; k <= k2; k++) { const key = (i + 32768) * 65536 + k + 32768, l = colGrid.get(key); l ? l.push(idx) : colGrid.set(key, [idx]); }
+  }
+  flatGrid = new Map();
+  for (let idx = 0; idx < flats.length; idx++) {
+    const f = flats[idx], i1 = Math.floor(f[0] / SC), i2 = Math.floor(f[2] / SC), k1 = Math.floor(f[1] / SC), k2 = Math.floor(f[3] / SC);
+    for (let i = i1; i <= i2; i++) for (let k = k1; k <= k2; k++) { const key = (i + 32768) * 65536 + k + 32768, l = flatGrid.get(key); l ? l.push(f) : flatGrid.set(key, [f]); }
+  }
+  // rings and loose balls stay in their zone: on its layer, or they are drawn from every place whose view they fall in (the
   // pool hall's rings drew from the great baths, 2 km off, through every wall between)
-  const own = (m, x, z) => { const id = zoneAt(x, z)?.id; if (bits.has(id)) m.layers.set(bits.get(id)); };
+  const own = (m, x, z) => { const id = zoneAt(x, z)?.id; if (bits.has(id)) { m.layers.set(bits.get(id)); m.userData.zone = id; } };
   for (const m of rings) own(m, m.position.x, m.position.z);
-  for (const g of loose) if (g.float && !g.mesh.isInstancedMesh) own(g.mesh, (g.region[0] + g.region[2]) / 2, (g.region[1] + g.region[3]) / 2);
+  for (const g of loose) own(g.mesh, (g.region[0] + g.region[2]) / 2, (g.region[1] + g.region[3]) / 2);
   for (const d of doors) for (const m of d.meshes) { const id = (d.zone ?? zoneAt(d.x, d.z))?.id; m.userData.zone = id || ''; if (bits.has(id)) m.layers.set(bits.get(id)); }
+  // Remaining Layer-0 zone-bounded meshes (signs, glasshouse fountain water, lounge sunbeam, courts nets, field terrain):
+  // skip sea, skyOnly, instanced meshes, and merged id==='' meshes (m.userData.zone !== undefined) that sit outside every zone box.
+  const skip = new Set([sea, ...Object.values(skyOnly).flat()]), _box = new THREE.Box3();
+  for (const m of scene.children) {
+    if (!m.isMesh || m.isInstancedMesh || m.layers.mask !== 1 || m.userData.zone !== undefined || skip.has(m)) continue;
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    _box.copy(m.geometry.boundingBox);
+    if (m.position.x || m.position.y || m.position.z || m.rotation.x || m.rotation.y || m.rotation.z) { m.updateMatrixWorld(); _box.applyMatrix4(m.matrixWorld); }
+    _box.getCenter(_c); own(m, _c.x, _c.z);
+  }
   camera.layers.enableAll(); // until the first frame sets it: everything compiles and bakes as before
   // three culls shadow casters by the viewing camera's layers, not the shadow camera's: a map redrawn while you stand in one zone
   // would lack every wall that zone cannot see, and its light would pour through them once you walk round (the backrooms' sun wedge).
@@ -242,6 +306,8 @@ function merge() { // once every place is built (level.js)
       for (const e of ends) if (m !== -1 && reveal(e, x, z, .01)) m |= e.mask; // in a portal's reveal (outside its zone's box, inside a neighbour's): see as its zone
       cam.layers.mask = m; }
   };
+  for (const fn of mergedCbs) fn();
+  mergedCbs.length = 0;
 }
 
-export { ENV, keyOf, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, tube, lit, put, spot, solidAt, floorH, sea, merge, maskAt, RoundedBoxGeometry, floorAt };
+export { ENV, keyOf, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, lit, put, spot, solidAt, floorH, sea, merge, maskAt, zoneAt, onMerged, nearColliders, nearFlats, RoundedBoxGeometry, floorAt };

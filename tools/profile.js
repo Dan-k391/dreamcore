@@ -19,7 +19,7 @@
   const enter = label => { if (!on) return false; if (cur) end(); stack.push(label); begin(label); return true; };
   const leave = () => { end(); stack.pop(); if (stack.length) begin(stack.at(-1)); };
   const wrap = (o, k, label) => { const f = o[k]; o[k] = function (...a) { const l = typeof label === 'function' ? label(...a) : label, e = l && enter(l); try { return f.apply(this, a); } finally { if (e) leave(); } }; };
-  const names = ['scene', 'post.ao', 'post.atmos', 'post.bloom', 'post.output', 'post.film'];
+  const names = ['scene', 'post.ao', 'post.atmos', 'post.bloom', 'post.film'];
   composer.passes.forEach((p, i) => wrap(p, 'render', names[i] || 'post.' + i));
   const pools = [], mirrors = new Set(), lenses = new Set(), depths = new Set(); scene.traverse(o => { if (o.material?.uniforms?.tMirror) { pools.push(o); mirrors.add(o.material.uniforms.tMirror.value); lenses.add(o.material.uniforms.tUnder.value); depths.add(o.material.uniforms.tDeep.value); } });
   wrap(renderer.shadowMap, 'render', (lights) => 'shadows');

@@ -70,8 +70,8 @@ set('detail', .1, 0, 512, .5, 0, `
 const queue = [];
 const rnd = new Float32Array(256 * 256 * 4); for (let i = 0, x = 12345; i < rnd.length; i++) { x = Math.imul(x ^ (x >>> 15), 2246822519) + 374761393 | 0; x ^= x >>> 13; rnd[i] = (x >>> 0) / 4294967296; }
 const tR = new THREE.DataTexture(rnd, 256, 256, THREE.RGBAFormat, THREE.FloatType); tR.needsUpdate = true;
-const rt = (n, srgb) => new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: maxA,
-  minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace });
+const rt = (n, srgb, mip = true) => new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: maxA,
+  minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: mip, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace });
 const quad = new FullScreenQuad(), pre = new THREE.Scene(), preRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false });
 const p1Of = s => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVS, uniforms: { tR: { value: tR }, uOne: { value: 1 }, uOut: { value: 0 } }, fragmentShader: `precision highp float; precision highp int;
     varying vec2 vUv; uniform int uOut; layout(location = 0) out highp vec4 o0;
@@ -86,7 +86,7 @@ function compileEarly(m) { // hand a bake program to the GPU now, while the plac
 }
 function libTex(name) {
   const s = sets[name]; if (!s) throw new Error('no texture set ' + name);
-  if (!s.B) { s.A = s.a ? rt(s.a, true) : null; s.B = rt(s.b, false); queue.push(s); compileEarly(s.p1 = p1Of(s)); }
+  if (!s.B) { s.A = s.a ? rt(s.a, true, true) : null; s.B = rt(s.b, false, name === 'detail'); queue.push(s); compileEarly(s.p1 = p1Of(s)); } // non-detail s.B skips hardware mipgen: mipChain() builds levels 1.. directly
   return s;
 }
 const detailTex = libTex('detail').B.texture;
@@ -125,11 +125,15 @@ const passMip = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShade
     r *= .25; o0 = vec4(m * .5 + .5, sqrt(sqrt(min(1., r * r * r * r + v))), met * .25); } // the roughness averaged as the hardware does, widened by the slopes` });
 compileEarly(pass2A); compileEarly(pass2B); compileEarly(passMip);
 function mipChain(s, tmp) { // s.B's levels 1.. from passMip, each drawn into tmp and copied into place (the level above is read, never drawn to)
-  const gl = renderer.getContext(), tex = renderer.properties.get(s.B.texture).__webglTexture; quad.material = passMip; passMip.uniforms.t0.value = s.B.texture;
+  const gl = renderer.getContext(), tex = renderer.properties.get(s.B.texture).__webglTexture;
+  renderer.state.bindTexture(gl.TEXTURE_2D, tex);
+  for (let k = 1, w = s.b >> 1; w >= 1; k++, w >>= 1) gl.texImage2D(gl.TEXTURE_2D, k, gl.RGBA8, w, w, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); // allocate chain first so s.B is mipmap-complete before passMip reads level 0
+  quad.material = passMip; passMip.uniforms.t0.value = s.B.texture;
   for (let k = 1, w = s.b >> 1; w >= 1; k++, w >>= 1) {
     passMip.uniforms.uL.value = k - 1; tmp.viewport.set(0, 0, w, w); renderer.setRenderTarget(tmp); quad.render(renderer);
     renderer.state.bindTexture(gl.TEXTURE_2D, tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, k, 0, 0, 0, 0, w, w);
   }
+  s.B.texture.generateMipmaps = true; // never rendered to again; keeps dev.texMem() mip accounting accurate
 }
 
 async function bakeLibrary() { // run once, after every place has asked for its materials and before anything is drawn (level.js)
@@ -156,7 +160,7 @@ async function bakeLibrary() { // run once, after every place has asked for its 
     s.p1.dispose(); delete s.p1;
     libStats.bytes += ((s.a * s.a) + s.b * s.b) * 4 * 1.33; libStats.sets++;
   }
-  renderer.setRenderTarget(null); for (const t of [...scratch, tmp]) t.dispose(); pass2A.dispose(); pass2B.dispose(); passMip.dispose(); quad.dispose(); preRT.dispose(); // three remakes them if a later bake needs them
+  renderer.setRenderTarget(null); for (const t of [...scratch, tmp]) t.dispose(); pass2A.dispose(); pass2B.dispose(); passMip.dispose(); quad.dispose(); preRT.dispose(); tR.dispose(); // three remakes them if a later bake needs them
   libStats.programs += list.length + 2;
   libStats.ms += performance.now() - t0;
 }

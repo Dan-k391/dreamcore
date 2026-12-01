@@ -1,7 +1,7 @@
 // The player: controls, collision and the frame step.
 import * as THREE from 'three';
 import { renderer, camera, uTime, V, WY, zones, inR } from './core.js';
-import { colliders, emitters, ladders, doors, ends, side, across, carry, spin, live, behind, reveal, floorH as bedH, pools, clear, out, near } from './build.js';
+import { emitters, ladders, doors, ends, side, across, carry, spin, live, behind, floorH as bedH, pools, clear, out, near, zoneAt as findZone, nearColliders, nearFlats } from './build.js';
 import { setSky, sun, nearSun } from './sky.js';
 import { ponds, sheets, ripple, resetWater } from './water.js';
 import { relight, zone0, lights, weights } from './lights.js';
@@ -51,7 +51,7 @@ let zone = zone0; enter(zone, true); // the zone you are in: its place counts as
 // above step height (so low things are stepped onto and high things walked under; the top 5 cm of the head ducks), its top is
 // ground wherever it is under the middle RS of the body, and its underside stops a jump.
 // Deep water holds you up: over a pool floor deeper than FLOAT the feet tread water there, the eye 18 cm above the surface (the great baths' deep end)
-const FLOAT = WY + .18 - 1.6, floorH = (x, z) => { const f = bedH(x, z); return f < FLOAT && pools.some(q => inR(x, z, q[0], q[1], q[2], q[3])) ? FLOAT : f; };
+const FLOAT = WY + .18 - 1.6, floorH = (x, z) => { const f = bedH(x, z, nearFlats(x, z)); return f < FLOAT && pools.some(q => inR(x, z, q[0], q[1], q[2], q[3])) ? FLOAT : f; };
 const R = .3, RS = .22, STEP = .35, TALL = 1.75;
 // The jump: rising pulls less than falling, so it has weight; the take-off speed keeps the peak where today's ledges and seals expect it
 // (0.84 m, 4.3 m/s against 11). In the air nothing drags: the keys only add speed along a direction you're moving slower than AIR_CAP
@@ -67,9 +67,10 @@ const inOpening = (e, x, z, feet) => Math.abs(across(e, x, z)) < e.w / 2 + R && 
 const straddle = (x, z, feet) => ends.find(e => side(e, x, z) > -1e-4 && side(e, x, z) < R && inOpening(e, x, z, feet)) || ends.find(e => side(e, x, z) <= -1e-4 && side(e, x, z) > -R && inOpening(e, x, z, feet));
 function overlaps(p, feet, r, push) { // every solid the body of radius r overlaps; push: move it out of each as found
   const g = straddle(p.x, p.z, feet); let hit = false;
-  for (const c of colliders) if (near(c, p.x, p.z, r) && blocks(c, feet) && !(g && behind(g, c)) && clear(c, p.x, null, p.z, r)) { if (!push) return true; p.x += out.x; p.z += out.z; hit = true; }
-  if (g) { const [qx, qz] = carry(g, p.x, p.z), f = feet + g.to.p.y - g.p.y;
-    for (const c of colliders) if (near(c, qx, qz, r) && blocks(c, f) && !behind(g.to, c) && clear(c, qx, null, qz, r)) { if (!push) return true; const [dx, dz] = spin(g.to, out.x, out.z); p.x += dx; p.z += dz; hit = true; break; } } // one far solid a pass: the next pass re-carries the moved body
+  const nearA = nearColliders(p.x, p.z, r);
+  for (let i = 0; i < nearA.length; i++) { const c = nearA[i]; if (near(c, p.x, p.z, r) && blocks(c, feet) && !(g && behind(g, c)) && clear(c, p.x, null, p.z, r)) { if (!push) return true; p.x += out.x; p.z += out.z; hit = true; } }
+  if (g) { const [qx, qz] = carry(g, p.x, p.z), f = feet + g.to.p.y - g.p.y, nearB = nearColliders(qx, qz, r);
+    for (let i = 0; i < nearB.length; i++) { const c = nearB[i]; if (near(c, qx, qz, r) && blocks(c, f) && !behind(g.to, c) && clear(c, qx, null, qz, r)) { if (!push) return true; const [dx, dz] = spin(g.to, out.x, out.z); p.x += dx; p.z += dz; hit = true; break; } } } // one far solid a pass: the next pass re-carries the moved body
   return hit;
 }
 function collide(p, feet = 0) { // push the body out of every solid it overlaps; a few passes settle corners between solids
@@ -77,13 +78,14 @@ function collide(p, feet = 0) { // push the body out of every solid it overlaps;
   return !overlaps(p, feet, R - .002, false); // false: still inside something
 }
 const floorVia = (x, z, fx, fz) => { // the floor at (x, z) as reached from (fx, fz): through a portal when the step between them crosses its opening
-  for (const e of ends) { const a = side(e, fx, fz), b = side(e, x, z); if (!(a >= 0 && b < 0)) continue; const t = a / (a - b);
+  for (const e of ends) { if (!live(e)) continue; const a = side(e, fx, fz), b = side(e, x, z); if (!(a >= 0 && b < 0)) continue; const t = a / (a - b);
     if (Math.abs(across(e, fx + (x - fx) * t, fz + (z - fz) * t)) < e.w / 2) { const [qx, qz] = carry(e, x, z); return floorH(qx, qz) - e.to.p.y + e.p.y; } }
   return floorH(x, z);
 };
 const groundAt = (x, z, feet) => { // the highest floor or solid top under the body that a step from `feet` reaches
   let g = floorH(x, z);
-  for (const c of colliders) if (c[5] > g && c[5] <= feet + STEP && near(c, x, z, RS) && clear(c, x, null, z, RS)) g = c[5];
+  const cs = nearColliders(x, z, RS);
+  for (let i = 0; i < cs.length; i++) { const c = cs[i]; if (c[5] > g && c[5] <= feet + STEP && near(c, x, z, RS) && clear(c, x, null, z, RS)) g = c[5]; }
   return g;
 };
 console.assert(floorH(0, -12) === -1.2 && floorH(0, -6.2) === -.3 && floorH(15, -12) === -.3 && floorH(24.2, -12) === -.6 && floorH(30, -12) === -1.2 && floorH(0, 10) === 0 && floorH(23, 25) === -1.2 && floorH(23, 34.8) === -.3 && floorH(24, 50) === -.6
@@ -97,15 +99,16 @@ let stride = 0, foot = 0, feet = floorH(camera.position.x, camera.position.z), v
 // roof, or outside every zone) puts you back where it was turned on; anywhere else gravity takes over from where you are.
 let fly = false, fvy = 0, from = null, vWas = 0;
 let good = { x: camera.position.x, z: camera.position.z, feet }; // the last spot the body stood on, for the rescue in frame()
-const zoneAt = (x, z) => ends.find(e => reveal(e, x, z))?.zone || Object.values(zones).find(q => inR(x, z, ...q.box)); // in a portal's reveal: its zone, whichever box holds it
+const zoneAt = (x, z) => findZone(x, z, true); // in a portal's reveal: its zone, whichever box holds it
 const bod = {}; // the body's state for the sound, one object filled each frame
 const cue = document.body.appendChild(document.createElement('div')); cue.hidden = true; cue.textContent = 'noclip';
 cue.style.cssText = 'position:fixed;left:16px;top:14px;font-size:11px;letter-spacing:.3em;color:#f2e4c4;opacity:.6;pointer-events:none';
 const inside = (x, z, f) => overlaps(V(x, 0, z), f, R - .002, false);
 const setFly = on => { const p = camera.position;
   if (on) from = { x: p.x, z: p.z, feet };
-  else { const fl = floorH(p.x, p.z), top = colliders.filter(c => c[5] <= feet + STEP && near(c, p.x, p.z, RS) && clear(c, p.x, null, p.z, RS)).sort((c, d) => d[5] - c[5])[0];
-    if (inside(p.x, p.z, feet) || feet < fl - .05 || top?.[5] > fl && top[4] > fl + TALL || !Object.values(zones).some(q => inR(p.x, p.z, ...q.box))) { p.x = from.x; p.z = from.z; feet = from.feet; } } // the last: you'd land on a roof or a ceiling
+  else { const fl = floorH(p.x, p.z); let top = null;
+    for (const c of nearColliders(p.x, p.z, RS)) if (c[5] <= feet + STEP && near(c, p.x, p.z, RS) && clear(c, p.x, null, p.z, RS) && (!top || c[5] > top[5])) top = c;
+    if (inside(p.x, p.z, feet) || feet < fl - .05 || top?.[5] > fl && top[4] > fl + TALL || !findZone(p.x, p.z)) { p.x = from.x; p.z = from.z; feet = from.feet; } } // the last: you'd land on a roof or a ceiling
   fly = on; cue.hidden = !on; fvy = vy = 0; grip = false; vel.set(0, 0);
 };
 // A camera cut, for what carries pictures over frames (js/ao.js): true drops them; a Matrix4 is how the world moved across (a portal)
@@ -198,7 +201,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
     const cross = e => side(e, sx, sz) >= 0 && side(e, p.x, p.z) < 0; // this sub-step took the centre from in front of e's plane to behind it
     // a portal: the centre went from in front of its plane to behind it, through the opening (the eye within its height). Everything that
     // has a place or a direction is taken through exactly: where you are, where the frame started, the move left, the speed, the facing
-    if (!gate && (gate = ends.find(e => { const a = side(e, sx, sz), b = side(e, p.x, p.z), y = feet + 1.62 + eye.lift - e.p.y; if (!cross(e) || y < 0 || y > e.h) return false;
+    if (!gate && (gate = ends.find(e => { if (!live(e)) return false; const a = side(e, sx, sz), b = side(e, p.x, p.z), y = feet + 1.62 + eye.lift - e.p.y; if (!cross(e) || y < 0 || y > e.h) return false;
       const t = a / (a - b); return Math.abs(across(e, sx + (p.x - sx) * t, sz + (p.z - sz) * t)) < e.w / 2; }))) {
       [p.x, p.z] = carry(gate, p.x, p.z); [ox, oz] = carry(gate, ox, oz); [mx, mz] = spin(gate, mx, mz); const [vx, vz] = spin(gate, vel.x, vel.y); vel.set(vx, vz);
       camera.rotateOnWorldAxis(UP, gate.turn); feet += gate.to.p.y - gate.p.y; fb += gate.to.p.y - gate.p.y; cutBy(gate.M); } // fb too: the rest of the move collides in the far space at its height (the lido 0.9 m up met its own deck as a wall and was pushed back behind its doorway)
@@ -223,7 +226,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   else if (vy > 0 || feet > ground + (air ? .001 : .12)) { // off the ground: gravity, and drag once the legs are under water. Walking off a ledge is a fall; walking down a slope is not
     vy -= (old ? 11 : vy > 0 ? G_UP : G_DOWN) * dt; if (pool && feet < WY) vy -= vy * Math.min(1, 4 * dt); // in the water, and a jump from it, as before
     feet += vy * dt;
-    if (vy > 0) for (const c of colliders) if (c[4] >= was + TALL - .15 && c[4] < feet + TALL && near(c, p.x, p.z, R * .9) && clear(c, p.x, null, p.z, R * .9)) { feet = Math.max(was, c[4] - TALL); vy = 0; } // the head meets an underside
+    if (vy > 0) { const cs = nearColliders(p.x, p.z, R * .9); for (let i = 0; i < cs.length; i++) { const c = cs[i]; if (c[4] >= was + TALL - .15 && c[4] < feet + TALL && near(c, p.x, p.z, R * .9) && clear(c, p.x, null, p.z, R * .9)) { feet = Math.max(was, c[4] - TALL); vy = 0; } } } // the head meets an underside
     if (feet <= ground) { hit = -vy; feet = ground; vy = 0; landed = true; wet = false; }
   } else feet = Math.min(ground, feet + 4 * dt); // a step up is climbed, not jumped to
   air = fly || feet > ground + .001;
@@ -269,7 +272,8 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
     drop = 0;
   }
   if (me.shoved) { const sx = p.x, sz = p.z; p.x = me.x; p.z = me.z; if (!collide(p, feet)) { p.x = sx; p.z = sz; } } // a ring or ball held against something stops the body
-  looseCost.ms = drawLoose(wts.map(q => q[0].id));
+  nearIds.length = wts.length; for (let i = 0; i < wts.length; i++) nearIds[i] = wts[i][0].id;
+  looseCost.ms = drawLoose(nearIds);
   mood(wts, 1 - Math.exp(-dt * 8));
   nearSun.follow(camera.position.x, feet, camera.position.z);
   composer.render(dt);
@@ -277,16 +281,28 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
 // The look is where you stand: each zone in weights() has a share, eased toward it in time (about 0.12 s) so a teleport or the small
 // steps where several openings meet never show as a one-frame jump (a: share of the way this frame, 1 = at once). Exposure mixes on
 // a log scale; the fog is not mixed as numbers but as pictures (post.js), up to the three largest shares.
-const tint = new THREE.Vector3();
+const tint = new THREE.Vector3(), nearIds = [];
 function mood(wts, a) {
   const m = look.w; let sum = 0, e = 0, sh = 0, sa = 0, bl = 0, con = 0, vig = 0, sn = 0;
-  for (const [z] of wts) if (!m.has(z)) m.set(z, 0);
-  for (const [z, v] of m) { const t = wts.find(q => q[0] === z)?.[1] || 0, n = v + (t - v) * a; if (n < 1e-3 && !t) m.delete(z); else { m.set(z, n); sum += n; } }
-  const ws = [...m].map(([z, v]) => [z, v / sum]).sort((p, q) => q[1] - p[1]); tint.set(0, 0, 0);
-  for (const [z0, v] of ws) { const z = z0.lk || z0; e += v * Math.log(z.exp); sh += v * z.shaft; sa += v * z.sat; bl += v * z.bloom; tint.addScaledVector(z.tint, v); con += v * (z.con ?? .4); vig += v * (z.vig ?? .7); sn += v * (z.sun ?? 1); } // lk: the zone with the look laid over it (look.js)
-  Object.assign(look, { exp: Math.exp(e), shaft: sh, sat: sa, bloom: bl }); look.tint.copy(tint);
-  const F = atmos.uniforms.uFog.value, top = ws.slice(0, 3), s3 = top.reduce((s, q) => s + q[1], 0);
-  atmos.uniforms.uFogW.value.set(...[0, 1, 2].map(i => top[i] ? top[i][1] / s3 : 0)); top.forEach(([z], i) => F[i].copy((z.lk || z).fog));
+  for (let i = 0; i < wts.length; i++) { const z = wts[i][0]; if (!m.has(z)) m.set(z, 0); }
+  for (const [z, v] of m) {
+    let t = 0; for (let i = 0; i < wts.length; i++) if (wts[i][0] === z) { t = wts[i][1]; break; }
+    const n = v + (t - v) * a; if (n < 1e-3 && !t) m.delete(z); else { m.set(z, n); sum += n; }
+  }
+  let z0 = null, v0 = 0, z1 = null, v1 = 0, z2 = null, v2 = 0;
+  tint.set(0, 0, 0);
+  for (const [zq, val] of m) {
+    const v = val / sum, z = zq.lk || zq;
+    e += v * Math.log(z.exp); sh += v * z.shaft; sa += v * z.sat; bl += v * z.bloom;
+    tint.addScaledVector(z.tint, v); con += v * (z.con ?? .4); vig += v * (z.vig ?? .7); sn += v * (z.sun ?? 1); // lk: the zone with the look laid over it (look.js)
+    if (v > v0) { z2 = z1; v2 = v1; z1 = z0; v1 = v0; z0 = zq; v0 = v; }
+    else if (v > v1) { z2 = z1; v2 = v1; z1 = zq; v1 = v; }
+    else if (v > v2) { z2 = zq; v2 = v; }
+  }
+  look.exp = Math.exp(e); look.shaft = sh; look.sat = sa; look.bloom = bl; look.tint.copy(tint);
+  const F = atmos.uniforms.uFog.value, s3 = v0 + v1 + v2 || 1;
+  atmos.uniforms.uFogW.value.set(z0 ? v0 / s3 : 0, z1 ? v1 / s3 : 0, z2 ? v2 / s3 : 0);
+  if (z0) F[0].copy((z0.lk || z0).fog); if (z1) F[1].copy((z1.lk || z1).fog); if (z2) F[2].copy((z2.lk || z2).fog);
   renderer.toneMappingExposure = look.exp; bloom.strength = look.bloom; atmos.uniforms.uShaft.value = look.shaft; film.uniforms.uSat.value = look.sat;
   film.uniforms.uCon.value = look.on ? con : .4; film.uniforms.uVig.value = look.on ? vig : .7; sun.intensity = sun.userData.light * (look.on ? sn : 1);
 }

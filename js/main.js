@@ -20,7 +20,7 @@ const ch = new MessageChannel(), next = () => document.hidden ? setTimeout(() =>
 const gl = renderer.getContext(), fences = [], DEPTH = 3; let free = false;
 ch.port1.onmessage = () => { if (!free) return;
   while (fences.length && gl.clientWaitSync(fences[0], 0, 0) !== gl.TIMEOUT_EXPIRED) gl.deleteSync(fences.shift());
-  if (fences.length >= DEPTH) return next();
+  if (fences.length >= DEPTH) return setTimeout(next, 1);
   loop(); fences.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)); gl.flush(); next(); };
 hooks.vsync = on => { if (free === !on) return; free = !on; renderer.setAnimationLoop(on ? loop : null); if (free) next(); };
 renderer.setAnimationLoop(loop); hooks.vsync(s.vsync);

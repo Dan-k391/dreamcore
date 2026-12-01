@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { depthTarget } from './depth-target.js';
 import { renderer, scene, camera, V, zones, inR, lampDepth, LAMP_ATLAS, LAMP_NEAR } from './core.js';
 import { seaMat, noCast, FT, FA, NL, bakingU } from './mat.js'; // NL: the fixture arrays' length in every lit program
-import { ENV, emitters, loose, rings, colliders, floorH, flats, ends, side, across, carry, live, gap } from './build.js';
-import { setSky } from './sky.js';
+import { ENV, emitters, loose, rings, colliders, floorH, flats, ends, side, across, carry, live, gap, seeThrough } from './build.js';
+import { sky, dome, setSky, shown as skyShown } from './sky.js';
 import { ponds, warmWater } from './water.js';
 import { libBaked } from './level.js';
 import seen from './seen.js';
@@ -67,46 +67,99 @@ function weights(x, z, zone, open) { // open(e): count the portal end e as open 
   return [...r].map(([q, v]) => [q, v / sum]);
 }
 const frustum = new THREE.Frustum(), _m = new THREE.Matrix4(), _s = new THREE.Sphere(), _d = new THREE.Vector3();
-function view(zone) { // the zone ids that may be seen from `zone`, and (.near) those of them seen directly, not through a portal; null: any (a zone seen.js does not list is drawn from everywhere)
-  if (!seen[zone.id]) return null; const v = new Set([zone.id, ...seen[zone.id]]); v.near = new Set(v);
-  for (let hop = 0; hop < 3; hop++) for (const e of ends) { const q = e.to.zone?.id; if (live(e) && e.zone && v.has(e.zone.id) && q && !v.has(q)) { if (!seen[q]) return null; v.add(q); seen[q].forEach(c => v.add(c)); } }
-  return v;
+function viewInto(zone, v, near) { // fills v (all reachable zone ids) and near (directly seen); returns false if unculled (null)
+  if (!seen[zone.id]) return false;
+  v.clear(); near.clear(); v.add(zone.id); near.add(zone.id);
+  for (const id of seen[zone.id]) { v.add(id); near.add(id); }
+  for (let hop = 0; hop < 3; hop++) for (let i = 0; i < ends.length; i++) {
+    const e = ends[i], q = e.to.zone?.id;
+    if (live(e) && e.zone && v.has(e.zone.id) && q && !v.has(q)) {
+      if (!seen[q]) return false;
+      v.add(q); const sq = seen[q]; for (let j = 0; j < sq.length; j++) v.add(sq[j]);
+    }
+  }
+  return true;
 }
+function view(zone) { // the zone ids that may be seen from `zone`, and (.near) those of them seen directly, not through a portal; null: any (a zone seen.js does not list is drawn from everywhere)
+  const v = new Set(), near = new Set(); if (!viewInto(zone, v, near)) return null; v.near = near; return v;
+}
+const _vis = new Set(), _visNear = new Set(), _viaF = [], _viaQ = [], _viaPool = [], _frF = [], _frQ = [], _fr2F = [], _fr2Q = [], _want = [];
+let _viaN = 0, _rank = null;
+const _nearEnd = (e, q, r) => { const d = side(e, q.x, q.z); return d >= 0 && Math.hypot(d, Math.max(0, Math.abs(across(e, q.x, q.z)) - e.w / 2)) < r; };
+const _viaVec = (x, y, z) => (_viaPool[_viaN] || (_viaPool[_viaN] = new THREE.Vector3())).set(x, y, z);
 function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightness this call (1 = snap); wts: weights() there, else the zone alone (the bakes); ahead: where the body will be once a swap is done (player.js)
   // a door you have opened counts as open from the press (its latch and swing take time; the room is not yet seen), and so does a shut one
   // within 3 m of where you will be: its room is ranked as it will be once open, so the lamps it takes while unseen are the ones it keeps
-  const near = (e, q, r) => { const d = side(e, q.x, q.z); return d >= 0 && Math.hypot(d, Math.max(0, Math.abs(across(e, q.x, q.z)) - e.w / 2)) < r; };
   // (for the handicap below, only in front of the eye: one beside or behind you is not where you are going. West door 24, onto the courts, shut behind
   // you at the baths' east 24 opposite, kept its porch lamp wanted, and the lamp it put out was still fading as east 24 opened)
-  camera.getWorldDirection(_d); const fore = (e, q) => (e.p.x - q.x) * _d.x + (e.p.z - q.z) * _d.z > 0;
-  const open = e => e.door && ((e.door.of || e.door).to || near(e, ahead || pos, 3) && fore(e, ahead || pos) && !ahead?.through);
-  const gw = {}; for (const [z, v] of wts ? weights(pos.x, pos.z, zone, open) : [[zone, 1]]) gw[z.grp] = (gw[z.grp] || 0) + v; // a fixture's group gives up its 8 m handicap as you near it
+  camera.getWorldDirection(_d);
+  const pAhead = ahead || pos, allowShut = !pAhead.through;
+  const open = e => e.door && ((e.door.of || e.door).to || allowShut && _nearEnd(e, pAhead, 3) && (e.p.x - pAhead.x) * _d.x + (e.p.z - pAhead.z) * _d.z > 0);
+  const gw = Object.create(null);
+  if (wts) { for (const [z, v] of weights(pos.x, pos.z, zone, open)) gw[z.grp] = (gw[z.grp] || 0) + v; }
+  else gw[zone.grp] = 1; // a fixture's group gives up its 8 m handicap as you near it
   // in play (wts given), a fixture in front of a portal's far end is also as near as it is from your place taken through that portal: an open one within 30 m
   // of its opening, and on through up to two more beyond by the same rule (the lift lobby seen from the vestibule across the hallway); a shut one within 3 m
   // (so its lamps are settled before the leaf opens; not its wall's plane: every door along it would count). The rule is the same at every step, so the set is
   // the same either side of a plane (a shut door counted only on the first step lost the lift lobby's lamps on entering the vestibule from the hallway).
   // Ranked from where you will be too (`ahead`, player.js), so a swap (1/3 s out, 1/3 s in) is done by the time you get there; and a shut door only from
   // there: its room is unseen, so walking away from one it gives up its lamps early to the room you go into (they were still coming up at the plane)
-  // f: the end just come out of: not back through it, nor through the other face of its opening (a door linked from both faces)
-  const reach = (q, shut, f) => ends.filter(e => !(f && e.p.distanceToSquared(f.p) < 1e-6) && near(e, q, live(e) || (e.door.of || e.door).to ? 30 : shut ? 3 : -1)).map(e => { const [x, z] = carry(e, q.x, q.z); return [e.to, V(x, q.y + e.to.p.y - e.p.y, z)]; });
-  const from = [pos, ahead || pos], via = [];
-  // (not from an `ahead` taken through a portal: walking out of a room, the shut door across the hallway took the lamps you were heading for)
-  if (wts) from.forEach((p, shut) => { shut &&= !p.through; for (let hop = 0, fr = [[, p]]; hop < 3 && fr.length; hop++) { fr = fr.flatMap(([f, q]) => reach(q, shut, f)); via.push(...fr); } });
-  // a door being opened within 3 m: also ranked from 2 m inside, where you will be once through (the room's lamps come while it is unseen)
-  if (wts) for (const e of ends) { const q = e.door && (e.door.of || e.door); if (q?.to && q.u < 1 && near(e, pos, 3)) { const d = side(e, pos.x, pos.z) + 2, [x, z] = carry(e, pos.x - e.n.x * d, pos.z - e.n.z * d); via.push([e.to, V(x, pos.y + e.to.p.y - e.p.y, z)]); } }
-  const dist = e => { let d = Math.min(...from.map(p => e.p.distanceTo(p))); for (const [f, q] of via) if (side(f, e.p.x, e.p.z) > 0) d = Math.min(d, e.p.distanceTo(q)); return d; };
-  const want = emitters.map(e => [dist(e) + 8 * (1 - Math.min(1, gw[e.zone.grp] || 0)) - (e.light ? 2 : 0), e]).sort((a, b) => a[0] - b[0]).slice(0, lights.length).map(a => a[1]);
-  relight.want = want; // for the probes (tools/probe.mjs)
+  _viaF.length = _viaQ.length = 0; _viaN = 0;
+  if (wts) {
+    for (let si = 0; si < 2; si++) {
+      const p = si ? pAhead : pos, shut = si === 1 && !p.through;
+      _frF.length = _frQ.length = 0; _frF.push(null); _frQ.push(p);
+      for (let hop = 0; hop < 3 && _frQ.length; hop++) {
+        _fr2F.length = _fr2Q.length = 0;
+        for (let fi = 0; fi < _frQ.length; fi++) {
+          const f = _frF[fi], q = _frQ[fi];
+          for (let ei = 0; ei < ends.length; ei++) {
+            const e = ends[ei];
+            if (f && e.p.distanceToSquared(f.p) < 1e-6) continue;
+            const r = live(e) || (e.door.of || e.door).to ? 30 : shut ? 3 : -1;
+            if (r < 0 || !_nearEnd(e, q, r)) continue;
+            const [x, z] = carry(e, q.x, q.z), v = _viaVec(x, q.y + e.to.p.y - e.p.y, z); _viaN++;
+            _fr2F.push(e.to); _fr2Q.push(v); _viaF.push(e.to); _viaQ.push(v);
+          }
+        }
+        _frF.length = _frQ.length = 0;
+        for (let j = 0; j < _fr2Q.length; j++) { _frF.push(_fr2F[j]); _frQ.push(_fr2Q[j]); }
+      }
+    }
+    // a door being opened within 3 m: also ranked from 2 m inside, where you will be once through (the room's lamps come while it is unseen)
+    for (let ei = 0; ei < ends.length; ei++) {
+      const e = ends[ei], q = e.door && (e.door.of || e.door);
+      if (q?.to && q.u < 1 && _nearEnd(e, pos, 3)) {
+        const d = side(e, pos.x, pos.z) + 2, [x, z] = carry(e, pos.x - e.n.x * d, pos.z - e.n.z * d);
+        const v = _viaVec(x, pos.y + e.to.p.y - e.p.y, z); _viaN++;
+        _viaF.push(e.to); _viaQ.push(v);
+      }
+    }
+  }
+  if (!_rank || _rank.length !== emitters.length) _rank = emitters.map(e => ({ s: 0, e }));
+  for (let i = 0; i < emitters.length; i++) {
+    const r = _rank[i], e = r.e = emitters[i];
+    let d = Math.min(e.p.distanceTo(pos), e.p.distanceTo(pAhead));
+    for (let j = 0; j < _viaF.length; j++) if (side(_viaF[j], e.p.x, e.p.z) > 0) { const dj = e.p.distanceTo(_viaQ[j]); if (dj < d) d = dj; }
+    r.s = d + 8 * (1 - Math.min(1, gw[e.zone.grp] || 0)) - (e.light ? 2 : 0);
+  }
+  _rank.sort((a, b) => a.s - b.s);
+  const nw = Math.min(lights.length, _rank.length); _want.length = nw;
+  for (let i = 0; i < nw; i++) _want[i] = _rank[i].e;
+  relight.want = _want; // for the probes (tools/probe.mjs)
   // A lamp lighting only a zone nobody can see from here changes at once: the zones seen.js gives yours, and through each open portal of
   // those the zone behind it and what that sees, up to three portals on. So a room behind a shut door takes its lamps the moment they are
   // wanted and is fully lit before the leaf moves (they faded in 1/3 s after 1/3 s out, and were still coming up as you stepped through)
   // so does one in a zone seen directly whose reach (a sphere: nothing past its distance is lit) is out of the view (through a portal: always in it)
-  const vis = wts && view(zone); if (vis) { camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
-  const hid = e => vis && e && (!vis.has(e.zone.id) || vis.near.has(e.zone.id) && !frustum.intersectsSphere(_s.set(e.p, e.dist)));
-  for (const l of lights) {
-    const keep = want.includes(l.e), f = (l.hid = hid(l.e)) ? 1 : fade;
+  const hasVis = wts && viewInto(zone, _vis, _visNear);
+  if (hasVis) { camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
+  for (let i = 0; i < lights.length; i++) {
+    const l = lights[i], keep = _want.includes(l.e);
+    const hid = hasVis && l.e && (!_vis.has(l.e.zone.id) || _visNear.has(l.e.zone.id) && !frustum.intersectsSphere(_s.set(l.e.p, l.e.dist)));
+    const f = (l.hid = !!hid) ? 1 : fade;
     l.k = Math.min(1, Math.max(0, l.k + (keep ? f : -f)));
-    const e = !keep && l.k === 0 && want.find(e => !e.light);
+    let e = null;
+    if (!keep && l.k === 0) { for (let j = 0; j < nw; j++) if (!_want[j].light) { e = _want[j]; break; } }
     if (e) {
       if (l.e) l.e.light = null;
       l.e = e; e.light = l; l.position.copy(e.p); l.target.position.copy(e.t); l.color.set(e.color); if (e.zone.lk) l.color.multiply(e.zone.lk.warmC); l.angle = e.angle; l.distance = e.dist;
@@ -117,11 +170,20 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
 }
 
 // ---------- fake GI: capture each zone into a cubemap and use it as that zone's ambient + reflections ----------
-const cubeRT = new THREE.WebGLCubeRenderTarget(ENV, { type: THREE.HalfFloatType });
-const cubeCam = new THREE.CubeCamera(.1, 5000, cubeRT);
-const pmrem = new THREE.PMREMGenerator(renderer);
+let cubeRT = new THREE.WebGLCubeRenderTarget(ENV, { type: THREE.HalfFloatType });
+let cubeCam = new THREE.CubeCamera(.1, 5000, cubeRT);
+let pmrem = new THREE.PMREMGenerator(renderer);
+function ensureBakeRT() {
+  if (!cubeRT) { cubeRT = new THREE.WebGLCubeRenderTarget(ENV, { type: THREE.HalfFloatType }); cubeCam = new THREE.CubeCamera(.1, 5000, cubeRT); }
+  if (!pmrem) pmrem = new THREE.PMREMGenerator(renderer);
+}
+function disposeBakeRT() {
+  cubeRT?.dispose(); cubeRT = cubeCam = null;
+  pmrem?.dispose(); pmrem = null;
+}
 const envOf = new Map();
 function bake(z, mats = z.mats, k = z.k) {
+  ensureBakeRT();
   setSky(z.sky || 'day', z.probe);
   if (z.id) { relight(z.probe, z, 1); relight(z.probe, z, 1); } // bring the lamps to this zone: first call assigns, second switches on
   cubeCam.position.copy(z.probe); cubeCam.update(renderer, scene);
@@ -183,8 +245,9 @@ function ambientGrid() {
   // biggest triangle there wins (a wall over the screw heads on it). Glow adds up by area, as a share of a cell face.
   const t1 = performance.now(), boxes = grids.map(g => [g.lo, g.lo.map((v, i) => v + (g.n[i] - 1) * AG_H)]), bb = new THREE.Box3(), A3 = new Float32Array(9);
   let seed = 1; const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
+  const skip = new Set([...ponds, ...seeThrough, ...loose.map(l => l.mesh), ...rings, sky, dome]);
   scene.updateMatrixWorld(true);
-  scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || !o.visible) return; const g = o.geometry, pos = g.attributes.position, idx = g.index?.array, cnt = (idx ? idx.length : pos.count) / 3;
+  scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry || skip.has(o)) return; const g = o.geometry, pos = g.attributes.position, idx = g.index?.array, cnt = (idx ? idx.length : pos.count) / 3;
     if (!g.boundingBox) g.computeBoundingBox(); bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
     const mine = boxes.map((b, gi) => bb.max.x > b[0][0] - .5 && bb.min.x < b[1][0] + .5 && bb.max.y > b[0][1] - .5 && bb.min.y < b[1][1] + .5 && bb.max.z > b[0][2] - .5 && bb.min.z < b[1][2] + .5 ? gi : -1).filter(gi => gi >= 0);
     if (!mine.length) return;
@@ -325,9 +388,9 @@ function agWork({ grids, AW, H, R, RB, PAD }) {
       const lit = lum(...mean) > 1e-6, fade = new Float32Array(N);
       if (lit) { const oldT = new Float32Array(N); let oS = 0;
         for (let c = 0; c < N; c++) if (near[c] && !solid[c]) { const [x, y, z] = pos(c); let e = 0; for (let s = 0; s < old.length; s += 4) { const a = x - old[s], b = y - old[s + 1], d = z - old[s + 2]; e += old[s + 3] / (a * a + b * b + d * d + 4); } oldT[c] = e; oS += e; }
-        const oM = oS / Math.max(1, cnt); let nS = 0;
+        const oM = oS / Math.max(1, cnt), m0 = Math.max(mean[0], 1e-6), m1 = Math.max(mean[1], 1e-6), m2 = Math.max(mean[2], 1e-6); let nS = 0;
         for (let c = 0; c < N; c++) if (near[c] && !solid[c]) { oldSum += old.length ? Math.min(1.3, Math.max(.55, (oldT[c] / oM) ** .4)) : 1;
-          for (let k = 0; k < 6; k++) { const q = c * 18 + k * 3, r = E[q] / mean[0], g = E[q + 1] / mean[1], b = E[q + 2] / mean[2], L = lum(r, g, b), Lc = Math.min(1.6, Math.max(.4, Math.sqrt(L))), s = L > 1e-6 ? Lc / L : 0, h = s ? .5 : 0; // h: half the colour (a full share painted the soft play's grey ceiling in its tiles' colours)
+          for (let k = 0; k < 6; k++) { const q = c * 18 + k * 3, r = E[q] / m0, g = E[q + 1] / m1, b = E[q + 2] / m2, L = lum(r, g, b), Lc = Math.min(1.6, Math.max(.4, Math.sqrt(L))), s = L > 1e-6 ? Lc / L : 0, h = s ? .5 : 0; // h: half the colour (a full share painted the soft play's grey ceiling in its tiles' colours)
             E[q] = Lc + h * (r * s - Lc); E[q + 1] = Lc + h * (g * s - Lc); E[q + 2] = Lc + h * (b * s - Lc); nS += Lc / 6; } }
         const scale = .9 * oldSum / Math.max(1e-6, nS); // .9: matched by cells the room averaged a few percent brighter on screen than before (the 46 standard views)
         for (let c = 0; c < N; c++) if (near[c] && !solid[c]) { const [x, , z] = pos(c); let d = 1e9;
@@ -369,18 +432,27 @@ function bakeFixtures() {
       if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
       float d = textureCube(tC, normalize(n)).r; gl_FragColor = vec4(d > 0. ? d : 1e4); }` })), octScene = new THREE.Scene(), octCam = new THREE.Camera();
   octScene.add(oct); oct.frustumCulled = false;
-  // what casts: what casts the lamps' shadows, less loose things (they move) and glass
-  const hid = []; scene.traverse(o => { if (o.visible && (o.isPoints || o.isSprite || o.isLine || (o.isMesh && (!o.castShadow || [o.material].flat().every(m => noCast.has(m) || m.transparent))))) { hid.push(o); o.visible = false; } });
-  for (const b of [...loose.map(l => l.mesh), ...rings]) if (b.visible) { hid.push(b); b.visible = false; }
+  // what casts: what casts the lamps' shadows, less loose things (they move) and glass — per zone's sky so non-'day' zones (lG, cT) bake against real geometry
+  const dyn = [...loose.map(l => l.mesh), ...rings];
   const sm = renderer.shadowMap.enabled, bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
   renderer.shadowMap.enabled = false; scene.background = null; scene.overrideMaterial = dist; renderer.setClearColor(0, 0);
-  let i = 0; for (const z of fixZ) for (const p of z.fix) {
-    dist.uniforms.uP.value.copy(p); cam.position.copy(p); cam.update(renderer, scene);
-    const x = (i % FA) * FT, y = Math.floor(i / FA) * FT; i++;
-    fixRT.viewport.set(x, y, FT, FT); fixRT.scissor.set(x, y, FT, FT); fixRT.scissorTest = true; renderer.setRenderTarget(fixRT); renderer.render(octScene, octCam);
+  let i = 0;
+  for (const z of fixZ) {
+    const back = skyShown(z.sky || 'day'), hid = [];
+    try {
+      scene.traverse(o => { if (o.visible && (o.isPoints || o.isSprite || o.isLine || (o.isMesh && (!o.castShadow || [o.material].flat().every(m => noCast.has(m) || m.transparent))))) { hid.push(o); o.visible = false; } });
+      for (const b of dyn) if (b.visible) { hid.push(b); b.visible = false; }
+      for (const p of z.fix) {
+        dist.uniforms.uP.value.copy(p); cam.position.copy(p); cam.update(renderer, scene);
+        const x = (i % FA) * FT, y = Math.floor(i / FA) * FT; i++;
+        fixRT.viewport.set(x, y, FT, FT); fixRT.scissor.set(x, y, FT, FT); fixRT.scissorTest = true; renderer.setRenderTarget(fixRT); renderer.render(octScene, octCam);
+      }
+    } finally {
+      for (const o of hid) o.visible = true;
+      back?.();
+    }
   }
   renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; renderer.shadowMap.enabled = sm; renderer.setClearColor(cc, ca);
-  for (const o of hid) o.visible = true;
   cube.dispose(); dist.dispose(); oct.material.dispose(); oct.geometry.dispose();
   performance.measure('load: fixture shadows', { start: t0 });
 }
@@ -428,7 +500,7 @@ for (let pass = 0; pass < 2; pass++) for (const z of Object.values(zones)) { // 
   if (z.nook) { const p = z.probe; z.probe = z.nook.probe; bake(z, z.nook.mats, z.nook.k); z.probe = p; } // a roofed corner of an open place: its own materials lit from a probe inside it (an outdoor zone has no ambient grid to shade it)
   if (pass && z.mats.length) for (const w of ponds) w.drawPlan(z); // each pool's plan, the part in this room
 }
-bakingU.value = 0; env0.dispose(); performance.mark('load: zones baked'); // every material has its bake's now
+bakingU.value = 0; env0.dispose(); disposeBakeRT(); performance.mark('load: zones baked'); // every material has its bake's now
 const zone0 = Object.values(zones).find(z => inR(camera.position.x, camera.position.z, ...z.box)) || zones.bA;
 setSky(zone0.sky || 'day'); relight(camera.position, zone0, 1); relight(camera.position, zone0, 1); // the zone you start in
 

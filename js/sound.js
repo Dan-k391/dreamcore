@@ -54,6 +54,31 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
   // behind the head is duller: a lowpass from 18 kHz in front down to 3 kHz straight behind (the HRTF alone barely tells front from back)
   const shade = (x, y, z) => { const dx = x - ear.x, dy = y - ear.y, dz = z - ear.z, l = Math.hypot(dx, dy, dz) || 1, c = (dx * ear.fx + dy * ear.fy + dz * ear.fz) / l; return 3000 * 6 ** ((1 + c) / 2); };
   const ear = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1 };
+  // A sound in another zone reached through a live portal is placed at carry(e.to, pos) in the listener's space (docs/building.md, Sound).
+  const _pp = [0, 0, 0];
+  function portalTo(zn) {
+    if (!L.ends || !zn || zn === cur) return null;
+    let best = null, bd = Infinity;
+    for (let i = 0; i < L.ends.length; i++) {
+      const e = L.ends[i];
+      if (e.to.zone !== zn || (L.portalLive && !L.portalLive(e))) continue;
+      const ds = L.side(e, ear.x, ear.z);
+      if (ds < -1 || ds >= 30) continue;
+      const d = (e.p.x - ear.x) ** 2 + (e.p.z - ear.z) ** 2;
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  function portalPos(x, y, z, zn) {
+    const e = portalTo(zn);
+    if (e && L.side(e.to, x, z) >= -1) {
+      const [px, pz] = L.carry(e.to, x, z);
+      _pp[0] = px; _pp[1] = y + e.p.y - e.to.p.y; _pp[2] = pz;
+      return _pp;
+    }
+    _pp[0] = x; _pp[1] = y; _pp[2] = z;
+    return _pp;
+  }
   const banks = new Map(); // name -> takes; a take is made the first time it is wanted, up to `max`, then they are drawn at random (never the last two)
   function take(key, make, max = 8) { let b = banks.get(key); if (!b) banks.set(key, b = { list: [], last: [-1, -1] });
     if (b.list.length < max) { b.list.push(bufOf(make(b.list.length + 1))); b.last = [b.list.length - 1, b.last[0]]; return b.list.at(-1); }
@@ -68,7 +93,8 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
   function play(name, x, y, z, o = {}) {
     const make = makers[name] || (name.startsWith('step.') && (s => footstep(name.slice(5), s, 0, 1, s & 1, sr))); if (!make || shots >= CAP.shots || quiet && !o.loud) return false;
     const zn = o.zone || L.zoneAt(x, z) || cur, b = bus(zn); b.on || wake(b);
-    const s = ac.createBufferSource(), g = gain(o.gain ?? 1), p = panner(x, y, z, o.ref ?? 1.5), sh = filt('lowpass', shade(x, y, z), .5); s.buffer = take(name, make, o.takes || 6); s.playbackRate.value = (o.rate || 1) * (.97 + .06 * rnd());
+    const [px, py, pz] = o.raw ? [x, y, z] : portalPos(x, y, z, zn);
+    const s = ac.createBufferSource(), g = gain(o.gain ?? 1), p = panner(px, py, pz, o.ref ?? 1.5), sh = filt('lowpass', shade(px, py, pz), .5); s.buffer = take(name, make, o.takes || 6); s.playbackRate.value = (o.rate || 1) * (.97 + .06 * rnd());
     s.connect(g).connect(sh).connect(p).connect(b.pt); shots++; mk(s); mk(g); mk(p); mk(sh); s.onended = () => { shots--; done(4); s.disconnect(); p.disconnect(); };
     s.start(o.at ?? now()); return true;
   }
@@ -86,10 +112,10 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
     roll: (dst, lv = 1, e) => { const [s, b] = hiss(220, 'lowpass', .9), env = gain(0, dst); b.connect(env); if (e) e.env = env.gain; return [[s], 3]; },
   };
   function loop(name, x, y, z, lv = 1, o = {}) {
-    const zn = o.zone || L.zoneAt(x, z) || cur, b = bus(zn), p = panner(x, y, z, o.ref ?? 2, o.roll ?? 1), sh = filt('lowpass', shade(x, y, z), .5), e = {};
+    const zn = o.zone || L.zoneAt(x, z) || cur, b = bus(zn), [px, py, pz] = portalPos(x, y, z, zn), p = panner(px, py, pz, o.ref ?? 2, o.roll ?? 1), sh = filt('lowpass', shade(px, py, pz), .5), e = {};
     const fade = gain(0, sh); fade.gain.setTargetAtTime(1, now(), .3); // every loop fades in and out, so a fixture changing hands never pops
     sh.connect(p).connect(b.pt); const [srcs, n0] = loops[name](fade, lv, e), n = n0 + 3; nodes.live += n; nodes.peak = Math.max(nodes.peak, nodes.live); live.add(e);
-    return Object.assign(e, { p, b, x, y, z, sh, move(x, y, z) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; e.x = x; e.y = y; e.z = z; },
+    return Object.assign(e, { p, b, wx: x, wy: y, wz: z, x: px, y: py, z: pz, sh, move(nx, ny, nz) { e.wx = nx; e.wy = ny; e.wz = nz; const [qx, qy, qz] = portalPos(nx, ny, nz, zn); p.positionX.value = qx; p.positionY.value = qy; p.positionZ.value = qz; e.x = qx; e.y = qy; e.z = qz; },
       stop(t = now()) { fade.gain.setTargetAtTime(0, t, .2); for (const s of srcs) s.stop(t + 1.2); setTimeoutish(() => { p.disconnect(); }, t + 1.2); nodes.live -= n; live.delete(e); } });
   }
   const live = new Set(); // every looping sound playing, for the head shadow
@@ -97,26 +123,25 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
 
   // ---- the beds: each zone's own air, made while it can be heard ----
   function wake(b) {
-    b.on = true; const a = b.a, d = b.bed, B = b.beds = [], n0 = nodes.live;
-    const two = (f, type, q, lv, mod) => { for (const pan of [-.7, .7]) { const [s, f1] = hiss(f, type, q, .93 + .14 * rnd()), sp = ac.createStereoPanner(), g = gain(lv, sp); sp.pan.value = pan; sp.connect(d); f1.connect(g); if (mod) mod.connect(g.gain); B.push(s); nodes.live += 4; } };
-    if (a.hum) { const o = ac.createOscillator(); o.frequency.value = 120; o.connect(gain(.006 * a.hum, d)); o.start(); B.push(o); nodes.live += 2; } // the room's hum, under the fixtures' own
+    b.on = true; const a = b.a, d = b.bed, B = b.beds = [], N = b.bedNodes = [], G = b.gusts = [], n0 = nodes.live;
+    const two = (f, type, q, lv, mod) => { for (const pan of [-.7, .7]) { const [s, f1] = hiss(f, type, q, .93 + .14 * rnd()), sp = ac.createStereoPanner(), g = gain(lv, sp); sp.pan.value = pan; sp.connect(d); f1.connect(g); if (mod) mod.connect(g.gain); B.push(s); N.push(s, f1, sp, g); nodes.live += 4; } };
+    if (a.hum) { const o = ac.createOscillator(), g = gain(.006 * a.hum, d); o.frequency.value = 120; o.connect(g); o.start(); B.push(o); N.push(o, g); nodes.live += 2; } // the room's hum, under the fixtures' own
     if (a.vent) two(a.ventF || 300, 'bandpass', .45, .05 * a.vent);
     if (a.water) two(380, 'bandpass', .6, .012 * a.water);
-    if (a.wind) { const m = gain(.1 * a.wind); gust.connect(m); two(330, 'lowpass', .5, 0, m); const w = gain(0), wm = gain(.004 * a.wind), [s, f1] = hiss(900, 'bandpass', 5, .97); gust2.connect(wm).connect(w.gain); f1.connect(w).connect(d); B.push(s); nodes.live += 7; }
-    if (a.grass) { const m = gain(.03 * a.grass); gust.connect(m); two(3200, 'bandpass', .5, 0, m); }
-    if (a.traffic) { const m = gain(.04 * a.traffic); gust2.connect(m); two(220, 'lowpass', .7, .01 * a.traffic, m); }
-    if (a.rumble) { const [s, f1] = hiss(70, 'lowpass', .7), g = gain(.06 * a.rumble, d); f1.connect(g); B.push(s); const t = hiss(90, 'lowpass', .8); b.train = { g: gain(0, d), f: t[1] }; t[1].connect(b.train.g); B.push(t[0]); b.trainAt = now() + 8 + 20 * rnd(); nodes.live += 7; }
+    if (a.wind) { const m = gain(.1 * a.wind); gust.connect(m); G.push([gust, m]); N.push(m); two(330, 'lowpass', .5, 0, m); const w = gain(0), wm = gain(.004 * a.wind), [s, f1] = hiss(900, 'bandpass', 5, .97); gust2.connect(wm).connect(w.gain); G.push([gust2, wm]); f1.connect(w).connect(d); B.push(s); N.push(s, f1, w, wm); nodes.live += 5; }
+    if (a.grass) { const m = gain(.03 * a.grass); gust.connect(m); G.push([gust, m]); N.push(m); nodes.live++; two(3200, 'bandpass', .5, 0, m); }
+    if (a.traffic) { const m = gain(.04 * a.traffic); gust.connect(m); G.push([gust, m]); N.push(m); nodes.live++; two(220, 'lowpass', .7, .01 * a.traffic, m); }
+    if (a.rumble) { const [s, f1] = hiss(70, 'lowpass', .7), g = gain(.06 * a.rumble, d); f1.connect(g); B.push(s); N.push(s, f1, g); const t = hiss(90, 'lowpass', .8); b.train = { g: gain(0, d), f: t[1] }; t[1].connect(b.train.g); B.push(t[0]); N.push(t[0], t[1], b.train.g); b.trainAt = now() + 8 + 20 * rnd(); nodes.live += 6; }
+    b.n = nodes.live - n0; // bed nodes only: loops below track and decrement their own count in l.stop()
     b.loops = [];
     if (a.machines) for (const [x, y, z, k] of a.machines) b.loops.push(loop(k, x, y, z, 1, { zone: b.z, ref: 1.2 }));
-    b.n = nodes.live - n0;
     if (a.sea) { const s = loop('surf', 0, 0, 0, 1, { zone: b.z, ref: 6, roll: .6 }); s.line = a.sea; s.next = now() + 1; b.loops.push(s); b.sea = s; }
   }
-  function sleep(b) { const t = now(); for (const s of b.beds) s.stop(t + .05); for (const l of b.loops) l.stop(t); nodes.live -= b.n; b.beds = []; b.loops = []; b.on = false; b.sea = b.train = null; b.crickets = null; }
+  function sleep(b) { const t = now(); for (const s of b.beds) { try { s.stop(t); } catch {} } for (const [src, dst] of b.gusts || []) { try { src.disconnect(dst); } catch {} } for (const n of b.bedNodes || []) { try { n.disconnect(); } catch {} } for (const l of b.loops) l.stop(t); nodes.live -= b.n; b.beds = []; b.bedNodes = []; b.gusts = []; b.loops = []; b.on = false; b.sea = b.train = null; b.crickets = null; }
 
   // ---- what you hear from where you stand ----
-  let cur = L.zones[0], tick = 0, rung = 0, lastStep = 0, lastLand = -1, wadeL = null, rollL = null, cost = { ms: 0, n: 0 }, stirred = 0;
+  let cur = L.zones[0], lastCur = null, tick = 0, rung = 0, lastStep = 0, lastLand = -1, wadeL = null, rollL = null, cost = { ms: 0, n: 0 }, stirred = 0;
   const hums = [], laps = [], gx = { t: 0, t2: 0 }, sv = [0, 0, 0];
-  const near2 = (e, x, z) => (e.p.x - x) ** 2 + (e.p.z - z) ** 2;
   const set = (param, v, tc = .06) => param.setTargetAtTime(v, now(), tc);
   function frame(st) { // st: { x, y, z, fx, fy, fz, ux, uy, uz (the ear and where it looks), wts (lights.js weights), zone, body: {...} }
     const t0 = performance.now(), t = now(), li = ac.listener;
@@ -142,18 +167,21 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
   }
   // ten times a second: which fixtures hum and which pools lap nearest you, the gusts, the drips, the trains, the sea
   function slow(st, t) {
-    for (const l of live) { const f = shade(l.x, l.y, l.z); if (Math.abs(f - (l.f0 || 0)) > 300) set(l.sh.frequency, l.f0 = f, .1); }
+    const movedZone = cur !== lastCur; lastCur = cur;
+    for (const l of live) { if (movedZone || l.b.z !== cur) l.move(l.wx, l.wy, l.wz); const f = shade(l.x, l.y, l.z); if (Math.abs(f - (l.f0 || 0)) > 300) set(l.sh.frequency, l.f0 = f, .1); }
     for (let i = later.length - 1; i >= 0; i--) if (later[i][0] < t) { later[i][1](); later.splice(i, 1); }
     // fixtures: the four nearest in rooms you can hear, each humming from where it hangs
-    const want = []; for (const e of L.emitters) { const b = buses.get(e.zone); if (b?.on && b.a.hum > 0) { const d = near2(e, st.x, st.z); if (d < 400) want.push([d, e]); } }
+    const want = []; for (const e of L.emitters) { const b = buses.get(e.zone); if (b?.on && b.a.hum > 0) { const [px, , pz] = portalPos(e.p.x, e.p.y, e.p.z, e.zone), d = (px - st.x) ** 2 + (pz - st.z) ** 2; if (d < 400) want.push([d, e]); } }
     want.sort((a, b) => a[0] - b[0]); want.length = Math.min(4, want.length);
     for (let i = hums.length - 1; i >= 0; i--) if (!want.some(w => w[1] === hums[i].e)) { hums[i].stop(); hums.splice(i, 1); }
     for (const [, e] of want) if (!hums.some(h => h.e === e) && hums.length < 4) { const h = loop('hum', e.p.x, e.p.y, e.p.z, bus(e.zone).a.hum * Math.min(1.5, .6 + e.power / 8), { zone: e.zone, ref: 1, roll: 1.3 }); h.e = e; hums.push(h); }
     // pools: lapping at the nearest point of each nearby pool's edge, stirred up for a while by anything that moved the water
     stirred *= .93;
-    const pw = []; for (const w of L.ponds) { const b = buses.get(w.zone); if (b?.on) { const R = w.rect, x = Math.min(R.z, Math.max(R.x, st.x)), z = Math.min(R.w, Math.max(R.y, st.z)), inside = x === st.x && z === st.z;
-      const ex = inside ? (Math.min(st.x - R.x, R.z - st.x) < Math.min(st.z - R.y, R.w - st.z) ? (st.x - R.x < R.z - st.x ? R.x : R.z) : st.x) : x, ez = inside && ex === st.x ? (st.z - R.y < R.w - st.z ? R.y : R.w) : z;
-      pw.push([(ex - st.x) ** 2 + (ez - st.z) ** 2, w, ex, ez]); } }
+    const pw = []; for (const w of L.ponds) { const b = buses.get(w.zone); if (b?.on) { const pe = portalTo(w.zone); const [sx, sz] = pe ? L.carry(pe, st.x, st.z) : [st.x, st.z];
+      const R = w.rect, x = Math.min(R.z, Math.max(R.x, sx)), z = Math.min(R.w, Math.max(R.y, sz)), inside = x === sx && z === sz;
+      const ex = inside ? (Math.min(sx - R.x, R.z - sx) < Math.min(sz - R.y, R.w - sz) ? (sx - R.x < R.z - sx ? R.x : R.z) : sx) : x, ez = inside && ex === sx ? (sz - R.y < R.w - sz ? R.y : R.w) : z;
+      const [px, , pz] = portalPos(ex, WY + .05, ez, w.zone);
+      pw.push([(px - st.x) ** 2 + (pz - st.z) ** 2, w, ex, ez]); } }
     pw.sort((a, b) => a[0] - b[0]); pw.length = Math.min(3, pw.length);
     for (let i = laps.length - 1; i >= 0; i--) if (!pw.some(q => q[1] === laps[i].w)) { laps[i].stop(); laps.splice(i, 1); }
     for (const [, w, x, z] of pw) { let l = laps.find(q => q.w === w); if (!l && laps.length < 3) { l = loop('lap', x, WY + .05, z, 1, { zone: w.zone, ref: 2.5 }); l.w = w; laps.push(l); } if (!l) continue; l.move(x, WY + .05, z);
@@ -171,7 +199,7 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
         if (t > s.next) { const p = (.25 + .25 * rnd()) * (b.a.seaLv || 1), up = 1.8 + rnd(); s.next = t + 6 + 6 * rnd(); s.env.setTargetAtTime(p * .5, t, up / 3); s.env.setTargetAtTime(p * .18, t + up, 1.4); s.env.setTargetAtTime(.1, t + up + 2.5, 1.5); s.f.setTargetAtTime(1300, t, up / 2); s.f.setTargetAtTime(380, t + up, 1.5); } }
       if (b.a.crickets) { b.crickets ||= [0, 1, 2].map(i => ({ a: rnd() * 6.28, d: 9 + 14 * rnd(), next: t + rnd() * 3, left: 0 }));
         for (const c of b.crickets) if (t > c.next) { if (c.left <= 0) { c.left = 5 + 15 * rnd() | 0; c.next = t + 3 + 8 * rnd(); continue; } c.left--; c.next = t + .55 + .3 * rnd();
-          play('cricket', st.x + Math.cos(c.a) * c.d, .3, st.z + Math.sin(c.a) * c.d, { gain: .35 * b.a.crickets, ref: 3, takes: 4, at: t + rnd() * .08, zone: b.z }); } }
+          play('cricket', st.x + Math.cos(c.a) * c.d, .3, st.z + Math.sin(c.a) * c.d, { gain: .35 * b.a.crickets, ref: 3, takes: 4, at: t + rnd() * .08, zone: b.z, raw: true }); } }
     }
   }
   // ---- the body ----
@@ -189,12 +217,13 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
     s.connect(lp).connect(g).connect(p).connect(self); steps++; nodes.live += 4; s.onended = () => { steps--; nodes.live -= 4; s.disconnect(); p.disconnect(); }; s.start(at);
   }
   function body(m, st) { // m: { feet, sp, step, foot, run, landed, hit, jumped, splash, fall, deep, grip, fly }
-    if (!m || m.fly) return; const t = now(), surf = surfaceAt(st.x, st.z, m.feet, st.zone);
+    if (!m || m.fly) return; const t = now();
+    let _surf; const surf = () => _surf ??= surfaceAt(st.x, st.z, m.feet, st.zone);
     if (m.splash) { const k = Math.min(1, Math.max(0, (-m.fall - 1) / 6)); playSelf(k > .6 ? 'splash.big' : k > .2 ? 'splash' : 'splash.small', .5 + .6 * k); stirred = Math.min(1.5, stirred + .5 + k); lastStep = t; }
     else if (m.landed && m.hit > 1) { // both feet, a hair apart, harder the faster the fall; on a hop (jumped again at once) lighter
-      const f = Math.min(2.2, .5 + m.hit / 5) * (m.jumped ? .55 : 1); stepSound(surf, 0, 1, f, t); if (!m.jumped) stepSound(surf, 1, 1, f * .8, t + .012 + .015 * rnd()); lastStep = lastLand = t; }
-    else if (m.step && t - lastStep > .12) { stepSound(surf, m.foot, m.run, m.run ? 1.25 : .7 + .3 * Math.min(1, m.sp / 2.85)); lastStep = t; if (surf === 'shallow' || surf === 'wade') stirred = Math.min(1.5, stirred + .15); }
-    if (m.jumped && !m.landed && t - lastLand > .15 && !m.deep) { stepSound(surf, 1, 0, .45, t); lastStep = t; } // the push off: a toe, quietly
+      const f = Math.min(2.2, .5 + m.hit / 5) * (m.jumped ? .55 : 1), sf = surf(); stepSound(sf, 0, 1, f, t); if (!m.jumped) stepSound(sf, 1, 1, f * .8, t + .012 + .015 * rnd()); lastStep = lastLand = t; }
+    else if (m.step && t - lastStep > .12) { const sf = surf(); stepSound(sf, m.foot, m.run, m.run ? 1.25 : .7 + .3 * Math.min(1, m.sp / 2.85)); lastStep = t; if (sf === 'shallow' || sf === 'wade') stirred = Math.min(1.5, stirred + .15); }
+    if (m.jumped && !m.landed && t - lastLand > .15 && !m.deep) { stepSound(surf(), 1, 0, .45, t); lastStep = t; } // the push off: a toe, quietly
     if (m.grip) { if (Math.abs(m.feet - rung) > .28) { rung = m.feet; stepSound('metal', rung * 10 & 1, 0, .4); } } else rung = m.feet;
     // wading: the water swirling round the legs, by how fast they move through it
     const wv = m.deep && !m.air ? Math.min(1, m.sp / 3) : 0;

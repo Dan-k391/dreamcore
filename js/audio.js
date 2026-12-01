@@ -1,8 +1,8 @@
 // Sound.
 import { makeMusic, TAU } from './music.js';
 import { makeSound } from './sound.js';
-import { zones, inR } from './core.js';
-import { emitters, floorAt, floorH as floorAt0 } from './build.js';
+import { zones } from './core.js';
+import { emitters, floorAt, floorH as floorAt0, zoneAt, ends, side, carry, live as portalLive } from './build.js';
 import { ponds } from './water.js';
 import { weights } from './lights.js';
 import { knocks, rolling } from './physics.js';
@@ -26,7 +26,7 @@ function graph(ac, { tap = false } = {}) { // the music and its hall, the same i
 }
 // the level as sound.js needs it, gathered once
 let lv;
-const level = () => lv ||= { zones: Object.values(zones), zoneAt: (x, z) => { for (const q of lv.zones) if (inR(x, z, ...q.box)) return q; return null; }, emitters, ponds, floorAt };
+const level = () => lv ||= { zones: Object.values(zones), zoneAt, emitters, ponds, floorAt, ends, side, carry, portalLive };
 const ear = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, ux: 0, uy: 1, uz: 0, wts: null, zone: null, body: null }; // one object, filled each frame
 function hear(cam, wts, zone, body) { const e = cam.matrixWorld.elements, p = cam.position;
   ear.x = p.x; ear.y = p.y; ear.z = p.z; ear.fx = -e[8]; ear.fy = -e[9]; ear.fz = -e[10]; ear.ux = e[4]; ear.uy = e[5]; ear.uz = e[6]; ear.wts = wts; ear.zone = zone; ear.body = body; return ear; } // no new object a frame

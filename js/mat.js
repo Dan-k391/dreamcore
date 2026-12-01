@@ -22,7 +22,7 @@ const S = o => new THREE.MeshStandardMaterial(o);
 const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'grid', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook'];
 // The shader every library material shares (one program, whatever the material): maps sampled by the geometry's UVs in metres
 // (build.js box-projects them) or triplanar in world space, a micro detail, macro variation, dirt and edge wear from the geometry.
-const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; uniform float uLGrid; varying vec3 vLW, vLN; varying vec2 vLUv;
+const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; uniform float uLGrid; varying vec3 vLN; varying vec2 vLUv;
   // uL0: 1 / metres a set covers, triplanar?, 1 / detail metres, detail strength. uL1: wear, dirt, vary, sheen.
   // uL2: normal strength, floor height, metres per UV unit (u, v). uL3: emitter?, back-face albedo, macro amount, swap u and v?
   // uL4: grime, metres of the finest pattern (0: no fade)
@@ -33,7 +33,9 @@ const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL
   // A regular grid (uLGrid metres from line to line: tiles and their joints) cannot be shown at 2 to 3 pixels a cell: sampled by the pixel grid its lines
   // come out bolder every few cells, a coarser grid over the far floor that crawls as the eye moves. So from 5 pixels a cell down to 3.3 the lookup is
   // biased up to a footprint of half a cell, where a set that holds a power of two of cells has two texels a cell and no line left: the even tone of tile and joint.
-  float lBias(vec2 t) { float l = max(min(length(dFdx(t)), length(dFdy(t))), 1e-9), b = 0.;
+  float lBias(vec2 t) {
+    if (uL4.y <= 0. && uLGrid <= 0.) return 0.;
+    float l = max(min(length(dFdx(t)), length(dFdy(t))), 1e-9), b = 0.;
     if (uL4.y > 0.) { float f = uL4.y * uL0.x; b = smoothstep(.3, .6, l / f) * log2(max(1., 2. * f / l)); } // up to a footprint of 2 f; none while the pattern spans 3 pixels or more
     if (uLGrid > 0.) { float p = uLGrid * uL0.x; b = max(b, smoothstep(.2, .3, l / p) * log2(max(1., .5 * p / l))); }
     return b; }
@@ -55,26 +57,32 @@ const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL
 `;
 const libMain = `
   vec3 lN = normalize(vLN) * (gl_FrontFacing ? 1. : -1.); vec4 la, lb; vec2 lM, lT; vec3 lNW = lN;
-  vec3 lW3 = pow(abs(lN), vec3(4.)); lW3 /= lW3.x + lW3.y + lW3.z;
+  vec3 n2 = lN * lN; vec3 lW3 = n2 * n2; lW3 /= lW3.x + lW3.y + lW3.z;
   if (uL0.y < .5) { lM = vLUv * uL2.zw; if (uL3.w > .5) lM = lM.yx; lT = lM * uL0.x; lTap(lT, la, lb); }
   else { vec4 ax, bx, ay, by, az, bz; vec3 w = lW3;
-    lTap(vLW.zy * uL0.x, ax, bx); lTap(vLW.xz * uL0.x, ay, by); lTap(vLW.xy * uL0.x, az, bz);
+    lTap(vEW.zy * uL0.x, ax, bx); lTap(vEW.xz * uL0.x, ay, by); lTap(vEW.xy * uL0.x, az, bz);
     la = ax * w.x + ay * w.y + az * w.z; lb = bx * w.x + by * w.y + bz * w.z;
     vec3 nx = lNz((bx.xy * 2. - 1.) * uL2.x), ny = lNz((by.xy * 2. - 1.) * uL2.x), nz = lNz((bz.xy * 2. - 1.) * uL2.x); // whiteout blend
     lNW = normalize(vec3(nx.xy + lN.zy, nx.z * lN.x).zyx * w.x + vec3(ny.xy + lN.xz, ny.z * lN.y).xzy * w.y + vec3(nz.xy + lN.xy, nz.z * lN.z) * w.z); }
-  vec4 lD;
-  if (uL0.y < .5) lD = texture2D(tLD, lM * uL0.z);
-  else lD = texture2D(tLD, vLW.zy * uL0.z) * lW3.x + texture2D(tLD, vLW.xz * uL0.z) * lW3.y + texture2D(tLD, vLW.xy * uL0.z) * lW3.z; // blended: no seam where the dominant projection changes
-  vec2 lMa = lMacro(vLW, lW3); float lMac = lMa.x, lGr = uL4.x * smoothstep(.6, -1.4, lMa.y); // grime: the broad low patches of the field, edges kept wide (narrow ones read as smoke)
+  vec4 lD = vec4(.5);
+  if (uL0.w > 0. || uL1.y > 0. || uL1.x > 0.) {
+    if (uL0.y < .5) lD = texture2D(tLD, lM * uL0.z);
+    else lD = texture2D(tLD, vEW.zy * uL0.z) * lW3.x + texture2D(tLD, vEW.xz * uL0.z) * lW3.y + texture2D(tLD, vEW.xy * uL0.z) * lW3.z; // blended: no seam where the dominant projection changes
+  }
+  vec2 lMa = lMacro(vEW, lW3); float lMac = lMa.x, lGr = uL4.x > 0. ? uL4.x * smoothstep(.6, -1.4, lMa.y) : 0.; // grime: the broad low patches of the field, edges kept wide (narrow ones read as smoke)
   vec3 lC = la.rgb * mix(vec3(1.), diffuse, uL3.x > .5 ? 1. : la.a) * max(.3, 1. + uL3.z * lMac) * (1. - .25 * lGr);
   float lDk = 1. - smoothstep(.015, .1, dot(lC, vec3(.3, .59, .11))); // a dark surface is read by its highlights: more variation in its gloss and relief
   float lR = clamp(lb.b * (1. + (.25 * uL3.z + .25 * lDk) * lMac) + (lD.b - .5) * uL0.w * (.4 + .6 * lDk), .02, 1.), lMet = lb.a;
-  float lH = vLW.y - uL2.y, lG = clamp(.45 + .6 * lMac + .6 * (lD.a - .5), 0., 1.);
-  float lDirt = uL1.y * (1. - smoothstep(0., .45, lH)) * step(-.03, lH) * (1. - abs(lN.y)) * lG; // grime where it meets the floor
-  lC = mix(lC, lC * uLDirt, lDirt); lR = mix(lR, 1., .4 * lDirt); lMet *= 1. - lDirt;
-  float lDust = uL1.y * .3 * smoothstep(.7, .95, lN.y) * step(.25, lH) * lG; lC = mix(lC, vec3(.4, .38, .35), lDust * .5); lR = mix(lR, .9, lDust); // dust settles on tops
-  float lE = uL1.x * smoothstep(6., 30., length(fwidth(lN)) / max(length(fwidth(vLW)), 1e-4)) * smoothstep(.35, .65, lD.a + .4 * lMac); // rounded convex edges wear
-  lC = mix(lC, uLEdge, lE * .45); lR = mix(lR, .7, lE * .3);
+  if (uL1.y > 0.) {
+    float lH = vEW.y - uL2.y, lG = clamp(.45 + .6 * lMac + .6 * (lD.a - .5), 0., 1.);
+    float lDirt = uL1.y * (1. - smoothstep(0., .45, lH)) * step(-.03, lH) * (1. - abs(lN.y)) * lG; // grime where it meets the floor
+    lC = mix(lC, lC * uLDirt, lDirt); lR = mix(lR, 1., .4 * lDirt); lMet *= 1. - lDirt;
+    float lDust = uL1.y * .3 * smoothstep(.7, .95, lN.y) * step(.25, lH) * lG; lC = mix(lC, vec3(.4, .38, .35), lDust * .5); lR = mix(lR, .9, lDust); // dust settles on tops
+  }
+  if (uL1.x > 0.) {
+    float lE = uL1.x * smoothstep(6., 30., length(fwidth(lN)) / max(length(fwidth(vEW)), 1e-4)) * smoothstep(.35, .65, lD.a + .4 * lMac); // rounded convex edges wear
+    lC = mix(lC, uLEdge, lE * .45); lR = mix(lR, .7, lE * .3);
+  }
   lC = max(lC, vec3(.012)); // nothing so dark that it reads as a hole
   diffuseColor.rgb = lC * (gl_FrontFacing ? 1. : uL3.y);
 `;
@@ -122,16 +130,18 @@ const fixMain = `
   #ifdef NL
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix);
       for (int i = 0; i < NL; i++) { if (i >= uNL) break;
-        vec3 dW = vEW - uLamp[i].xyz; vec4 T = uFixT[i]; float a = dot(dW, T.xyz), d2 = dot(dW, dW), k = uLamp[i].w / (d2 + .2);
+        vec3 dW = vEW - uLamp[i].xyz; vec4 T = uFixT[i]; float a = dot(dW, T.xyz);
         vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (uFixT: its direction, half length); a point: dW
-        if (T.w > 0.) { float h = sqrt(d2 - a * a + .2); k = uLamp[i].w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); } // its power spread evenly along it, so lines end to end make one even strip
-        if (k < .002) continue;
         #ifdef USE_CLEARCOAT
           if (dot(nW, dL) >= 0. && dot(inverseTransformDirection(geometryClearcoatNormal, viewMatrix), dL) >= 0.) continue;
         #else
-          if (dot(nW, dL) >= 0.) continue; // behind the surface: RE_Direct would add nothing, so skip its shadow lookup too
+          if (dot(nW, dL) >= 0.) continue; // behind the surface: RE_Direct would add nothing, so skip distance math and shadow lookup
         #endif
-        vec3 dO = dW + nW * .03; float vis = k < .01 ? 1. : fixVis(uFixBase + float(i), dO, length(dO)); if (vis <= 0.) continue; // a faint far one: its shadow would not show
+        float k = uLamp[i].w / (dot(dL, dL) + .2); // exact for point fixtures, strict upper bound for line fixtures
+        if (k < .002) continue;
+        if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = uLamp[i].w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < .002) continue; } // its power spread evenly along it, so lines end to end make one even strip
+        float dLen = length(dW), nd = max(dot(nW, -dW) / max(dLen, 1e-4), 0.);
+        vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); float vis = k < .01 ? 1. : fixVis(uFixBase + float(i), dO, length(dO)); if (vis <= 0.) continue; // a faint far one: its shadow would not show
         #ifdef STANDARD
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
             vec3 c = uLampCol * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
@@ -173,12 +183,12 @@ function envBox(s, u) {
 function envCompile(s) { envBox(s, this.userData.envU); } // a plain standard material (P): one shared function, so one program per kind as before
 function libCompile(s) {
   Object.assign(s.uniforms, this.userData.libU); envBox(s, this.userData.envU);
-  s.vertexShader = 'varying vec3 vLW, vLN; varying vec2 vLUv;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-    { vec4 lw = vec4(transformed, 1.); vec3 ln = objectNormal;
+  s.vertexShader = 'varying vec3 vLN; varying vec2 vLUv;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    { vec3 ln = objectNormal;
     #ifdef USE_INSTANCING
-      lw = instanceMatrix * lw; ln = mat3(instanceMatrix) * ln;
+      ln = mat3(instanceMatrix) * ln;
     #endif
-    vLW = (modelMatrix * lw).xyz${this.userData.envU.uShade ? ' - uShade' : ''}; vLN = normalize(mat3(modelMatrix) * ln); vLUv = uv; }`);
+    vLN = normalize(mat3(modelMatrix) * ln); vLUv = uv; }`);
   if (this.defines?.MESH !== undefined) s.fragmentShader = meshGLSL + s.fragmentShader // the wires' share is the alpha; their round section bends the normal
     .replace('#include <alphatest_fragment>', `vec2 mQ = vLUv * uL2.zw; vec3 mC = meshCov(mQ, uL4.z, uL4.w, 1.5); diffuseColor.a = mC.x;`)
     .replace('#include <clearcoat_normal_fragment_begin>', `{ vec2 r = meshR(mQ, uL4.z), o = (fract(r) - .5) / (.5 * mC.z); bool ax = abs(o.x) < abs(o.y); float sx = clamp(ax ? o.x : o.y, -1., 1.), rr = ax ? r.x : r.y;
@@ -286,37 +296,44 @@ function tileFX(m, z) {
     if (i < 0 || !s.fragmentShader.includes('#include <lights_fragment_begin>')) throw new Error("pool tiles: three's lights_fragment_begin changed"); // the sun's own share of direct light, taken round its loop
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', (LB.slice(0, i) + 'vec3 causSun0 = reflectedLight.directDiffuse;\n' + LB.slice(i, j) + '\ncausSun = reflectedLight.directDiffuse - causSun0;\n' + LB.slice(j)))
     Object.assign(s.uniforms, u);
-    s.vertexShader = 'varying vec3 vW;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.)).xyz;');
-    s.fragmentShader = `varying vec3 vW; float causShare = 0.; vec3 causSun = vec3(0.); uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond;
+    s.fragmentShader = `float causShare = 0.; vec3 causSun = vec3(0.); uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond;
       ${causticsGLSL}
     ` + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (vW.y < uBand) diffuseColor.rgb *= uBandCol;
-        float wet = 1. - smoothstep(0., .06, abs(vW.y + ${-WY})); diffuseColor.rgb *= 1. - .3 * wet; // the waterline leaves a wet band`)
+        if (vEW.y < uBand) diffuseColor.rgb *= uBandCol;
+        float wet = 1. - smoothstep(0., .06, abs(vEW.y + ${-WY})); diffuseColor.rgb *= 1. - .3 * wet; // the waterline leaves a wet band`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1. - .6 * wet;')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (uCaus == 0.) gl_FragColor.a = causShare; // drawing the plan (caustics off): its alpha carries the share of diffuse light that is direct, for the water to put the net on')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        if (vW.y < ${WY}) { // light focused by the surface (traced forward through it, water.js), from the pool's light picture at the surface point it comes through
-          vec3 path = causticPath(vW);
+        if (vEW.y < ${WY}) { // light focused by the surface (traced forward through it, water.js), from the pool's light picture at the surface point it comes through
+          vec3 path = causticPath(vEW);
           float c = (texture2D(uLight, (path.xy - uPond.xy) / (uPond.zw - uPond.xy)).r - 1.) * causStrength(); // none while the plan is drawn
           if (uCausDir.y < .999 && (uBaking == 0. || uCaus == 0.)) reflectedLight.directDiffuse -= 0.4845 * causSun; // the sun's own light reaches the floor at .5 in all (the art director's call: coloured tile between the lines, both references); other direct light as before. Not while the rooms' light is baked (the bounce off the floor stays as it was), but in the plan
           reflectedLight.directDiffuse *= (1. + c) * (uCausDir.y < .999 ? .97 * exp(-vec3(.42, .085, .06) * path.z) : vec3(1.)); // direct light only, so each light's own shadow cuts the net; sunlight also loses what the surface reflects and the water absorbs on its way down
           causShare = dot(reflectedLight.directDiffuse, vec3(.3, .6, .1)) / max(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.3, .6, .1)), 1e-6); }
-        else if (uShimmer > 0.) reflectedLight.indirectDiffuse *= 1. + uShimmer * (texture2D(uLight, clamp((vW.xz - uPond.xy) / (uPond.zw - uPond.xy), 0., 1.), 2.).r - 1.) * smoothstep(.2, 1.2, vW.y - ${WY}) * exp((${WY} - vW.y) * .3); // the nearest water's light, blurred`);
+        else if (uShimmer > 0.) reflectedLight.indirectDiffuse *= 1. + uShimmer * (texture2D(uLight, clamp((vEW.xz - uPond.xy) / (uPond.zw - uPond.xy), 0., 1.), 2.).r - 1.) * smoothstep(.2, 1.2, vEW.y - ${WY}) * exp((${WY} - vEW.y) * .3); // the nearest water's light, blurred`);
   };
   return m;
 }
 const poolMats = z => { z.tile = tileFX(libMat('poolTile'), z); z.mats.push(z.tile); z.metal = M(z, 'chrome'); }; // a pool room's tiles and metal fittings: each pool place calls this
 const P = (z, o) => { // a plain material that takes the zone's ambient light
   const m = S(o); m.onBeforeCompile = envCompile; m.userData.envU = envBoxU(); z.mats.push(m); return m; };
-const neon = (c, k = 6) => { const m = S({ color: 0, emissive: c, emissiveIntensity: k }); noCast.add(m); return m; };
+const neonCache = new Map();
+const neon = (c, k = 6) => { const key = c + '|' + k; let m = neonCache.get(key); if (!m) { m = S({ color: 0, emissive: c, emissiveIntensity: k }); noCast.add(m); neonCache.set(key, m); } return m; };
 const voidMat = S({ color: 0x040404, roughness: 1 });
+const labelCache = new Map();
 const label = (text, w, h, color = '#fff', bg = '#000', k = 3) => { // glowing lettering on a plate
-  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(256 * w / h); c.height = 256;
-  g.fillStyle = bg; g.fillRect(0, 0, c.width, 256); g.fillStyle = color; g.font = '600 150px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const t0 = performance.now(); g.fillText(text, c.width / 2, 136, c.width * .86);
-  label.first ||= performance.measure('load: first sign', { start: t0 }); // its font's start-up stalled the load for seconds before index.html drew it first (tools/test.mjs)
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxA;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(k, k, k) }));
+  const key = `${text}|${w}|${h}|${color}|${bg}|${k}`;
+  let mat = labelCache.get(key);
+  if (!mat) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.round(256 * w / h); c.height = 256;
+    g.fillStyle = bg; g.fillRect(0, 0, c.width, 256); g.fillStyle = color; g.font = '600 150px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const t0 = performance.now(); g.fillText(text, c.width / 2, 136, c.width * .86);
+    label.first ||= performance.measure('load: first sign', { start: t0 }); // its font's start-up stalled the load for seconds before index.html drew it first (tools/test.mjs)
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxA;
+    mat = new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(k, k, k) });
+    labelCache.set(key, mat);
+  }
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
 };
 const sign = (text, x, y, z, ry, w, h, ...style) => { const m = label(text, w, h, ...style); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; };
 // A ball painted by direction: paint(x, y, z) of a unit vector -> colour, one colour per face so the edges between colours are crisp.

@@ -133,8 +133,8 @@ function splash(size, seed = 1, sr = 44100) { // size 0 (a toe dipped) to 1 (a j
   return finish(out, sr, .9);
 }
 function drip(seed = 1, sr = 44100) {
-  const r = rng(seed * 17 + 3), out = new Float32Array(Math.round(.25 * sr)), f = 900 + 1500 * r(); let ph = 0;
-  for (let i = 0; i < out.length; i++) { const s = i / sr; ph += 2 * Math.PI * f * (1 + s * 30) / sr; out[i] = Math.sin(ph) * Math.exp(-s / (.01 + .015 * r())) * Math.min(1, s / .0006) * .5; }
+  const r = rng(seed * 17 + 3), out = new Float32Array(Math.round(.25 * sr)), f = 900 + 1500 * r(), dec = .01 + .015 * r(); let ph = 0;
+  for (let i = 0; i < out.length; i++) { const s = i / sr; ph += 2 * Math.PI * f * (1 + s * 30) / sr; out[i] = Math.sin(ph) * Math.exp(-s / dec) * Math.min(1, s / .0006) * .5; }
   burst(out, sr, r, 0, .0003, .002, ['bp', 1800, 1], .1, .01);
   return finish(out, sr, .8);
 }
