@@ -6,7 +6,7 @@
 //   node tools/browse.mjs --url ... --eval-file test.js --shot a.png --size 1280x720 --wait 60000
 //
 // --eval / --eval-file: an expression (may be async, may use await) evaluated after the page is ready; its value is printed as JSON.
-// The page counts as ready when window.dev.ready is true (the game sets it in ?dev mode once the level is built), else after --settle ms.
+// Wait for window.dev.ready in the game, or for document load with --no-ready. --settle is the fallback delay.
 // Output: one JSON object {result, errors, ready, ms, requests} (requests: every URL the page asked for, data: and blob: left out). Exit code 1 if the page threw, logged an error, or the expression failed.
 import { spawn, execSync, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { join } from 'node:path';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const url = arg('url'), shot = arg('shot'), wait = +arg('wait', 90000), settle = +arg('settle', 4000), [w, h] = arg('size', '1280x720').split('x').map(Number);
 const expr = arg('eval-file') ? readFileSync(arg('eval-file'), 'utf8') : arg('eval');
-if (!url) { console.error('usage: node tools/browse.mjs --url URL [--eval EXPR | --eval-file FILE] [--shot FILE.png] [--size WxH] [--wait MS] [--settle MS]'); process.exit(2); }
+if (!url) { console.error('usage: node tools/browse.mjs --url URL [--eval EXPR | --eval-file FILE] [--shot FILE.png] [--size WxH] [--wait MS] [--settle MS] [--no-ready]'); process.exit(2); }
 const exe = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p));
 if (!exe) { console.error('no Edge or Chrome found; set BROWSER to its path'); process.exit(2); }
@@ -44,7 +44,9 @@ ws.onmessage = m => { const d = JSON.parse(m.data);
   else if (d.method === 'Runtime.consoleAPICalled' && ['error', 'assert'].includes(d.params.type)) errors.push(d.params.args.map(a => a.value ?? a.description).join(' '));
   else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error' && !/favicon/.test(d.params.entry.url || '')) errors.push(d.params.entry.text + ' ' + (d.params.entry.url || '')); };
 const run = async (expression, timeout = wait) => { // evaluate in the page; awaits promises; returns the value or throws
-  const r = await Promise.race([send('Runtime.evaluate', { expression: `(async () => (${expression}\n))()`, awaitPromise: true, returnByValue: true }), sleep(timeout).then(() => { throw new Error('timed out after ' + timeout + ' ms'); })]);
+  let timer;
+  const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timed out after ' + timeout + ' ms')), timeout); });
+  const r = await Promise.race([send('Runtime.evaluate', { expression: `(async () => (${expression}\n))()`, awaitPromise: true, returnByValue: true }), deadline]).finally(() => clearTimeout(timer));
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
   return r.result.value; };
 
@@ -59,9 +61,14 @@ if (process.argv.includes('--headed')) {
   await send('Page.bringToFront');
   if (process.platform === 'win32') execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class BenchmarkWindow { [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int n); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }'; $benchmarkHandle = (Get-Process -Id ${child.pid}).MainWindowHandle; [BenchmarkWindow]::ShowWindowAsync($benchmarkHandle, 3) | Out-Null; [BenchmarkWindow]::SetForegroundWindow($benchmarkHandle) | Out-Null`], { stdio: 'ignore' });
 }
-let ready = false, result, failed = false;
-for (const end = Date.now() + (process.argv.includes('--headed') ? Math.min(wait, 30000) : wait); Date.now() < end && !ready && !errors.length; await sleep(250)) ready = await run('document.readyState === "complete" && !!(window.dev && window.dev.ready)', 5000).catch(() => false);
-if (!ready) await sleep(settle); // not the game's dev mode: just give the page time
+let ready = false, pageReady = false, result, failed = false;
+const noReady = process.argv.includes('--no-ready');
+for (const end = Date.now() + (process.argv.includes('--headed') ? Math.min(wait, 30000) : wait); Date.now() < end && !pageReady && !errors.length; await sleep(250)) {
+  // Keep at most one probe in flight: a busy renderer may not answer within five seconds.
+  pageReady = await run(noReady ? 'document.readyState === "complete" && location.href !== "about:blank"' : 'document.readyState === "complete" && !!(window.dev && window.dev.ready)', Math.max(1, end - Date.now())).catch(() => false);
+}
+ready = !noReady && pageReady;
+if (!pageReady) await sleep(settle); // not the game's dev mode: just give the page time
 try { if (expr) result = await run(expr); } catch (e) { errors.push(String(e.message || e)); failed = true; }
 if (shot) writeFileSync(shot, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 console.log(JSON.stringify({ result, errors, ready, ms: Date.now() - t0, requests }, null, 1));

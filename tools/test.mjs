@@ -29,7 +29,7 @@ if (!A) { // the scheduler: one child per area
   const want = oi < 0 ? Object.keys(AREAS) : (argv[oi + 1] || '').split(','), unknown = want.filter(a => !AREAS[a]);
   if (unknown.length) { console.error(`unknown area: ${unknown.join(', ')} (areas: ${Object.keys(AREAS).join(', ')})`); process.exit(2); }
   const go = a => new Promise(done => { const t0 = Date.now(), p = spawn(process.execPath, [fileURLToPath(import.meta.url), '--port', i < 0 ? '8200' : argv[i + 1], '--child', a, ...(argv.includes('--all') ? ['--all'] : [])]); let out = '';
-    p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d); p.on('close', () => done({ a, out: out.trim(), s: (Date.now() - t0) / 1000 })); });
+    p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d); p.on('error', e => out += `\n${e.message}`); p.on('close', (code, signal) => done({ a, out: out.trim(), code, signal, s: (Date.now() - t0) / 1000 })); });
   const t0 = Date.now(), res = [];
   for (const a of want.filter(a => AREAS[a][1])) res.push(await go(a));
   const queue = want.filter(a => !AREAS[a][1]), ji = argv.indexOf('--jobs'), jobs = +(ji < 0 ? process.env.JOBS || 5 : argv[ji + 1]); // the GPU is shared: past a few browsers at once, everything only gets slower
@@ -37,6 +37,7 @@ if (!A) { // the scheduler: one child per area
   let p = 0, f = 0;
   for (const a of want) { const r = res.find(r => r.a === a), lines = r.out.split('\n').map(l => l.trimEnd()), m = /^(\d+) passed, (\d+) failed$/.exec(lines.at(-1)), n = m ? +m[1] + +m[2] : 0;
     if (m) { p += +m[1]; f += +m[2]; } else { f++; lines.push('FAIL ' + a + ' area crashed'); }
+    if (m && +m[2] === 0 && (r.code !== 0 || r.signal)) { f++; lines.splice(-1, 0, `FAIL ${a} area exited ${r.signal || r.code}`); }
     console.log(`${a.padEnd(6)} ${r.s.toFixed(1).padStart(6)} s  ${m ? m[1] + ' passed, ' + m[2] + ' failed' : 'crashed'}${AREAS[a][0] && n !== AREAS[a][0] ? `  (expected ${AREAS[a][0]} checks, ran ${n})` : ''}`);
     for (const l of lines.slice(0, m ? -1 : undefined)) if (l) console.log('  ' + l); }
   console.log(`${p} passed, ${f} failed  (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
@@ -476,8 +477,8 @@ if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const L = aw
   check('no grey wash walking through a far-off doorway', f.result && Object.values(f.result.wash).every(v => v < .3), JSON.stringify(f.result?.wash ?? f.errors)); }
 
 if (on('load')) {
-const prod = run(base, `await new Promise(ok => { const t = setInterval(() => /click to enter/.test(document.getElementById('s').textContent) && (clearInterval(t), ok()), 100); }),
-  { dev: typeof window.dev, overlay: getComputedStyle(document.getElementById('o')).display !== 'none' }`, '--wait', '15000', '--settle', '0'); // browse.mjs waits out --wait for a dev.ready that never comes here
+const prod = run(base, `await new Promise(ok => { const t = setInterval(() => /click to enter/.test(document.getElementById('s')?.textContent || '') && (clearInterval(t), ok()), 100); }),
+  { dev: typeof window.dev, overlay: getComputedStyle(document.getElementById('o')).display !== 'none' }`, '--no-ready', '--settle', '0'); // production has no dev.ready; give its own load assertion the normal wait
 check('production loads without console errors', !prod.errors.length, prod.errors.join(' | ').slice(0, 600));
 check('production has no window.dev', prod.result?.dev === 'undefined', JSON.stringify(prod.result));
 check('production shows the start overlay', prod.result?.overlay === true);

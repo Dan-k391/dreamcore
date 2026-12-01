@@ -29,9 +29,9 @@ The optional prism-room reference study loads with `?scene=prism#2395.6335,2405.
 
 ## `tools/browse.mjs`
 
-`node tools/browse.mjs --url "http://127.0.0.1:<port>/?dev#x,z,yaw,pitch" [--eval "<js>" | --eval-file f.js] [--shot out.png] [--size 1280x720] [--wait ms] [--settle ms]`
+`node tools/browse.mjs --url "http://127.0.0.1:<port>/?dev#x,z,yaw,pitch" [--eval "<js>" | --eval-file f.js] [--shot out.png] [--size 1280x720] [--wait ms] [--settle ms] [--no-ready]`
 
-Loads the page in a private headless browser on the real GPU, waits for `dev.ready`, evaluates the expression (it may use `await`), saves a screenshot and prints `{result, errors, ready, ms, requests}` (requests: every URL the page asked for, `data:` and `blob:` left out). Exits non-zero on any page error, console error or failed assert. Each run starts and closes its own browser, so runs can overlap.
+Loads the page in a private headless browser on the real GPU, waits for `dev.ready`, evaluates the expression (it may use `await`), saves a screenshot and prints `{result, errors, ready, ms, requests}` (requests: every URL the page asked for, `data:` and `blob:` left out). Exits non-zero on any page error, console error or failed assert. Each run starts and closes its own browser, so runs can overlap. `--wait` bounds readiness and the expression separately (default 90 seconds); `--no-ready` waits for document load instead of dev readiness for pages without `dev.ready`, while `--settle` controls the fallback delay.
 
 ## `tools/bundle.mjs`
 
