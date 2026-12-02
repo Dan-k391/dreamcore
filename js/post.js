@@ -95,9 +95,9 @@ const atmos = new THREE.ShaderMaterial({ // multi-bounce AO, distance fog per zo
   fragmentShader: `uniform sampler2D tDiffuse, tAO, tShaft; uniform highp sampler2D tDepth; uniform mat4 uPI, uCW; uniform vec3 uCam, uFogW; uniform vec4 uFog[3]; uniform float uShaft; varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb; float aoV = texture2D(tAO, vUv).r;
-      // multi-bounce colored AO (Jimenez): softly chromaticity-weighted so dark crevices stay grounded while bright tiles & warm walls bounce cleanly
+      // multi-bounce colored AO (Jimenez): applied only to well-lit surfaces so dark crevices stay deeply grounded while bright tiles/plaster bounce warmly
       float mx = max(c.r, max(c.g, c.b));
-      vec3 alb = clamp(c / (mx + .10), 0., 1.) * .80;
+      vec3 alb = clamp(c / max(mx, 1e-4), 0., 1.) * (.45 * smoothstep(.15, .85, mx));
       vec3 aa = 2.0404 * alb - .3324, bb = -4.7951 * alb + .6417, cc = 2.7552 * alb + .6903;
       vec3 col = c * max(vec3(aoV), ((aoV * aa + bb) * aoV + cc) * aoV);
       vec4 v = uPI * vec4(vUv * 2. - 1., texture2D(tDepth, vUv).x * 2. - 1., 1.);
@@ -121,7 +121,7 @@ const atmos = new THREE.ShaderMaterial({ // multi-bounce AO, distance fog per zo
           float dd = abs(s.y - len), dz = dd * invTol;
           if (dd < bestD) { bestD = dd; bestS = s.x; }
           vec2 off = vec2(q) - sp;
-          float w = exp(-.7 * dot(off, off) - 2. * dz * dz);
+          float w = exp(-.45 * dot(off, off) - 2. * dz * dz);
           shSum += s.x * w; wSum += w;
         }
         col += vec3(1., .93, .8) * (wSum > 1e-4 ? shSum / wSum : bestS);
@@ -157,14 +157,14 @@ const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged Ou
         1.19687900512017, -0.0528968517574562, -0.0529716355144438,
         -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
         -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
-      x = max(x * (toneMappingExposure * 1.62), vec3(0.));
+      x = max(x * (toneMappingExposure * 1.55), vec3(0.));
       x = mIn * x;
-      x = clamp((log2(max(x, vec3(1e-10))) + 12.47393) / 16.5, 0., 1.);
+      x = clamp((log2(max(x, vec3(1e-10))) + 9.2) / 11.9, 0., 1.);
       vec3 x2 = x * x, x4 = x2 * x2;
       x = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
-      x = pow(max(x, vec3(0.)), vec3(1.40)); // Punchy AgX: deep contrast, warm highlight rolloff
+      x = pow(max(x, vec3(0.)), vec3(1.05)); // Calibrated AgX: deep shadows & luminous midtones matching ACES, with AgX hue-preserving highlight rolloff
       float l = dot(x, vec3(0.2126, 0.7152, 0.0722));
-      x = mix(vec3(l), x, 1.18);
+      x = mix(vec3(l), x, 1.12);
       x = clamp(mOut * x, 0., 1.);
       return sRGBTransferOETF(vec4(pow(x, vec3(2.2)), 1.)).rgb;
     }
