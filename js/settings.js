@@ -1,4 +1,5 @@
 // Settings: the panel shown while paused (index.html #p: volume, mute, music level, quality, resolution, fps, vsync, language), the fps readout (#f), and their saved choices.
+import { renderer } from './core.js';
 import { sound } from './audio.js';
 import { setQuality } from './post.js';
 import { setLang } from './i18n.js';
@@ -6,25 +7,87 @@ import { load as loadPlaces, shown as showPlaces } from './places.js';
 
 // Low and Medium chosen from tools/perf-style timings (see the commit): render scale, scene MSAA samples, AO resolution. High: what the game always drew.
 const levels = [{ scale: .6, msaa: 2, ao: .5 }, { scale: .85, msaa: 2, ao: .5 }, { scale: 1, msaa: 4, ao: 1 }];
-const $ = id => document.getElementById(id), o = $('o'), isDev = new URLSearchParams(location.search).has('dev'), KEY = 'dreamcore.settings';
+const $ = id => document.getElementById(id), o = $('o'), isDev = new URLSearchParams(location.search).has('dev'), KEY = 'dreamcore.settings', LOAD_KEY = 'dreamcore.loading';
 const s = { vol: 100, mus: 100, muted: false, q: 2, res: 0, fps: true, vsync: true, lang: 'auto' }, sizes = [0, 720, 1080, 1440, 2160]; // res: lines drawn, 0 the window's own ("native")
-const hooks = {}; // main.js's: vsync(on) switches the frame loop; settings.js's: frame(t), called once per game frame, feeds the fps readout
+const hooks = {}; // main.js's: vsync(on) switches the frame loop; settings.js's: frame(t), called once per game frame, feeds the fps readout and dynamic resolution
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} }; // a private window may refuse storage: the settings then last the visit
 const qBtns = [...$('p').querySelectorAll('[data-q]')], f = $('f'), fpsTxt = f.querySelector('b'), cv = f.querySelector('canvas');
 
+// First-visit hardware detection (!isDev only): mobile/low-RAM start Low, Intel iGPU (non-Arc) starts Medium, dedicated desktop stays High.
+function detectQuality() {
+  const mem = navigator.deviceMemory || 0;
+  if (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches) return mem >= 8 ? 1 : 0;
+  if (mem > 0 && mem <= 4) return 0;
+  try {
+    const gl = renderer.getContext(), dbg = gl?.getExtension('WEBGL_debug_renderer_info');
+    const r = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+    if (/intel/i.test(r) && !/arc/i.test(r)) return 1;
+  } catch {}
+  return 2;
+}
+
+// Dynamic resolution (!isDev && native resolution only): trims render scale smoothly when frame times miss 60 fps, never touching saved s.q / s.res.
+let dynScale = 1, dynAcc = 0, dynN = 0, dynMax = 0, dynSlow = 0, dynFast = 0, dynSkip = 0;
+const dynClear = () => { dynAcc = dynN = dynMax = 0; };
+const dynReset = () => { dynScale = 1; dynSlow = dynFast = dynSkip = 0; dynClear(); };
+function applyQuality() {
+  const lv = levels[s.q];
+  setQuality({ ...lv, scale: lv.scale * (!isDev && s.res === 0 ? dynScale : 1), res: s.res });
+}
+function dynTick(dt) {
+  if (dt <= 0 || dt > 500) { dynClear(); return; }
+  if (dynSkip > 0) { dynSkip--; return; }
+  dynAcc += dt; dynN++; if (dt > dynMax) dynMax = dt;
+  const win = o.style.display !== 'none' ? 500 : 1000; // faster behind the start overlay so scaling settles before play
+  if (dynAcc < win) return;
+  const avg = dynN > 2 ? (dynAcc - dynMax) / (dynN - 1) : dynAcc / dynN; // drop the single longest frame so one hitch never resizes
+  dynClear();
+  if (dynScale === 1 && avg <= 17.6) { dynSlow = dynFast = 0; return; } // fast GPU at full scale: zero resizes, zero overhead
+  if (avg > 17.6) {
+    dynFast = 0;
+    if (++dynSlow >= 2) {
+      dynSlow = 0;
+      const ratio = Math.min(.94, Math.max(.75, Math.sqrt(16 / avg)));
+      const next = Math.max(.5, +(dynScale * ratio).toFixed(3));
+      if (dynScale - next >= dynScale * .04 || (next === .5 && dynScale > .52)) { dynScale = next; dynSkip = 2; applyQuality(); }
+    }
+  } else if (dynScale < 1 && avg < 12.5) {
+    dynSlow = 0;
+    if (++dynFast >= 3) {
+      dynFast = 0;
+      let next = Math.min(1, +(dynScale + .06).toFixed(3));
+      if (1 - next < .04) next = 1;
+      if (next - dynScale >= .04 || (next === 1 && dynScale < 1)) { dynScale = next; dynSkip = 2; applyQuality(); }
+    }
+  } else {
+    dynSlow = dynFast = 0;
+  }
+}
+
 function apply() {
   sound.onchange = null; sound.set((s.vol / 100) ** 2, s.muted, (s.mus / 100) ** 2); sound.onchange = fromSound; // squared: even steps sound even
-  setQuality({ ...levels[s.q], res: s.res }); $('pr').value = s.res; setLang(s.lang); $('pl').value = s.lang; showPlaces();
+  applyQuality(); $('pr').value = s.res; setLang(s.lang); $('pl').value = s.lang; showPlaces();
   $('pv').value = s.vol; $('pu').value = s.mus; $('pm').setAttribute('aria-pressed', s.muted); $('pf').setAttribute('aria-pressed', s.fps); $('py').setAttribute('aria-pressed', s.vsync); hooks.vsync?.(s.vsync);
   qBtns.forEach((b, i) => b.setAttribute('aria-pressed', i === s.q));
   showFps(s.fps && (!isDev || window.dev?.fps)); // under ?dev (the photo and test tools) only when a hook asks
 }
 function fromSound() { s.muted = sound.muted; $('pm').setAttribute('aria-pressed', s.muted); save(); } // the M key
+let booted = false;
 function load() { // also the test's stand-in for a reload
-  try { const v = JSON.parse(localStorage.getItem(KEY)); if (v) Object.assign(s, { vol: Math.min(100, Math.max(0, +v.vol || 0)), mus: Math.min(100, Math.max(0, +(v.mus ?? 100) || 0)), muted: !!v.muted, q: [0, 1, 2].includes(v.q) ? v.q : 2, res: sizes.includes(v.res) ? v.res : 0, fps: v.fps !== false, vsync: v.vsync !== false, lang: ['en', 'zh'].includes(v.lang) ? v.lang : 'auto' }); } catch {}
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (v) Object.assign(s, { vol: Math.min(100, Math.max(0, +v.vol || 0)), mus: Math.min(100, Math.max(0, +(v.mus ?? 100) || 0)), muted: !!v.muted, q: [0, 1, 2].includes(v.q) ? v.q : 2, res: sizes.includes(v.res) ? v.res : 0, fps: v.fps !== false, vsync: v.vsync !== false, lang: ['en', 'zh'].includes(v.lang) ? v.lang : 'auto' });
+  else if (!isDev && !booted) s.q = detectQuality();
+  if (!isDev && !booted) {
+    booted = true;
+    let crashed = false;
+    try { crashed = localStorage.getItem(LOAD_KEY) === '1'; } catch {}
+    if (crashed && s.q > 0) { s.q--; save(); }
+    try { localStorage.setItem(LOAD_KEY, '1'); } catch {}
+  }
   loadPlaces(); apply();
 }
-const set = v => { Object.assign(s, v); save(); apply(); };
+const set = v => { if ('q' in v || 'res' in v) dynReset(); Object.assign(s, v); save(); apply(); };
 $('pv').addEventListener('input', e => set({ vol: +e.target.value }));
 $('pu').addEventListener('input', e => set({ mus: +e.target.value }));
 $('pm').onclick = () => set({ muted: !s.muted });
@@ -45,11 +108,17 @@ addEventListener('keydown', e => {
   else { o.style.display = ''; for (const c of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyC', 'KeyV', 'KeyX', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) dispatchEvent(new KeyboardEvent('keyup', { code: c })); } // let go of held keys, as Esc does
 });
 
-// ---------- fps: real intervals between game frames (main.js calls hooks.frame once each), the number 4 times a second, the last ~8 s of frame times as a line ----------
+// ---------- fps & frame timing: real intervals between game frames (main.js calls hooks.frame once each), HUD readout 4x/s + dynamic resolution ----------
 const N = 512, dts = new Float32Array(N), g = cv.getContext('2d'), W = cv.width, H = cv.height, MAX = 50; // ms at the top of the graph: fixed, so the line holds still
-let head = 0, last = 0, acc = 0, frames = 0;
+let head = 0, last = 0, acc = 0, frames = 0, fpsOn = false;
+document.addEventListener('visibilitychange', () => { last = 0; dynClear(); dynSlow = dynFast = 0; });
 function tick(t) {
-  if (last) { const dt = t - last; dts[head++ % N] = dt; acc += dt; frames++; if (acc >= 250) { draw(1000 * frames / acc); acc = frames = 0; } }
+  if (document.hidden) { last = 0; dynClear(); return; }
+  if (last) {
+    const dt = t - last;
+    if (fpsOn) { dts[head++ % N] = dt; acc += dt; frames++; if (acc >= 250) { draw(1000 * frames / acc); acc = frames = 0; } }
+    if (!isDev && s.res === 0) dynTick(dt);
+  }
   last = t;
 }
 function draw(fps) {
@@ -64,8 +133,11 @@ function draw(fps) {
   g.stroke();
 }
 function showFps(on) {
-  f.hidden = !on;
-  if (on && !hooks.frame) { last = 0; hooks.frame = tick; } else if (!on) hooks.frame = null;
+  const next = !!on;
+  if (next && !fpsOn) acc = frames = 0;
+  fpsOn = next; f.hidden = !fpsOn;
+  const need = fpsOn || !isDev;
+  if (need && !hooks.frame) { last = 0; hooks.frame = tick; } else if (!need) hooks.frame = null;
 }
 
 if (isDev && window.dev) Object.defineProperty(window.dev, 'settings', { value: { load, s, levels } }); // fps: set dev.fps = true, then dev.settings.load()

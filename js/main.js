@@ -8,9 +8,33 @@ import './look.js'; // the applied look (js/look.applied.js), in every mode
 import './dev.js';
 import { s, hooks } from './settings.js';
 
+const isDev = new URLSearchParams(location.search).has('dev'), LOAD_KEY = 'dreamcore.loading';
+const clearLoading = () => { try { localStorage.removeItem(LOAD_KEY); } catch {} };
+let loadTimer = 0, contextLost = false;
+if (!isDev) {
+  renderer.domElement.addEventListener('webglcontextlost', () => {
+    contextLost = true;
+    if (loadTimer) { clearTimeout(loadTimer); loadTimer = 0; }
+    try { localStorage.setItem(LOAD_KEY, '1'); } catch {}
+  });
+  addEventListener('pagehide', () => {
+    if (loadTimer && !contextLost) { clearTimeout(loadTimer); loadTimer = 0; clearLoading(); }
+  });
+}
+
 const clock = new THREE.Clock();
 let drawn = false;
-const loop = t => { hooks.frame?.(t ?? performance.now()); const dt = Math.min(clock.getDelta(), .05); if (window.dev?.hold) return; frame(dt); if (!drawn) drawn = performance.mark('load: first frame'); if (window.dev) dev.ready = true; };
+const loop = t => {
+  hooks.frame?.(t ?? performance.now());
+  const dt = Math.min(clock.getDelta(), .05);
+  if (window.dev?.hold) return;
+  frame(dt);
+  if (!drawn) {
+    drawn = performance.mark('load: first frame');
+    if (!isDev && !contextLost) loadTimer = setTimeout(() => { loadTimer = 0; if (!contextLost) clearLoading(); }, 15000);
+  }
+  if (window.dev) dev.ready = true;
+};
 // Vsync off (settings): the loop runs as often as the machine can instead of once per screen refresh. The browser still shows whole
 // frames at the screen's rate, so nothing tears; a hidden tab is slowed to 4 frames a second, as the browser does to the other loop
 const ch = new MessageChannel(), next = () => document.hidden ? setTimeout(() => ch.port2.postMessage(0), 250) : ch.port2.postMessage(0);
