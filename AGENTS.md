@@ -24,6 +24,7 @@ When the two pull against each other, quality wins: one place finished properly 
   - Gemini 4 Hydrogen (`flash`, medium effort) replaces Sonnet 5.5 medium for the easier work listed above.
 - **One subagent for a straightforward change.** It runs its own tests and looks at its own result; nobody re-checks it.
 - **Independent reviewers only where complexity or risk justifies them:** shared systems, anything that could break the controls or let the player leave the level, and art that sets the look for many places. A reviewer gets one question and the diff, and two reviewers never check the same thing. After a fix, verification re-runs the failing cases and reads the fix's diff; it does not repeat the review.
+- **Blind visual critic for major art and look changes:** when judging rendering, lighting, materials, or a place's look, give the art-review subagent (Opus / Sol / Neon) only the standing look bar, reference shots (if any), and the rendered images (full-res shots, close-up crops, and consecutive motion frames where temporal stability matters) — never the code, diff, or implementation reasoning — so it reports concrete defects without rationalizing away what was hard to build.
 - The owner has put the lead fully in charge: no questions back to the owner, commit and push whenever it makes sense. Subagents never push and never ask the owner anything; they report to the lead.
 
 ## Standing rules
