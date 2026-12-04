@@ -169,7 +169,9 @@ const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged Ou
       return sRGBTransferOETF(vec4(pow(x, vec3(2.2)), 1.)).rgb;
     }
     void main() { vec2 d = vUv - .5; float r = dot(d, d); vec2 o = d * r * .014;
-      vec3 c = agxTone(vec3(texture2D(tDiffuse, vUv - o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + o).b));
+      vec3 x = vec3(texture2D(tDiffuse, vUv - o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + o).b);
+      // the dark end keeps the ACES curve: under about a tenth of full brightness the AgX curve crushed the weaker channels, and dim warm rooms turned orange-red (a warm 55 35 17 came out 66 32 5)
+      vec3 c = mix(sRGBTransferOETF(vec4(ACESFilmicToneMapping(x), 1.)).rgb, agxTone(x), smoothstep(.08, .35, max(x.r, max(x.g, x.b)) * toneMappingExposure));
       c = clamp(mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, uSat) * uTint, 0., 1.);
       c = mix(c, c * c * (3. - 2. * c), uCon) * (1. - r * uVig); // S-curve: deeper darks, cleaner highlights
       c += (hash(vec3(gl_FragCoord.xy, fract(t) * 1021.)) - .5) * uGrain;
