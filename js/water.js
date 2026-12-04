@@ -579,7 +579,8 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
           lo = ti; } // underwater picture's surface is what it really meets, and the picture holds it; the height map stays the fallback where the picture has nothing
       } // ...unless the picture's depth jumps there: then the ray went behind an edge the camera sees over (a step's nosing), not into a surface, and the height map's point stands
       vec3 hit = vW + T * t; vec4 ch = c0 + cStep * t; vec2 hu = wide(ch);
-      float live = off(hu) ? 0. : uMain * (1. - smoothstep(.05 + .02 * ch.w, .14 + .05 * ch.w, abs(ch.w - seen(hu)))); // can the camera see the point the ray reached? (its depth there must match)
+      float dv = ch.w - seen(hu), live = off(hu) ? 0. : uMain * (1. - smoothstep(.05 + .02 * ch.w, .14 + .05 * ch.w, abs(dv))); // can the camera see the point the ray reached? (its depth there must match)
+      if (dv > 0.) live *= 1. - smoothstep(.03, .08, dv * abs(cameraPosition.y - hit.y) / ch.w); // behind the picture's surface and lower than it: hidden under a nosing. A low step seen from above is nearer in depth than the tolerance, and the upper tread's joints showed faintly on the lower one
       vec3 eye = texture2D(tUnder, hu).rgb, dc = vec3(0.); float dl = 0.;
       if (uMain > 0. && live < 1.) { float lo = 0., st = (tH + .05) / 16.; // the eye's picture cannot see where the ray went: follow it through the deep picture
         vec4 d0 = uDeep * vec4(vW, 1.), dStep = uDeep * vec4(T, 0.);
