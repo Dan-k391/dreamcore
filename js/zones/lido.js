@@ -84,7 +84,7 @@ for (const [x, zc, w, h] of [[4, 6, 1.2, 13], [9, 18, 1, 7.5], [5, 25.5, 1.4, 16
 // ---------- the sunning platform, loose things ----------
 lounger(z, X0 + 19.5, 0, Z0 + 32.5, PI); lounger(z, X0 + 21.5, 0, Z0 + 32.5, PI); lounger(z, X0 + 28.5, 0, Z0 + 32.5, PI);
 rings.push(...[[0xff7fa8, 10, 14], [0xffc93a, 20, 24], [0x4fbfa5, 37, 27]].map(([c, x, zc]) => { const m = swimRing(z, { color: c }); m.position.set(X0 + x, WY + .05, Z0 + zc); return m; }));
-loose.push({ mesh: beachBall(z), r: .25, pos: [X0 + 29, WY + .21, Z0 + 21], region: [X0 + 25.2, Z0 + 10, X0 + 32, Z0 + 28], float: .08, bounce: .6, grip: .6, spin: 1, solid: 1 });
+loose.push({ mesh: beachBall(z), r: .25, pos: [X0 + 29, WY + .21, Z0 + 21], region: [X0 + 25.2, Z0, X0 + W, Z0 + D], float: .08, bounce: .6, grip: .6, spin: 1, solid: 1 });
 
 // ---------- keeping you in: unseen panes round the court's edge, over the weir and off the decks' ends ----------
 solid(X0 - .05, -3, Z0 - .05, X0 + .003, 9, Z0 + D + .05); solid(X0 + W - .003, -3, Z0 - .05, X0 + W + .05, 9, Z0 + D + .05);
