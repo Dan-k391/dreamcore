@@ -78,24 +78,27 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0, uFa
       t += dt; }
     float A = 1. - T, hz = 1. - exp(-(A > 0. ? tw / A : t0) / 70.); col = mix(col, uHor * 1.02 * A, .8 * hz); // aerial haze with distance
     gl_FragColor = vec4(col, A); }`;
-function bakeClouds(s) {
+// The march's start is jittered per texel by interleaved gradient noise, whose every 3x3 block holds the whole spread of offsets: the
+// mean of each 3x3 (cf) is the smooth integral. Left in, the panorama's texels magnified by the zoom showed the jitter as a woven grid.
+const cu = { uSun: { value: V() }, uGlow: { value: V() }, uHor: { value: V() }, uZen: { value: V() }, uCov: { value: 0 }, uY0: { value: 0 }, uFar: { value: .17 } }, ct = { value: null };
+const cq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: cu, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: BAKE, depthTest: false, depthWrite: false }));
+const cf = new THREE.Mesh(cq.geometry, new THREE.ShaderMaterial({ uniforms: { t: ct }, vertexShader: cq.material.vertexShader, depthTest: false, depthWrite: false,
+  fragmentShader: `uniform sampler2D t; void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 s = vec4(0.);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texelFetch(t, ivec2((p.x + x + ${CW}) % ${CW}, clamp(p.y + y, 0, ${CH - 1})), 0);
+    gl_FragColor = s / 9.; }` }));
+const csc = new THREE.Scene().add(cq, cf), oc = new THREE.OrthographicCamera(), CS = 64; cq.frustumCulled = cf.frustumCulled = false;
+// Both programs are made once and compiled at load, in parallel, for a target of the bake's kind: the march's took 0.5 s to compile, in the
+// frame that first entered the hotel hallway (a 0.6-1 s freeze at its doorway; the two skies' marches themselves are 50 ms)
+let cloudsWarm = false;
+{ const t = renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); renderer.setRenderTarget(rt);
+  (async () => renderer.compileAsync?.(csc, oc))().catch(() => {}).finally(() => { cloudsWarm = true; rt.dispose(); }); renderer.setRenderTarget(t); }
+function* bakeClouds(s) { // a strip of the march each step (its own draw: no one GPU job long enough to trip the driver's watchdog), then the 3x3: s.clouds
   const rt = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false });
   const raw = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false }); // the march, before the 3x3 that takes out its jitter
-  const u = { uSun: { value: V(...s.dir).normalize() }, uGlow: { value: V(...s.sky[2]) }, uHor: { value: V(...s.sky[1]) }, uZen: { value: V(...s.sky[0]) }, uCov: { value: s.sky[4][0] }, uY0: { value: 0 }, uFar: { value: .17 } };
-  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: BAKE, depthTest: false, depthWrite: false }));
-  const sc = new THREE.Scene(), was = renderer.getRenderTarget(), S = 16;
-  // The march's start is jittered per texel by interleaved gradient noise, whose every 3x3 block holds the whole spread of offsets: the
-  // mean of each 3x3 (f) is the smooth integral. Left in, the panorama's texels magnified by the zoom showed the jitter as a woven grid.
-  const f = new THREE.Mesh(q.geometry, new THREE.ShaderMaterial({ uniforms: { t: { value: raw.texture } }, vertexShader: q.material.vertexShader, depthTest: false, depthWrite: false,
-    fragmentShader: `uniform sampler2D t; void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 s = vec4(0.);
-      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) s += texelFetch(t, ivec2((p.x + x + ${CW}) % ${CW}, clamp(p.y + y, 0, ${CH - 1})), 0);
-      gl_FragColor = s / 9.; }` })), fs = new THREE.Scene(); f.frustumCulled = false; fs.add(f);
-  q.frustumCulled = false; sc.add(q); const oc = new THREE.OrthographicCamera(); // compile on the first offscreen draw, with its actual target settings
-  for (let i = 0; i < S; i++) { // strips, each its own draw: no one GPU job long enough to trip the driver's watchdog
-    raw.scissorTest = true; raw.scissor.set(0, i * CH / S, CW, CH / S); renderer.setRenderTarget(raw); renderer.render(sc, oc); }
-  rt.texture.generateMipmaps = true; renderer.setRenderTarget(rt); renderer.render(fs, oc);
-  renderer.setRenderTarget(was); raw.dispose(); f.material.dispose(); q.geometry.dispose(); q.material.dispose();
-  return rt.texture;
+  const draw = (o, to) => { const was = renderer.getRenderTarget(); cu.uSun.value.set(...s.dir).normalize(); cu.uGlow.value.set(...s.sky[2]); cu.uHor.value.set(...s.sky[1]); cu.uZen.value.set(...s.sky[0]); cu.uCov.value = s.sky[4][0];
+    ct.value = raw.texture; cq.visible = o === cq; cf.visible = o === cf; renderer.setRenderTarget(to); renderer.render(csc, oc); renderer.setRenderTarget(was); };
+  for (let i = 0; i < CS; i++) { raw.scissorTest = true; raw.scissor.set(0, i * CH / CS, CW, CH / CS); draw(cq, raw); yield; }
+  rt.texture.generateMipmaps = true; draw(cf, rt); raw.dispose(); s.clouds = rt.texture;
 }
 const dome = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: domeU,
   vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
@@ -169,10 +172,12 @@ function aim(k, o = null) { // the sun, its shadow camera and the dome as sky k 
   sun.color.set(s.color); sun.position.copy(sunDir).multiplyScalar(d).add(sun.target.position.set(at[0], 2, at[1]));
   Object.assign(sun.shadow.camera, { left: -r[0], right: r[0], top: r[1], bottom: -r[1], near: 1, far: Math.max(90, 2.2 * d) }); sun.shadow.camera.updateProjectionMatrix();
 }
-// A sky's clouds are baked the first time it is the live sky or a zone with a portal onto it is entered (about .5-.9 s at 2560 wide on this GPU,
-// too long for every load): the step through a doorway hides the hitch, where the first frame the far door is in view would show it; under() bakes
-// any still missing (a teleport). The load's probe bakes (bakingU) see a sky without them.
-const cloud = k => { if (!bakingU.value && skies[k]?.sky?.[4] && !skies[k].clouds) { skies[k].clouds = bakeClouds(skies[k]); if (k === skyNow) aim(k, aimed); } };
+// A sky's clouds are baked once play begins, a strip of the march a frame (follow, below; a strip is under 1 ms on this GPU; whole, in the frame that
+// entered the hotel hallway, two skies were a 50 ms frame here and far longer on a slow GPU), so they are there before any door onto that sky is reached.
+// One needed sooner is finished at once: when it is the live sky or a zone with a portal onto it is entered, and by under() (a teleport).
+// The load's probe bakes (bakingU) see a sky without them.
+const cloud = (k, strips = 1e9) => { const s = skies[k]; if (bakingU.value || !s?.sky?.[4] || s.clouds) return;
+  s.baking ||= bakeClouds(s); while (!s.clouds && strips-- > 0) s.baking.next(); if (s.clouds) { s.baking = null; if (k === skyNow) aim(k, aimed); } };
 function setSky(k, p = camera.position, z = null) { // p: the eye it is for (a spot's ground); z: the zone entered (its portals' far skies baked now)
   const o = spotOf(k, p); cloud(k); if (z) for (const e of ends) if (e.zone === z && e.to?.zone) cloud(e.to.zone.sky);
   if (k === skyNow) { if (o !== aimed) { aim(k, o); if (skies[k].light > 0) sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true; } return; } // the same sky, another spot of it: aimed there and drawn again
@@ -191,10 +196,9 @@ function setSky(k, p = camera.position, z = null) { // p: the eye it is for (a s
   for (const q of Object.values(skies)) for (const o of q.show) o.visible = false;
   for (const o of s.show) o.visible = true;
   const listed = new Set(Object.values(skies).flatMap(q => q.show)); for (const q in skies) own[q] = [];
-  scene.traverse(o => {
-    if (o.isMesh && !listed.has(o) && !o.material.uniforms?.tMirror) { const m = skyOfMesh(o); if (m) { o.visible = m === k; own[m]?.push(o); } }
-    if (o.isSpotLight && o.castShadow) o.shadow.needsUpdate = true; // a lamp's shadow drawn under the other sky lacks this one's things: draw it again
-  });
+  // the lamps' shadow maps stand: each is drawn with its own place's sky shown (shadows.js), whatever sky is live. All nine were asked again here,
+  // from before that rule: up to 30 M triangles in the one frame of every crossing between skies
+  scene.traverse(o => { if (o.isMesh && !listed.has(o) && !o.material.uniforms?.tMirror) { const m = skyOfMesh(o); if (m) { o.visible = m === k; own[m]?.push(o); } } });
 }
 // A place under another sky seen through a portal (portals.js): under(k) puts the sun, the dome, what only sky k shows and the sun's shadow map
 // as they are under sky k, and returns the way back; nested (a picture inside a picture) it goes from whatever sky is put now (cur), back
@@ -285,6 +289,7 @@ Object.assign(N, { sunSeals: true, autoUpdate: false, map: sunNear.map, drawn: n
   inv: new THREE.Matrix4(), at: { ...OFF }, max: { ...OFF_MAX }, next: null, nextMax: null });
 N.mapSize.set(sunNear.map.width, sunNear.map.height);
 N.follow = (x, y, z) => { // once a frame, the feet
+  if (cloudsWarm) cloud(Object.keys(skies).find(k => skies[k].sky?.[4] && !skies[k].clouds), 1); // the next strip of a sky's clouds not yet baked
   const s = sun.shadow, key = sun.intensity > 0 && skyNow + spots.indexOf(aimed);
   if (key !== N.key) { N.key = key; N.box = N.c = null; Object.assign(sunNear.at, N.at = { ...OFF }); Object.assign(sunNear.max, N.max = { ...OFF_MAX }); if (!key) return; sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); s.updateMatrices(sun); N.inv.copy(s.camera.matrixWorldInverse); N.camera.copy(s.camera); }
   if (!key) return;
