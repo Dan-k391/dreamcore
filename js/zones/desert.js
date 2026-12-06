@@ -18,13 +18,13 @@ const NF = 8, FZ = k => 3 + 5 * k, ZE = FZ(NF - 1) + PD; // the transverse frame
 const PW = 3.1, PZ = 1.2, PF = -1.7, CW = .3; // the pool: half-width (6.2 m of water in the nave's 10), near end (2 m from the lift's door), floor; the coping's width
 const VS = 8.5, VC = 12.1; // the vault between the frames: springs from the bay walls' tops, crown
 defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', k: 1.5, exp: .3, fog: [.5, .32, .2, .00002], tint: [1, .98, .96], sat: 1, bloom: .05,
-  shaft: .02, hum: 0, water: 1, air: 1, wet: .7, fixCol: 0xffb45c, box: [AX - 8.7, Z0 - 1.6, AX + 8.7, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 20], band: -99, bandCol: [1, 1, 1], shimmer: .05, caus: .3,
+  shaft: .02, hum: 0, water: 1, air: 1, wet: .7, fixCol: 0xffbf72, box: [AX - 8.7, Z0 - 1.6, AX + 8.7, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 20], band: -99, bandCol: [1, 1, 1], shimmer: .05, caus: .3,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
 poolMats(z); const Bs = tileFX(M(z, 'plaster', { color: 0x1f5f8a, roughness: .35, macro: .08, grime: 0 }), z); // the basin: a smooth deep blue render (no tile grid to show through), the water reads deep under the sky's reflection
-const As = M(z, 'limestone', { uv: [.4, .4], wear: .3, dirt: .3, macro: .22, grime: .1 }); As.color.setRGB(1.12, .98, .84); // honey sandstone ashlar, blocks about 1 x .75 m
-const Dk = M(z, 'limestone', { uv: [.6, .6], roughness: .68, dirt: .2, wear: 0, macro: .08, grime: .05 }); Dk.color.setRGB(1.42, 1.34, 1.2); // the decks: big honed pale slabs
-const Kb = M(z, 'limestone', { uv: [.5, .5], roughness: .55, dirt: .1, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.5, 1.42, 1.28); // the coping: pale honed stone, flush with the deck
+const As = M(z, 'travertine', { uv: [.5, .5], wear: .3, dirt: .3, macro: .2, grime: .1 }); As.color.setRGB(1.12, 1.06, .96); // honey travertine ashlar, blocks about 1.2 x .6 m
+const Dk = M(z, 'travertine', { uv: [.4, .4], roughness: .5, dirt: .15, wear: 0, macro: .06, grime: .04 }); Dk.color.setRGB(1.3, 1.25, 1.14); // the decks: big honed pale travertine slabs, 1.5 x .75 m, softly glossy
+const Kb = M(z, 'travertine', { uv: [.5, .5], roughness: .55, dirt: .1, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.26, 1.22, 1.12); // the coping: pale honed stone, flush with the deck
 const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 // a two-centred arch, softly pointed when its rise is a little over its half-span (centres close to the middle: broad shoulders, a small point), from (-a, ys) over the crown at yc to (a, ys), n points a side
@@ -93,18 +93,19 @@ S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 
 // ---------- light: a warm slot at each pier's head washing the arch, an uplight at its foot; one line of light up each pier's face ----------
 const Gl = M(null, 'opalPanel', { emit: [0xffc27a, 2.2] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
-for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { fixture(z, AX + sx * (HW - .5), 2.7, Z0 + FZ(k), 10, [0, 2.5, 0]);
+for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { fixture(z, AX + sx * (HW - .5), 2.7, Z0 + FZ(k), 8, [0, 2.5, 0]);
   A(Gl, new THREE.BoxGeometry(.03, .14, .9).translate(sx * (PI2 + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
   A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (HW - .2), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (HW - .2), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
 
 // ---------- on the decks, in symmetry, set back into the bays (a clear metre of deck along the water): olives in stone urns in the odd
 // bays, daybeds in the even ones (their heads toward the lift), a pierced lantern on a stone block in every bay ----------
-const Bl = M(z, 'limestone', { uv: [.5, .5], wear: .4, roughness: .8 }); Bl.color.setRGB(1.3, 1.15, .95);
+const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { if (!i) return; const m = Z0 + (a + b) / 2;
   for (const sx of [-1, 1]) {
     if (i % 2) oliveUrn(z, AX + sx * 4.95, 0, m, sx * 1.1);
-    else daybed(z, AX + sx * 4.75, 0, m - .3, 0, { throw: i === 4 });
-    B(Bl, sx * 5 - .22, 0, m - Z0 + 1.15, sx * 5 + .22, .42, m - Z0 + 1.59); lantern(z, AX + sx * 5, .42, m + 1.37, sx * .3, { power: i <= 4 ? 3 : 0 }); } }); // the nearer four bays' lanterns light the deck (the zone's last 8 fixtures)
+    else daybed(z, AX + sx * 4.75, 0, m - .3, 0, { throw: i !== 6 });
+    B(Bl, sx * 5 - .2, 0, m - Z0 + 1.17, sx * 5 + .2, .34, m - Z0 + 1.57); B(Bl, sx * 5 - .23, .34, m - Z0 + 1.14, sx * 5 + .23, .42, m - Z0 + 1.6); // a dressed block, its cap proud
+    lantern(z, AX + sx * 5, .42, m + 1.37, sx * .3, { power: i <= 4 ? 4 : 0, size: 1.3 }); } }); // the nearer four bays' lanterns light the deck (the zone's last 8 fixtures)
 
 // ---------- the desert: dunes from the platform's foot to the horizon ----------
 // Heights in the place's own frame (x about the axis, z from the near wall). Soft asymmetric ridges at three sizes, rising with the

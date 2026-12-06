@@ -313,11 +313,11 @@ function fence(z, pts, o = {}) {
 // About 1 m of urn and 2.1 m of tree; the crown is ~2600 leaves of 2 triangles (o: height, leaves, urnColor).
 function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const R = rng(seed(x, zc) + 11), P = g => put(g, x, y, zc, ry), uh = o.urn ?? .95;
-  const St = M(z, 'limestone', { tri: 1, color: o.urnColor ?? 0xe9dcc4, roughness: .9, wear: 0, dirt: .5 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: 0x8c877c, roughness: .85 });
-  const Lf = [M(z, 'palmLeaf', { color: 0xa8b090, roughness: .6 }), M(z, 'palmLeaf', { color: 0xd8dccb, roughness: .5 })]; // grey-green tops, silvery undersides
+  const St = M(z, 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: 0x8c877c, roughness: .85 });
+  const Lf = [M(z, 'palmLeaf', { color: 0xb6bf9c, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe2e6d4, roughness: .5 })]; // grey-green tops, silvery undersides
   // the urn: an egg on a short foot, chiselled (each vertex pushed in by a few mm of tool marks and broad dents)
   const prof = [[.17, 0], [.2, .015], [.21, .05], [.3, .14], [.39, .3], [.42, .46], [.4, .62], [.35, .76], [.29, .85], [.27, uh - .07], [.3, uh - .03], [.315, uh], [.3, uh + .02], [.26, uh + .015], [.25, uh - .05]];
-  const g = lathe(prof, 56), p = g.attributes.position;
+  const g = lathe(prof, 96), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const px = p.getX(i), py = p.getY(i), pz = p.getZ(i), a = Math.atan2(pz, px), r = Math.hypot(px, pz); if (r < .01) continue;
     const k = 1 - .022 * (Math.sin(a * 7 + py * 9) * Math.sin(a * 3 - py * 23) * .5 + .5) - .012 * Math.sin(a * 23 + py * 41) * Math.sin(py * 57 + a * 5) * ss(.04, .2, py) * (1 - ss(uh - .1, uh, py));
     p.setX(i, px * k); p.setZ(i, pz * k); }
@@ -336,12 +336,12 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const base = V(0, uh - .05, 0), up = V(Math.cos(lean) * .18, 1, Math.sin(lean) * .18).normalize();
   for (const s of [-1, 1]) { // the two stems, winding round each other
     const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8, a = s * 1.6 * t + lean; pts.push(base.clone().addScaledVector(up, H * .34 * t).add(V(Math.cos(a) * .035 * s, 0, Math.sin(a) * .035 * s))); }
-    tube(pts, .07, .05); if (s > 0) grow(pts[8], up.clone().add(V(.3, 0, .1)).normalize(), H * .36, .05, 0); else grow(pts[8], up.clone().add(V(-.3, 0, -.15)).normalize(), H * .3, .045, 1); }
-  // the leaves: narrow lances 5-8 cm along the last 35 cm of every twig, in pairs, turned every way, the crown thin enough to see through
-  const pos = [[], []], uvs = [[], []], nl = o.leaves ?? 2600, per = Math.ceil(nl / tips.length);
+    tube(pts, .085, .06); if (s > 0) grow(pts[8], up.clone().add(V(.3, 0, .1)).normalize(), H * .36, .05, 0); else grow(pts[8], up.clone().add(V(-.3, 0, -.15)).normalize(), H * .3, .045, 1); }
+  // the leaves: narrow lances 6-10 cm in a rounded cloud round the last 35 cm of every twig, turned every way: a full crown, still broken by gaps
+  const pos = [[], []], uvs = [[], []], nl = o.leaves ?? 4200, per = Math.ceil(nl / tips.length);
   for (const [e, d] of tips) for (let i = 0; i < per; i++) {
-    const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() - .5, R() - .5).multiplyScalar(.22));
-    const L = .055 + .03 * R(), W = .007 + .004 * R(), ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize();
+    const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() - .5, R() - .5).multiplyScalar(.34));
+    const L = .06 + .04 * R(), W = .009 + .005 * R(), ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize();
     const a = c, b = c.clone().addScaledVector(ax, L), m1 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, W), m2 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, -W);
     m1.y -= .004; m2.y -= .004; // a little fold along the midrib
     const s = R() < .62 ? 0 : 1, u = .3 + .2 * R(), v = (8.5 + 2 * R()) / 12; // a deep green leaflet's middle in the palm set
@@ -353,15 +353,16 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
 // ---- daybed: a low teak frame on block feet, a thick cream mattress cushion, a raked back cushion against a low back rail at the
 // head (-z), a small bolster, and (o.throw) a throw folded across the foot with one end hanging over the side. Seat at .42 m.
 function daybed(z, x, y, zc, ry = 0, o = {}) {
-  const R = rng(seed(x, zc) + 5), Wd = M(z, 'hardwood', { color: 0x8a6444, roughness: .5 }), Cu = M(z, 'plaster', { color: 0xf6eedf, macro: .04, grime: 0, roughness: .95 }), Th = M(z, 'loopCarpet', { color: 0xffeccc, macro: .05, grime: 0 }); // cream canvas cushions (matte, soft), a looped oatmeal throw
+  const R = rng(seed(x, zc) + 5), Wd = M(z, 'hardwood', { color: o.wood ?? 0xc9a57a, roughness: .55 }), Cu = M(z, 'plaster', { color: 0xf6eedf, macro: .04, grime: 0, roughness: .95 }), Th = M(z, 'loopCarpet', { color: 0xffeccc, macro: .05, grime: 0 }); // cream canvas cushions (matte, soft), a looped oatmeal throw
   const P = g => put(g, x, y, zc, ry), Wa = g => add(Wd, P(g), true), C = (m, w, h, d, r, px, py, pz, rx = 0) => add(m, P(new RoundedBoxGeometry(w, h, d, 4, r).rotateX(rx).translate(px, py, pz)));
   for (const sx of [-1, 1]) { Wa(timber(.06, .14, 2, R, 'z', .008).translate(sx * .4, .19, 0)); for (const sz of [-.93, .93]) Wa(timber(.09, .12, .09, R, 'y', .01).translate(sx * .37, .06, sz)); }
   for (const sz of [-.97, .97]) Wa(timber(.74, .14, .06, R, 'x', .008).translate(0, .19, sz));
   Wa(timber(.86, .2, .06, R, 'x', .01).translate(0, .36, -.99)); // the back rail
-  C(Cu, .8, .17, 1.94, .06, 0, .345, .01); // the mattress
+  C(Cu, .8, .2, 1.94, .08, 0, .36, .01); // the mattress, thick, its edges well rounded
   C(Cu, .74, .5, .16, .07, 0, .62, -.78, -.42); // the back cushion, raked
-  add(Cu, P(new THREE.CylinderGeometry(.09, .09, .66, 24, 1).rotateZ(Math.PI / 2).translate(0, .5, -.6))); // the bolster
-  if (o.throw) { C(Th, .84, .035, .46, .015, .01, .445, .62); C(Th, .035, .3, .44, .015, .425, .3, .62); C(Th, .8, .02, .4, .01, 0, .472, .62 + .02 * R()); } // folded over the foot, one fold hanging over the side
+  add(Cu, P(new THREE.CylinderGeometry(.09, .09, .66, 24, 1).rotateZ(Math.PI / 2).translate(0, .52, -.62))); // the bolster
+  C(Cu, .46, .32, .11, .05, .1 * (R() - .5), .64, -.5, -.5); // a square pillow leant on the back cushion
+  if (o.throw) { C(Th, .84, .035, .46, .015, .01, .475, .62); C(Th, .035, .33, .44, .015, .425, .32, .62); C(Th, .8, .02, .4, .01, 0, .502, .62 + .02 * R()); } // folded over the foot, one fold hanging over the side
   solidAt(x, y, zc, ry, 0, .21, 0, .86, .42, 2.04); solidAt(x, y, zc, ry, 0, .6, -.82, .8, .4, .3);
 }
 

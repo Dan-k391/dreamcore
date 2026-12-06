@@ -253,7 +253,7 @@ function neonSign(z, x, y, zc, ry = 0, o = {}) {
 // ---------- pierced brass lantern: a hexagonal cage standing on a stepped foot, its six panels pierced in a diamond lattice over a warm
 // frosted chimney, a tented roof with a finial and a carrying ring. 46 cm. Origin at its foot. o: on, power (fixture: the zone's soft light).
 function lantern(z, x, y, zc, ry = 0, o = {}) {
-  const on = o.on !== false, br = M(z, 'brass', { color: 0x9c7440, roughness: .38, dirt: .6 }), A = (m, g, own) => add(m, put(g, x, y, zc, ry), own);
+  const on = o.on !== false, k = o.size ?? 1, br = M(z, 'brass', { color: 0x9c7440, roughness: .38, dirt: .6 }), A = (m, g, own) => add(m, put(g.scale(k, k, k), x, y, zc, ry), own); // o.size: scaled whole
   const lat = M(z, 'brass', { color: 0x9c7440, roughness: .38, mesh: [.022, .0035] }), R = .1, H0 = .07, H1 = .34;
   A(br, lathe([[0, 0], [.12, 0], [.125, .01], [.115, .025], [.105, .03], [.11, .05], [.1, H0], [0, H0]], 6).rotateY(PI / 6)); // the stepped foot
   A(br, lathe([[0, H1], [.11, H1], [.115, H1 + .012], [.06, H1 + .075], [.02, H1 + .09], [.025, H1 + .1], [.012, H1 + .125], [0, H1 + .13]], 6).rotateY(PI / 6)); // the tented roof, its finial
@@ -263,8 +263,8 @@ function lantern(z, x, y, zc, ry = 0, o = {}) {
     A(lat, q.translate(0, (H0 + H1) / 2, R * Math.cos(PI / 6) - .002).rotateY(PI / 2 - a - PI / 6), true); }
   const glass = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1] })) : M(z, 'frostedGlobe', { uv: [.1, .1], emit: null, color: 0xd8d4c8 });
   A(glass, new THREE.CylinderGeometry(.045, .05, .2, 24).translate(0, H0 + .12, 0), true);
-  solidAt(x, y, zc, ry, 0, (H1 + .15) / 2, 0, .24, H1 + .15, .24);
-  if (on && o.power) fixture(z, x, y + H0 + .13, zc, o.power);
+  solidAt(x, y, zc, ry, 0, k * (H1 + .15) / 2, 0, .24 * k, k * (H1 + .15), .24 * k);
+  if (on && o.power) fixture(z, x, y + k * (H0 + .13), zc, o.power);
 }
 
 function yard(plot) { // the lights plot in the dev yard (js/zones/yard.js): one of each fitting, lamps glowing in its dark corner
