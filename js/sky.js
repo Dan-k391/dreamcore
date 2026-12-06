@@ -13,8 +13,8 @@ const sky = new Sky(); sky.scale.setScalar(10000); scene.add(sky);
 // The far-off places get a plainer sky that can be set exactly: a gradient from horizon to zenith, a glow and disc where the sun or moon is, stars,
 // and (uCl.x > 0) cumulus from a panorama baked once at load (bakeClouds, below), turned slowly about the vertical so they drift.
 // One function, SKY, so still far water (mirror(), below) shows the same sky mirrored.
-const domeU = { uZen: { value: V(0, 0, 0) }, uHor: { value: V(0, 0, 0) }, uGlow: { value: V(0, 0, 0) }, uSun: { value: sunDir }, uStars: { value: 0 }, uCl: { value: new THREE.Vector4(0, .99955, .9998, 9) }, tCl: { value: null }, uTime };
-const SKY = `uniform vec3 uZen, uHor, uGlow, uSun; uniform float uStars, uTime; uniform vec4 uCl; uniform sampler2D tCl; // uCl: clouds on, sun disc edge (cos in, out), disc strength
+const domeU = { uZen: { value: V(0, 0, 0) }, uHor: { value: V(0, 0, 0) }, uGlow: { value: V(0, 0, 0) }, uSun: { value: sunDir }, uStars: { value: 0 }, uGlare: { value: 1 }, uCl: { value: new THREE.Vector4(0, .99955, .9998, 9) }, tCl: { value: null }, uTime };
+const SKY = `uniform vec3 uZen, uHor, uGlow, uSun; uniform float uStars, uTime, uGlare; uniform vec4 uCl; uniform sampler2D tCl; // uCl: clouds on, sun disc edge (cos in, out), disc strength
   float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   vec3 skyCol(vec3 d) { if (uCl.x > 0.) d.y = abs(d.y); // a cloudy sky is over still far water (the lido): under the horizon the dome shows it mirrored, so the
     // sliver between the water's far edge and the horizon matches the water (it took the panorama's clamped bottom row: a dark broken line)
@@ -26,7 +26,7 @@ const SKY = `uniform vec3 uZen, uHor, uGlow, uSun; uniform float uStars, uTime; 
       vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + .5 + uTime * 1.157e-5, asin(clamp(d.y, 0., 1.)) / 1.5707963), gx = dFdx(uv), gy = dFdy(uv);
       gx.x -= floor(gx.x + .5); gy.x -= floor(gy.x + .5); float ce = sqrt(max(1. - d.y * d.y, 0.)); gx.x *= ce; gy.x *= ce; // a texel across is cos(elevation) as wide: near the zenith the azimuth's gradient alone would pick a blurred mip
       vec4 cl = textureGrad(tCl, uv, gx, gy); c = c * (1. - cl.a) + cl.rgb; disc *= 1. - cl.a; }
-    c += uGlow * (.22 * pow(s, 5.) + .5 * pow(s, 60.) + uCl.w * disc + (uCl.x > 0. ? 2. * pow(s, 900.) : 0.)); // a cloudy sky's sun: a tighter glare round a smaller disc
+    c += uGlare * uGlow * (.22 * pow(s, 5.) + .5 * pow(s, 60.) + uCl.w * disc + (uCl.x > 0. ? 2. * pow(s, 900.) : 0.)); // a cloudy sky's sun: a tighter glare round a smaller disc. uGlare 0: the pools' mirror picture, where the sun is the water's own glints (water.js); its glare and disc, smeared by the ripples, lay a soft white wash under them
     vec2 g = d.xz / (abs(d.y) + .35) * 70., f = fract(g) - .5; float k = h(floor(g));
     c += uStars * step(.93, k) * smoothstep(.09, 0., length(f + (vec2(h(floor(g) + 3.), h(floor(g) + 5.)) - .5) * .7)) * (k - .9) * 30. * smoothstep(0., .15, d.y);
     return c; }`;
@@ -137,7 +137,7 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   day: { dir: [-1, .5, -.32], light: 15, color: 0xfff0dc, at: [0, -12], r: [15, 10.5], show: [sea, sky] },
   hill: { dir: [-.55, .42, .72], light: 14, color: 0xfff0dc, at: [4, 712], r: [72, 36], sky: [[.3, .62, 1.75], [1.25, 1.6, 2.1], [1.6, 1.45, 1.2], 0], show: [dome, ...skyOnly.hill] },
   dusk: { dir: [.8, .1, .55], light: 9, color: 0xffb27a, at: [695, 650], r: [60, 16], sky: [[.3, .32, .85], [2.3, 1.05, .7], [3, 1.5, .7], .25], show: [dome, ...skyOnly.dusk] },
-  lido: { dir: [.22, .5, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.04, .17, .95], [.55, .78, 1.15], [1.9, 1.7, 1.4], 0, [.5, .9999, .99996, 18]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
+  lido: { dir: [.22, .5, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.12, .3, .95], [.62, .8, 1.1], [1.9, 1.7, 1.4], 0, [.5, .9999, .99996, 18]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
   courts: { dir: [-.86, -.2, -.5], light: 0, color: 0x8090c0, at: [1408, -1420], r: [36, 28], sky: [[.008, .04, .26], [.07, .1, .3], [2.4, .95, .3], .35, [0, .99955, .9998, 0]], show: [dome, ...skyOnly.courts] }, // the floodlit courts at blue hour: the sun just under the west horizon (no sunlight, its afterglow a band), deep blue overhead, the first stars
   lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, 1409.7], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },

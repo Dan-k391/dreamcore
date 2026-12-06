@@ -6,9 +6,36 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { renderer, scene, camera, uTime, V, quadVS, WY, zones, inR } from './core.js';
 import { causticsGLSL } from './mat.js';
 import { colliders, pools, floorH, seeThrough } from './build.js';
-import { sky } from './sky.js';
+import { sky, sun, dome } from './sky.js';
+const uSunC = { value: new THREE.Color() }; // the sun's light, for the glints (scene.onBeforeRender)
 
 import './level.js';
+// Ambient ripples: the surface is never still. A sum of NR travelling waves, wavelengths log-spaced 2.4 m to 4 cm, directions a golden-angle spiral
+// (no lattice wins) leaning a little along the breeze (DIR: no stripes, but cells stretch and the net's lines run on), deep-water speeds with surface
+// tension (so they drift apart and never repeat), slopes peaking at 80 cm and falling off both ways (steeply below it: the long waves carry the net's
+// big cells, the short ones only wrinkle them) to a shelf of capillaries under 10 cm, each wave's own a little more or less (no band evenly filled: the net's cells come in mixed sizes),
+// as a light breeze's capillary-gravity ripples do: at ripple 1 an RMS slope of .065 (a pool under a light breeze; steeper turned the floor to jelly).
+// A breeze is patchy: the waves under about 1.4 m ride a slow field of gusts some 10 m across (calm and busy patches, the sparkle in clusters, and the net bright and tangled in a gust, faint and open in a lull: no even sheet of cells).
+// A pure function of place and uTime: the water's normal and the light picture's trace read the same field (the light's gained, see lightMat), so the
+// caustic net moves with the surface drawn. Millimetres high: what floats ignores it (twin). Each phase (omega t + its own, the gusts' too) is wrapped
+// on the CPU in double precision (ripPhase), so the field stays exact after hours.
+// fw, the footprint of a pixel (or of a grid cell) in metres: waves under about 2.5 of them fade out, so no sparkle aliases into crawling noise.
+const RP = { l0: 2.4, l1: .04, A: .0253, L0: .8, p: 1, q: .5, g: .6, cut: 1.4, sp: 1.4, dir: .6, lean: .25, cap: .012 }; // wavelengths, peak slope and where (L0), its fall-off below and above, the gusts' swing, the longest wave they carry, each wave's own spread, the breeze's heading and lean, the capillaries' slope
+const NR = 32, H1 = i => (Math.sin(i * 78.233) * 43758.5453 % 1 + 1) % 1, RIP = Array.from({ length: NR }, (_, i) => {
+  const l = RP.l0 * (RP.l1 / RP.l0) ** (i / (NR - 1)), k = 2 * Math.PI / l, a = i * 2.39996 + .37 * Math.sin(i * 12.9898), s = RP.A * (1 + RP.sp * (H1(i + 7) - .5)) * Math.min((l / RP.L0) ** RP.p, (RP.L0 / l) ** RP.q) * (1 + RP.lean * Math.cos(2 * (a - RP.dir))) + RP.cap / (1 + (l / .08) ** 4); // s: the wave's peak slope; cap: the capillaries under 10 cm the breeze raises (the sun's sparkle, in small sharp clusters where it gusts)
+  return { kx: k * Math.cos(a), kz: k * Math.sin(a), w: Math.sqrt(9.8 * k + 7.3e-5 * k ** 3), p: H1(i) * 6.2832, a: s / k, e: Math.min(1, Math.max(0, (RP.cut * 1.3 - l) / (RP.cut * .6))) }; // e: how far the gusts carry it
+});
+const GU = [[.55, .2, .021], [-.18, .5, .017], [.12, -.62, .013]]; // the gusts: three slow waves of breeze, some 10 m, drifting a few cm a second
+const uRipPh = { value: new Float32Array(NR + 3) }, ripPhase = () => { const t = uTime.value; for (let i = 0; i < NR; i++) uRipPh.value[i] = (RIP[i].w * t + RIP[i].p) % (2 * Math.PI); for (let j = 0; j < 3; j++) uRipPh.value[NR + j] = (GU[j][2] * t + j * 2.1) % (2 * Math.PI); };
+const ripGLSL = `uniform float uRipPh[${NR + 3}];
+    vec3 rip(vec2 x, float fw, out vec3 fine) { // -grad of the ambient ripples' height at x (local metres), waves under 2.5 footprints faded; z: the slope variance faded out (the glints' roughness); fine: the same for the waves under 12 cm alone
+      const vec4 W[${NR}] = vec4[${NR}](${RIP.map(r => `vec4(${r.kx.toFixed(4)}, ${r.kz.toFixed(4)}, ${r.a.toExponential(4)}, ${r.e.toFixed(3)})`).join(', ')});
+      float m = 0.;${GU.map((u, j) => ` m += sin(dot(x, vec2(${u[0]}, ${u[1]})) - uRipPh[${NR + j}]);`).join('')}
+      m = clamp(.75 + ${RP.g} * m, .3, 1.6); // the gusts here: down to .4 of the mean in a lull (a faint open net, not none), half again over it in a gust
+      vec2 g = vec2(0.); float v = 0.; fine = vec3(0.);
+      for (int i = 0; i < ${NR}; i++) { float k = length(W[i].xy), f = 1. - smoothstep(.16, .4, fw * k * .159155), a = W[i].z * mix(1., m, W[i].w), vi = .5 * a * a * k * k * (1. - f * f); vec2 gi = f > 0. ? W[i].xy * (a * f * sin(dot(W[i].xy, x) - uRipPh[i])) : vec2(0.);
+        v += vi; g += gi; if (k > 52.) fine += vec3(gi, vi); }
+      return vec3(g, v); }`;
 // ---------- water ----------
 // Each pool is a wave-equation simulation on the GPU (the player's legs and landings disturb it) feeding a ray-traced surface.
 // Every frame the main view draws a pool, two extra pictures are made from a camera OVER times wider than the screen
@@ -36,22 +63,19 @@ let captured = false, frameNo = 0, epoch = 0, farTaken = false, madeAt = -Infini
 // screen rectangle (c.userData.rect) and made again for each far picture that holds a pool, after the main view's water is drawn.
 const eyeOf = c => c === camera || !!c.userData.portal;
 const gl = renderer.getContext();
-let anyLightDirty = false, isLightDraw = false;
-function flushLights() {
+let anyLightDirty = false; const FL = new THREE.Frustum();
+function flushLights(c) { // c: the eye about to draw the scene (the main camera, or one taken through a portal); null: every dirty sheet
   if (!anyLightDirty) return;
   anyLightDirty = false;
-  for (let i = 0; i < sheets.length; i++) { const S = sheets[i]; if (S.lightDirty) { S.lightDirty = false; light(S); } }
-}
-{ // flush deferred light(S) updates before any non-wave-sim render (multi-substep frames trace once; water-optics reads immediately)
-  const baseRender = renderer.render;
-  renderer.render = function (s, c, ...rest) {
-    if (anyLightDirty && !isLightDraw && s !== simQuad._mesh) flushLights();
-    return baseRender.call(this, s, c, ...rest);
-  };
+  if (c) { c.updateMatrixWorld(); FL.setFromProjectionMatrix(M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); EYE.setFromMatrixPosition(c.matrixWorld); }
+  for (let i = 0; i < sheets.length; i++) { const S = sheets[i]; // a sheet none of whose pools is shown, in this eye's view (w.reach: the pool's room, 12 m up, down to the floor) and either holding the eye or
+    // judged hidden behind walls (hidden(w, c, w.qr), whose proxy is that room: from inside it its sides lie on the walls, hidden by them) keeps its picture, and its dirt, until an eye sees it
+    if (!S.lightDirty) continue;
+    if (!c || S.ponds.some(w => w.visible && FL.intersectsBox(w.reach) && (w.reach.containsPoint(EYE) || !hidden(w, c, w.qr)))) { S.lightDirty = false; light(S); } else anyLightDirty = true; }
 }
 const drainQueries = (dropAll = false) => {
-  for (let i = 0; i < ponds.length; i++) {
-    const w = ponds[i], q = w.q, pending = q.pending;
+  for (let i = 0; i < ponds.length * 2; i++) {
+    const w = ponds[i >> 1], q = i & 1 ? w.qr : w.q, pending = q.pending; // each pool's two queries: the pool's and its room's
     if (!pending.length) continue;
     if (dropAll) { for (let j = 0; j < pending.length; j++) gl.deleteQuery(pending[j].query); pending.length = 0; q.last = null; continue; }
     while (pending.length && gl.getQueryParameter(pending[0].query, gl.QUERY_RESULT_AVAILABLE)) {
@@ -67,9 +91,10 @@ const drainQueries = (dropAll = false) => {
 };
 const beforeScene = scene.onBeforeRender;
 scene.onBeforeRender = function (r, s, c, ...args) {
-  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; drainQueries(); fit(performance.now() - madeAt < 60000); } // no pool picture made for a minute: its targets freed (at 2160 lines about 480 MB; after 1 s, every pool coming back into view made them again: 17-56 ms)
+  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; ripPhase(); uSunC.value.copy(sun.color).multiplyScalar(sun.intensity); drainQueries(); fit(performance.now() - madeAt < 60000); } // no pool picture made for a minute: its targets freed (at 2160 lines about 480 MB; after 1 s, every pool coming back into view made them again: 17-56 ms)
   else if (c.userData.portal && !s.overrideMaterial) captured = false; // a far picture: its own captures
   beforeScene.call(this, r, s, c, ...args);
+  if (anyLightDirty && eyeOf(c) && !s.overrideMaterial) flushLights(c); // deferred light(S) traces, once an eye's draw of the scene begins (multi-substep frames trace once; water-optics flushes itself)
 };
 // One mirror/lens pair for every pool: they share a plane, so a capture made for one is right for all (below the plane each pool
 // captures into it again just before it draws). Only the part the water on screen can sample is drawn (scissors: clipped to the eye and the picture, and for
@@ -187,12 +212,13 @@ const captureUnder = capture => { // the three pictures drawn with what lies who
       lists(); for (let i = 0; i < objs.length; i++) { const o = objs[i]; if (o.visible && !cut.intersectsObject(o)) hide.push(o); } // (a thing under a hidden parent is hidden and shown again: no change)
       for (let i = 0; i < hide.length; i++) hide[i].visible = false;
     }
+    dome.material.uniforms.uGlare.value = view === mirror.camera ? 0 : 1; // the sun in the mirror is the glints' (waterFS), not the sky's glare
     try {
       if (view !== lens.camera || !waterViews.depth || world.overrideMaterial) return draw.call(this, world, view);
       depthOnly(() => draw.call(this, world, view));
       const autoClear = this.autoClear; this.autoClear = false;
       try { return draw.call(this, world, view); } finally { this.autoClear = autoClear; }
-    } finally { for (let i = 0; i < hide.length; i++) hide[i].visible = true; hide.length = 0; }
+    } finally { for (let i = 0; i < hide.length; i++) hide[i].visible = true; hide.length = 0; dome.material.uniforms.uGlare.value = 1; }
   };
   try { capture(); } finally { renderer.render = draw; }
 };
@@ -240,8 +266,8 @@ const nearSolid = (x, y, z) => {
   }
   return false;
 };
-const hidden = (w, c) => {
-  const e = w.q.last; // after a far picture's captures the shared pictures hold that eye's view: nothing is skipped until the main view makes them again
+const hidden = (w, c, q = w.q) => { // q: the pool's query (its pictures) or its room's (w.qr, its light)
+  const e = q.last; // after a far picture's captures the shared pictures hold that eye's view: nothing is skipped until the main view makes them again
   if (c !== camera || farTaken || !waterViews.cull || !e?.hidden || e.epoch !== epoch || frameNo - e.frame > 8 || P.setFromMatrixPosition(c.matrixWorld).distanceTo(e.pos) > .15) return false;
   const p = c.projectionMatrix.elements;
   return (e.inside || (e.quat.angleTo(c.quaternion) < 1e-5 && p[0] === e.p0 && p[5] === e.p5)) && !nearSolid(P.x, P.y, P.z);
@@ -376,6 +402,13 @@ const DAMP = .995; // what a wave keeps of its speed each step (here and in the 
 // disturbance, still dying away (S.amp), nears GAIN0: a fresh landing's ripples focus at this depth by themselves, and gained they would focus
 // far above the floor and spread again into broad bands.
 const GAIN0 = .1;
+// The ambient ripples (RIP) are gentle, and that gently they would focus only far below any floor: a faint net of tiny cells. The light traces the
+// same field (same shapes, same motion) with its slope times RGAIN / depth (the water over that point's floor, metres), so on every floor, the
+// lido's 15 cm treads to its deep end, the net sits just past its first focus: thin crisp lines, bright knots. An art control for the net's
+// crispness; its brightness stays honest (the area ratio below). The deeper the floor, the shorter ripples it leaves out (the grid's footprint
+// grows with it), so deep water's cells are calmer.
+const RGAIN = 3;
+const SPARK = 5; // the ripples under 12 cm weigh this many times in the reflected ray (waterFS)
 const QUIET = 2e-3, fade = S => { const f = Math.min(1, Math.max(0, (S.stir - QUIET) / (9 * QUIET))); return f * f * (3 - 2 * f); };
 const DROPS = 8; // disturbances one step takes: the player's and the loose things'
 const RECTS = 4; // pools one sheet of water may join (sheets below)
@@ -400,12 +433,13 @@ const simQuad = new FullScreenQuad(simMat);
 // after (flat water: exactly 1), added up where the light folds over itself; S.lp a texel, 4 samples, half-float red, mipmapped, cleared to none.
 // The slope is the drawn one (a cubic B-spline over the 5 cm cells, so no facets) plus uLift - 1 (up to uGain.x - 1, see GAIN0) times that of the ripples longer than about 20 cm:
 // at a metre of depth a wade's gentle ripples barely focus, and their light would fade seconds before the reflections stop moving.
-const lightMat = new THREE.ShaderMaterial({ uniforms: { tSim: { value: null }, tGround: { value: null }, uGain: { value: new THREE.Vector2(14, .1) }, uLift: { value: 1 }, uFade: { value: 1 }, uPx: { value: null }, uPond: { value: null }, uCells: { value: new THREE.Vector2() }, uTexel: { value: 0 }, uCausDir: { value: new THREE.Vector3(0, 1, 0) }, uFloor: { value: 0 } },
+const lightMat = new THREE.ShaderMaterial({ uniforms: { tSim: { value: null }, tGround: { value: null }, uGain: { value: new THREE.Vector2(14, .1) }, uLift: { value: 1 }, uFade: { value: 1 }, uPx: { value: null }, uPond: { value: null }, uCells: { value: new THREE.Vector2() }, uTexel: { value: 0 }, uCausDir: { value: new THREE.Vector3(0, 1, 0) }, uFloor: { value: 0 }, uRip: { value: 0 }, uLp: { value: .015 }, uRipPh },
   blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, depthWrite: false, side: THREE.DoubleSide, // folds turn cells over
   vertexShader: `#define POOL_VERTEX
     attribute vec4 aTile; attribute vec2 aSpan;
-    uniform sampler2D tSim, tGround; uniform vec2 uPx, uCells, uGain; uniform vec4 uPond; uniform float uCaus, uFloor, uFade, uLift; uniform vec3 uCausDir; varying vec2 vS;
+    uniform sampler2D tSim, tGround; uniform vec2 uPx, uCells, uGain; uniform vec4 uPond; uniform float uCaus, uFloor, uFade, uLift, uRip, uLp; uniform vec3 uCausDir; varying vec2 vS;
     ${causticsGLSL}
+    ${ripGLSL}
     vec2 cell(vec3 p) { return (p.xz - uPond.xy) / (uPond.zw - uPond.xy) * uCells; } // in the height map's 5 cm cells
     vec2 slope1(vec2 t, float m) { // -grad of height as a cubic B-spline over 4 x 4 adjacent cells using 4 hardware bilinear taps per axis (8 total)
       vec2 f = fract(t), e = 1. - f, n = vec2(textureSize(tSim, 0)), q = floor(t) - 1.;
@@ -447,7 +481,9 @@ const lightMat = new THREE.ShaderMaterial({ uniforms: { tSim: { value: null }, t
         if (uLift > 1.) g += (uLift - 1.) * slope2(local * 10. - .5, 10.);
         g *= uFade / sqrt(1. + dot(g, g) / (uGain.y * uGain.y)); // the light's: the longer ripples' slope times a gain (small ripples focus at this depth too), eased off toward uGain.y so a hard splash stays a net, not a tangle
       }
-      vec3 ray = refract(-normalize(uCausDir), normalize(vec3(g.x, 1., g.y)), .75), o = vec3(s.x, ${WY}, s.y), p = o;
+      vec3 o = vec3(s.x, ${WY}, s.y), p = o;
+      if (uRip > 0.) { float d = max(below(o), .15); vec3 fine; g += uRip * ${RGAIN.toFixed(2)} / d * rip(local, max(.03, .015 * d), fine).xy; } // the ambient ripples, gained by depth (RGAIN); the capillaries (cap) left out, gained they fuzzed the net
+      vec3 ray = refract(-normalize(uCausDir), normalize(vec3(g.x, 1., g.y)), .75);
       if (below(o + ray * .001) > 0.) { // a dry vertex (a wall or column stands there) stays where it is
         float lo = 0., hi = (${WY} - uFloor + .05) / -ray.y, dt = hi / 24.;
         for (int i = 1; i <= 24; i++) if (below(o + ray * (dt * float(i))) <= 0.) { hi = dt * float(i); lo = hi - dt; break; }
@@ -489,24 +525,24 @@ function light(S) {
   const U = lightMat.uniforms;
   U.tSim.value = S.sim[0].texture; U.tGround.value = S.ground; U.uPx.value = S.px; U.uPond.value = S.rect;
   U.uCausDir.value.copy(S.ponds[0].tileU.uCausDir.value); U.uFloor.value = S.floor;
-  U.uFade.value = fade(S); U.uLift.value = Math.min(U.uGain.value.x, Math.max(1, GAIN0 / Math.max(S.amp, 1e-9)));
+  U.uFade.value = fade(S); U.uRip.value = S.rip * S.ponds[0].material.uniforms.uLook.value.z; U.uLp.value = S.lp; ripPhase(); U.uLift.value = Math.min(U.uGain.value.x, Math.max(1, GAIN0 / Math.max(S.amp, 1e-9)));
   U.uCells.value.set(S.ground.image.width, S.ground.image.height);
   U.uTexel.value = (S.rect.z - S.rect.x) * (S.rect.w - S.rect.y) / (S.light.width * S.light.height);
   const t = renderer.getRenderTarget(), a = renderer.getClearAlpha(), ac = renderer.autoClear; renderer.getClearColor(CLEAR);
-  isLightDraw = true;
   try {
     renderer.setClearColor(0, 0); renderer.setRenderTarget(S.light); renderer.clear(); renderer.autoClear = false; renderer.render(S.grid, lightCam);
     if (S.out) { const o = S.out.rt; o.viewport.set(...S.out.at, S.light.width, S.light.height); o.scissor.copy(o.viewport); o.scissorTest = true; // into its part of the zone's picture
       copy.material.uniforms.t.value = S.light.texture; renderer.setRenderTarget(o); copy.render(renderer); o.viewport.set(0, 0, o.width, o.height); o.scissor.copy(o.viewport); o.scissorTest = false; }
-  } finally { isLightDraw = false; renderer.autoClear = ac; renderer.setClearColor(CLEAR, a); renderer.setRenderTarget(t); }
+  } finally { renderer.autoClear = ac; renderer.setClearColor(CLEAR, a); renderer.setRenderTarget(t); }
 }
 // A zone holding more than one sheet (the lido: a causeway between two) gives its tiles one picture over them all, each sheet's copied into its
 // part, since a tile material has no texture unit for a second (a tile reading one sheet's picture under another sheet moved with the wrong water).
 const copy = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: quadVS, fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main() { gl_FragColor = texture2D(t, vUv); }' }));
 const waterVS = 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
 const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tDeepZ, tPlan, tGround, tSim, tLight;
-    uniform mat4 projectionMatrix, uLens, uDeep; uniform vec4 uDeepW, uLensCut, uMirrorW; uniform vec4 uPond; uniform vec2 uPx; uniform vec3 uScatter, uCausDir; uniform float uFloor, uTime, uMain, uCaus, uTest; uniform vec4 uLook; varying vec3 vW;
+    uniform mat4 projectionMatrix, uLens, uDeep; uniform vec4 uDeepW, uLensCut, uMirrorW; uniform vec4 uPond; uniform vec2 uPx; uniform vec3 uScatter, uCausDir; uniform float uFloor, uTime, uMain, uCaus, uTest, uRip; uniform vec3 uSunC; uniform vec4 uLook; varying vec3 vW;
     ${causticsGLSL}
+    ${ripGLSL}
     vec4 clip(vec3 p) { return projectionMatrix * viewMatrix * vec4(p, 1.); } // .w is the distance from the camera
     vec2 wide(vec4 c) { return c.xy / c.w * ${(.5 / OVER).toFixed(5)} + .5; } // a clip position's place in the two wider pictures
     ${seenGLSL}
@@ -542,7 +578,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
         }
         lo = hi;
       }
-      vec2 fallback = onScreen(here, wide(start + delta * 9.));
+      vec2 fallback = onScreen(here, wide(start + delta * (delta.w < 0. ? clamp((start.w - .02) / -delta.w, 0., 9.) : 9.))); // never past the eye's plane (a ripple can turn the ray back under the eye): behind it wide() flips the point, outside the mirror's cut (scissors: the box in front of the eye)
       return vec2(1. - fallback.x, fallback.y);
     }
     vec2 plan(vec2 xz) { vec2 s = (xz - uPond.xy) / (uPond.zw - uPond.xy); return vec2(s.x, 1. - s.y); } // a world position's place in the pool's top-down picture
@@ -554,9 +590,15 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       float body = smoothstep(0., .1, gap); // 0 at the shore, 1 in open water
       vec2 s = (vW.xz - uPond.xy) / (uPond.zw - uPond.xy);
       float hx = texture2D(tSim, s - vec2(uPx.x, 0.)).r - texture2D(tSim, s + vec2(uPx.x, 0.)).r, hz = texture2D(tSim, s - vec2(0., uPx.y)).r - texture2D(tSim, s + vec2(0., uPx.y)).r;
-      vec3 n = normalize(vec3(hx * 10. * body * uLook.z, 1., hz * 10. * body * uLook.z)), V = normalize(cameraPosition - vW);
-      if (uTest > 0.) n = vec3(0., 1., 0.); // ?dev measurement: flat
-      vec3 R = reflect(-V, n); R.y = -max(R.y, .03); // mirrored: the mirror picture shows the room upside-down below the surface
+      vec3 fine, ar = rip(vW.xz - uPond.xy, max(length(dFdx(vW.xz)), length(dFdy(vW.xz))), fine); float w = body * uLook.z, ww = w * w * uRip * uRip; ar.xy *= uRip; fine.xy *= uRip;
+      // The reflection turns by twice a facet's slope, the refraction by a quarter of it: the ripples under 12 cm count SPARK times in the reflected ray
+      // (they break the sun into points and a reflection into streaks) and once in the refracted one (the floor stays steady). Their variance below the
+      // pixel (z) widens the glints.
+      vec3 n = normalize(vec3((hx * 10. + ar.x) * w, 1., (hz * 10. + ar.y) * w)), nr = normalize(vec3((hx * 10. + ar.x + ${SPARK - 1}. * fine.x) * w, 1., (hz * 10. + ar.y + ${SPARK - 1}. * fine.y) * w)), V = normalize(cameraPosition - vW);
+      float rv = (ar.z + ${SPARK * SPARK - 1}. * fine.z) * ww; // the reflected ray's slope variance under the pixel
+      if (uTest > 0.) n = nr = vec3(0., 1., 0.); // ?dev measurement: flat
+      { vec2 h = normalize(V.xz + 1e-6); float a = min(dot(nr.xz, h), 0.) * (1. - smoothstep(.02, .12, reflect(-V, nr).y)); nr = normalize(vec3(nr.x - a * h.x, nr.y, nr.z - a * h.y)); } // a facet turned from the eye at a grazing look is half hidden by the crest before it: its tilt away fades smoothly to level (no hard-edged blotch of the horizon's haze)
+      vec3 R = reflect(-V, nr); R.y = -max(R.y, .03); // mirrored: the mirror picture shows the room upside-down below the surface
       vec2 ru = reflectionUV(R, here, c0), o = vec2(.0007, 0.); // four taps: a real surface is never a perfect mirror
       vec3 refl = (texture2D(tMirror, ru + o.xy).rgb + texture2D(tMirror, ru - o.xy).rgb + texture2D(tMirror, ru + o.yx).rgb + texture2D(tMirror, ru - o.yx).rgb) * .25;
       vec3 T = refract(-V, n, uTest == 1. ? 1. : .75); // air to water (?dev measurement: straight through)
@@ -596,9 +638,13 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       still *= 1. + plan4.a * cz * causStrength(); // on the directly lit share only (the plan's alpha), as on the tiles: none in shade
       if (uTest == 1.) { gl_FragColor = vec4(mix(texture2D(tUnder, here).rgb, mix(mix(still, dc, dl), eye, live), body), 1.); return; } // ?dev: the lens picture alone
       if (uTest == 2.) { gl_FragColor = vec4(texture2D(tMirror, ru).rgb, 1.); return; } // ?dev: the mirror picture alone
-      vec3 refr = mix(mix(still, dc, dl), eye, live) * exp(-vec3(.42, .085, .06) * t * uLook.x); // red is absorbed first
+      vec3 refr = mix(mix(still, dc, dl), eye, live) * exp(-vec3(.42, .07, .1) * t * uLook.x); // red is absorbed first, then blue a little before green: pool water is teal, greener as it deepens
       refr += uScatter * (1. - exp(-.3 * t)); // and the water itself scatters the room's light back, giving deep water a pale body
-      vec3 col = mix(refr, refl, (.02 + .98 * pow(1. - max(dot(V, n), 0.), 5.)) * uLook.y);
+      vec3 col = mix(refr, refl, (.02 + .98 * pow(1. - max(dot(V, nr), 0.), 5.)) * uLook.y);
+      if (uCausDir.y < .999 && texture2D(tMirrorZ, ru).x > .999999) { // the sun's glints, where the mirror shows open sky that way (a pillar between the sun and the water hides them, as it does the sky)
+        vec3 L = normalize(uCausDir), H = normalize(L + V); float a2 = .00002 + rv, nh = max(dot(nr, H), .01), t2 = (1. - nh * nh) / (nh * nh); // Beckmann, the sun's own width (.0045 rad) plus the ripples too fine for this pixel: points when near, a soft sheen far off, never crawling noise.
+        vec3 gl = uSunC * (max(dot(nr, L), 0.) > 0. ? exp(-t2 / a2) / (3.14159 * a2 * nh * nh * nh * nh) * (.02 + .98 * pow(1. - max(dot(H, V), 0.), 5.)) / (4. * max(dot(nr, V), .1)) * uLook.y : 0.); // (GGX's long tail, held at the cap, drew each long wave's glint as a big milky blob)
+        col += gl * min(1., 4. / max(gl.r, 1e-6)); } // held at 4, white on screen already: brighter only floods the bloom into a glow round the points
       if (body < 1.) col = mix(texture2D(tUnder, here).rgb, col, body); // thin water shows what is under it, unbent and untinted
       col += refl * .3 * smoothstep(0., .015, gap) * (1. - smoothstep(.015, .06, gap)); // a wet glint along the contact line
       gl_FragColor = vec4(col, 1.);
@@ -639,7 +685,7 @@ const sheets = [...new Set(sheetOf)].map(id => {
   };
   const lp = pools.some(p => p[1] >= z1 && p[3] <= z2 && p[0] >= x1 && p[2] <= x2 && zones[p[5]].caus >= .9) ? .015 : .02; // a texel, and a cell of the light's grid: 1.5 cm in the sun, 2 cm under the lamps (3 cm drew a ripple's line in stair steps)
   const light = new THREE.WebGLRenderTarget(Math.round((x2 - x1) / lp), Math.round((z2 - z1) / lp), { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4 }); // 4 samples: a grid cell thinner than a texel (a line) counts by its coverage, not by hitting a texel centre or missing it
-  return { rects, rect, floor, sim, light, lp, px, wet, planRT, ppm, ground, keep, ponds: [], twin: twin(x1, z1, x2, z2, wetAt), zids: mine.map(p => p[5]) };
+  return { rects, rect, floor, sim, light, lp, px, wet, planRT, ppm, ground, keep, ponds: [], twin: twin(x1, z1, x2, z2, wetAt), zids: mine.map(p => p[5]), rip: zones[mine[0][5]].ripple ?? .72 }; // rip: the ambient ripples' strength (the zone's ripple: 1 in the open air; indoors a quieter .72)
 });
 for (const zid of new Set(pools.map(p => p[5]))) { // the zone-wide light picture where a zone holds more than one sheet (see light())
   const ss = sheets.filter(S => S.zids.includes(zid)); if (ss.length < 2 || ss[0].out) continue;
@@ -656,7 +702,7 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
   planCam.position.set((x1 + x2) / 2, WY, (z1 + z2) / 2); planCam.up.set(0, 0, -1); planCam.lookAt((x1 + x2) / 2, WY - 1, (z1 + z2) / 2);
   const U = { uCaus: zones[zid].tileU.uCaus, uCausDir: zones[zid].tileU.uCausDir, tMirror: { value: mirrorRT.texture }, tPlan: { value: planRT.texture }, tGround: { value: S.ground }, tUnder: { value: under.texture }, tUnderZ: { value: under.depthTexture }, tDeep: { value: deep.texture }, tDeepZ: { value: deep.depthTexture }, uDeep, uDeepW, uLensCut, uLens: { value: lens.camera.projectionMatrix },
               tMirrorZ: { value: mirrorRT.depthTexture }, uMirrorW,
-              tSim: { value: sim[0].texture }, tLight: { value: S.light.texture }, uPond: { value: S.rect }, uPx: { value: px }, uFloor: { value: S.floor }, uScatter: { value: V(...scatter) }, uLook: { value: new THREE.Vector4(1, 1, 1, 1) }, uMain: { value: 0 }, uTest, uTime }; // uPond, uFloor: the sheet's box and deepest floor, which its field, height map and plan span
+              tSim: { value: sim[0].texture }, tLight: { value: S.light.texture }, uPond: { value: S.rect }, uPx: { value: px }, uFloor: { value: S.floor }, uScatter: { value: V(...scatter) }, uLook: { value: new THREE.Vector4(1, 1, 1, 1) }, uMain: { value: 0 }, uTest, uTime, uRip: { value: S.rip }, uRipPh, uSunC }; // uPond, uFloor: the sheet's box and deepest floor, which its field, height map and plan span
   const w = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, vertexShader: waterVS, fragmentShader: waterFS, transparent: true }));
   Object.assign(w, { lens, mirror, deep, seen, rect, floor, q: { pending: [], last: null }, sheet: S, tileU: zones[zid].tileU, zone: zones[zid], twin: S.twin });
   S.ponds.push(w);
@@ -688,22 +734,28 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
   w.tileU.uLight.value = (S.out?.rt ?? S.light).texture; w.tileU.uPond.value = S.out?.rect ?? S.rect;
   w.rotation.x = -Math.PI / 2; w.position.set((x1 + x2) / 2, WY, (z1 + z2) / 2); scene.add(w);
   const occ = new THREE.Mesh(g, occMat); occ.renderOrder = -1e9; w.add(occ); seeThrough.push(occ); // the surface's depth first: what lies under it is never shaded, only to be painted over (the water writes every pixel it covers)
-  const proxy = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1 + 3, z2 - z1 + 3, 2.95).translate(0, 0, 1.525), proxyMat); // in the water's frame: z is up; its floor 5 cm above the surface, in front of occ's depth
-  proxy.renderOrder = -1e9; w.add(proxy); seeThrough.push(proxy); // first of the see-through things, so only opaque depth decides; never in the AO pass
-  proxy.geometry.computeBoundingBox();
-  let open = null;
-  proxy.onBeforeRender = (r, s, c) => {
-    if (c !== camera || s.overrideMaterial) return;
-    const q = w.q; // take what has arrived, oldest first
-    while (q.pending.length && gl.getQueryParameter(q.pending[0].query, gl.QUERY_RESULT_AVAILABLE)) { const e = q.pending.shift(); e.hidden = !gl.getQueryParameter(e.query, gl.QUERY_RESULT); gl.deleteQuery(e.query); q.last = e; }
-    if (q.pending.length >= 8) return;
-    LO.copy(proxy.geometry.boundingBox.min).applyMatrix4(proxy.matrixWorld); HI.copy(proxy.geometry.boundingBox.max).applyMatrix4(proxy.matrixWorld);
-    const r4 = [1, 1, 0, 0], inside = project(P.copy(LO).min(HI), HI.max(LO), c, r4) && r4[0] >= .5 - .5 / OVER && r4[1] >= .5 - .5 / OVER && r4[2] <= .5 + .5 / OVER && r4[3] <= .5 + .5 / OVER;
-    const p = c.projectionMatrix.elements;
-    open = { query: gl.createQuery(), frame: frameNo, epoch, pos: new THREE.Vector3().setFromMatrixPosition(c.matrixWorld), quat: c.quaternion.clone(), p0: p[0], p5: p[5], inside };
-    gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, open.query);
+  const watch = (q, X1, Z1, X2, Z2, h) => { // an invisible box over (X1, Z1)-(X2, Z2) from 5 cm over the surface (in front of occ's depth) to h, drawn inside an occlusion query into q (hidden())
+    const proxy = new THREE.Mesh(new THREE.BoxGeometry(X2 - X1, Z2 - Z1, h - .05).translate((X1 + X2 - x1 - x2) / 2, (z1 + z2 - Z1 - Z2) / 2, (h + .05) / 2), proxyMat); // in the water's frame: x, -z, y
+    proxy.renderOrder = -1e9; w.add(proxy); seeThrough.push(proxy); // first of the see-through things, so only opaque depth decides; never in the AO pass
+    proxy.geometry.computeBoundingBox();
+    let open = null;
+    proxy.onBeforeRender = (r, s, c) => {
+      if (c !== camera || s.overrideMaterial) return;
+      while (q.pending.length && gl.getQueryParameter(q.pending[0].query, gl.QUERY_RESULT_AVAILABLE)) { const e = q.pending.shift(); e.hidden = !gl.getQueryParameter(e.query, gl.QUERY_RESULT); gl.deleteQuery(e.query); q.last = e; } // what has arrived, oldest first
+      if (q.pending.length >= 8) return;
+      LO.copy(proxy.geometry.boundingBox.min).applyMatrix4(proxy.matrixWorld); HI.copy(proxy.geometry.boundingBox.max).applyMatrix4(proxy.matrixWorld);
+      const r4 = [1, 1, 0, 0], inside = project(P.copy(LO).min(HI), HI.max(LO), c, r4) && r4[0] >= .5 - .5 / OVER && r4[1] >= .5 - .5 / OVER && r4[2] <= .5 + .5 / OVER && r4[3] <= .5 + .5 / OVER;
+      const p = c.projectionMatrix.elements;
+      open = { query: gl.createQuery(), frame: frameNo, epoch, pos: new THREE.Vector3().setFromMatrixPosition(c.matrixWorld), quat: c.quaternion.clone(), p0: p[0], p5: p[5], inside };
+      gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, open.query);
+    };
+    proxy.onAfterRender = () => { if (open) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); q.pending.push(open); open = null; } };
   };
-  proxy.onAfterRender = () => { if (open) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); w.q.pending.push(open); open = null; } };
+  watch(w.q, x1 - 1.5, z1 - 1.5, x2 + 1.5, z2 + 1.5, 3); // the pool, for its pictures
+  // and its room 12 m up, for its light picture: the walls' shimmer reads it (clamped at its edge: every wall of the room; by 12 m it has faded to under a grey level, at 4 m a still eye saw it stand still), traced only while this is not judged hidden (flushLights)
+  const zb = w.zone.box, X1 = Math.min(x1 - 1.5, zb[0]), Z1 = Math.min(z1 - 1.5, zb[1]), X2 = Math.max(x2 + 1.5, zb[2]), Z2 = Math.max(z2 + 1.5, zb[3]);
+  w.reach = new THREE.Box3().set(LO.set(X1, S.floor, Z1), HI.set(X2, WY + 12, Z2)); // what its light can fall on: that box, down to the sheet's floor
+  watch(w.qr = { pending: [], last: null }, X1, Z1, X2, Z2, 12);
   w.onBeforeRender = (r, s, c) => {
     U.uMain.value = +eyeOf(c);
     if (!eyeOf(c) || s.overrideMaterial) return; // only the main view makes the two pictures (not the AO pass's normals, drawn from the same camera)
@@ -791,6 +843,7 @@ function ripple(S, drops) { // one 60Hz step of a sheet's waves, with up to DROP
     S.stir = S.stir * DAMP + kick; S.amp = Math.max(S.amp * DAMP, ...drops.map(d => Math.abs(d[2] || 0)));
     if (S.stir > QUIET) { waveStep(S, drops); S.lightDirty = true; anyLightDirty = true; } else { S.stir = S.amp = 0; calm(S); }
   }
+  if (S.rip > 0) { S.lightDirty = true; anyLightDirty = true; } // the ambient ripples never stop: traced once a frame (flushLights), while the sheet is shown and in view
   if (S.twin.used) S.twin.step(drops.slice(0, DROPS)); // only a sheet with something floating on it (physics.js marks them) needs the copy
 }
 
@@ -806,4 +859,4 @@ function calm(S) { // the sheet's waves zeroed and its light traced flat
   renderer.setRenderTarget(t); renderer.setClearColor(CLEAR, a); S.lightDirty = false; light(S);
 }
 
-export { ponds, warmWater, sheets, ripple, resetWater, uTest, waterViews };
+export { ponds, warmWater, sheets, ripple, resetWater, flushLights, uTest, waterViews };

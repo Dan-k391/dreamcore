@@ -22,7 +22,7 @@ const poolFloor = (x, z) => {
   if (x < SC[0]) { const r = Math.hypot(x - SC[0], z - SC[1]); if (r > SR) return 0; for (const [r0, y] of STEP) if (r > r0) return y; return -1.2; }
   return x < 22 ? -1.2 : x < 26 ? -1.2 - .23 * (x - 22) : -2.12;
 };
-defZone('pB', { music: 'pool', amb: { water: 1, drips: .7, verb: [0, .25, 1] }, step: 'tile', grp: 'r', k: .3, exp: .32, fog: [.2, .15, .1, .0006], tint: [1.02, 1, .97], sat: 1.04, bloom: .32, shaft: 0, hum: 0, water: 1, wet: .8,
+defZone('pB', { ripple: .36, music: 'pool', amb: { water: 1, drips: .7, verb: [0, .25, 1] }, step: 'tile', grp: 'r', k: .3, exp: .32, fog: [.2, .15, .1, .0006], tint: [1.02, 1, .97], sat: 1.04, bloom: .32, shaft: 0, hum: 0, water: 1, wet: .8,
         box: [X0 - .4, Z0 - .4, X0 + 45.6, Z0 + 32.4], probe: [X0 + 20, 3, Z0 + 16], env: [[X0 - .4, -2.2, Z0 - .4], [X0 + 45, H, Z0 + 32.4]], band: -99, bandCol: [1, 1, 1], shimmer: .3, caus: .5 });
 defZone('pE', { music: 'pool', amb: { water: .35, drips: .2, verb: [0, .7, .3] }, step: 'tile', grp: 'r', k: .7, exp: .32, fog: [.3, .22, .14, .003], tint: [1.02, 1, .96], sat: 1, bloom: .3, shaft: 0, hum: 0, water: .3, wet: .4,
         box: [X0 - 9.7, Z0 + 14.5, X0 - .4, Z0 + 24.35], probe: [X0 - 8.2, 1.5, Z0 + 19], env: [[X0 - 9.4, 0, Z0 + 14.8], [X0 - .4, 3.2, Z0 + 24]] });

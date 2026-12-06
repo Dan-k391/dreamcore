@@ -15,10 +15,10 @@ import { swimRing, beachBall } from '../props/play.js';
 
 const PI = Math.PI, X0 = -1400, Z0 = -1400, W = 48, D = 36, YB = -2.3; // the court's corner, size, the underside of everything in the water
 defZone('sL', { music: 'pool', amb: { water: .45, wind: .6 }, step: 'tile', sky: 'lido', air: 1, grp: 'L', k: 1, exp: .23, fog: [.4, .55, .78, .0005], tint: [1, 1, 1], sat: 1.1, bloom: .14,
-  shaft: .04, hum: 0, water: 1, wet: .5, box: [X0 - .5, Z0 - .5, X0 + W + .5, Z0 + D + .5], probe: [X0 + 24, 2, Z0 + 20], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
+  shaft: .04, hum: 0, water: 1, wet: .5, box: [X0 - .5, Z0 - .5, X0 + W + .5, Z0 + D + .5], probe: [X0 + 24, 2, Z0 + 20], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1, ripple: 1,
   nook: { probe: V(X0 + 24, 2.6, Z0 + 3.2), k: .3, mats: [] } }); // the loggia's own materials take their ambient from inside it
 const z = zones.sL;
-poolMats(z); z.tile.color.set(0x52c4d2); // deep turquoise glaze, so the water reads rich and the sky's reflection lies on colour
+poolMats(z); z.tile.color.set(0x48c8c4); // deep teal glaze, so the water reads rich and the sky's reflection lies on colour; green as much as blue (the references' sunlit water), its bluer turquoise went cobalt in shade and neon cyan in the sun
 const T = z.tile, B = (m, x1, y1, z1, x2, y2, z2) => box(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2);
 const Ls = M(z, 'limestone', { color: 0xffffff, wear: 0, floor: 0 }); Ls.color.setRGB(1.42, 1.32, 1.16); // paving, coping and steps: warm pale stone, pale in shade too
 const Pl = M(z, 'stucco', { color: 0xfff8ee }); // the loggia's outside

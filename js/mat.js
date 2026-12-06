@@ -308,8 +308,13 @@ function tileFX(m, z) {
         if (vEW.y < ${WY}) { // light focused by the surface (traced forward through it, water.js), from the pool's light picture at the surface point it comes through
           vec3 path = causticPath(vEW);
           float c = (texture2D(uLight, (path.xy - uPond.xy) / (uPond.zw - uPond.xy)).r - 1.) * causStrength(); // none while the plan is drawn
+          if (uCausDir.y < .999) reflectedLight.directSpecular = vec3(0.); // glaze under water mirrors a tenth of what it does in air (glass to water, not glass to air), and the ripples scatter that into the net: its sun highlight, drawn as if dry, lay a milky disc under the water's glints. The sunlit pools only: under the lamps the rooms keep their look
           if (uCausDir.y < .999 && (uBaking == 0. || uCaus == 0.)) reflectedLight.directDiffuse -= 0.4845 * causSun; // the sun's own light reaches the floor at .5 in all (the art director's call: coloured tile between the lines, both references); other direct light as before. Not while the rooms' light is baked (the bounce off the floor stays as it was), but in the plan
-          reflectedLight.directDiffuse *= (1. + c) * (uCausDir.y < .999 ? .97 * exp(-vec3(.42, .085, .06) * path.z) : vec3(1.)); // direct light only, so each light's own shadow cuts the net; sunlight also loses what the surface reflects and the water absorbs on its way down
+          reflectedLight.directDiffuse *= (1. + c) * (uCausDir.y < .999 ? .97 * exp(-vec3(.42, .07, .1) * path.z) : vec3(1.)); // direct light only, so each light's own shadow cuts the net; sunlight also loses what the surface reflects and the water absorbs on its way down
+          reflectedLight.indirectDiffuse *= exp(-vec3(.42, .07, .1) * 1.2 * (${WY} - vEW.y)); // the room's or sky's light pays the water too, coming down through it at a slant (it reached a shaded floor whole: the lido's shade went cobalt)
+          #if NUM_DIR_LIGHTS > 0
+          if (uCausDir.y < .999) reflectedLight.indirectDiffuse += directionalLights[0].color * uCausDir.y * BRDF_Lambert(material.diffuseColor) * ${z.env ? .1 : .3} * exp(-vec3(.42, .07, .1) * (path.z + .6)); // and the sunlit water round it lights it: sunlight scattered by the water and bounced off the lit floor, teal for the water it crossed (the art director's 'deep dark teal' in shade, both references); in the open air three times a room's, the whole pool round it being sunlit (the lido's shade read navy under the blue sky's light)
+          #endif
           causShare = dot(reflectedLight.directDiffuse, vec3(.3, .6, .1)) / max(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.3, .6, .1)), 1e-6); }
         else if (uShimmer > 0.) reflectedLight.indirectDiffuse *= 1. + uShimmer * (texture2D(uLight, clamp((vEW.xz - uPond.xy) / (uPond.zw - uPond.xy), 0., 1.), 2.).r - 1.) * smoothstep(.2, 1.2, vEW.y - ${WY}) * exp((${WY} - vEW.y) * .3); // the nearest water's light, blurred`);
   };

@@ -228,8 +228,12 @@ check('the first sign is drawn in under 0.5 s and the openings are found in unde
 // pool view submits the underwater scene twice more, for about .6 ms of CPU against 0.7-1.3 ms of GPU saved; its ceiling moved from 500 / 2.5 M.
 // Since the light is traced forward through the pools' surface (water.js, light()) each visible sheet draws its grid every wave step: about
 // .6 M plain triangles more here (gallery 3.4 M, corridor 4.7 M), measured at .04-.22 ms of GPU; the ceilings moved from 3.2 / 4.2 M.
-if (on('load')) for (const [name, hash, calls, tris] of [['gallery-pool', '23.2,14.2,3.14159,-0.08', 600, 3.8e6], ['corridor', '10.5,10.8,-1.5708,0', 900, 5e6]]) {
-  const f = run(base + '?dev&bare#' + hash, `(() => { dev.hold = true; dev.step(60); const n = dev.info(); return { calls: n.calls, tris: n.triangles }; })()`);
+// Since the pools' ambient ripples (water.js, RIP) a sheet's grid is traced every frame while one of its pools is in view and not judged hidden behind
+// walls (flushLights): the frame is measured after a few real frames, so the occlusion results have arrived as in play (in one task none ever does,
+// and every sheet in the frustum counts as seen: the corridor drew 7.1 M, though no water shows there; settled, 1.2 M). The gallery sees its own pool
+// and, through the far door, the vault's (their grids .44 + 2.74 M): 6.1 M, and its ceiling moved from 3.8 M.
+if (on('load')) for (const [name, hash, calls, tris] of [['gallery-pool', '23.2,14.2,3.14159,-0.08', 600, 6.4e6], ['corridor', '10.5,10.8,-1.5708,0', 500, 3e6]]) { // the corridor, settled: 237 calls, 1.2 M
+  const f = run(base + '?dev&bare#' + hash, `(async () => { dev.hold = true; dev.step(60); for (let i = 0; i < 6; i++) { dev.step(1); await new Promise(r => requestAnimationFrame(r)); } const n = dev.info(); return { calls: n.calls, tris: n.triangles }; })()`);
   check(`${name} draws under ${calls} calls and ${tris / 1e6} M triangles a frame`, f.result?.calls < calls && f.result?.tris < tris, JSON.stringify(f.result));
 }
 // The pool's underwater picture is taken from the eye: a scene hook calling getWorldPosition() once reset three's Refractor camera
