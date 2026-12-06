@@ -8,6 +8,14 @@ import { maxA, wn0, sets, LIB, libTex, detailTex } from './tex.js';
 // Budget: 16 texture units. The lamps' shadow atlas + the sun's two maps (the sky's, the near one) leave 13: a library material uses 4 (its two maps, the shared detail, env; 5 with the fixture atlas,
 // which also holds the indoor zones' ambient grids), pool tiles 5 (plus the pool's light picture; 6 with the atlas). Nothing may use more than 13.
 const S = o => new THREE.MeshStandardMaterial(o);
+// Geometric specular anti-aliasing (Kaplanyan 2016 / Tokuyoshi 2019), for every standard material: the pixel's spread of geometric normals,
+// variance sigma^2 (.25) times the normal's screen derivatives squared, widens GGX alpha^2 (clamped to 1). A rounded edge narrower than the
+// pixel then spreads and dims its highlight; a surface the pixel resolves (a wall, a wide curve, anything close) keeps its roughness. three's
+// own term (the largest derivative added to the roughness itself) widened resolved curves too; clearcoat keeps it.
+{ const P = THREE.ShaderChunk, old = 'material.roughness = max( roughnessFactor, 0.0525 );material.roughness += geometryRoughness;';
+  if (!P.lights_physical_fragment.includes(old)) throw new Error("specular AA: three's lights_physical_fragment changed");
+  P.lights_physical_fragment = P.lights_physical_fragment.replace(old, `{ vec3 nx = dFdx( nonPerturbedNormal ), ny = dFdy( nonPerturbedNormal );
+    material.roughness = sqrt( sqrt( pow4( max( roughnessFactor, 0.0525 ) ) + min( .5 * ( dot( nx, nx ) + dot( ny, ny ) ), 1. ) ) ); }`); }
 
 // ---------- the material library ----------
 // The materials themselves (name: its texture set and these options) are made in the family files, js/tex/<family>.js.
