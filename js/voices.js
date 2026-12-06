@@ -122,6 +122,30 @@ function door(kind, open, seed = 1, sr = 44100) {
   return finish(out, sr, open ? 1.5 : .9);
 }
 
+// ---------- the lift ----------
+// The arrival chime: two soft bell notes falling a major third, each a few warm partials with a slow decay, struck gently
+function chime(seed = 1, sr = 44100) {
+  const r = rng(seed * 17 + 5), out = new Float32Array(Math.round(3.2 * sr));
+  for (const [t, f, g] of [[.02, 659.3, .5], [.62, 523.3, .55]]) modes(out, sr, r, t, [[f, 1.1, 1], [f * 2, .55, .22], [f * 2.76, .3, .08], [f * 4.07, .16, .03], [f / 2, .9, .12]], g);
+  biquad(out, 'lp', 3200, .6, sr); return finish(out, sr, .7);
+}
+// The doors running: the motor's soft whine rising and falling, the rollers' rumble on their track, and a gentle bump as the leaves stop
+function liftDoor(open, seed = 1, sr = 44100) {
+  const r = rng(seed * 23 + (open ? 3 : 9)), T = 1.2, out = new Float32Array(Math.round((T + .5) * sr)), n = Math.round(T * sr), f0 = open ? 92 : 86;
+  const run = new Float32Array(n); for (let i = 0; i < n; i++) run[i] = r() * 2 - 1; biquad(run, 'lp', 240, .8, sr); biquad(run, 'lp', 240, .8, sr);
+  let ph = 0; for (let i = 0; i < n; i++) { const u = i / n, e = Math.sin(Math.PI * u) ** .7, f = f0 * (1 + .25 * Math.sin(Math.PI * u)); ph += 2 * Math.PI * f / sr;
+    out[i] += e * (.05 * Math.sin(ph) + .02 * Math.sin(2 * ph) + .008 * Math.sin(3 * ph)) + e * run[i] * 1.6; }
+  grains(out, sr, r, .05, T - .1, 14, ['bp', 900, 1.2], .02, .002); // the rollers ticking over the track's joints
+  thump(out, sr, r, T - .02, open ? 70 : 64, .06, .35); burst(out, sr, r, T - .02, .001, .03, ['lp', 600, .7], .12, .2); // the leaves meeting their stops
+  return finish(out, sr, 1.2);
+}
+// A floor button pressed: a small dry click with a hint of the brass bezel
+function click(seed = 1, sr = 44100) {
+  const r = rng(seed * 41 + 1), out = new Float32Array(Math.round(.25 * sr));
+  burst(out, sr, r, .005, .0003, .002, ['bp', 3200, 1.5], .5, .01); modes(out, sr, r, .005, [[2600, .02, .05], [4100, .012, .03]], 1);
+  burst(out, sr, r, .07, .0003, .0015, ['bp', 2400, 1.5], .25, .008); return finish(out, sr, .8);
+}
+
 // ---------- water and loose things ----------
 function splash(size, seed = 1, sr = 44100) { // size 0 (a toe dipped) to 1 (a jump in from a height)
   const r = rng(seed * 13 + 5), len = .5 + size, out = new Float32Array(Math.round(len * sr)), g = .4 + .6 * size;
@@ -167,4 +191,4 @@ function impulse(secs, bright, early, sr = 44100, seed = 1) {
   return ch;
 }
 
-export { surfaces, footstep, door, splash, drip, knock, cricket, impulse, rng, biquad };
+export { surfaces, footstep, door, chime, liftDoor, click, splash, drip, knock, cricket, impulse, rng, biquad };

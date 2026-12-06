@@ -2,7 +2,7 @@
 // where they hang, pools lapping at their edges, the sea, wind and grass, doors, the loose things' knocks; all positioned for the ear
 // (HRTF) and heard through the room they are in. makeSound() builds it on any AudioContext, the live one or an OfflineAudioContext
 // (dev.sound.render), and is driven by frame() once a game frame. Nothing here is loaded: voices.js writes every one-shot.
-import { footstep, door, splash, drip, knock, cricket, impulse, rng } from './voices.js';
+import { footstep, door, chime, liftDoor, click, splash, drip, knock, cricket, impulse, rng } from './voices.js';
 
 // What each library material sounds like underfoot (docs/building.md, "Sound"). A material outside the library can carry its own
 // `userData.surface`; anything else falls back to the zone's `step`.
@@ -86,6 +86,7 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
   const makers = {
     'door.wood.open': s => door('wood', true, s, sr), 'door.wood.close': s => door('wood', false, s, sr), 'door.metal.open': s => door('metal', true, s, sr), 'door.metal.close': s => door('metal', false, s, sr),
     splash: s => splash(.25, s, sr), 'splash.big': s => splash(1, s, sr), 'splash.small': s => splash(0, s, sr), drip: s => drip(s, sr), cricket: s => cricket(s, sr),
+    'lift.chime': s => chime(s, sr), 'lift.open': s => liftDoor(true, s, sr), 'lift.close': s => liftDoor(false, s, sr), 'lift.click': s => click(s, sr),
     'knock.ball': s => knock('ball', s, sr), 'knock.pit': s => knock('pit', s, sr), 'knock.ring': s => knock('ring', s, sr), 'knock.big': s => knock('big', s, sr),
   };
   let shots = 0, steps = 0, quiet = false; // quiet: no chance one-shots (drips, crickets, knocks), for measuring a bed's level (tools/sound.mjs)
@@ -98,7 +99,7 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
     s.connect(g).connect(sh).connect(p).connect(b.pt); shots++; mk(s); mk(g); mk(p); mk(sh); s.onended = () => { shots--; done(4); s.disconnect(); p.disconnect(); };
     s.start(o.at ?? now()); return true;
   }
-  // start a looping sound at a point; returns { move(x, y, z), stop() }. Names: hum, vent, lap, washer, dryer, surf, roll
+  // start a looping sound at a point; returns { move(x, y, z), stop() }. Names: hum, vent, lap, washer, dryer, surf, roll, liftHum
   const loops = {
     hum: (dst, lv = 1) => { const o = ac.createOscillator(), w = ac.createPeriodicWave(new Float32Array(13), new Float32Array([0, 0, 1, 0, .45, 0, .2, 0, .08, 0, .04, 0, .02])); o.setPeriodicWave(w); o.frequency.value = 60; // 120 Hz and its evens, the tube's buzz
       const bz = hiss(240, 'bandpass', 8), g = gain(.012 * lv, dst), gb = gain(.0025 * lv, dst); o.connect(g); bz[1].connect(gb); o.start(); return [[o, bz[0]], 5]; },
@@ -109,6 +110,8 @@ function makeSound(ac, out, L) { // L: the level: { zones, zoneAt(x, z), emitter
     dryer: (dst, lv = 1) => { const [s, b] = hiss(170, 'lowpass', 1.2), g = gain(.024 * lv, dst), m = ac.createOscillator(), mg = gain(.02 * lv, g.gain); m.frequency.value = .71; m.type = 'triangle'; m.connect(mg); b.connect(g); m.start();
       const w = hiss(620, 'bandpass', 2), wg = gain(.003 * lv, dst); w[1].connect(wg); return [[s, m, w[0]], 8]; },
     surf: (dst, lv = 1, e) => { const [s, b] = hiss(500, 'lowpass', .5), h = hiss(2200, 'bandpass', .5), env = gain(0, dst), g2 = gain(.18, env), body = gain(.5, env); b.connect(body); h[1].connect(g2); if (e) { e.env = env.gain; e.f = b.frequency; } return [[s, h[0]], 7]; },
+    liftHum: (dst, lv = 1) => { const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = 55; const l = filt('lowpass', 180), g = gain(.03 * lv, dst); o.connect(l).connect(g); o.start(); // the cabin travelling: a low motor note and a soft rush of air
+      const [s, b] = hiss(320, 'lowpass', .7), gb = gain(.035 * lv, dst); b.connect(gb); return [[o, s], 6]; },
     roll: (dst, lv = 1, e) => { const [s, b] = hiss(220, 'lowpass', .9), env = gain(0, dst); b.connect(env); if (e) e.env = env.gain; return [[s], 3]; },
   };
   function loop(name, x, y, z, lv = 1, o = {}) {
