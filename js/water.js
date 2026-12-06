@@ -10,31 +10,31 @@ import { sky, sun, dome } from './sky.js';
 const uSunC = { value: new THREE.Color() }; // the sun's light, for the glints (scene.onBeforeRender)
 
 import './level.js';
-// Ambient ripples: the surface is never still. A sum of NR travelling waves, wavelengths log-spaced 2.4 m to 4 cm, directions a golden-angle spiral
+// Ambient ripples: the surface is never still. A sum of NR travelling waves, wavelengths log-spaced 2.4 m to 13 cm, directions a golden-angle spiral
 // (no lattice wins) leaning a little along the breeze (DIR: no stripes, but cells stretch and the net's lines run on), deep-water speeds with surface
 // tension (so they drift apart and never repeat), slopes peaking at 80 cm and falling off both ways (steeply below it: the long waves carry the net's
-// big cells, the short ones only wrinkle them) to a shelf of capillaries under 10 cm, each wave's own a little more or less (no band evenly filled: the net's cells come in mixed sizes),
-// as a light breeze's capillary-gravity ripples do: at ripple 1 an RMS slope of .065 (a pool under a light breeze; steeper turned the floor to jelly).
-// A breeze is patchy: the waves under about 1.4 m ride a slow field of gusts some 10 m across (calm and busy patches, the sparkle in clusters, and the net bright and tangled in a gust, faint and open in a lull: no even sheet of cells).
+// big cells, the short ones only wrinkle them), each wave's own a little more or less (no band evenly filled: the net's cells come in mixed sizes),
+// as a light breeze's ripples do, and none under 13 cm (a shelf of capillaries there, a few waves of like length, drew every reflection as a lattice of dimples): at ripple 1 an RMS slope of .065 (a pool under a light breeze; steeper turned the floor to jelly).
+// A breeze is patchy: the waves under about 1.4 m ride a slow field of gusts some 10 m across (calm and busy patches, and the net bright and tangled in a gust, faint and open in a lull: no even sheet of cells).
 // A pure function of place and uTime: the water's normal and the light picture's trace read the same field (the light's gained, see lightMat), so the
 // caustic net moves with the surface drawn. Millimetres high: what floats ignores it (twin). Each phase (omega t + its own, the gusts' too) is wrapped
 // on the CPU in double precision (ripPhase), so the field stays exact after hours.
 // fw, the footprint of a pixel (or of a grid cell) in metres: waves under about 2.5 of them fade out, so no sparkle aliases into crawling noise.
-const RP = { l0: 2.4, l1: .04, A: .0253, L0: .8, p: 1, q: .5, g: .6, cut: 1.4, sp: 1.4, dir: .6, lean: .25, cap: .012 }; // wavelengths, peak slope and where (L0), its fall-off below and above, the gusts' swing, the longest wave they carry, each wave's own spread, the breeze's heading and lean, the capillaries' slope
-const NR = 32, H1 = i => (Math.sin(i * 78.233) * 43758.5453 % 1 + 1) % 1, RIP = Array.from({ length: NR }, (_, i) => {
-  const l = RP.l0 * (RP.l1 / RP.l0) ** (i / (NR - 1)), k = 2 * Math.PI / l, a = i * 2.39996 + .37 * Math.sin(i * 12.9898), s = RP.A * (1 + RP.sp * (H1(i + 7) - .5)) * Math.min((l / RP.L0) ** RP.p, (RP.L0 / l) ** RP.q) * (1 + RP.lean * Math.cos(2 * (a - RP.dir))) + RP.cap / (1 + (l / .08) ** 4); // s: the wave's peak slope; cap: the capillaries under 10 cm the breeze raises (the sun's sparkle, in small sharp clusters where it gusts)
+const RP = { l0: 2.4, l1: .1313, A: .0253, L0: .8, p: 1, q: .5, g: .6, cut: 1.4, sp: 1.4, dir: .6, lean: .25 }; // wavelengths, peak slope and where (L0), its fall-off below and above, the gusts' swing, the longest wave they carry, each wave's own spread, the breeze's heading and lean
+const NR = 23, H1 = i => (Math.sin(i * 78.233) * 43758.5453 % 1 + 1) % 1, RIP = Array.from({ length: NR }, (_, i) => {
+  const l = RP.l0 * (RP.l1 / RP.l0) ** (i / (NR - 1)), k = 2 * Math.PI / l, a = i * 2.39996 + .37 * Math.sin(i * 12.9898), s = RP.A * (1 + RP.sp * (H1(i + 7) - .5)) * Math.min((l / RP.L0) ** RP.p, (RP.L0 / l) ** RP.q) * (1 + RP.lean * Math.cos(2 * (a - RP.dir))); // s: the wave's peak slope
   return { kx: k * Math.cos(a), kz: k * Math.sin(a), w: Math.sqrt(9.8 * k + 7.3e-5 * k ** 3), p: H1(i) * 6.2832, a: s / k, e: Math.min(1, Math.max(0, (RP.cut * 1.3 - l) / (RP.cut * .6))) }; // e: how far the gusts carry it
 });
 const GU = [[.55, .2, .021], [-.18, .5, .017], [.12, -.62, .013]]; // the gusts: three slow waves of breeze, some 10 m, drifting a few cm a second
 const uRipPh = { value: new Float32Array(NR + 3) }, ripPhase = () => { const t = uTime.value; for (let i = 0; i < NR; i++) uRipPh.value[i] = (RIP[i].w * t + RIP[i].p) % (2 * Math.PI); for (let j = 0; j < 3; j++) uRipPh.value[NR + j] = (GU[j][2] * t + j * 2.1) % (2 * Math.PI); };
 const ripGLSL = `uniform float uRipPh[${NR + 3}];
-    vec3 rip(vec2 x, float fw, out vec3 fine) { // -grad of the ambient ripples' height at x (local metres), waves under 2.5 footprints faded; z: the slope variance faded out (the glints' roughness); fine: the same for the waves under 12 cm alone
+    vec3 rip(vec2 x, float fw) { // -grad of the ambient ripples' height at x (local metres), waves under 2.5 footprints faded; z: the slope variance faded out (the glints' roughness)
       const vec4 W[${NR}] = vec4[${NR}](${RIP.map(r => `vec4(${r.kx.toFixed(4)}, ${r.kz.toFixed(4)}, ${r.a.toExponential(4)}, ${r.e.toFixed(3)})`).join(', ')});
       float m = 0.;${GU.map((u, j) => ` m += sin(dot(x, vec2(${u[0]}, ${u[1]})) - uRipPh[${NR + j}]);`).join('')}
       m = clamp(.75 + ${RP.g} * m, .3, 1.6); // the gusts here: down to .4 of the mean in a lull (a faint open net, not none), half again over it in a gust
-      vec2 g = vec2(0.); float v = 0.; fine = vec3(0.);
+      vec2 g = vec2(0.); float v = 0.;
       for (int i = 0; i < ${NR}; i++) { float k = length(W[i].xy), f = 1. - smoothstep(.16, .4, fw * k * .159155), a = W[i].z * mix(1., m, W[i].w), vi = .5 * a * a * k * k * (1. - f * f); vec2 gi = f > 0. ? W[i].xy * (a * f * sin(dot(W[i].xy, x) - uRipPh[i])) : vec2(0.);
-        v += vi; g += gi; if (k > 52.) fine += vec3(gi, vi); }
+        v += vi; g += gi; }
       return vec3(g, v); }`;
 // ---------- water ----------
 // Each pool is a wave-equation simulation on the GPU (the player's legs and landings disturb it) feeding a ray-traced surface.
@@ -409,7 +409,6 @@ const GAIN0 = .1;
 // crispness; its brightness stays honest (the area ratio below). The deeper the floor, the shorter ripples it leaves out (the grid's footprint
 // grows with it), so deep water's cells are calmer.
 const RGAIN = 3;
-const SPARK = 5; // the ripples under 12 cm weigh this many times in the reflected ray (waterFS)
 const QUIET = 2e-3, fade = S => { const f = Math.min(1, Math.max(0, (S.stir - QUIET) / (9 * QUIET))); return f * f * (3 - 2 * f); };
 const DROPS = 8; // disturbances one step takes: the player's and the loose things'
 const RECTS = 4; // pools one sheet of water may join (sheets below)
@@ -483,7 +482,7 @@ const lightMat = new THREE.ShaderMaterial({ uniforms: { tSim: { value: null }, t
         g *= uFade / sqrt(1. + dot(g, g) / (uGain.y * uGain.y)); // the light's: the longer ripples' slope times a gain (small ripples focus at this depth too), eased off toward uGain.y so a hard splash stays a net, not a tangle
       }
       vec3 o = vec3(s.x, ${WY}, s.y), p = o;
-      if (uRip > 0.) { float d = max(below(o), .15); vec3 fine; g += uRip * ${RGAIN.toFixed(2)} / d * rip(local, max(.03, .015 * d), fine).xy; } // the ambient ripples, gained by depth (RGAIN); the capillaries (cap) left out, gained they fuzzed the net
+      if (uRip > 0.) { float d = max(below(o), .15); g += uRip * ${RGAIN.toFixed(2)} / d * rip(local, max(.03, .015 * d)).xy; } // the ambient ripples, gained by depth (RGAIN)
       vec3 ray = refract(-normalize(uCausDir), normalize(vec3(g.x, 1., g.y)), .75);
       if (below(o + ray * .001) > 0.) { // a dry vertex (a wall or column stands there) stays where it is
         float lo = 0., hi = (${WY} - uFloor + .05) / -ray.y, dt = hi / 24.;
@@ -591,15 +590,14 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       float body = smoothstep(0., .1, gap); // 0 at the shore, 1 in open water
       vec2 s = (vW.xz - uPond.xy) / (uPond.zw - uPond.xy);
       float hx = texture2D(tSim, s - vec2(uPx.x, 0.)).r - texture2D(tSim, s + vec2(uPx.x, 0.)).r, hz = texture2D(tSim, s - vec2(0., uPx.y)).r - texture2D(tSim, s + vec2(0., uPx.y)).r;
-      vec3 fine, ar = rip(vW.xz - uPond.xy, max(length(dFdx(vW.xz)), length(dFdy(vW.xz))), fine); float w = body * uLook.z, ww = w * w * uRip * uRip; ar.xy *= uRip; fine.xy *= uRip;
-      // The reflection turns by twice a facet's slope, the refraction by a quarter of it: the ripples under 12 cm count SPARK times in the reflected ray
-      // (they break the sun into points and a reflection into streaks) and once in the refracted one (the floor stays steady). Their variance below the
-      // pixel (z) widens the glints.
-      vec3 n = normalize(vec3((hx * 10. + ar.x) * w, 1., (hz * 10. + ar.y) * w)), nr = normalize(vec3((hx * 10. + ar.x + ${SPARK - 1}. * fine.x) * w, 1., (hz * 10. + ar.y + ${SPARK - 1}. * fine.y) * w)), V = normalize(cameraPosition - vW);
-      float rv = (ar.z + ${SPARK * SPARK - 1}. * fine.z) * ww; // the reflected ray's slope variance under the pixel
-      if (uTest > 0.) n = nr = vec3(0., 1., 0.); // ?dev measurement: flat
-      { vec2 h = normalize(V.xz + 1e-6); float a = min(dot(nr.xz, h), 0.) * (1. - smoothstep(.02, .12, reflect(-V, nr).y)); nr = normalize(vec3(nr.x - a * h.x, nr.y, nr.z - a * h.y)); } // a facet turned from the eye at a grazing look is half hidden by the crest before it: its tilt away fades smoothly to level (no hard-edged blotch of the horizon's haze)
-      vec3 R = reflect(-V, nr); R.y = -max(R.y, .03); // mirrored: the mirror picture shows the room upside-down below the surface
+      vec3 ar = rip(vW.xz - uPond.xy, max(length(dFdx(vW.xz)), length(dFdy(vW.xz)))); float w = body * uLook.z; ar.xy *= uRip;
+      // One normal for the refracted ray, the mirror and the sun's glints, the ripples at their true slope. (The few waves under 12 cm, weighed more in
+      // the reflection to break the sun into points, drew it and every reflected cloud and pillar as a lattice of dimples.) Their variance below the pixel (z) widens the glints.
+      vec3 n = normalize(vec3((hx * 10. + ar.x) * w, 1., (hz * 10. + ar.y) * w)), V = normalize(cameraPosition - vW);
+      float rv = ar.z * w * w * uRip * uRip; // the slope variance under the pixel
+      if (uTest > 0.) n = vec3(0., 1., 0.); // ?dev measurement: flat
+      vec3 nm = n; { vec2 h = normalize(V.xz + 1e-6); float a = min(dot(nm.xz, h), 0.) * (1. - smoothstep(.02, .12, reflect(-V, nm).y)); nm = normalize(vec3(nm.x - a * h.x, nm.y, nm.z - a * h.y)); } // the reflection's normal: a facet turned from the eye at a grazing look is half hidden by the crest before it, so its tilt away fades smoothly to level (no hard-edged blotch of the horizon's haze)
+      vec3 R = reflect(-V, nm); R.y = -max(R.y, .03); // mirrored: the mirror picture shows the room upside-down below the surface
       vec2 ru = reflectionUV(R, here, c0), o = vec2(.0007, 0.); // four taps: a real surface is never a perfect mirror
       vec3 refl = (texture2D(tMirror, ru + o.xy).rgb + texture2D(tMirror, ru - o.xy).rgb + texture2D(tMirror, ru + o.yx).rgb + texture2D(tMirror, ru - o.yx).rgb) * .25;
       vec3 T = refract(-V, n, uTest == 1. ? 1. : .75); // air to water (?dev measurement: straight through)
@@ -641,10 +639,10 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       if (uTest == 2.) { gl_FragColor = vec4(texture2D(tMirror, ru).rgb, 1.); return; } // ?dev: the mirror picture alone
       vec3 refr = mix(mix(still, dc, dl), eye, live) * exp(-vec3(.42, .07, .1) * t * uLook.x); // red is absorbed first, then blue a little before green: pool water is teal, greener as it deepens
       refr += uScatter * (1. - exp(-.3 * t)); // and the water itself scatters the room's light back, giving deep water a pale body
-      vec3 col = mix(refr, refl, (.02 + .98 * pow(1. - max(dot(V, nr), 0.), 5.)) * uLook.y);
+      vec3 col = mix(refr, refl, (.02 + .98 * pow(1. - max(dot(V, nm), 0.), 5.)) * uLook.y);
       if (uCausDir.y < .999 && texture2D(tMirrorZ, ru).x > .999999) { // the sun's glints, where the mirror shows open sky that way (a pillar between the sun and the water hides them, as it does the sky)
-        vec3 L = normalize(uCausDir), H = normalize(L + V); float a2 = .00002 + rv, nh = max(dot(nr, H), .01), t2 = (1. - nh * nh) / (nh * nh); // Beckmann, the sun's own width (.0045 rad) plus the ripples too fine for this pixel: points when near, a soft sheen far off, never crawling noise.
-        vec3 gl = uSunC * (max(dot(nr, L), 0.) > 0. ? exp(-t2 / a2) / (3.14159 * a2 * nh * nh * nh * nh) * (.02 + .98 * pow(1. - max(dot(H, V), 0.), 5.)) / (4. * max(dot(nr, V), .1)) * uLook.y : 0.); // (GGX's long tail, held at the cap, drew each long wave's glint as a big milky blob)
+        vec3 L = normalize(uCausDir), H = normalize(L + V); float a2 = .00002 + rv, nh = max(dot(nm, H), .01), t2 = (1. - nh * nh) / (nh * nh); // Beckmann, the sun's own width (.0045 rad) plus the ripples too fine for this pixel: points when near, a soft sheen far off, never crawling noise.
+        vec3 gl = uSunC * (max(dot(nm, L), 0.) > 0. ? exp(-t2 / a2) / (3.14159 * a2 * nh * nh * nh * nh) * (.02 + .98 * pow(1. - max(dot(H, V), 0.), 5.)) / (4. * max(dot(nm, V), .1)) * uLook.y : 0.); // (GGX's long tail, held at the cap, drew each long wave's glint as a big milky blob)
         col += gl * min(1., 4. / max(gl.r, 1e-6)); } // held at 4, white on screen already: brighter only floods the bloom into a glow round the points
       if (body < 1.) col = mix(texture2D(tUnder, here).rgb, col, body); // thin water shows what is under it, unbent and untinted
       col += refl * .3 * smoothstep(0., .015, gap) * (1. - smoothstep(.015, .06, gap)); // a wet glint along the contact line

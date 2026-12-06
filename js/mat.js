@@ -37,7 +37,8 @@ const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL
     if (uL4.y <= 0. && uLGrid <= 0.) return 0.;
     float l = max(min(length(dFdx(t)), length(dFdy(t))), 1e-9), b = 0.;
     if (uL4.y > 0.) { float f = uL4.y * uL0.x; b = smoothstep(.3, .6, l / f) * log2(max(1., 2. * f / l)); } // up to a footprint of 2 f; none while the pattern spans 3 pixels or more
-    if (uLGrid > 0.) { float p = uLGrid * uL0.x; b = max(b, smoothstep(.2, .3, l / p) * log2(max(1., .5 * p / l))); }
+    if (uLGrid > 0.) { float p = uLGrid * uL0.x; vec2 dx = dFdx(t), dy = dFdy(t); float m = max(l, min(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y)))); // m: a pixel's reach across the lines it resolves best. Looking low along the cells' diagonal the pixel is narrow (l small) and yet neither set of lines is resolved: they beat into a strip of dots
+      b = max(b, smoothstep(.2, .3, m / p) * log2(max(1., .5 * p / l))); }
     return b; }
   void lTap(vec2 t, out vec4 a, out vec4 b) {
     float lb = lBias(t); a = texture(tLA, t, lb); b = texture(tLB, t, lb);
