@@ -13,6 +13,7 @@ import './zones/gallery.js';
 import './zones/vault.js';
 import './zones/cathedral.js'; // the lift's bottom stop, B: registered before the hotel's L (build.js stops run bottom to top)
 import './zones/hotel.js';
+import './zones/desert.js'; // the lift's top stop, T: registered after the hotel's L
 import './zones/mall.js';
 import './zones/softplay.js';
 import './zones/cinema.js';

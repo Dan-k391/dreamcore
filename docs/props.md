@@ -62,6 +62,7 @@ Every function takes the zone `z` first; "(x, y, zc, ry, o)" below means `z, x, 
 | `bowlSconce` | (x, y, zc, ry, o: on, power, col, r) | alabaster half bowl on the wall, open at the top, its lamp hidden inside: a vertical line fixture washes the wall up and down |
 | `poolLight` | (x, y, zc, ry, o: on, power, col, emit, d) | underwater niche light with a fluted lens (col: its fixture's colour; emit: the lens's glow) |
 | `neonSign` | (x, y, zc, ry, o) | neon tube sign on standoffs with its transformer lead |
+| `lantern` | (x, y, zc, ry, o: on, power) | pierced brass hexagonal lantern (diamond lattice over a warm frosted chimney), tented roof and ring; power: a fixture |
 
 ### metalwork (`js/props/metalwork.js`)
 
@@ -93,6 +94,8 @@ The terrace court's blue sky door (`js/zones/terrace.js`) is one `door(..., { op
 | `palmPlanter` | (x, y, zc, ry, o) | terrazzo round planter with mulch and a palm |
 | `pottedPlant` | (x, y, zc, ry, o) | moulded pot with mulch and three palm canes |
 | `lounger` | (x, y, zc, ry, o) | poolside timber lounger with a raised slatted back |
+| `oliveUrn` | (x, y, zc, ry, o: height, leaves, urnColor) | rough-hewn stone urn with soil and a small olive: twisting twin stems, limbs and twigs, ~2600 narrow leaves (grey-green and silver, two materials) |
+| `daybed` | (x, y, zc, ry, o: throw) | low teak daybed with a thick cream mattress, raked back cushion and bolster; o.throw: a folded oatmeal throw |
 | `picnicTable` | (x, y, zc, ry, o) | boards on bearers with splayed legs, braces, bolted |
 | `fence` | (pts, o: span) | low timber post-and-rail fence with capped posts |
 
@@ -151,3 +154,4 @@ Zone `lG`, sky `lounge`, x 1400..1422, z 1400..1418: a carpeted conversation pit
 
 Zone `cP`, no sky (enclosed), x -2008.7..-1991.3, z 1996.1..2029: the cathedral pool, the lift's stop `B`. A hall 17 m wide and 32 m long whose columns, arches and vault are one smooth skin of sand plaster (`stucco`, triplanar): the hall's air is a smooth union of ellipsoids (seven nave bays under a long barrel, aisle bays and an aisle run each side, recesses, a dome over each inner bay, scoops over the side arches, the vestibule) and a pointed niche (a lens of two circles closing with depth), meshed once at load by surface nets on a 15 cm grid (about 129k triangles, 0.4-0.6 s), its solids rasterised from the same field. A pool 5 x 20 m (floor -1.42) with a rounded near end (a `flats` height function and corner solids), a dark polished plaster basin, a rounded travertine coping, travertine deck slabs; 16 `bowlSconce`s (alabaster half bowls) on the columns and in the aisles, eight `poolLight`s (turquoise lenses, four turquoise fixtures), concealed warm fixtures in two domes and behind the niche's bench; two `poolLadder`s, three `stoneBench`es, five `towelRoll`s. Photos: `#-2000,1999.2,3.14159,0.03` (the key view from the vestibule), `#-2000,2024.5,3.14159,0.12` (the niche).
 
+Zone `dA`, sky `desert`, x -8.6..8.6, z -2401.5..-2360.2: the sunset arcade. Eight pointed transverse arches (span 10 m, crown 11 m) on 1.6 m piers 5 m apart, a ribbed ashlar vault between, a tall pointed window in each bay, honey `limestone` at 2.5x scale; a 4 x 35 m pool (floor -1.4, steps across the near end) running to a weir at the far opening; `oliveUrn` x8 (odd bays), `daybed` x6 (even bays), `lantern` x4 on stone blocks; slots and deck uplights at every pier (16 line fixtures). The lift's stop T is in a pointed recess in the near wall (x 0, z -2401.5, facing +z). The dunes: one skyOnly mesh to 3.6 km, lit in `sky.js` `dunes()`.

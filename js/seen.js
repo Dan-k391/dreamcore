@@ -13,6 +13,7 @@ export default {
   hV: [],
   hG: [],
   hL: [],
+  dA: [],
   mL: ["bB","hT","pV","sP"],
   sP: ["hT","mL"],
   cN: ["bA","bC","hT","mL","pC","pG","pN","pV"],

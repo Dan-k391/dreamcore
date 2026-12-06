@@ -389,12 +389,13 @@ if (on('move')) { const f = run(base + '?dev', `(async () => { const P = Math.PI
 // The lift (js/zones/lift.js): called at the lobby, walked into, floor 2 chosen; while it travels the shut doors hold the body in the cabin;
 // it arrives at the cathedral pool's vestibule (B), out and back in, back to L and out into the lobby.
 if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (await import('/js/build.js')).lift, P = Math.PI, r = {}, wait = ph => { for (let i = 0; i < 900 && L.state().phase !== ph; i++) dev.step(1); };
-    const iL = 1, iP = 0; dev.reset(360.3, 301, -P / 2); dev.step(5); L.press(iL, false); dev.step(90); r.in = dev.go(360.3, 301, -P / 2, ['KeyW'], 1.4).zone;
+    const iL = 1, iP = 0, iT = 2; dev.reset(360.3, 301, -P / 2); dev.step(5); L.press(iL, false); dev.step(90); r.in = dev.go(360.3, 301, -P / 2, ['KeyW'], 1.4).zone;
     L.press(iP, true); wait('travel'); r.sealed = dev.go(420, 301.2, 0, ['KeyW'], 1.5); r.ride = L.state().phase;
     wait('idle'); dev.step(90); r.at = L.state().at; r.out = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back = dev.go(-2000, 1997.2, 0, ['KeyW'], 1.4).zone;
+    L.press(iT, true); wait('travel'); wait('idle'); dev.step(90); r.top = L.state().at; r.desert = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back2 = dev.go(0, -2400.6, 0, ['KeyW'], 1.4).zone;
     L.press(iL, true); wait('travel'); wait('idle'); dev.step(90); r.home = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; return r; })()`);
   const r = f.result || {};
-  check('the lift: call, ride to the cathedral pool (B) and back, in and out at each, sealed while it travels', r.in === 'lC' && r.sealed?.zone === 'lC' && r.sealed.z > 300.4 && r.ride === 'travel' && r.at === 'B' && r.out === 'cP' && r.back === 'lC' && r.home === 'hL' && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
+  check('the lift: call, ride to the cathedral pool (B), the sunset arcade (T) and back, in and out at each, sealed while it travels', r.in === 'lC' && r.sealed?.zone === 'lC' && r.sealed.z > 300.4 && r.ride === 'travel' && r.at === 'B' && r.out === 'cP' && r.back === 'lC' && r.top === 'T' && r.desert === 'dA' && r.back2 === 'lC' && r.home === 'hL' && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
 
 // eye never moving more than 4 cm in a frame (the climb itself is 3). Then, at the bottom, off it turned away, left and right, and back up.
 // Ladders once only worked from one side of a pool, and later held the body at the bottom for good.
