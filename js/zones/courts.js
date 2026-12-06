@@ -26,7 +26,7 @@ const rod = (a, b, r, s = 8) => { const d = new THREE.Vector3(...b).sub(V(...a))
 const rng = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(91);
 
 // ---------- materials ----------
-const Gs = M(z, 'courtAcrylic', { color: 0x22603a, macro: .05 }), Bl = M(z, 'courtAcrylic', { color: 0x1d4596, macro: .05 }), Wl = M(z, 'courtAcrylic', { color: 0xe6e2d6, roughness: .5 });
+const Gs = M(z, 'courtAcrylic', { color: 0x22603a, macro: .05 }), Bl = M(z, 'courtAcrylic', { color: 0x1d4596, macro: .05 });
 const Gv = M(z, 'galvanised'), Pn = M(z, 'paintedSteel', { color: 0x1d3529, roughness: .45, wear: .25, edgeCol: [.5, .52, .5], dirt: .3 }), Ch = M(z, 'chainLink'), Nt = M(z, 'netCord');
 const Hb = M(z, 'vinylFoam', { color: 0xeeece4, roughness: .5, dirt: .3, side: THREE.DoubleSide }), Cn = M(z, 'concreteWall', { dirt: .5 }), As = M(z, 'asphalt'), Gr = M(z, 'grassGround', { color: 0x7d8a62 });
 const Cw = M(z, 'plaster', { color: 0xe2d6bc, dirt: .6 }), Cf = M(z, 'concreteFloor', { color: 0xb8b2a6 }), Tw = M(z, 'benchWood', { color: 0x8a6a4a }), Dk = M(z, 'paintedSteel', { color: 0x2f3332, roughness: .5, wear: .3 });
@@ -34,7 +34,18 @@ const Rb = M(z, 'rubber', { color: 0x1a1918 }), St = M(z, 'brushedSteel'), Gl = 
 
 // ---------- the ground: green acrylic over the whole enclosure, blue playing areas, white lines ----------
 B(Gs, 0, -.3, 0, W, 0, D);
-const line = (x1, z1, x2, z2) => K(Wl, x1, -.004, z1, x2, .0045, z2); // paint 3 mm over the blue (lines never overlap: each stops at the one it meets)
+// Painted lines narrower than a pixel fade to the paint under them (on: the court's material): drawn white, a line a quarter of a pixel wide
+// was hit by some of the pixel's samples and missed by others along its length, and the display curve made each hit look half lit: dashes
+// from 15 m. Its colour goes to the ground's by its width in pixels across it (u: [x, z] across a straight line, or an arc's centre), full
+// from 1.5 px (its sides by their 8 mm, or they stood white along the blue's edge); the program is shared, the uniforms each material's own.
+const Wls = {}, lineMat = (u, w, on, arc = 0) => Wls[[u, w, on.uuid, arc]] ??= (m => { const lib = m.onBeforeCompile, k = on.color.clone().multiply(new THREE.Color(1 / m.color.r, 1 / m.color.g, 1 / m.color.b));
+  Object.assign(m.userData.libU, { uLn: { value: new THREE.Vector4(u[0], u[1], w, arc) }, uLnK: { value: new THREE.Vector3(k.r, k.g, k.b) } });
+  m.onBeforeCompile = function (s, r) { lib.call(this, s, r); s.fragmentShader = 'uniform vec4 uLn; uniform vec3 uLnK;\n' + s.fragmentShader.replace('#include <lights_physical_fragment>', `{ vec2 a = uLn.w > .5 ? normalize(vEW.xz - uLn.xy) : uLn.xy; vec3 px = dFdx(vEW), py = dFdy(vEW);
+      float f = vLN.y > .5 ? length(vec2(dot(px.xz, a), dot(py.xz, a))) / uLn.z : min(length(px), length(py)) / .008; // a side: its 8 mm height
+      diffuseColor.rgb *= mix(uLnK, vec3(1.), smoothstep(0., 1.5, 1. / max(f, 1e-6))); }
+    #include <lights_physical_fragment>`); };
+  m.customProgramCacheKey = () => 'courtLine'; return m; })(M(z, 'courtAcrylic', { color: 0xe6e2d6, roughness: .5, name: 'courtLine ' + [u, w, on.uuid, arc] })); // (its name: M keeps one material per options)
+const line = (x1, z1, x2, z2, on = Bl) => { const dx = Math.abs(x2 - x1), dz = Math.abs(z2 - z1); K(lineMat(dx < dz ? [1, 0] : [0, 1], Math.min(dx, dz), on), x1, -.004, z1, x2, .0045, z2); }; // paint 3 mm over the blue (lines never overlap: each stops at the one it meets)
 const NZ = 20, HL = 11.885, HD = 5.485, HS = 4.115, SV = 6.4; // net line; half length, half widths (doubles, singles), service line from the net
 for (const cx of [9.5, 26]) {
   K(Bl, cx - HD, -.01, NZ - HL, cx + HD, .0015, NZ + HL);
@@ -51,10 +62,10 @@ for (const cx of [9.5, 26]) {
 const BX = 45.5, BZ = 34.425;
 K(Bl, 38, -.01, 22, 53, .0015, 36); K(Gs, BX - 2.45, -.009, 30.2, BX + 2.45, .003, 35.95);
 line(38, 35.95, 53, 36); line(38, 22, 38.05, 35.95); line(52.95, 22, 53, 35.95); line(38.05, 22, 52.95, 22.05);
-line(BX - 2.45, 30.2, BX - 2.4, 35.95); line(BX + 2.4, 30.2, BX + 2.45, 35.95); line(BX - 2.4, 30.2, BX + 2.4, 30.25); // the key's outline and free-throw line
+line(BX - 2.45, 30.2, BX - 2.4, 35.95, Gs); line(BX + 2.4, 30.2, BX + 2.45, 35.95, Gs); line(BX - 2.4, 30.2, BX + 2.4, 30.25, Gs); // the key's outline and free-throw line
 for (const sx of [-1, 1]) line(BX + sx * 6.6 - .025, 33.01, BX + sx * 6.6 + .025, 35.95); // the three-point line's straight ends
-const arc = (cx, cz, r, t0, t1, y = .0045) => A(Wl, new THREE.RingGeometry(r - .05, r, 96, 1, t0, t1 - t0).rotateX(-PI / 2).translate(cx, y, cz)); // a painted arc, toward -z for t in (0, pi)
-const t3 = Math.acos(6.6 / 6.75); arc(BX, BZ, 6.75, t3, PI - t3); arc(BX, 30.2, 1.8, 0, PI, .006); arc(BX, 22.05, 1.8, PI, 2 * PI); arc(BX, BZ, 1.25, 0, PI);
+const arc = (cx, cz, r, t0, t1, y = .0045, on = Bl) => A(lineMat([X0 + cx, Z0 + cz], .05, on, 1), new THREE.RingGeometry(r - .05, r, 96, 1, t0, t1 - t0).rotateX(-PI / 2).translate(cx, y, cz)); // a painted arc, toward -z for t in (0, pi)
+const t3 = Math.acos(6.6 / 6.75); arc(BX, BZ, 6.75, t3, PI - t3); arc(BX, 30.2, 1.8, 0, PI, .006); arc(BX, 22.05, 1.8, PI, 2 * PI); arc(BX, BZ, 1.25, 0, PI, .0045, Gs);
 
 // ---------- outside: an asphalt margin, a hedge, grass to the tree line, a path north from the gate ----------
 for (const [x1, z1, x2, z2] of [[-5, -5, W + 5, 0], [-5, D, 16.4, D + 5], [19.1, D, W + 5, D + 5], [-5, 0, 0, D], [W, 0, W + 5, D]]) B(As, x1, -.3, z1, x2, 0, z2);
