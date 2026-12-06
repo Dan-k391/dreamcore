@@ -1,5 +1,5 @@
 // Settings: the panel shown while paused (index.html #p: volume, mute, music level, quality, resolution, fps, vsync, language), the fps readout (#f), and their saved choices.
-import { renderer } from './core.js';
+import { renderer, camera } from './core.js';
 import { sound } from './audio.js';
 import { setQuality } from './post.js';
 import { setLang } from './i18n.js';
@@ -102,6 +102,7 @@ o.addEventListener('click', () => document.activeElement?.blur?.()); // a panel 
 addEventListener('keydown', e => {
   if (e.repeat || isDev && !window.dev?.fps) return;
   if (e.code === 'KeyF') set({ fps: !s.fps });
+  if (e.code === 'KeyG' && !(pos.hidden = !pos.hidden)) copyPos(); // shown: copied at once (the mouse is captured, so no click can)
   if (e.code !== 'KeyP') return;
   if (o.style.display !== 'none') o.click();
   else if (document.pointerLockElement) document.exitPointerLock();
@@ -120,7 +121,14 @@ function tick(t) {
     if (!isDev && s.res === 0) dynTick(dt);
   }
   last = t;
+  if (!pos.hidden && t - posAt > 100) { posAt = t; pos.textContent = posText(); }
 }
+// The position readout (G shows or hides it; shown, or clicked while the cursor is free, it is copied): x,z,yaw,pitch as the address takes them
+// after # and as the photo tools' views do, with the field of view as a fifth number while zoomed. For reporting the exact view of a fault.
+const pos = $('g'), posText = () => [camera.position.x.toFixed(2), camera.position.z.toFixed(2), camera.rotation.y.toFixed(3), camera.rotation.x.toFixed(3), ...(camera.fov < 70 ? [Math.round(camera.fov)] : [])].join(',');
+let posAt = 0;
+const copyPos = () => { pos.textContent = posText(); navigator.clipboard?.writeText(pos.textContent).then(() => { pos.dataset.ok = 1; setTimeout(() => delete pos.dataset.ok, 1200); }, () => {}); }; // refused (no permission): the text is still there to select
+pos.onclick = e => { e.stopPropagation(); copyPos(); };
 function draw(fps) {
   fpsTxt.textContent = Math.round(fps) + ' fps'; f.dataset.fps = fps.toFixed(1);
   g.clearRect(0, 0, W, H);
