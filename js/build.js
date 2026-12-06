@@ -22,6 +22,9 @@ const turn = (k, cx, cz, hx, hz, ry) => { // (re)set solid k to a box of half-si
   k[0] = cx - ex; k[1] = cz - ez; k[2] = cx + ex; k[3] = cz + ez; k[6] = [cx, cz, c, s, hx, hz]; return k;
 };
 const turned = (cx, cz, hx, hz, ry, y1, y2) => { const k = turn([0, 0, 0, 0, y1, y2], cx, cz, hx, hz, ry); colliders.push(k); return k; }; // the solid of a turned box
+// The lift (js/zones/lift.js): its stops, each registered by the place it stops at with stop(id, place's first zone id = its name key, liftDoor()'s handle)
+// (docs/building.md, The lift); lift.step and lift.aim are filled in by the lift and called by player.js
+const stops = [], stop = (id, name, d) => stops.push({ id, name, d }), lift = {};
 const doors = []; // openable doors (props/metalwork.js door() with o.openable): { meshes, set(f), f, to, ... }, swung on E by player.js
 const loose = []; // loose balls, moved by physics.js: { mesh (a Mesh, or an InstancedMesh for many), r, pos [x, y, z per ball], region [x1, z1, x2, z2] they live in,
 // bounce, grip (rolling resistance, m/s²), and if they apply: float (density against water's), spin (it rolls visibly), solid (it stops the body),
@@ -41,12 +44,14 @@ const rings = []; // floating rings: bob on the water (see frame)
 const ends = [];
 function portal(a, b, w = 1, h = 2.24, da = null, db = null) { // da, db: the openable door() in the opening seen from each end (db: da's copy through the link, door(..., { copy: da }))
   const mk = ([x, y, z, ry]) => ({ p: V(x, y, z), ry, n: V(Math.sin(ry), 0, Math.cos(ry)), r: V(Math.cos(ry), 0, -Math.sin(ry)), w, h }), A = mk(a), B = mk(b); A.door = da; B.door = db;
-  for (const e of [A, B]) { const f = ends.find(f => f.p.distanceToSquared(e.p) < 1e-6); if (f) { e.back = true; e.twin = f; f.twin = e; } } // the other face of an opening that already has an end (a free-standing door linked both ways: one end a face, one leaf)
+  for (const e of [A, B]) { const at = ends.filter(f => f.p.distanceToSquared(e.p) < 1e-6), f = at.find(f => f.n.dot(e.n) < 0), same = at.filter(f => f.n.dot(e.n) > 0);
+    if (f) { e.back = true; e.twin = f; f.twin = e; } // the other face of an opening that already has an end (a free-standing door linked both ways: one end a face, one leaf)
+    if (same.length) { e.alt = same.length; e.shared = true; for (const g of same) g.shared = true; } } // the same face again (the lift's cabin door, one link a floor): only one of them may be live at a time
   for (const [e, f] of [[A, B], [B, A]]) { e.to = f; e.turn = f.ry - e.ry + Math.PI; e.c = Math.cos(e.turn); e.s = Math.sin(e.turn);
     e.M = new THREE.Matrix4().makeTranslation(f.p.x, f.p.y, f.p.z).multiply(new THREE.Matrix4().makeRotationY(e.turn)).multiply(new THREE.Matrix4().makeTranslation(-e.p.x, -e.p.y, -e.p.z)); }
   ends.push(A, B); return [A, B];
 }
-const keyOf = e => [e.p.x, e.p.y, e.p.z].map(c => +c.toFixed(2)).join() + (e.back ? 'b' : ''); // an end's row in seen.js's `through` (tools/pvs.mjs)
+const keyOf = e => [e.p.x, e.p.y, e.p.z].map(c => +c.toFixed(2)).join() + (e.back ? 'b' : '') + (e.alt ? '~' + e.alt : ''); // an end's row in seen.js's `through` (tools/pvs.mjs)
 const side = (e, x, z) => (x - e.p.x) * e.n.x + (z - e.p.z) * e.n.z, across = (e, x, z) => (x - e.p.x) * e.r.x + (z - e.p.z) * e.r.z; // metres in front of its plane; along it from its middle
 const carry = (e, x, z) => { const dx = x - e.p.x, dz = z - e.p.z; return [e.to.p.x + e.c * dx + e.s * dz, e.to.p.z - e.s * dx + e.c * dz]; }; // a point taken through e
 const via = (e, x, y, z, ry) => { const [X, Z] = carry(e, x, z); return [X, y + e.to.p.y - e.p.y, Z, ry + e.turn]; }; // a pose [x, y, z, ry] taken through e (a door's copy: door(...via(e, x, y, z, ry), { copy }))
@@ -310,4 +315,4 @@ function merge() { // once every place is built (level.js)
   mergedCbs.length = 0;
 }
 
-export { ENV, keyOf, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, lit, put, spot, solidAt, floorH, sea, merge, maskAt, zoneAt, onMerged, nearColliders, nearFlats, RoundedBoxGeometry, floorAt };
+export { ENV, keyOf, stops, stop, lift, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, lit, put, spot, solidAt, floorH, sea, merge, maskAt, zoneAt, onMerged, nearColliders, nearFlats, RoundedBoxGeometry, floorAt };

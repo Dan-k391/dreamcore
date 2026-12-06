@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { zones, scene } from '../core.js';
-import { M } from '../mat.js';
+import { M, P } from '../mat.js';
 import { ladders, add, put, solidAt, round, spot, turned, turn, box, doors, boxUV, onMerged, RoundedBoxGeometry } from '../build.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), V2 = (x, y) => new THREE.Vector2(x, y);
@@ -243,6 +243,66 @@ function door(z, x, y, zc, ry = 0, o = {}) {
 }
 // The older call (field, terrace): a frame tinted like `mat`, a leaf tinted like `leaf`, ajar by `open`.
 const doorway = (mat, leaf, x, y, z, ry, open = 1.9) => door(zoneOf(mat) || zoneOf(leaf), x, y, z, ry, { open, frame: hexOf(mat), color: hexOf(leaf) });
+
+// ===== Lift doorway =====
+// Engraved lettering (floor numbers, room numbers, row letters): one canvas atlas and one material a call, a cell per text. Returns (i, w, h) => the
+// i-th cell as a plane (w:h = 2:1) to add() with its own UVs, laid a hair proud of the plate it sits on.
+function lettering(z, texts) {
+  const n = texts.length, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 256; c.height = 128 * n;
+  g.fillStyle = '#fff'; g.font = '600 96px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  texts.forEach((t, i) => g.fillText(t, 128, 128 * i + 70, 236));
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+  const m = P(z, { map, alphaTest: .5, color: 0x1c140c, roughness: .55, metalness: .4 });
+  return (i, w, h) => { const q = new THREE.PlaneGeometry(w, h), uv = q.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / n); return [m, q]; };
+}
+// A lift's doorway in a 1930s hotel manner (the hotel's lift lobby): two brushed brass leaves with inlaid frames that slide apart into the wall,
+// a reveal lined in brass, a grooved aluminium sill, a brass architrave, a floor dial over it and a call plate beside it. Own frame: origin at
+// the middle of the sill on the back plane of the reveal (where a portal's end goes), the room on +z; the wall face is at z = o.depth (0.3).
+// The wall round the opening (1.1 x 2.25 clear) is the room's own: its jambs must be at least 0.6 m wide (0.25 at the face, the leaves slide on
+// behind it) so the leaves vanish into them. o.plate false: no call plate (a cabin's own doors). Returns the handle: set(f) slides the leaves
+// (0 shut, 1 open; their solids follow), needle(v) points the dial at the v-th of its labels (fractional while travelling), call(on) lights the
+// call button, labels(texts) writes the dial's numbers (once, before the level is merged), at the button's world point and the leaves' meshes.
+function liftDoor(z, x, y, zc, ry = 0, o = {}) {
+  const D = o.depth ?? .3, hw = .55, oh = 2.25, K = P(z, { color: 0x050403, roughness: 1 }), A = (m, g, own) => add(m, put(g, x, y, zc, ry), own);
+  const Br = M(z, 'brass', { roughness: .28, dirt: .5 }), Bp = M(z, 'brass', { color: 0x8c6a44, roughness: .36, dirt: .15, wear: 0 }), Al = M(z, 'anodised', { color: 0x8c8a84, roughness: .4 });
+  A(K, new THREE.PlaneGeometry(2 * hw, oh).translate(0, oh / 2, -.01)); // dark behind the plane: what shows between the shut leaves
+  for (const s of [-1, 1]) A(Br, new THREE.BoxGeometry(.003, oh - .0015, D).translate(s * (hw - .0015), (oh - .0015) / 2, D / 2)); // the reveal lined in brass
+  A(Br, new THREE.BoxGeometry(2 * hw - .004, .003, D).translate(0, oh - .0015, D / 2));
+  A(Al, new THREE.BoxGeometry(2 * hw + .1, .006, D + .05).translate(0, .001, D / 2 + .025)); // the sill
+  for (let i = 0; i < 3; i++) A(K, new THREE.PlaneGeometry(2 * hw - .02, .004).rotateX(-Math.PI / 2).translate(0, .0057, .03 + i * .012)); // its grooves (dark lines 1.5 mm over its face)
+  for (const s of [-1, 1]) A(Br, new RoundedBoxGeometry(.07, oh + .067, .02, 2, .004).translate(s * (hw + .03), (oh + .067) / 2 - .002, D + .006)); // the architrave
+  A(Br, new RoundedBoxGeometry(2 * hw + .13, .07, .024, 2, .005).translate(0, oh + .03, D + .008));
+  const dy = oh + .11; // the floor dial over the doors: a half disc of brass, its numbers on an arc, the needle on a boss
+  const dial = new THREE.Shape(); dial.moveTo(.2, 0); dial.absarc(0, 0, .2, 0, Math.PI, false); dial.lineTo(.2, 0);
+  A(Bp, new THREE.ExtrudeGeometry(dial, { depth: .008, bevelEnabled: true, bevelThickness: .002, bevelSize: .003, bevelSegments: 2, curveSegments: 48 }).translate(0, dy, D + .004));
+  A(Br, new THREE.LatheGeometry([[0, 0], [.016, 0], [.016, .004], [.01, .008], [0, .008]].map(([a, b]) => V2(a, b)), 24).rotateX(Math.PI / 2).translate(0, dy, D + .014));
+  const world = (px, py, pz) => { const [a, b] = spot(x, zc, ry, px, pz); return V3(a, y + py, b); };
+  const nd = new THREE.Mesh(new THREE.BoxGeometry(.11, .005, .002).translate(.055, 0, 0), K); nd.position.copy(world(0, dy, D + .017)); scene.add(nd); nd.castShadow = true;
+  let n = 1; const ang = v => Math.PI * (n > 1 ? 150 - 120 * v / (n - 1) : 90) / 180;
+  const H = { zone: z, x, y, zc, ry, depth: D, w: 2 * hw, h: oh, f: 0, meshes: [nd], k: [], at: null, call: () => {},
+    needle(v) { nd.rotation.set(0, ry, ang(v), 'YXZ'); },
+    labels(texts) { n = texts.length; const num = lettering(z, texts); texts.forEach((_, i) => { const t = ang(i), [m, q] = num(i, .07, .035); A(m, q.translate(.145 * Math.cos(t), dy + .145 * Math.sin(t), D + .0165), true); }); this.needle(0); } };
+  if (o.plate !== false) { const cx = -(hw + .165); // the call station beside the doors: a brass plate, two buttons in bezels, the lower a pilot always lit, the upper lit while the lift is called
+    A(Br, new RoundedBoxGeometry(.07, .17, .012, 2, .004).translate(cx, 1.1, D + .004));
+    const lit = M(null, 'opalPanel'), dim = M(z, 'opalPanel', { emit: null, color: 0xd0ccc0 }), btn = new THREE.CylinderGeometry(.0145, .0145, .006, 32).rotateX(Math.PI / 2);
+    for (const [by, on] of [[1.14, 0], [1.06, 1]]) { A(Br, new THREE.TorusGeometry(.0165, .003, 8, 32).translate(cx, by, D + .0105)); if (on) A(lit, btn.clone().translate(cx, by, D + .011), true); }
+    const cb = new THREE.Mesh(put(btn.clone().translate(cx, 1.14, D + .011), x, y, zc, ry), dim); scene.add(cb); H.meshes.push(cb);
+    H.call = on => { cb.material = on ? lit : dim; }; H.at = world(cx, 1.1, D + .02); }
+  // the two leaves, an inlaid brass frame and rail on each: meshes of their own, built where they stand shut and slid along the wall by set()
+  const lw = hw - .002, slide = [], dir = V3(Math.cos(ry), 0, -Math.sin(ry));
+  for (const s of [-1, 1]) { const lx = s * (hw / 2 + .001), parts = new Map(), p = (m, g) => { g = boxUV(put(g.index ? g.toNonIndexed() : g, x, y, zc, ry)); parts.has(m) ? parts.get(m).push(g) : parts.set(m, [g]); };
+    p(Bp, new RoundedBoxGeometry(lw, oh - .012, .03, 2, .004).translate(lx, oh / 2, .017));
+    const i1 = lx - lw / 2 + .06, i2 = lx + lw / 2 - .06, y1 = .12, y2 = oh - .12, fz = .032;
+    for (const ix of [i1, i2]) p(Br, new THREE.BoxGeometry(.012, y2 - y1, .004).translate(ix, (y1 + y2) / 2, fz));
+    for (const iy of [y1 + .006, 1.0, y2 - .006]) p(Br, new THREE.BoxGeometry(i2 - i1 - .012, .012, .004).translate((i1 + i2) / 2, iy, fz));
+    const ms = [...parts].map(([m, gs]) => { const q = new THREE.Mesh(merge(gs), m); q.castShadow = q.receiveShadow = true; scene.add(q); H.meshes.push(q); return q; });
+    const [cx, cz] = spot(x, zc, ry, lx, .017), k = turned(cx, cz, lw / 2, .016, ry, y + .01, y + oh);
+    H.k.push(k); slide.push(f => { const d = s * f * (hw + .012); for (const q of ms) q.position.copy(dir).multiplyScalar(d); turn(k, cx + dir.x * d, cz + dir.z * d, lw / 2, .016, ry); });
+  }
+  H.set = function (f) { this.f = f; for (const g of slide) g(f); };
+  H.needle(0);
+  return H;
+}
 
 // ===== Shopfront glazing =====
 // A shop's glass front: 50 x 125 mm anodised aluminium box sections (jambs, head, a sill rail, mullions at most 1.5 m apart and a
@@ -560,5 +620,8 @@ function yard(plot) { // the metalwork plot in the dev yard (js/zones/yard.js): 
   pipeRun(z, [[x + 13.8, 2.4, Z + .1], [x + 10.8, 2.4, Z + .1], [x + 10.8, .25, Z + .1]]);
   signPost(z, x + 4.8, 0, Z + 6.8);
   bin(z, x + 3.9, 0, Z + 6);
+  const Lq = M(z, 'lacquer', { color: 0x2a5e46, uv: [1, 1] }); // a lift doorway in a piece of lacquered wall, its leaves half open onto the dark behind
+  box(Lq, x + 10.9, 0, Z + 1.3, x + 11.65, 3, Z + 1.6); box(Lq, x + 12.75, 0, Z + 1.3, x + 13.5, 3, Z + 1.6); box(Lq, x + 11.65, 2.25, Z + 1.3, x + 12.75, 3, Z + 1.6);
+  const L = liftDoor(z, x + 12.2, 0, Z + 1.3); L.labels(['L', '2']); L.set(.5); L.needle(.5); L.call(true);
 }
-export { door, doorway, shopfront, poolLadder, ladder, railing, bollard, drain, shutter, vent, pipeRun, signPost, bin, yard, cost };
+export { door, doorway, liftDoor, lettering, shopfront, poolLadder, ladder, railing, bollard, drain, shutter, vent, pipeRun, signPost, bin, yard, cost };

@@ -27,6 +27,7 @@ import './zones/baths.js';
 import './zones/lido.js';
 import './zones/courts.js';
 import './zones/lounge.js';
+import './zones/lift.js'; // after every place with a lift stop (build.js stop())
 const q = new URLSearchParams(location.search); if (q.has('dev') && !q.has('bare')) { await import('./zones/showroom.js'); await import('./zones/yard.js'); } // the material showroom and the prop yard: test builds only
 
 if (q.get('scene') === 'prism') await import('./zones/prismroom.js');

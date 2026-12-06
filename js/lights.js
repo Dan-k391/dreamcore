@@ -94,7 +94,7 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
   // you at the baths' east 24 opposite, kept its porch lamp wanted, and the lamp it put out was still fading as east 24 opened)
   camera.getWorldDirection(_d);
   const pAhead = ahead || pos, allowShut = !pAhead.through;
-  const open = e => e.door && ((e.door.of || e.door).to || allowShut && _nearEnd(e, pAhead, 3) && (e.p.x - pAhead.x) * _d.x + (e.p.z - pAhead.z) * _d.z > 0);
+  const open = e => e.door && ((e.door.of || e.door).to || allowShut && !e.door.lift && _nearEnd(e, pAhead, 3) && (e.p.x - pAhead.x) * _d.x + (e.p.z - pAhead.z) * _d.z > 0);
   const gw = Object.create(null);
   if (wts) { for (const [z, v] of weights(pos.x, pos.z, zone, open)) gw[z.grp] = (gw[z.grp] || 0) + v; }
   else gw[zone.grp] = 1; // a fixture's group gives up its 8 m handicap as you near it
@@ -116,7 +116,7 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
           for (let ei = 0; ei < ends.length; ei++) {
             const e = ends[ei];
             if (f && e.p.distanceToSquared(f.p) < 1e-6) continue;
-            const r = live(e) || (e.door.of || e.door).to ? 30 : shut ? 3 : -1;
+            const r = live(e) || (e.door.of || e.door).to ? 30 : shut && !e.door.lift ? 3 : -1; // a lift's floor not at hand: no room behind it (js/zones/lift.js)
             if (r < 0 || !_nearEnd(e, q, r)) continue;
             const [x, z] = carry(e, q.x, q.z), v = _viaVec(x, q.y + e.to.p.y - e.p.y, z); _viaN++;
             _fr2F.push(e.to); _fr2Q.push(v); _viaF.push(e.to); _viaQ.push(v);

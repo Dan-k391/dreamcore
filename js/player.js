@@ -1,7 +1,7 @@
 // The player: controls, collision and the frame step.
 import * as THREE from 'three';
 import { renderer, camera, uTime, V, WY, zones, inR } from './core.js';
-import { emitters, ladders, doors, ends, side, across, carry, spin, live, behind, floorH as bedH, pools, clear, out, near, zoneAt as findZone, nearColliders, nearFlats } from './build.js';
+import { emitters, ladders, doors, lift, ends, side, across, carry, spin, live, behind, floorH as bedH, pools, clear, out, near, zoneAt as findZone, nearColliders, nearFlats } from './build.js';
 import { setSky, sun, nearSun } from './sky.js';
 import { ponds, sheets, ripple, resetWater } from './water.js';
 import { relight, zone0, lights, weights } from './lights.js';
@@ -64,7 +64,7 @@ const blocks = (c, feet) => c[5] > feet + STEP && c[4] < feet + 1.7;
 // the end the centre has just stepped behind: a sub-step's move is collided before its crossing is carried, so a solid standing right behind the
 // plane (the courts' clubhouse, the mall's fill behind the hotel wall) pushed the body back out of the doorway and it never crossed.
 const inOpening = (e, x, z, feet) => Math.abs(across(e, x, z)) < e.w / 2 + R && feet < e.p.y + e.h && feet + TALL > e.p.y;
-const straddle = (x, z, feet) => ends.find(e => side(e, x, z) > -1e-4 && side(e, x, z) < R && inOpening(e, x, z, feet)) || ends.find(e => side(e, x, z) <= -1e-4 && side(e, x, z) > -R && inOpening(e, x, z, feet));
+const straddle = (x, z, feet) => ends.find(e => side(e, x, z) > -1e-4 && side(e, x, z) < R && inOpening(e, x, z, feet) && (!e.shared || live(e))) || ends.find(e => side(e, x, z) <= -1e-4 && side(e, x, z) > -R && inOpening(e, x, z, feet) && (!e.shared || live(e))); // of ends sharing one plane (the lift's cabin door) only the live one, if any
 function overlaps(p, feet, r, push) { // every solid the body of radius r overlaps; push: move it out of each as found
   const g = straddle(p.x, p.z, feet); let hit = false;
   const nearA = nearColliders(p.x, p.z, r);
@@ -140,11 +140,12 @@ const mine = q => { const p = camera.position, d = r => { const c = r.k[0][6]; r
 const tip = document.body.appendChild(document.createElement('div')); let tipFor = null, tipAnim = null; // the door notice: shown for three seconds when an openable door comes within reach
 tip.className = 'tip'; // index.html
 function stepDoors(dt, press) {
-  const near = inReach(), d = press && near, q = d && (d.of || d), p = camera.position;
+  const near = inReach(), d = press && near, q = d && (d.of || d), p = camera.position, aim = !near && lift.aim?.(p, _f, REACH); // aim: a lift's call plate or floor button looked at (js/zones/lift.js)
+  if (press && aim) aim.use();
   if (q) { if (!q.u) q.set(0, (p.x - d.at[0]) * Math.sin(d.ry) + (p.z - d.at[1]) * Math.cos(d.ry) > 0 ? 1 : -1); // shut: it will swing away from you (on the leaf's +z side: to -z); a copy's space turns with it
     q.to = 1 - q.to; q.wait = q.to ? LATCH : 0; q.thud = false; if (q.to) { const r = mine(q), c = r.k[0][6]; sfx?.play(`door.${q.kind}.open`, c[0], r.y + 1.05, c[1]); } }
-  if (near !== tipFor) { tipFor = near; tipAnim?.cancel(); // under ?dev (the photo and test tools) only when a hook asks, as the fps readout
-    if (near && (!window.dev || dev.tips)) { tip.textContent = t((near.of || near).to ? 'close' : 'open'); tipAnim = tip.animate([{ opacity: 0 }, { opacity: .85, offset: .1 }, { opacity: .85, offset: .75 }, { opacity: 0 }], 3000); } }
+  if ((near || aim || null) !== tipFor) { tipFor = near || aim || null; tipAnim?.cancel(); // under ?dev (the photo and test tools) only when a hook asks, as the fps readout
+    if (tipFor && (!window.dev || dev.tips)) { tip.textContent = near ? t((near.of || near).to ? 'close' : 'open') : aim.tip(); tipAnim = tip.animate([{ opacity: 0 }, { opacity: .85, offset: .1 }, { opacity: .85, offset: .75 }, { opacity: 0 }], 3000); } }
   for (const q of doors) { if (q.of || q.u === q.to) continue;
     if (q.wait > 0) { q.wait -= dt; continue; }
     const u = Math.max(0, Math.min(1, q.u + (q.to ? dt : -dt) / SWING)), was = q.f; q.set(ease(u));
@@ -247,12 +248,12 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   if (!air) stride += Math.PI * sp * dt / (.55 + .25 * sp);
   // crouching brings the eye down 0.6 m, in a pool no nearer the water than a swimmer's (18 cm). shortcut: the body stays 1.75 m tall for solids, so nothing is ducked under; shrink it, and re-check the level's seal, when a place needs crawling
   duck += ((low ? Math.max(0, Math.min(.6, pools.some(q => inR(p.x, p.z, q[0], q[1], q[2], q[3])) ? feet + 1.62 - WY - .18 : .6)) : 0) - duck) * Math.min(1, dt * 10);
-  p.y = feet + 1.62 + eye.lift - duck + lag + dip - Math.cos(2 * stride) * .008 * Math.min(1.4, sp / 2.85);
+  p.y = feet + 1.62 + eye.lift + (lift.dy || 0) - duck + lag + dip - Math.cos(2 * stride) * .008 * Math.min(1.4, sp / 2.85);
   const f = Math.floor(stride / Math.PI); // one footfall per bob, one on landing, one on entering water
   Object.assign(bod, { feet, sp, step: f !== foot && !air && sp > .5, foot: f & 1, run: sp > 4.2, landed, hit, jumped, splash, fall: vy, deep, grip, fly, air }); // for the footsteps (sound.js)
   foot = f;
 
-  stepDoors(dt, k('KeyE') && !eWas); eWas = k('KeyE');
+  stepDoors(dt, k('KeyE') && !eWas); eWas = k('KeyE'); lift.step?.(dt, p, reshade, sfx);
   const here = zoneAt(p.x, p.z); // or weights() would measure from the wrong space
   if (here && here !== zone) { zone = here; enter(zone); sfx?.zone(zone); setSky(zone.sky || 'day', undefined, zone); }
   const wts = weights(p.x, p.z, zone);
@@ -312,6 +313,7 @@ const looseCost = { ms: 0 }; // what the loose things cost the last frame, in ms
 
 // ?dev only (dev.reset): everything a walk leaves behind put back to what a fresh load at (x, z) would start with, so one page can take many photos
 function resetAll(x, z, yaw, pitch) {
+  lift.reset?.(); // the lift back at the lobby, shut
   for (const c in keys) keys[c] = 0; eye.lift = 0; uTime.value = 0; camera.fov = 72; camera.updateProjectionMatrix();
   place(x, z, yaw, pitch); stride = foot = vy = drop = simT = hitP = fallP = coy = buf = spaceWas = 0; grip = splashP = false; vel.set(0, 0);
   zone = zoneAt(x, z) || zones.bA; enter(zone, true); // as lights.js picks zone0

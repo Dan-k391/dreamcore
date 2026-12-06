@@ -2,22 +2,12 @@
 import * as THREE from 'three';
 import { dry, zones, defZone } from '../core.js';
 import { P, M, sign, voidMat } from '../mat.js';
-import { add, block, box, solid, round, put, solidAt, portal, via, lit, flats, RoundedBoxGeometry } from '../build.js';
-import { door } from '../props/metalwork.js';
+import { add, block, box, solid, round, put, solidAt, portal, via, lit, flats, spot, stop, RoundedBoxGeometry } from '../build.js';
+import { door, liftDoor, lettering } from '../props/metalwork.js';
+export { lettering };
 import { sconce, opalPanel, volume } from '../props/lights.js';
 import { mallBench, pottedPlant } from '../props/garden.js';
 import { skirting } from '../props/structure.js';
-
-// Engraved lettering (room numbers, row letters): one canvas atlas and one material a zone, a cell per text. Returns (i, w, h) => the
-// i-th cell as a plane (w:h = 2:1) to add() with its own UVs, laid a hair proud of the plate it sits on.
-export function lettering(z, texts) {
-  const n = texts.length, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 256; c.height = 128 * n;
-  g.fillStyle = '#fff'; g.font = '600 96px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  texts.forEach((t, i) => g.fillText(t, 128, 128 * i + 70, 236));
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const m = P(z, { map, alphaTest: .5, color: 0x1c140c, roughness: .55, metalness: .4 });
-  return (i, w, h) => { const q = new THREE.PlaneGeometry(w, h), uv = q.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / n); return [m, q]; };
-}
 
 // A moulding run along z on a wall face at x = f, looking +x (k 1) or -x (k -1): `prof` is [out, up] in metres, z1..z2 its length.
 const moulding = (mat, prof, f, y, z1, z2, k) => {
@@ -241,7 +231,7 @@ defZone('hG', { music: 'hotel', ...dry, step: 'stone', grp: 'm', k: .8, exp: .34
 // The lift lobby: the hallway's west doors 38.4 and 31.2 open on the north and south doors of one small octagonal lobby, so crossing it
 // you come out of the other door facing back up the hallway, turned round without turning. Deep green lacquered panelling inlaid with brass, a terrazzo floor with a
 // brass compass, a travertine centre and a dark green border, a plaster cornice and a round opal laylight; on the east and west faces a pair of brass lift doors
-// that never open, a floor dial over each with its needle past the top floor, and a call station with one button lit.
+// (the east pair the working lift's, js/zones/lift.js; the west never opens), a floor dial over each with its needle past the top floor, and a call station with one button lit.
 const LC = [360, 301], RI = 1.93;
 defZone('hL', { music: 'hotel', ...dry, step: 'tile', grp: 'm', k: .9, exp: .34, fog: [.3, .2, .12, .004], bloom: .32, wet: .4, hum: .12, box: [LC[0] - 2.7, LC[1] - 2.7, LC[0] + 2.7, LC[1] + 2.7], probe: [LC[0], Y + 1.5, LC[1]], env: [[LC[0] - RI, Y, LC[1] - RI], [LC[0] + RI, Y + 3.3, LC[1] + RI]] });
 {
@@ -271,6 +261,7 @@ defZone('hL', { music: 'hotel', ...dry, step: 'tile', grp: 'm', k: .9, exp: .34,
     for (const s of [-1, 1]) wall(s * (hw + jw / 2), jw, 0, H, -T, 0);
     wall(0, 2 * hw + .02, oh, H, -T, 0); run(Sk, SKIRT, a, at(-.61), Y - .002, 1, 0, MT); run(Sk, SKIRT, at(.61), b, Y - .002, 0, 1, MT);
     if (kind !== 2) continue;
+    if (k === 2) { const [lx, lz] = spot(ox, oz, ry, 0, -D); stop('L', 'hL', liftDoor(z, lx, Y, lz, ry, { depth: D })); continue; } // the east lift works (js/zones/lift.js)
     wall(0, 2 * hw + .02, 0, oh + .01, -T, -D); // the lift's shaft wall behind its doors
     for (const s of [-1, 1]) A(Br, new THREE.BoxGeometry(.003, oh - .0015, D).translate(s * (hw - .0015), (oh - .0015) / 2, -D / 2)); // the reveal lined in brass
     A(Br, new THREE.BoxGeometry(2 * hw - .004, .003, D).translate(0, oh - .0015, -D / 2));
