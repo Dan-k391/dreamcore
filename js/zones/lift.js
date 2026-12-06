@@ -1,5 +1,5 @@
 // The lift: one cabin, 200 m down like every portal room, joined by a portal to the landing doorway of each stop (build.js stops: the
-// hotel's lift lobby is "L", js/zones/landing.js "2"). One portal pair a stop, all sharing the cabin's doorway plane; only the pair of the
+// moon pool is "P", js/zones/moonpool.js, the hotel's lift lobby "L"; bottom to top). One portal pair a stop, all sharing the cabin's doorway plane; only the pair of the
 // floor the cabin stands at is ever live (its doors' open fraction), none while it travels, so drawing, walking, sound, mood and the lamps'
 // reach all follow it through build.js live(). Walnut panelling inlaid with brass, a brass handrail round three walls, a dark terrazzo floor
 // with a travertine field, a coved ceiling with one warm opal laylight, a floor dial over the door and a button for each stop beside it.
@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { dry, zones, defZone, scene } from '../core.js';
 import { M, P, neon } from '../mat.js';
-import { add, box, flats, lit, portal, stops, lift, side, across, RoundedBoxGeometry } from '../build.js';
+import { add, box, flats, lit, fixture, portal, stops, lift, side, across, RoundedBoxGeometry } from '../build.js';
 import { liftDoor, lettering } from '../props/metalwork.js';
 import { t } from '../i18n.js';
 
@@ -55,6 +55,7 @@ const rings = [], targets = [];
   add(M(null, 'opalPanel'), new THREE.CircleGeometry(.286, 96).rotateX(Math.PI / 2).translate(CX, Y + H - .21, LZ), true);
   add(Pl, new THREE.CircleGeometry(.3, 64).rotateX(Math.PI / 2).translate(CX, Y + H - .2, LZ)); // the plaster above the bezel's lip
   lit(z, CX, Y + H - .26, LZ, 34, [CX, Y, LZ], 1.5, 5, 0xffcf98);
+  fixture(z, CX, Y + 2.2, Z1 + .35, .3); // a soft light on the floor dial over the door, which the cove shades from the laylight
   // the handrail: a brass tube round the back and side walls on turned brackets, its ends returned to the wall
   const R = .1, hy = Y + .92, o = .07, xl = CX - W + o, xr = CX + W - o, zb = ZB - o, ze = Z1 + .32, path = new THREE.CurvePath(), V3 = (a, b) => new THREE.Vector3(a, hy, b);
   const seg = (...p) => path.add(p.length === 2 ? new THREE.LineCurve3(...p) : new THREE.QuadraticBezierCurve3(...p));
@@ -81,7 +82,8 @@ car.labels(stops.map(q => q.id));
 
 // ---------- running it ----------
 const OPEN = 1.2, CALL = 3, RIDE = 5, WAIT = 5, ease = u => u * u * (3 - 2 * u);
-const S = { at: 0, to: 0, from: 0, phase: 'idle', t: 0, dur: 0, u: 0, want: 0, hold: 0, called: -1, chosen: -1, pos: 0, moved: false }; // phase: idle, leave (doors closing to go), travel, arrive
+const HOME = Math.max(0, stops.findIndex(s => s.id === 'L')); // it waits at the lobby
+const S = { at: HOME, to: HOME, from: HOME, phase: 'idle', t: 0, dur: 0, u: 0, want: 0, hold: 0, called: -1, chosen: -1, pos: HOME, moved: false }; // phase: idle, leave (doors closing to go), travel, arrive
 let hum = null, sfxNow = null;
 const play = (name, x, y, zz, o) => sfxNow?.play(name, x, y, zz, o);
 const doorsAt = i => { const d = stops[i].d; return [[d, d.x, d.y, d.zc], [car, CX, Y, Z0]]; };
@@ -98,7 +100,7 @@ lift.aim = (p, f, reach) => { let best = null, bc = 0; // the call plate or floo
     const c = (dx * f.x + dy * f.y + dz * f.z) / r; if (c > q.cone && c > bc) { bc = c; best = q; } }
   return best && (best.use ??= () => press(best.i, best.cab), best.tip ??= () => best.cab ? t('floor').replace('%', t(stops[best.i].name)) : t('call'), best);
 };
-lift.reset = () => { hum?.stop(); hum = null; Object.assign(S, { at: 0, to: 0, from: 0, phase: 'idle', t: 0, u: 0, want: 0, hold: 0, called: -1, chosen: -1, pos: 0, dirWas: -1 }); lift.dy = 0; for (const s of stops) s.d.set(0); car.set(0); };
+lift.reset = () => { hum?.stop(); hum = null; Object.assign(S, { at: HOME, to: HOME, from: HOME, phase: 'idle', t: 0, u: 0, want: 0, hold: 0, called: -1, chosen: -1, pos: HOME, dirWas: -1 }); lift.dy = 0; for (const s of stops) s.d.set(0); car.set(0); };
 lift.press = press; // for the tests: as E on stop i's call plate (cab false) or its button in the cabin
 lift.state = () => ({ at: stops[S.at].id, to: stops[S.to].id, phase: S.phase, open: +ease(S.u).toFixed(3) });
 lift.step = (dt, p, reshade, sfx) => {

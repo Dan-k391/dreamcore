@@ -46,7 +46,7 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0, uFa
   float cell(vec3 p) { vec3 i = floor(p), f = fract(p), s = step(.5, f) - 1.; float d = 1.; // the nearest of the 8 cells round the nearer corner (enough for this use, a third of 27)
     for (int z = 0; z < 2; z++) for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { vec3 o = s + vec3(x, y, z), r = o + vec3(h3(i + o), h3(i + o + 19.1), h3(i + o + 47.3)) - f; d = min(d, dot(r, r)); }
     return sqrt(d); }
-  const float B = 1.5, HM = 2.6;
+  const float HM = 2.6; float B = 1.5; // the layer's base, km (uY0 when set: the moon's low cumulus)
   float cover(vec3 p, out float hh) { // how much the heaps rise here: the coverage by height, smooth (no heap's outline in it)
     hh = (p.y - B) / HM; if (hh < 0. || hh > 1.) return 0.;
     float c = smoothstep(.34, .66, n3(vec3(p.xz * .1, 0.))) * (.55 + uCov) // cloudy country and wide clear gaps
@@ -61,7 +61,7 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0, uFa
     else d = clamp((d - .35) * 1.5, 0., 1.);
     return d; }
   float hg(float m, float g) { return (1. - g * g) / pow(1. + g * g - 2. * g * m, 1.5); }
-  void main() {
+  void main() { if (uY0 > 0.) B = uY0;
     vec2 uv = vec2(gl_FragCoord.x / ${CW}., gl_FragCoord.y / ${CH}.); float az = (uv.x - .5) * 6.2831853, el = max(uv.y * 1.5707963, .004);
     vec3 d = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
     float t0 = B / d.y, t1 = min((B + HM) / d.y, t0 + 24.), dt = (t1 - t0) / 160., T = 1., tw = 0., m = dot(d, uSun), P = .65 * hg(m, .6) + .35 * hg(m, -.15);
@@ -95,7 +95,7 @@ let cloudsWarm = false;
 function* bakeClouds(s) { // a strip of the march each step (its own draw: no one GPU job long enough to trip the driver's watchdog), then the 3x3: s.clouds
   const rt = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false });
   const raw = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false }); // the march, before the 3x3 that takes out its jitter
-  const draw = (o, to) => { const was = renderer.getRenderTarget(); cu.uSun.value.set(...s.dir).normalize(); cu.uGlow.value.set(...s.sky[2]); cu.uHor.value.set(...s.sky[1]); cu.uZen.value.set(...s.sky[0]); cu.uCov.value = s.sky[4][0];
+  const draw = (o, to) => { const was = renderer.getRenderTarget(); cu.uSun.value.set(...s.dir).normalize(); cu.uGlow.value.set(...(s.sky[5] || s.sky[2])); cu.uHor.value.set(...s.sky[1]); cu.uZen.value.set(...s.sky[0]); cu.uCov.value = s.sky[4][0]; cu.uY0.value = s.sky[4][4] || 0;
     ct.value = raw.texture; cq.visible = o === cq; cf.visible = o === cf; renderer.setRenderTarget(to); renderer.render(csc, oc); renderer.setRenderTarget(was); };
   for (let i = 0; i < CS; i++) { raw.scissorTest = true; raw.scissor.set(0, i * CH / CS, CW, CH / CS); draw(cq, raw); yield; }
   rt.texture.generateMipmaps = true; draw(cf, rt); raw.dispose(); s.clouds = rt.texture;
@@ -141,6 +141,7 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   courts: { dir: [-.86, -.2, -.5], light: 0, color: 0x8090c0, at: [1408, -1420], r: [36, 28], sky: [[.008, .04, .26], [.07, .1, .3], [2.4, .95, .3], .35, [0, .99955, .9998, 0]], show: [dome, ...skyOnly.courts] }, // the floodlit courts at blue hour: the sun just under the west horizon (no sunlight, its afterglow a band), deep blue overhead, the first stars
   lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, 1409.7], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
+  moon: { dir: [.7, .08, .71], light: .9, color: 0xb8c2ff, at: [-1993.5, 2005], r: [13, 13], sky: [[.018, .012, .075], [.15, .09, .22], [.16, .14, .17], .45, [.55, .99985, .9999, 16, .35], [.5, .26, .38]], show: [dome, ...skyOnly.moon] }, // a violet night: indigo zenith, a mauve horizon, cumulus lit pink by a full moon 4.6 degrees up, a few stars. The moon pool's (js/zones/moonpool.js): its round window looks at the moon; the map covers that room
 };
 // Optional enclosed reference room: its own native sun/shadow volume and sky.
 // No changes to the ordinary skies or their shadow coverage.

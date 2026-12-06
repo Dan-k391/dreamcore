@@ -387,14 +387,14 @@ if (on('move')) { const f = run(base + '?dev', `(async () => { const P = Math.PI
 // Every registered ladder (plain ?dev, so the yard's dry one too), from the water: forward facing it, forward at 0.9 rad off it, jump alone,
 // run; from the deck: walk off toward the water, and back down facing it. Each must arrive (on the deck, or standing in the water) with the
 // The lift (js/zones/lift.js): called at the lobby, walked into, floor 2 chosen; while it travels the shut doors hold the body in the cabin;
-// it arrives in the landing's zone, out and back in, back to L and out into the lobby.
+// it arrives at the moon pool's corridor (P), out and back in, back to L and out into the lobby.
 if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (await import('/js/build.js')).lift, P = Math.PI, r = {}, wait = ph => { for (let i = 0; i < 900 && L.state().phase !== ph; i++) dev.step(1); };
-    dev.reset(360.3, 301, -P / 2); dev.step(5); L.press(0, false); dev.step(90); r.in = dev.go(360.3, 301, -P / 2, ['KeyW'], 1.4).zone;
-    L.press(1, true); wait('travel'); r.sealed = dev.go(420, 301.2, 0, ['KeyW'], 1.5); r.ride = L.state().phase;
-    wait('idle'); dev.step(90); r.at = L.state().at; r.out = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back = dev.go(479.2, 301, -P / 2, ['KeyW'], 1.4).zone;
-    L.press(0, true); wait('travel'); wait('idle'); dev.step(90); r.home = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; return r; })()`);
+    const iL = 1, iP = 0; dev.reset(360.3, 301, -P / 2); dev.step(5); L.press(iL, false); dev.step(90); r.in = dev.go(360.3, 301, -P / 2, ['KeyW'], 1.4).zone;
+    L.press(iP, true); wait('travel'); r.sealed = dev.go(420, 301.2, 0, ['KeyW'], 1.5); r.ride = L.state().phase;
+    wait('idle'); dev.step(90); r.at = L.state().at; r.out = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back = dev.go(-2008.2, 2001.5, P / 2, ['KeyW'], 1.4).zone;
+    L.press(iL, true); wait('travel'); wait('idle'); dev.step(90); r.home = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; return r; })()`);
   const r = f.result || {};
-  check('the lift: call, ride to floor 2 and back, in and out at each, sealed while it travels', r.in === 'lC' && r.sealed?.zone === 'lC' && r.sealed.z > 300.4 && r.ride === 'travel' && r.at === '2' && r.out === 'l2' && r.back === 'lC' && r.home === 'hL' && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
+  check('the lift: call, ride to the moon pool (P) and back, in and out at each, sealed while it travels', r.in === 'lC' && r.sealed?.zone === 'lC' && r.sealed.z > 300.4 && r.ride === 'travel' && r.at === 'P' && r.out === 'mQ' && r.back === 'lC' && r.home === 'hL' && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
 
 // eye never moving more than 4 cm in a frame (the climb itself is 3). Then, at the bottom, off it turned away, left and right, and back up.
 // Ladders once only worked from one side of a pool, and later held the body at the bottom for good.

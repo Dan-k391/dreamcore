@@ -294,7 +294,7 @@ const lampOn = M(null, 'troffer'), lampOff = libMat('trofferOff', { roughness: .
 // Tile shader extras: caustics under water, rippling reflected light on walls above it, a coloured tile band below a
 // given height (box-projected reflections come with the library shader underneath).
 function tileFX(m, z) {
-  const u = z.tileU = { uTime, uBaking: bakingU, uBand: { value: z.band }, uBandCol: { value: new THREE.Color(...z.bandCol) }, uShimmer: { value: z.shimmer },
+  const u = z.tileU ||= { uTime, uBaking: bakingU, uBand: { value: z.band }, uBandCol: { value: new THREE.Color(...z.bandCol) }, uShimmer: { value: z.shimmer },
               uLight: { value: null }, uPond: { value: new THREE.Vector4(0, 0, 1, 1) }, // this zone's pool's light picture, filled in when the pool is made
               uCaus: { value: z.caus || .45 }, uCausDir: { value: z.caus >= .9 ? sunDir : V(0, 1, 0) } }; // caustic strength: full only where the sun reaches
   const lib = m.onBeforeCompile; // a library material underneath: its shader first

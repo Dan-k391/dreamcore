@@ -11,6 +11,7 @@ import './zones/arcade.js';
 import './zones/nighthall.js';
 import './zones/gallery.js';
 import './zones/vault.js';
+import './zones/moonpool.js'; // the lift's bottom stop, P: registered before the hotel's L (build.js stops run bottom to top)
 import './zones/hotel.js';
 import './zones/mall.js';
 import './zones/softplay.js';
@@ -27,7 +28,6 @@ import './zones/baths.js';
 import './zones/lido.js';
 import './zones/courts.js';
 import './zones/lounge.js';
-import './zones/landing.js';
 import './zones/lift.js'; // after every place with a lift stop (build.js stop())
 const q = new URLSearchParams(location.search); if (q.has('dev') && !q.has('bare')) { await import('./zones/showroom.js'); await import('./zones/yard.js'); } // the material showroom and the prop yard: test builds only
 

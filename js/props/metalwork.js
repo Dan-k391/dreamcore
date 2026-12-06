@@ -252,7 +252,7 @@ function lettering(z, texts) {
   g.fillStyle = '#fff'; g.font = '600 96px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   texts.forEach((t, i) => g.fillText(t, 128, 128 * i + 70, 236));
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const m = P(z, { map, alphaTest: .5, color: 0x1c140c, roughness: .55, metalness: .4 });
+  const m = P(z, { map, alphaTest: .5, color: 0xeee6d4, roughness: .35, metalness: 0 }); // filled with pale enamel: dark lettering on brass could not be read
   return (i, w, h) => { const q = new THREE.PlaneGeometry(w, h), uv = q.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - (i + 1 - uv.getY(k)) / n); return [m, q]; };
 }
 // A lift's doorway in a 1930s hotel manner (the hotel's lift lobby): two brushed brass leaves with inlaid frames that slide apart into the wall,
@@ -622,6 +622,6 @@ function yard(plot) { // the metalwork plot in the dev yard (js/zones/yard.js): 
   bin(z, x + 3.9, 0, Z + 6);
   const Lq = M(z, 'lacquer', { color: 0x2a5e46, uv: [1, 1] }); // a lift doorway in a piece of lacquered wall, its leaves half open onto the dark behind
   box(Lq, x + 10.9, 0, Z + 1.3, x + 11.65, 3, Z + 1.6); box(Lq, x + 12.75, 0, Z + 1.3, x + 13.5, 3, Z + 1.6); box(Lq, x + 11.65, 2.25, Z + 1.3, x + 12.75, 3, Z + 1.6);
-  const L = liftDoor(z, x + 12.2, 0, Z + 1.3); L.labels(['L', '2']); L.set(.5); L.needle(.5); L.call(true);
+  const L = liftDoor(z, x + 12.2, 0, Z + 1.3); L.labels(['P', 'L']); L.set(.5); L.needle(.5); L.call(true);
 }
 export { door, doorway, liftDoor, lettering, shopfront, poolLadder, ladder, railing, bollard, drain, shutter, vent, pipeRun, signPost, bin, yard, cost };
