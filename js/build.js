@@ -30,7 +30,7 @@ const loose = []; // loose balls, moved by physics.js: { mesh (a Mesh, or an Ins
 // bounce, grip (rolling resistance, m/s²), and if they apply: float (density against water's), spin (it rolls visibly), solid (it stops the body),
 // slope (follows a sloping floor), pour (settle this many steps at load), seen (zone ids it is drawn from), cap (top speed, m/s; 7 if not given) }
 const flats = []; // [x1, z1, x2, z2, (x, z) => height]: floors that are not at 0, pools included (each pool place registers its own). A later one overrides an earlier one
-const seeThrough = [], skyOnly = { hill: [], dusk: [], night: [], lido: [], courts: [], lounge: [], moon: [] }; // things the AO pass must skip; things only one sky has
+const seeThrough = [], skyOnly = { hill: [], dusk: [], night: [], lido: [], courts: [], lounge: [] }; // things the AO pass must skip; things only one sky has
 const pools = []; // each pool, registered by its place, made into water by water.js: x1, z1, x2, z2, floor height, zone, zones it is drawn from, scattered light
 const onSun = []; // f(sun): run once the sun exists, for things built before it that use its shadow map
 const spots = []; // [sky, x1, z1, x2, z2, at, r]: while the eye is in the rectangle, sky's sun shadow map covers at/r (as skies in sky.js) instead of the sky's own ground
@@ -133,7 +133,7 @@ function slab(mat, axis, at, depth, a1, a2, y1, y2, cuts, through = false) { // 
 }
 const room = (z, x1, z1, x2, z2, h) => { box(z.carpet, x1, -.2, z1, x2, 0, z2); box(z.ceil, x1, h, z1, x2, h + .2, z2); };
 const wall = (z, x1, z1, x2, z2, h = H) => { box(z.paper, x1, 0, z1, x2, h, z2); box(z.trim, x1 - .012, 0, z1 - .012, x2 + .012, .1, z2 + .012); };
-const fixture = (z, x, y, zc, power, seg) => { (z.fix ||= []).push(V(x, y, zc)); z.fix.at(-1).w = power; z.fix.at(-1).seg = seg; console.assert(z.fix.length <= NL, 'over ' + NL + ' fixtures in ' + z.id); }; // a light every material of this zone computes, shadowed by a map baked at load (lights.js), up to 24 a zone; seg [dx, dy, dz]: a line of light from p - seg to p + seg (a cove's strip), its power spread evenly along it
+const fixture = (z, x, y, zc, power, seg, col) => { (z.fix ||= []).push(V(x, y, zc)); z.fix.at(-1).w = power; z.fix.at(-1).seg = seg; z.fix.at(-1).col = col; console.assert(z.fix.length <= NL, 'over ' + NL + ' fixtures in ' + z.id); }; // a light every material of this zone computes, shadowed by a map baked at load (lights.js), up to 24 a zone; seg [dx, dy, dz]: a line of light from p - seg to p + seg (a cove's strip), its power spread evenly along it; col: its colour over the zone's lamp colour (default white: the lamps' warm 0xffedc0)
 const lit = (z, x, y, zc, power, to = [x, 0, zc], angle = 1.35, dist = 12, color = 0xffdfb0) => emitters.push({ zone: z, p: V(x, y, zc), t: V(...to), power, angle, dist, color });
 // Kit objects (js/props/, docs/props.md) are built about their own origin, feet at y 0, front toward +z, and set in the world by put():
 // turned by ry about the vertical, then moved to x, y, z. spot() is where a point of the object's own plan lands; solidAt() the solid

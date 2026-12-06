@@ -9,28 +9,27 @@ import { bakingU } from './mat.js';
 
 import './level.js';
 // outside: sky, low sun through the pool hall's west windows, calm sea to the horizon
-const sky = new Sky(); const _mo = V(0, 1, 0); sky.scale.setScalar(10000); scene.add(sky);
+const sky = new Sky(); sky.scale.setScalar(10000); scene.add(sky);
 // The far-off places get a plainer sky that can be set exactly: a gradient from horizon to zenith, a glow and disc where the sun or moon is, stars,
 // and (uCl.x > 0) cumulus from a panorama baked once at load (bakeClouds, below), turned slowly about the vertical so they drift.
 // One function, SKY, so still far water (mirror(), below) shows the same sky mirrored.
-const domeU = { uZen: { value: V(0, 0, 0) }, uHor: { value: V(0, 0, 0) }, uGlow: { value: V(0, 0, 0) }, uSun: { value: sunDir }, uStars: { value: 0 }, uCl: { value: new THREE.Vector4(0, .99955, .9998, 9) }, tCl: { value: null }, uTime, uMoon: { value: V(0, 1, 0) }, uHaze: { value: new THREE.Vector4() } };
-const SKY = `uniform vec3 uZen, uHor, uGlow, uSun, uMoon; uniform float uStars, uTime; uniform vec4 uCl, uHaze; uniform sampler2D tCl; // uMoon: where the disc and its glow are drawn (the sun's direction but in a sky with a moonAt) // uCl: clouds on, sun disc edge (cos in, out), disc strength
+const domeU = { uZen: { value: V(0, 0, 0) }, uHor: { value: V(0, 0, 0) }, uGlow: { value: V(0, 0, 0) }, uSun: { value: sunDir }, uStars: { value: 0 }, uCl: { value: new THREE.Vector4(0, .99955, .9998, 9) }, tCl: { value: null }, uTime };
+const SKY = `uniform vec3 uZen, uHor, uGlow, uSun; uniform float uStars, uTime; uniform vec4 uCl; uniform sampler2D tCl; // uCl: clouds on, sun disc edge (cos in, out), disc strength
   float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  vec3 skyCol(vec3 d) { float y0 = d.y; if (uCl.x > 0.) d.y = abs(d.y); // a cloudy sky is over still far water (the lido): under the horizon the dome shows it mirrored, so the
+  vec3 skyCol(vec3 d) { if (uCl.x > 0.) d.y = abs(d.y); // a cloudy sky is over still far water (the lido): under the horizon the dome shows it mirrored, so the
     // sliver between the water's far edge and the horizon matches the water (it took the panorama's clamped bottom row: a dark broken line)
-    float s = max(dot(uHaze.w > 0. ? vec3(d.x, y0, d.z) : d, uMoon), 0.); // a hazed sky's moon is not mirrored under its horizon
+    float s = max(dot(d, uSun), 0.);
     vec3 c = mix(uHor, uZen, pow(max(d.y, 0.), .5));
     float disc = smoothstep(uCl.y, uCl.z, s);
     if (uCl.x > 0.) { // the baked clouds: azimuth across, elevation up; a degree every 4 minutes about the vertical. The gradients are taken
-      // with the azimuth's wrap removed, so the mip chosen at the seam is the one chosen beside it (no line down the sky); under a hazed sky's horizon,
-      // cloud from 3x as high (nearer, rounder): a sea of cloud, not the sky mirrored
-      vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + .5 + uTime * 1.157e-5, asin(clamp(d.y, 0., 1.)) / 1.5707963 * (uHaze.w > 0. && y0 < 0. ? 3. : 1.)), gx = dFdx(uv), gy = dFdy(uv);
+      // with the azimuth's wrap removed, so the mip chosen at the seam is the one chosen beside it (no line down the sky)
+      vec2 uv = vec2(atan(d.x, -d.z) / 6.2831853 + .5 + uTime * 1.157e-5, asin(clamp(d.y, 0., 1.)) / 1.5707963), gx = dFdx(uv), gy = dFdy(uv);
       gx.x -= floor(gx.x + .5); gy.x -= floor(gy.x + .5); float ce = sqrt(max(1. - d.y * d.y, 0.)); gx.x *= ce; gy.x *= ce; // a texel across is cos(elevation) as wide: near the zenith the azimuth's gradient alone would pick a blurred mip
-      vec4 cl = textureGrad(tCl, uv, gx, gy) * (1. - uHaze.w * smoothstep(.985, .998, s)); c = c * (1. - cl.a) + cl.rgb; disc *= 1. - cl.a; } // uHaze.w: a clear patch round a moonAt's disc
+      vec4 cl = textureGrad(tCl, uv, gx, gy); c = c * (1. - cl.a) + cl.rgb; disc *= 1. - cl.a; }
     c += uGlow * (.22 * pow(s, 5.) + .5 * pow(s, 60.) + uCl.w * disc + (uCl.x > 0. ? 2. * pow(s, 900.) : 0.)); // a cloudy sky's sun: a tighter glare round a smaller disc
     vec2 g = d.xz / (abs(d.y) + .35) * 70., f = fract(g) - .5; float k = h(floor(g));
     c += uStars * step(.93, k) * smoothstep(.09, 0., length(f + (vec2(h(floor(g) + 3.), h(floor(g) + 5.)) - .5) * .7)) * (k - .9) * 30. * smoothstep(0., .15, d.y);
-    return mix(c, uHaze.rgb, (uHaze.w > 0. ? 1. : 0.) * exp(-abs(y0) * 12.)); } // uHaze: a soft glow along the horizon, where the cloud and its mirror meet`;
+    return c; }`;
 // The clouds of a sky with a cloud entry, baked once into a CW x CH half-float panorama (azimuth across, elevation 0..90 deg up; premultiplied
 // colour and cover) by a volumetric march: a layer from 1.5 km with heaps up to 3 km tall over it, their height from a coverage field of three
 // sizes (big heaps, more middling ones, small ones far off, wide clear gaps), rounded tops eaten by layered noise and a cellular term (cauliflower
@@ -38,7 +37,7 @@ const SKY = `uniform vec3 uZen, uHor, uGlow, uSun, uMoon; uniform float uStars, 
 // and sky light by height, then hazed by distance. No heap stands on the sun's line, so the disc stays clear. Drawn in strips (each a short GPU job).
 // 4096 x 1024 RGBA half float with mips: 43 MB.
 const CW = 4096, CH = 1024;
-const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0, uFar, uClr, uFill;
+const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0, uFar;
   float h3(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
     return mix(mix(mix(h3(i), h3(i + vec3(1., 0., 0.)), f.x), mix(h3(i + vec3(0., 1., 0.)), h3(i + vec3(1., 1., 0.)), f.x), f.y),
@@ -47,12 +46,11 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0, uFa
   float cell(vec3 p) { vec3 i = floor(p), f = fract(p), s = step(.5, f) - 1.; float d = 1.; // the nearest of the 8 cells round the nearer corner (enough for this use, a third of 27)
     for (int z = 0; z < 2; z++) for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { vec3 o = s + vec3(x, y, z), r = o + vec3(h3(i + o), h3(i + o + 19.1), h3(i + o + 47.3)) - f; d = min(d, dot(r, r)); }
     return sqrt(d); }
-  const float HM = 2.6; float B = 1.5; // the layer's base, km (uY0 when set: the moon's low cumulus)
+  const float B = 1.5, HM = 2.6;
   float cover(vec3 p, out float hh) { // how much the heaps rise here: the coverage by height, smooth (no heap's outline in it)
     hh = (p.y - B) / HM; if (hh < 0. || hh > 1.) return 0.;
-    float c = mix(smoothstep(.34, .66, n3(vec3(p.xz * .1, 0.))), 1., uFill) * (.55 + uCov) // uFill: cloudy country everywhere (the field is clear right round the origin)
-            // cloudy country and wide clear gaps
-            - uClr * smoothstep(.36 * p.y, .14 * p.y, length(p.xz - uSun.xz / uSun.y * p.y)); // nothing on the sun's line
+    float c = smoothstep(.34, .66, n3(vec3(p.xz * .1, 0.))) * (.55 + uCov) // cloudy country and wide clear gaps
+            - .5 * smoothstep(.36 * p.y, .14 * p.y, length(p.xz - uSun.xz / uSun.y * p.y)); // nothing on the sun's line
     return max(c, 0.) * smoothstep(0., .06, hh) * smoothstep(1., .45, hh); }
   float dens(vec3 p, bool fine, out float hh) { // a cumulus field: where the base shape (cells and noise, heaps of every size) clears a threshold that the
     // coverage lowers and height raises, so only the dense cores reach high (rounded tops) and every heap starts at one height (a flat base)
@@ -63,7 +61,7 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0, uFa
     else d = clamp((d - .35) * 1.5, 0., 1.);
     return d; }
   float hg(float m, float g) { return (1. - g * g) / pow(1. + g * g - 2. * g * m, 1.5); }
-  void main() { if (uY0 > 0.) B = uY0;
+  void main() {
     vec2 uv = vec2(gl_FragCoord.x / ${CW}., gl_FragCoord.y / ${CH}.); float az = (uv.x - .5) * 6.2831853, el = max(uv.y * 1.5707963, .004);
     vec3 d = vec3(sin(az) * cos(el), sin(el), -cos(az) * cos(el));
     float t0 = B / d.y, t1 = min((B + HM) / d.y, t0 + 24.), dt = (t1 - t0) / 160., T = 1., tw = 0., m = dot(d, uSun), P = .65 * hg(m, .6) + .35 * hg(m, -.15);
@@ -82,7 +80,7 @@ const BAKE = `uniform vec3 uSun, uGlow, uHor, uZen; uniform float uCov, uY0, uFa
     gl_FragColor = vec4(col, A); }`;
 // The march's start is jittered per texel by interleaved gradient noise, whose every 3x3 block holds the whole spread of offsets: the
 // mean of each 3x3 (cf) is the smooth integral. Left in, the panorama's texels magnified by the zoom showed the jitter as a woven grid.
-const cu = { uSun: { value: V() }, uGlow: { value: V() }, uHor: { value: V() }, uZen: { value: V() }, uCov: { value: 0 }, uY0: { value: 0 }, uFar: { value: .17 }, uClr: { value: .5 }, uFill: { value: 0 } }, ct = { value: null };
+const cu = { uSun: { value: V() }, uGlow: { value: V() }, uHor: { value: V() }, uZen: { value: V() }, uCov: { value: 0 }, uY0: { value: 0 }, uFar: { value: .17 } }, ct = { value: null };
 const cq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: cu, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: BAKE, depthTest: false, depthWrite: false }));
 const cf = new THREE.Mesh(cq.geometry, new THREE.ShaderMaterial({ uniforms: { t: ct }, vertexShader: cq.material.vertexShader, depthTest: false, depthWrite: false,
   fragmentShader: `uniform sampler2D t; void main() { ivec2 p = ivec2(gl_FragCoord.xy); vec4 s = vec4(0.);
@@ -97,7 +95,7 @@ let cloudsWarm = false;
 function* bakeClouds(s) { // a strip of the march each step (its own draw: no one GPU job long enough to trip the driver's watchdog), then the 3x3: s.clouds
   const rt = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false });
   const raw = new THREE.WebGLRenderTarget(CW, CH, { type: THREE.HalfFloatType, depthBuffer: false }); // the march, before the 3x3 that takes out its jitter
-  const draw = (o, to) => { const was = renderer.getRenderTarget(); cu.uSun.value.set(...s.dir).normalize(); cu.uGlow.value.set(...(s.sky[5] || s.sky[2])); cu.uHor.value.set(...s.sky[1]); cu.uZen.value.set(...s.sky[0]); cu.uCov.value = s.sky[4][0]; cu.uY0.value = s.sky[4][4] || 0; cu.uClr.value = s.sky[4][5] ?? .5; cu.uFill.value = s.sky[4][6] || 0;
+  const draw = (o, to) => { const was = renderer.getRenderTarget(); cu.uSun.value.set(...s.dir).normalize(); cu.uGlow.value.set(...s.sky[2]); cu.uHor.value.set(...s.sky[1]); cu.uZen.value.set(...s.sky[0]); cu.uCov.value = s.sky[4][0];
     ct.value = raw.texture; cq.visible = o === cq; cf.visible = o === cf; renderer.setRenderTarget(to); renderer.render(csc, oc); renderer.setRenderTarget(was); };
   for (let i = 0; i < CS; i++) { raw.scissorTest = true; raw.scissor.set(0, i * CH / CS, CW, CH / CS); draw(cq, raw); yield; }
   rt.texture.generateMipmaps = true; draw(cf, rt); raw.dispose(); s.clouds = rt.texture;
@@ -115,8 +113,7 @@ const mirror = deep => new THREE.ShaderMaterial({ uniforms: { ...domeU, uDeep: {
       gl_FragColor = vec4(mix(uDeep, skyCol(reflect(v, vec3(0., 1., 0.))), F), 1.); }` });
 for (const o of Object.values(skyOnly).flat()) if (o.userData.mirror) { o.material = mirror(o.userData.mirror); seeThrough.push(o); } // out of the AO pass: its far edge, 3 km off against the sky's empty depth, took occlusion there (a dark broken line along the horizon)
 dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
-dome.onBeforeRender = (r, sc, c) => { dome.position.setFromMatrixPosition(c.matrixWorld); dome.updateMatrixWorld(); const a = skies[cur]?.moonAt; // a moonAt: the disc drawn toward that point (behind a window), so it is in the window from wherever it is seen
-  domeU.uMoon.value.copy(a ? _mo.set(...a).sub(dome.position).normalize() : sunDir); }; // always centred on whoever is looking
+dome.onBeforeRender = (r, sc, c) => { dome.position.setFromMatrixPosition(c.matrixWorld); dome.updateMatrixWorld(); }; // always centred on whoever is looking
 Object.assign(sky.material.uniforms.sunPosition.value, V(-1, .5, -.32).normalize()); sky.material.uniforms.turbidity.value = 2; sky.material.uniforms.rayleigh.value = 3.5;
 sky.material.uniforms.mieCoefficient.value = .004; sky.material.uniforms.mieDirectionalG.value = .85;
 const onSunRestore = rt => {
@@ -144,7 +141,6 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   courts: { dir: [-.86, -.2, -.5], light: 0, color: 0x8090c0, at: [1408, -1420], r: [36, 28], sky: [[.008, .04, .26], [.07, .1, .3], [2.4, .95, .3], .35, [0, .99955, .9998, 0]], show: [dome, ...skyOnly.courts] }, // the floodlit courts at blue hour: the sun just under the west horizon (no sunlight, its afterglow a band), deep blue overhead, the first stars
   lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, 1409.7], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
-  moon: { dir: [.06, .45, 1], light: 4, color: 0xa898ff, at: [-1993.5, 2005], r: [13, 13], sky: [[.1, .06, .34], [.8, .5, 1.05], [.42, .4, .52], .5, [.55, .99985, .9999, 26, .03, 0, .35], [1.1, .5, .75]], haze: [.9, .58, .9, 1], moonAt: [-1991.5, 2.9, 2010.1], show: [dome, ...skyOnly.moon] }, // a violet night: violet zenith, a lavender horizon where the cumulus and its mirror melt into haze, cumulus lit pink by a full moon due north out of the moon pool's round window (js/zones/moonpool.js), which lights the room through it; the disc is drawn toward moonAt, just behind that window, so it is in the window from every side. The map covers that room
 };
 // Optional enclosed reference room: its own native sun/shadow volume and sky.
 // No changes to the ordinary skies or their shadow coverage.
@@ -172,7 +168,7 @@ const spotOf = (k, p) => p && spots.find(q => q[0] === k && inR(p.x, p.z, q[1], 
 function aim(k, o = null) { // the sun, its shadow camera and the dome as sky k has them (o: a spot of k's)
   const s = skies[k], at = o ? o[5] : s.at, r = o ? o[6] : s.r, d = Math.max(40, 1.6 * r[0]); aimed = o;
   sunDir.set(...s.dir).normalize();
-  if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; v.uHaze.value.set(...(s.haze || [0, 0, 0, 0])); v.uMoon.value.copy(sunDir); v.uCl.value.set(...(s.sky[4] || [0, .99955, .9998, 9])); v.tCl.value = s.clouds || null; }
+  if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; v.uCl.value.set(...(s.sky[4] || [0, .99955, .9998, 9])); v.tCl.value = s.clouds || null; }
   sun.color.set(s.color); sun.position.copy(sunDir).multiplyScalar(d).add(sun.target.position.set(at[0], 2, at[1]));
   Object.assign(sun.shadow.camera, { left: -r[0], right: r[0], top: r[1], bottom: -r[1], near: 1, far: Math.max(90, 2.2 * d) }); sun.shadow.camera.updateProjectionMatrix();
 }

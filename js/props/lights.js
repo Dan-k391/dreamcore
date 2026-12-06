@@ -1,4 +1,4 @@
-// Kit: light fittings (troffers, battens, panels, sconces, street and mast lamps, globes, step lights, neon, pool lights).
+// Kit: light fittings (troffers, battens, panels, sconces, alabaster bowls, street and mast lamps, globes, step lights, neon, pool lights).
 // Materials: js/tex/light.js. Convention, the yard and the inventory: docs/props.md.
 import * as THREE from 'three';
 import { V, H } from '../core.js';
@@ -197,6 +197,21 @@ function sconce(z, x, y, zc, ry = 0, o = {}) {
   if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); lit(z, x + cz * s, y + .12, zc + cz * c, o.power, [x + .8 * s, floorH(x, zc), zc + .8 * c], 1.4, 8, 0xffcf96); }
 }
 
+// ---------- half-bowl wall sconce: a hand-turned alabaster half bowl on the wall, open at the top, its lamp hidden inside ----------
+// Origin on the wall's face at the bowl's middle, front (+z) out. The light washes the wall up out of the open top and, softer, down through
+// the stone: a vertical line fixture in the bowl (pool places' fixtures; one per sconce). o: on, power, col (the fixture's colour, warm), r (bowl's top radius).
+function bowlSconce(z, x, y, zc, ry = 0, o = {}) {
+  const on = o.on !== false, R = o.r ?? .15, A = (m, g, own) => add(m, put(g, x, y, zc, ry), own);
+  const shell = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1], color: 0xe8d6bc, emit: [0xffb878, .55] })) : M(z, 'frostedGlobe', { uv: [.1, .1], emit: null, color: 0xd8ccb8, roughness: .45 });
+  const inner = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1], color: 0xf0dcc0, emit: [0xffc88a, 2.4] })) : shell;
+  const half = pts => new THREE.LatheGeometry(pts.map(([r, h]) => v2(r, h)), 40, -PI / 2, PI); // the half toward +z: the wall is its cut
+  const out = [[.012, -.135], [.045, -.128], [.08, -.105], [.11, -.07], [R - .02, -.02], [R - .004, .03], [R, .062], [R - .002, .07], [R - .008, .074]]; // the outer face, bottom to the rim's crown
+  A(shell, half(out), true);
+  A(inner, half([[R - .008, .074], [R - .014, .068], [R - .016, .04], [R - .032, -.01], [.09, -.06], [.055, -.095], [.02, -.11], [0, -.112]]), true); // the inner face, rim down to the bottom: the lit hollow
+  solidAt(x, y, zc, ry, 0, -.03, R / 2, 2 * R, .21, R);
+  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .06 * s, y + .12, zc + .06 * c, o.power, [0, .3, 0], o.col ?? new THREE.Color(1, .86, .66)); }
+}
+
 // ---------- small wall / step light: a cast aluminium brick light with a three-louvre eyelid over an opal lens ----------
 // Origin on the wall's face at its centre, front (+z) out; set low beside steps or a passage. o: on, power (pool places only: fixture).
 function stepLight(z, x, y, zc, ry = 0, o = {}) {
@@ -211,7 +226,7 @@ function stepLight(z, x, y, zc, ry = 0, o = {}) {
 }
 
 // ---------- underwater pool light: a stainless niche ring screwed over a fluted glass lens with its LED ring behind ----------
-// Origin on the pool wall's face at the lens centre, front (+z) into the water. o: on, power (fixture, pool places only), d (lens, m).
+// Origin on the pool wall's face at the lens centre, front (+z) into the water. o: on, power (fixture, pool places only), col (the fixture's colour), emit (the lens's glow), d (lens, m).
 function poolLight(z, x, y, zc, ry = 0, o = {}) {
   const on = o.on !== false, d = o.d || .24, ss = M(z, 'chrome', { dirt: .5, dirtCol: [.62, .64, .58] }), A = (m, g, own) => add(m, put(g, x, y, zc, ry), own);
   const r = d / 2, ring = lathe([[r + .046, 0], [r + .042, .004], [r + .03, .007], [r + .004, .008], [r - .002, .004], [r - .004, -.002]], 64).rotateX(PI / 2);
@@ -220,7 +235,7 @@ function poolLight(z, x, y, zc, ry = 0, o = {}) {
     A(ss, new THREE.SphereGeometry(.0055, 10, 4, 0, 2 * PI, 0, PI / 2).scale(1, 1, .45).rotateX(PI / 2).translate(sx, sy, .0075)); } // countersunk screws
   const g = new THREE.CircleGeometry(r - .002, 48), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) - .5) * (d / .24) + .5, (u.getY(i) - .5) * (d / .24) + .5);
   A(on ? volume(M(null, 'poolLens', { uv: [.24, .24], ...(o.emit ? { emit: o.emit } : {}) })) : M(z, 'poolLens', { uv: [.24, .24], emit: null, color: 0xc8ccc8 }), g.translate(0, 0, .002), true);
-  if (on && o.power && z.tile) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .3 * s, y, zc + .3 * c, o.power); }
+  if (on && o.power && z.tile) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .3 * s, y, zc + .3 * c, o.power, undefined, o.col); }
 }
 
 // ---------- neon tube sign on standoffs ----------
@@ -258,9 +273,9 @@ function yard(plot) { // the lights plot in the dev yard (js/zones/yard.js): one
   opalPanel(z, X + 8.3, cy, Z + 1.1, 0, {}); opalPanel(z, X + 5.3, cy, Z + 1.1, 0, { on: false });
   streetLamp(z, X + 1, 0, Z + 2.4, 0, { power: 60 }); // in the dark corner, its lantern toward +x
   sconce(z, X + 2.7, 1.9, Z + .01, 0, {}); // on the dark corner's back wall
-  neonSign(z, X + 1.1, 1.4, Z + .01, 0, {}); stepLight(z, X + 2.3, .35, Z + .01, 0, {}); poolLight(z, X + 3.05, .5, Z + .01, 0, {});
+  bowlSconce(z, X + 3.7, 1.9, Z + .01, 0, {}); neonSign(z, X + 1.1, 1.4, Z + .01, 0, {}); stepLight(z, X + 2.3, .35, Z + .01, 0, {}); poolLight(z, X + 3.05, .5, Z + .01, 0, {});
   globeLamp(z, X + 12, 0, Z + 4, 0, { power: 40 });
   mastLamp(z, X + 10.2, 0, Z + 1.2, 0, { power: 120 });
 }
 
-export { lamp, post, troffer, batten, opalPanel, streetLamp, globeLamp, mastLamp, sconce, stepLight, poolLight, neonSign, volume, yard, cost };
+export { lamp, post, troffer, batten, opalPanel, streetLamp, globeLamp, mastLamp, sconce, bowlSconce, stepLight, poolLight, neonSign, volume, yard, cost };

@@ -213,7 +213,7 @@ console.assert(fixRT.height <= renderer.capabilities.maxTextureSize, 'fixture at
 const setU = (m, u) => { Object.assign(m.userData.envU, u); Object.assign(renderer.properties.get(m).uniforms || {}, u); }; // and to a program compiled early (build.js), which holds the ones it was compiled with
 { let base = 0; for (const z of fixZ) {
   const pad = a => [...a, ...Array.from({ length: NL - a.length }, () => new THREE.Vector4())]; // zero-power fixtures the loop never reaches (mat.js NL)
-  const u = { uNL: { value: z.fix.length }, uLamp: { value: pad(z.fix.map(p => new THREE.Vector4(p.x, p.y, p.z, p.w))) }, uFixT: { value: pad(z.fix.map(p => { const s = V(...(p.seg || [0, 0, 0])), l = s.length(); return new THREE.Vector4(...(l ? s.divideScalar(l) : s).toArray(), l); })) }, uLampCol: { value: new THREE.Color(z.fixCol ?? 0xffedc0) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
+  const u = { uNL: { value: z.fix.length }, uLamp: { value: pad(z.fix.map(p => new THREE.Vector4(p.x, p.y, p.z, p.w))) }, uFixT: { value: pad(z.fix.map(p => { const s = V(...(p.seg || [0, 0, 0])), l = s.length(); return new THREE.Vector4(...(l ? s.divideScalar(l) : s).toArray(), l); })) }, uLampCol: { value: new THREE.Color(0xffedc0) }, uFixC: { value: [...z.fix.map(p => new THREE.Color(p.col ?? 0xffffff)), ...Array.from({ length: NL - z.fix.length }, () => new THREE.Color())] }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
   for (const m of z.mats) if (m.userData.envU) setU(m, u);
   base += z.fix.length; }
   for (const z of agZ) { const { lo, n, per, y0 } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / AG_H) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: 1 } }; // uAGk: look.js light.bounce
@@ -234,7 +234,7 @@ function ambientGrid() {
         for (let j = j0; j <= j1; j++) occ[i + PAD + px * (l + PAD + pz * (j + PAD))] = 1; } }
     // its light: the lamps (spots: position, colour x intensity, axis, cone, reach) and the fixtures (colour x power, a line's half length); its openings (doorways, portal ends)
     const src = [...emitters.filter(e => e.zone === z).map(e => { const c = new THREE.Color(e.color).multiplyScalar(e.power), a = e.t.clone().sub(e.p).normalize(); return [0, e.p.x, e.p.y, e.p.z, c.r, c.g, c.b, a.x, a.y, a.z, Math.cos(e.angle), e.dist]; }),
-      ...(z.fix || []).map(p => { const c = new THREE.Color(z.fixCol ?? 0xffedc0).multiplyScalar(p.w), s = p.seg || [0, 0, 0]; return [1, p.x, p.y, p.z, c.r, c.g, c.b, ...s, 0, 0]; })].flat();
+      ...(z.fix || []).map(p => { const c = new THREE.Color(0xffedc0).multiply(new THREE.Color(p.col ?? 0xffffff)).multiplyScalar(p.w), s = p.seg || [0, 0, 0]; return [1, p.x, p.y, p.z, c.r, c.g, c.b, ...s, 0, 0]; })].flat();
     const ops = z.openings.map(o => { if (!o.e) return [0, o.ax, o.at, o.lo, o.hi, 0, 0]; const e = o.e[o.p === z ? 0 : 1]; return [1, e.p.x, e.p.z, e.n.x, e.n.z, e.w, 0]; }).flat();
     // the old light term's sources (the lamps' pools and the fixtures), only to hold the room's mean where it was
     const old = [...emitters.filter(e => e.zone === z).map(e => [e.t.x, e.t.y, e.t.z, 4 * e.power / Math.max(1, e.p.distanceToSquared(e.t))]), ...(z.fix || []).map(p => [p.x, p.y, p.z, p.w])].flat();

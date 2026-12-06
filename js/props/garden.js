@@ -167,7 +167,7 @@ const trunkRing = (u, v) => { const rv = v * 24 + .7 * Math.sin(6.2832 * 2 * v +
 // ---- round planter with a palm: a cast terrazzo bowl with a rolled rim, bark mulch, and a palm: a ringed stem with a flared foot,
 // leaning a few degrees and curving back, a skirt of cut-off old frond bases under a crown of a dozen fronds.
 function palmPlanter(z, x, y, zc, ry = 0, o = {}) {
-  const R = rng(seed(x, zc)), Pm = M(z, o.planter ?? 'terrazzo', { tri: 1, ...(o.planterColor ? { color: o.planterColor } : {}), ...(o.planterRough ? { roughness: o.planterRough } : {}) }), So = M(z, 'mulch');
+  const R = rng(seed(x, zc)), Pm = M(z, o.planter ?? 'terrazzo', { tri: 1, ...(o.planterColor ? { color: o.planterColor } : {}) }), So = M(z, 'mulch');
   const Tm = M(z, 'palmTrunk'), Ts = M(z, 'palmTrunk', { color: 0x9c7a5c }), Lf = M(z, 'palmLeaf'), P = g => put(g, x, y, zc, ry), rad = o.radius ?? .66, h = o.height ?? .5;
   add(Pm, P(lathe([[rad - .03, 0], [rad - .005, .006], [rad, .03], [rad + .006, h - .045], [rad + .02, h - .02], [rad + .022, h - .005], [rad + .012, h + .012], [rad - .005, h + .02],
     [rad - .045, h + .02], [rad - .062, h + .008], [rad - .066, h - .01], [rad - .07, h - .08]])));
@@ -204,7 +204,7 @@ function palmPlanter(z, x, y, zc, ry = 0, o = {}) {
     const a = k / (nf - 1), az2 = k * 2.39996 + R() * .25, rd = V(Math.sin(az2), 0, Math.cos(az2));
     const b = top.clone().addScaledVector(Tt, .06 - .12 * a).addScaledVector(rd, .03 + .05 * a);
     frond(Lf, P, b, az2, lerp(1.25, -.05, a) + (R() - .5) * .15 + (k === 0 ? .25 : 0), lerp(.45, 1.5, a) + (R() - .5) * .2, (k === 0 ? 1.5 : 2.1 + .5 * R()), R,
-      { ...(k === 0 ? { fwd0: .3, fwd1: .2, vee: .9, droop: .05, age: 0 } : { droop: .2 + .25 * a, age: a }), ...(o.frondScale ? { scale: o.frondScale } : {}) }); // frondScale: a smaller crown (a palm in a pot)
+      k === 0 ? { fwd0: .3, fwd1: .2, vee: .9, droop: .05, age: 0 } : { droop: .2 + .25 * a, age: a });
   }
   round(x, zc, rad + .02, y, y + h + .02); // the bowl (the rim and the mulch are standable)
   round(x, zc, .16, y + h, y + h + H); // the stem

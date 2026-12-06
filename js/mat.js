@@ -125,7 +125,7 @@ const fixPars = `
       return mix(mix(vec3(1.), r, uAGk), vec3(1.), clamp(e - 1., 0., 1.)); } // past the grid's edge: the plain capture
   #endif
   #ifdef NL
-    uniform vec4 uLamp[NL], uFixT[NL]; uniform vec3 uLampCol; uniform float uFixBase; uniform int uNL;
+    uniform vec4 uLamp[NL], uFixT[NL]; uniform vec3 uLampCol, uFixC[NL]; uniform float uFixBase; uniform int uNL;
     float fixVis(float tile, vec3 d, float dist) { // how much of the fixture reaches here: its distance map, 2x2 filtered
       vec3 n = d / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
       vec2 p = (o * .5 + .5) * ${FT}. - .5, f = fract(p); ivec2 i0 = ivec2(floor(p)), org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT};
@@ -152,13 +152,13 @@ const fixMain = `
         vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); float vis = k < .01 ? 1. : fixVis(uFixBase + float(i), dO, length(dO)); if (vis <= 0.) continue; // a faint far one: its shadow would not show
         #ifdef STANDARD
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
-            vec3 c = uLampCol * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
+            vec3 c = uLampCol * uFixC[i] * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
             float rd = dot(r, Ld); vec3 Ls = L0 + Ld * clamp((dot(r, L0) * rd - dot(L0, Ld)) / max(dot(Ld, Ld) - rd * rd, 1e-6), 0., 1.), Lp = normalize((viewMatrix * vec4(-dL, 0.)).xyz);
             reflectedLight.directDiffuse += saturate(dot(geometryNormal, Lp)) * c * BRDF_Lambert(material.diffuseColor);
             float a2 = pow2(material.roughness), nz = a2 / saturate(a2 + T.w / length(Ls)); Ls = normalize(Ls); // the streak's energy spread along the line (Karis 2013)
             reflectedLight.directSpecular += nz * saturate(dot(geometryNormal, Ls)) * c * BRDF_GGX(Ls, geometryViewDir, geometryNormal, material); continue; } // (no clearcoat or sheen from lines)
         #endif
-        IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * k * vis; fx.visible = true;
+        IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * uFixC[i] * k * vis; fx.visible = true;
         RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); } }
   #endif
 `;
@@ -168,7 +168,7 @@ const fixMain = `
 // lights.js's bake fills the uniforms from the zone. Every material a zone lights runs this (library ones inside libCompile).
 const noFix = Array.from({ length: NL }, () => new THREE.Vector4());
 const envBoxU = () => ({ uEMin: { value: V(1, 1, 1) }, uEMax: { value: V(-1, -1, -1) }, uEP: { value: V(0, 0, 0) }, // min > max: no box
-  uNL: { value: 0 }, uLamp: { value: noFix }, uFixT: { value: noFix }, uLampCol: { value: new THREE.Color() }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
+  uNL: { value: 0 }, uLamp: { value: noFix }, uFixT: { value: noFix }, uLampCol: { value: new THREE.Color() }, uFixC: { value: Array.from({ length: NL }, () => new THREE.Color()) }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
   uAG0: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1) }, uAG1: { value: new THREE.Vector4(1, 1, 1, 1) }, uAG2: { value: new THREE.Vector4() }, uAGk: { value: 1 } });
 // A library material made with a shade offset (M's option shade: [x, y, z]) is lit as if it stood that far back: every lookup by world
 // position (the sun's and lamps' shadows, the lamps, fixtures, ambient grid, reflection box, and the library's world-space pattern) takes
@@ -294,9 +294,9 @@ const lampOn = M(null, 'troffer'), lampOff = libMat('trofferOff', { roughness: .
 // Tile shader extras: caustics under water, rippling reflected light on walls above it, a coloured tile band below a
 // given height (box-projected reflections come with the library shader underneath).
 function tileFX(m, z) {
-  const u = z.tileU ||= { uTime, uBaking: bakingU, uBand: { value: z.band }, uBandCol: { value: new THREE.Color(...z.bandCol) }, uShimmer: { value: z.shimmer },
+  const u = z.tileU = { uTime, uBaking: bakingU, uBand: { value: z.band }, uBandCol: { value: new THREE.Color(...z.bandCol) }, uShimmer: { value: z.shimmer },
               uLight: { value: null }, uPond: { value: new THREE.Vector4(0, 0, 1, 1) }, // this zone's pool's light picture, filled in when the pool is made
-              uCaus: { value: z.caus || .45 }, uCausDir: { value: z.caus >= .9 ? sunDir : V(0, 1, 0) }, uNet: { value: new THREE.Vector4(...(z.net || [0, 0, 0, 0])) } }; // caustic strength: full only where the sun reaches
+              uCaus: { value: z.caus || .45 }, uCausDir: { value: z.caus >= .9 ? sunDir : V(0, 1, 0) } }; // caustic strength: full only where the sun reaches
   const lib = m.onBeforeCompile; // a library material underneath: its shader first
   m.onBeforeCompile = function (s, r) {
     lib.call(this, s, r);
@@ -304,7 +304,7 @@ function tileFX(m, z) {
     if (i < 0 || !s.fragmentShader.includes('#include <lights_fragment_begin>')) throw new Error("pool tiles: three's lights_fragment_begin changed"); // the sun's own share of direct light, taken round its loop
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', (LB.slice(0, i) + 'vec3 causSun0 = reflectedLight.directDiffuse;\n' + LB.slice(i, j) + '\ncausSun = reflectedLight.directDiffuse - causSun0;\n' + LB.slice(j)))
     Object.assign(s.uniforms, u);
-    s.fragmentShader = `float causShare = 0.; vec3 causSun = vec3(0.); uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond, uNet;
+    s.fragmentShader = `float causShare = 0.; vec3 causSun = vec3(0.); uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond;
       ${causticsGLSL}
     ` + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -319,11 +319,6 @@ function tileFX(m, z) {
           if (uCausDir.y < .999 && (uBaking == 0. || uCaus == 0.)) reflectedLight.directDiffuse -= 0.4845 * causSun; // the sun's own light reaches the floor at .5 in all (the art director's call: coloured tile between the lines, both references); other direct light as before. Not while the rooms' light is baked (the bounce off the floor stays as it was), but in the plan
           reflectedLight.directDiffuse *= (1. + c) * (uCausDir.y < .999 ? .97 * exp(-vec3(.42, .085, .06) * path.z) : vec3(1.)); // direct light only, so each light's own shadow cuts the net; sunlight also loses what the surface reflects and the water absorbs on its way down
           causShare = dot(reflectedLight.directDiffuse, vec3(.3, .6, .1)) / max(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.3, .6, .1)), 1e-6); }
-        else if (uNet.w > 0.) { // z.net [r, g, b, scale]: the water's light thrown up as a crisp moving net (the pool's light picture at its own sharpness, scale times
-          // as fine), looked up where the surface sees the water: a wall's point higher up looks further out over it (no streaks down a wall from one row)
-          vec2 q = vEW.xz - lN.xz * (vEW.y - ${WY}) * .6, m = (uPond.xy + uPond.zw) * .5, cq = clamp(q, uPond.xy, uPond.zw);
-          float c = texture2D(uLight, (m + (cq - m) * uNet.w - uPond.xy) / (uPond.zw - uPond.xy)).r - 1.;
-          reflectedLight.indirectDiffuse += uNet.rgb * diffuseColor.rgb * smoothstep(.05, .8, c) * exp(-1.1 * length(q - cq)) * smoothstep(.1, .8, vEW.y - ${WY}); }
         else if (uShimmer > 0.) reflectedLight.indirectDiffuse *= 1. + uShimmer * (texture2D(uLight, clamp((vEW.xz - uPond.xy) / (uPond.zw - uPond.xy), 0., 1.), 2.).r - 1.) * smoothstep(.2, 1.2, vEW.y - ${WY}) * exp((${WY} - vEW.y) * .3); // the nearest water's light, blurred`);
   };
   return m;

@@ -59,7 +59,8 @@ Every function takes the zone `z` first; "(x, y, zc, ry, o)" below means `z, x, 
 | `mastLamp` | (x, y, zc, ry, o: h, heads, on, power, reach) | tall car-park mast on a base plate with LED lanterns on an arm |
 | `sconce` | (x, y, zc, ry, o: on, power) | wall light: swan-neck arm and etched glass tulip |
 | `stepLight` | (x, y, zc, ry, o: on, power) | small cast brick light with a louvred eyelid, for steps and passages |
-| `poolLight` | (x, y, zc, ry, o: on, power, d) | underwater niche light with a fluted lens |
+| `bowlSconce` | (x, y, zc, ry, o: on, power, col, r) | alabaster half bowl on the wall, open at the top, its lamp hidden inside: a vertical line fixture washes the wall up and down |
+| `poolLight` | (x, y, zc, ry, o: on, power, col, emit, d) | underwater niche light with a fluted lens (col: its fixture's colour; emit: the lens's glow) |
 | `neonSign` | (x, y, zc, ry, o) | neon tube sign on standoffs with its transformer lead |
 
 ### metalwork (`js/props/metalwork.js`)
@@ -129,6 +130,8 @@ The terrace court's blue sky door (`js/zones/terrace.js`) is one `door(..., { op
 | `skirting` | (pts, o: color) | gloss-painted skirting with a caulk bead along a wall run |
 | `column` | (x, y, zc, ry, o) | round stone column with plinth, drums and capital; plinth stands, shaft is a post |
 | `pier` | (x, y, zc, ry, o: mat, color) | arch pier with plinth course and moulded impost |
+| `stoneBench` | (x, y, zc, ry, o: length, depth, height, mat) | thick honed stone slab on a plinth set back under it |
+| `towelRoll` | (x, y, zc, ry, o: length, r) | a rolled terry towel lying along x, its end showing the spiral |
 
 ### The great baths (`js/zones/baths.js`)
 
@@ -146,5 +149,5 @@ Zone `cT`, sky `courts` (blue hour: the sun under the west horizon, no sunlight,
 
 Zone `lG`, sky `lounge`, x 1400..1422, z 1400..1418: a carpeted conversation pit three steps down (floor -0.54) with built-in banquettes (`cushion()`: crowned, piped, built in the place file to the kit convention) round three sides, a travertine table, an oculus at x 1411, z -1391 letting one sun shaft in (plus a soft additive volume for it in the air, and a fixture for its bounce), globe pendants, an arc lamp, a table lamp and a floor lamp built in the place file, a hanging hood fireplace, a sideboard with a hi-fi and records, a bar ledge with stools, `palmPlanter`s, `pottedPlant`s, two `stepLight`s and a doorway in the south wall at x 1411, z 1418, facing north into the room: the hotel hallway's west room door 49 (a portal). Stand in it: `?dev#1411,1417.3,0,-0.08`.
 
-Zones `mP` (the hall) and `mQ` (the corridor), sky `moon`, x -2009..-1985, z 2000..2009.6: the moon pool. A 15 x 9 m hall, 4 m to a flat ceiling, sea-green plaster that takes the water's moving light, a pool 11 x 5 m (floor -1.25) with a sea-green tile coping, eight `poolLight`s (teal, the room's main light), two `poolLadder`s, a `pottedPlant` in a pale pot by the west wall, two `lounger`s; a round window 3.2 m across in the 60 cm north wall (sealed whole) onto the moon; a round-vaulted corridor 9 m long west of the hall's south-west corner with three globe pendants (built in the place file as the lounge's) and the lift's doorway at its end (stop `P`). From its mouth: `?dev#-1999.6,2001.4,-2.3,0.03`.
+Zone `cP`, no sky (enclosed), x -2008.7..-1991.3, z 1996.1..2029: the cathedral pool, the lift's stop `B`. A hall 17 m wide and 32 m long whose columns, arches and vault are one smooth skin of sand plaster (`stucco`, triplanar): the hall's air is a smooth union of ellipsoids (seven nave bays under a long barrel, aisle bays and an aisle run each side, recesses, a dome over each inner bay, scoops over the side arches, the vestibule) and a pointed niche (a lens of two circles closing with depth), meshed once at load by surface nets on a 15 cm grid (about 129k triangles, 0.4-0.6 s), its solids rasterised from the same field. A pool 5 x 20 m (floor -1.42) with a rounded near end (a `flats` height function and corner solids), a dark polished plaster basin, a rounded travertine coping, travertine deck slabs; 16 `bowlSconce`s (alabaster half bowls) on the columns and in the aisles, eight `poolLight`s (turquoise lenses, four turquoise fixtures), concealed warm fixtures in two domes and behind the niche's bench; two `poolLadder`s, three `stoneBench`es, five `towelRoll`s. Photos: `#-2000,1999.2,3.14159,0.03` (the key view from the vestibule), `#-2000,2024.5,3.14159,0.12` (the niche).
 

@@ -7,7 +7,7 @@
 // bake their arris wear as geometry (chop: chips with fresh broken faces) instead of the shader's edge wear, which dashes along fine fillets.
 import * as THREE from 'three';
 import { M } from '../mat.js';
-import { add, put, spot, solidAt, round, onMerged } from '../build.js';
+import { add, put, spot, solidAt, round, onMerged, RoundedBoxGeometry } from '../build.js';
 
 const PI = Math.PI;
 
@@ -551,6 +551,28 @@ function pier(z, x, y, zc, ry = 0, o = {}) {
   solidAt(x, y, zc, ry, 0, pl / 2, 0, 2 * PX, pl, 2 * PZ);
 }
 
+// ---------- a thick stone bench: a honed slab with softened arrises on a plinth set back under it (a shadow line) ----------
+// Origin at the middle of its foot, front (+z) the sitting side. o: length, depth, height, mat (default honed travertine).
+function stoneBench(z, x, y, zc, ry = 0, o = {}) {
+  const L = o.length ?? 1.6, D = o.depth ?? .46, Ht = o.height ?? .44, T = .13, m = o.mat ?? M(z, 'travertine', { color: 0xe8d4b4, roughness: .32, wear: .3 });
+  const A = g => add(m, put(g, x, y, zc, ry));
+  A(new RoundedBoxGeometry(L, T, D, 4, .025).translate(0, Ht - T / 2, 0)); // the slab, its arrises rounded 25 mm (they catch the light from across the room)
+  A(new RoundedBoxGeometry(L - .16, Ht - T + .01, D - .14, 2, .012).translate(0, (Ht - T + .01) / 2 - .002, -.01)); // the plinth, 7 cm in
+  solidAt(x, y, zc, ry, 0, Ht / 2, 0, L, Ht, D);
+}
+
+// ---------- a rolled towel: white cotton terry rolled tight, its end showing the spiral, the last turn's edge lying loose ----------
+// Origin under its middle, lying along x. o: length, r (the roll's radius).
+function towelRoll(z, x, y, zc, ry = 0, o = {}) {
+  const L = o.length ?? .3, R = o.r ?? .058, t = .007, r0 = .012, turns = (R - r0) / (t * 1.15), n = Math.ceil(turns * 40);
+  const m = M(z, 'velvet', { color: 0xf2eee6, macro: .04, grime: 0, roughness: .9, sheen: .45 });
+  const sp = (k, d) => { const a = k / n * turns * 2 * PI, r = r0 + (R - r0) * k / n + d; return new THREE.Vector2(r * Math.cos(a), r * Math.sin(a)); };
+  const sh = new THREE.Shape([...Array.from({ length: n + 1 }, (_, k) => sp(k, 0)), ...Array.from({ length: n + 1 }, (_, k) => sp(n - k, -t))]); // the cloth's band, rolled
+  const g = new THREE.ExtrudeGeometry(sh, { depth: L - .01, bevelEnabled: true, bevelThickness: .005, bevelSize: .0025, bevelSegments: 2, curveSegments: 1 });
+  g.translate(0, 0, -L / 2 + .005).rotateY(PI / 2).translate(0, R, 0);
+  add(m, put(g, x, y, zc, ry));
+}
+
 function yard(plot) { // the structure plot in the dev yard (js/zones/yard.js)
   const { zone, x, z } = plot;
   pillar(zone, x + 5, 0, z + 3, 0, { num: '14' });
@@ -565,6 +587,7 @@ function yard(plot) { // the structure plot in the dev yard (js/zones/yard.js)
   skirting(zone, [[x + 13.95, 0, z], [x + 3.6, 0, z]]);
   column(zone, x + 1.2, 0, z + 5.4);
   pier(zone, x + 2.9, 0, z + 5.4);
+  stoneBench(zone, x + 3, 0, z + 1.2); towelRoll(zone, x + 2.6, .44, z + 1.2); towelRoll(zone, x + 3.4, .44, z + 1.2, .1);
 }
 
-export { pillar, beam, wheelStop, bayLine, arrow, kerb, bollard, speedBump, steps, skirting, column, pier, yard, tally };
+export { pillar, beam, wheelStop, bayLine, arrow, kerb, bollard, speedBump, steps, skirting, column, pier, stoneBench, towelRoll, yard, tally };

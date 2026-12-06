@@ -622,6 +622,6 @@ function yard(plot) { // the metalwork plot in the dev yard (js/zones/yard.js): 
   bin(z, x + 3.9, 0, Z + 6);
   const Lq = M(z, 'lacquer', { color: 0x2a5e46, uv: [1, 1] }); // a lift doorway in a piece of lacquered wall, its leaves half open onto the dark behind
   box(Lq, x + 10.9, 0, Z + 1.3, x + 11.65, 3, Z + 1.6); box(Lq, x + 12.75, 0, Z + 1.3, x + 13.5, 3, Z + 1.6); box(Lq, x + 11.65, 2.25, Z + 1.3, x + 12.75, 3, Z + 1.6);
-  const L = liftDoor(z, x + 12.2, 0, Z + 1.3); L.labels(['P', 'L']); L.set(.5); L.needle(.5); L.call(true);
+  const L = liftDoor(z, x + 12.2, 0, Z + 1.3); L.labels(['B', 'L']); L.set(.5); L.needle(.5); L.call(true);
 }
 export { door, doorway, liftDoor, lettering, shopfront, poolLadder, ladder, railing, bollard, drain, shutter, vent, pipeRun, signPost, bin, yard, cost };
