@@ -91,9 +91,10 @@ const drainQueries = (dropAll = false) => {
 };
 const beforeScene = scene.onBeforeRender;
 scene.onBeforeRender = function (r, s, c, ...args) {
-  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; ripPhase(); uSunC.value.copy(sun.color).multiplyScalar(sun.intensity); drainQueries(); fit(performance.now() - madeAt < 60000); } // no pool picture made for a minute: its targets freed (at 2160 lines about 480 MB; after 1 s, every pool coming back into view made them again: 17-56 ms)
+  if (c === camera && !s.overrideMaterial) { captured = false; frameNo++; drainQueries(); fit(performance.now() - madeAt < 60000); } // no pool picture made for a minute: its targets freed (at 2160 lines about 480 MB; after 1 s, every pool coming back into view made them again: 17-56 ms)
   else if (c.userData.portal && !s.overrideMaterial) captured = false; // a far picture: its own captures
   beforeScene.call(this, r, s, c, ...args);
+  ripPhase(); uSunC.value.copy(sun.color).multiplyScalar(sun.intensity); // for every draw of the scene, whichever eye or pass comes first in a frame (a far picture has its own sky's sun)
   if (anyLightDirty && eyeOf(c) && !s.overrideMaterial) flushLights(c); // deferred light(S) traces, once an eye's draw of the scene begins (multi-substep frames trace once; water-optics flushes itself)
 };
 // One mirror/lens pair for every pool: they share a plane, so a capture made for one is right for all (below the plane each pool
