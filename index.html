@@ -38,6 +38,9 @@
        color: #f3ead8; font: 12px Georgia, serif; letter-spacing: .08em; pointer-events: none }
   #f[hidden] { display: none }
   #f b { font-weight: 400; min-width: 4.2em; text-align: right }
+  #g { position: fixed; left: 12px; top: 12px; padding: 4px 8px; background: rgba(0,0,0,.35); color: #f3ead8; font: 12px ui-monospace, Consolas, monospace; cursor: copy; user-select: all } /* where you stand and look (G): x,z,yaw,pitch, the address's own form */
+  #g[hidden] { display: none }
+  #g[data-ok]::after { content: '  \2713' }
   #o b { display: block; font-weight: 300; font-size: 46px; letter-spacing: .55em; margin-left: .55em }
 </style>
 <script type="importmap">
@@ -59,9 +62,10 @@
   <div><span>fps</span><button id="pf" aria-pressed="true" data-t="showFps">show fps</button><button id="py" aria-pressed="true" data-t="vsync">vsync</button></div>
   <div><span id="pll" data-t="language">language</span><select id="pl" aria-labelledby="pll"><option value="auto" data-t="auto">auto</option><option value="en" lang="en">English</option><option value="zh" lang="zh-CN">中文</option></select></div>
   <small style="opacity:.75"><b data-t="found">places found</b> <b id="pn">0 / 24</b></small>
-  <small data-t="help">p settings · f fps · click the view to play</small>
+  <small data-t="help">p settings · f fps · g position · click the view to play</small>
 </div>
 <div id="f" hidden aria-hidden="true"><b>&nbsp;</b><canvas width="90" height="28" style="width:90px;height:28px"></canvas></div>
+<div id="g" hidden aria-hidden="true"></div>
 <div id="n" class="tip" aria-live="polite"></div>
 <script type="module" src="js/main.js"></script>
 <!-- the signs' font, drawn once now while the modules load: drawn first in the middle of building (mat.js label()), it stalled the load 2.5-5 s on most loads -->

@@ -9,7 +9,7 @@ All tools are dependency-free (Node 22; the two image tools use Python 3 with Pi
 ## The page
 
 - `?dev` in the address turns on the test hooks (`window.dev`, in `js/dev.js`). Without it none of them exist. Plain `?dev` also loads the two test-only areas far away at x below -500 (the material showroom and the prop yard); they are drawn in every view, which adds about a million triangles and several hundred draw calls and bakes every material set (texMem 420 MB against 322 MB). `?dev&bare` loads the same hooks without them: it is what the real game costs. Which tool uses which: `perf.mjs` and `test.mjs` use `?dev&bare` (`perf.mjs --full` the plain load; `test.mjs` keeps its cost-and-tour check on plain `?dev`, which needs the showroom shaders); `shots.mjs` uses `?dev&bare` unless a view of the run has x below -500, then plain `?dev` (`FULL=1` forces it); `browse.mjs` loads whatever address you give it.
-- `#x,z,yaw,pitch` starts the player there.
+- `#x,z,yaw,pitch` starts the player there. In the game, G shows a readout of where the player stands and looks in that same form (top left) and copies it; while zoomed a fifth number is the field of view. Ask for it with any report of a fault seen at one spot.
 
 The optional prism-room reference study loads with `?scene=prism#2395.6335,2405.9226,-0.70081,-0.04917` (add `&dev&bare` before the hash for test hooks). It uses existing glazed pool tiles, native sunlight through solid glass, 1.08 m deep water and a west-side exit ladder in an enclosed room at x/z 2400; without `scene=prism` the room is not loaded. The same address suffix works with the standalone `dreamcore.html` bundle. Its matched reference camera was composed at 1824×1372; wider windows show more of the room.
 
