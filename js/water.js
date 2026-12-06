@@ -105,7 +105,7 @@ scene.onBeforeRender = function (r, s, c, ...args) {
 // The underwater picture is shown unblurred: it spans OVER times the screen each way, so it is OVER times the drawing buffer's size (fit), a
 // texel a screen pixel, and what is seen through still water is as sharp as it is in air at any screen size (a 1280 square was 1.5x too coarse at 720p, 3x at 1440p).
 const size = { textureWidth: 1280, textureHeight: 1280, multisample: 0 };
-const mirror = new Reflector(new THREE.PlaneGeometry(), size), lens = new Refractor(new THREE.PlaneGeometry(), size), under = lens.getRenderTarget(), mirrorRT = mirror.getRenderTarget();
+const mirror = new Reflector(new THREE.PlaneGeometry(), { ...size, multisample: 4 }), lens = new Refractor(new THREE.PlaneGeometry(), size), under = lens.getRenderTarget(), mirrorRT = mirror.getRenderTarget();
 under.setSize(1, 1); under.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType); // kept, so rays can be traced through what is under the water
 mirrorRT.depthTexture = new THREE.DepthTexture(mirrorRT.width, mirrorRT.height, THREE.FloatType);
 const uMirrorW = { value: new THREE.Vector4() };

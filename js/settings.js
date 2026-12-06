@@ -125,7 +125,8 @@ function tick(t) {
 }
 // The position readout (G shows or hides it; shown, or clicked while the cursor is free, it is copied): x,z,yaw,pitch as the address takes them
 // after # and as the photo tools' views do, with the field of view as a fifth number while zoomed. For reporting the exact view of a fault.
-const pos = $('g'), posText = () => [camera.position.x.toFixed(2), camera.position.z.toFixed(2), camera.rotation.y.toFixed(3), camera.rotation.x.toFixed(3), ...(camera.fov < 70 ? [Math.round(camera.fov)] : [])].join(',');
+const yawPitch = () => { const d = camera.getWorldDirection(camera.position.clone()); return [Math.atan2(-d.x, -d.z), Math.asin(Math.max(-1, Math.min(1, d.y)))]; }; // from where the camera looks: its rotation's own angles are not these once it has turned past a quarter circle
+const pos = $('g'), posText = () => [camera.position.x.toFixed(2), camera.position.z.toFixed(2), yawPitch()[0].toFixed(3), yawPitch()[1].toFixed(3), ...(camera.fov < 70 ? [Math.round(camera.fov)] : [])].join(',');
 let posAt = 0;
 const copyPos = () => { pos.textContent = posText(); navigator.clipboard?.writeText(pos.textContent).then(() => { pos.dataset.ok = 1; setTimeout(() => delete pos.dataset.ok, 1200); }, () => {}); }; // refused (no permission): the text is still there to select
 pos.onclick = e => { e.stopPropagation(); copyPos(); };
