@@ -477,9 +477,9 @@ function steps(z, x, y, zc, ry = 0, o = {}) {
 // out to its right.
 function skirting(z, pts, o = {}) {
   begin('skirting');
-  const P = M(z, 'gelcoat', { color: o.color ?? 0xe4ddd0, wear: 0, roughness: .32, macro: .05, dirt: .8, dirtCol: [.6, .55, .48], floor: pts[0][1] }), K = M(z, 'gelcoat', { color: 0xf0ece4, wear: 0, roughness: .5, macro: 0 });
+  const P = M(z, 'gelcoat', { color: o.color ?? 0xe4ddd0, wear: 0, roughness: .32, macro: .05, dirt: .8, dirtCol: [.6, .55, .48], floor: pts[0][1] }), K = M(z, 'gelcoat', { color: o.color ?? 0xe4ddd0, wear: 0, roughness: .5, macro: 0 }); // the bead painted over with the skirting: left caulk-white on a darker skirting, its 4.5 mm drew a dashed bright line from across a room
   const prof = fillet([[0, 0, 0], [.018, 0, .001], [.018, .07, .003], [.015, .088, .01], [.006, .1, .003], [0, .1, 0]], 4);
-  const bead = [[0, .0995]]; for (let k = 0; k <= 4; k++) { const an = (270 - 90 * k / 4) * PI / 180; bead.push([.0045 + .0045 * Math.cos(an), .104 + .0045 * Math.sin(an)]); }
+  const bead = [[.0065, .0995, -1], [0, .1095, -1], [0, .0995, -1]]; // one flat fillet from the skirting's top to the wall, a pixel tall from across a room. (A 4.5 mm cove left a level sliver under it, a twelfth of a pixel from there and lit from above: a dashed bright line)
   let u = 0;
   for (let i = 0; i + 1 < pts.length; i++) {
     const [x1, y1, z1] = pts[i], [x2, , z2] = pts[i + 1], L = Math.hypot(x2 - x1, z2 - z1), a = Math.atan2(x2 - x1, z2 - z1), more = i + 2 < pts.length;
