@@ -180,10 +180,10 @@ function galleryBench(z, x, y, zc, ry) {
   const A = (m, g, own) => add(m, put(g, x, y, zc, ry), own), L = 1.3, D = .42;
   A(Vv, new RoundedBoxGeometry(L, .11, D, 4, .04).translate(0, .41, 0));
   for (let i = 0; i < 4; i++) for (const bz of [-.09, .09]) A(Vv, new THREE.SphereGeometry(.012, 12, 6).scale(1, .45, 1).translate(-.48 + i * .32, .463, bz)); // buttons, sunk in the pile
-  for (const sz of [-1, 1]) A(Wd, new RoundedBoxGeometry(L - .05, .07, .024, 2, .005).translate(0, .32, sz * (D / 2 - .028)), true); // the apron's long rails
-  for (const sx of [-1, 1]) A(Wd, new RoundedBoxGeometry(.024, .07, D - .08, 2, .005).translate(sx * (L / 2 - .028), .32, 0), true); // its ends
+  for (const sz of [-1, 1]) A(Wd, new RoundedBoxGeometry(L - .05, .09, .024, 2, .005).translate(0, .33, sz * (D / 2 - .028)), true); // the apron's long rails, their tops 2 cm up inside the cushion's rounded edge: ending under it they showed a top a few millimetres wide, lit past the cushion's shadow in a wavering dashed line
+  for (const sx of [-1, 1]) A(Wd, new RoundedBoxGeometry(.024, .09, D - .08, 2, .005).translate(sx * (L / 2 - .028), .33, 0), true); // its ends
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const lx = sx * (L / 2 - .045), lz = sz * (D / 2 - .045);
-    A(Wd, lathe([[0, .028], [.017, .028], [.019, .06], [.023, .2], [.026, .245], [.03, .255], [.03, .272], [.027, .28], [.027, .352], [0, .352]], 24).translate(lx, 0, lz), true); // a turned leg
+    A(Wd, lathe([[0, .028], [.017, .028], [.019, .06], [.023, .2], [.026, .245], [.03, .255], [.03, .272], [.027, .28], [.027, .372], [0, .372]], 24).translate(lx, 0, lz), true); // a turned leg
     A(Bs, lathe([[0, 0], [.02, 0], [.022, .004], [.019, .03], [0, .03]], 24).translate(lx, 0, lz)); } // its sabot
   solidAt(x, y, zc, ry, 0, .2325, 0, L, .465, D);
 }
