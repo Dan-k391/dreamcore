@@ -141,15 +141,15 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
   vertexShader: 'varying vec3 vW, vN; void main() { vW = (modelMatrix * vec4(position, 1.)).xyz; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }',
   fragmentShader: `varying vec3 vW, vN; uniform vec3 uSunC, uB0, uB1; ${SKY}
     void main() { vec3 n = normalize(vN), v = vW - cameraPosition; float dist = length(v); v /= dist;
-      float ph = dot(vW.xz, vec2(.94, .34)) * 66. + 5. * sin(vW.x * .31 + vW.z * .17) + 2.5 * sin(vW.z * .53 - vW.x * .21); // wind ripples, 9-10 cm, wandering
-      float rk = .07 * (1. - smoothstep(.2, .55, fwidth(ph) / 3.1416)) * (1. - smoothstep(5., 14., dist)) * (1. - smoothstep(.15, .5, abs(n.x * .94 + n.z * .34))); // only where resolved, and on the gentler slopes
+      float ph = dot(vW.xz, vec2(.94, .34)) * 24. + 5. * sin(vW.x * .31 + vW.z * .17) + 2.5 * sin(vW.z * .53 - vW.x * .21); // wind ripples, about 25 cm, wandering
+      float rk = .06 * (1. - smoothstep(.1, .3, fwidth(ph) / 3.1416)) * (1. - smoothstep(4., 12., dist)) * (1. - smoothstep(.15, .5, abs(n.x * .94 + n.z * .34))); // only where resolved, and on the gentler slopes
       n = normalize(n + rk * vec3(.94, 0., .34) * (sin(ph) + .35 * sin(2. * ph)));
       vec3 iv = 1. / (uSun + 1e-6), t0 = (uB0 - vW) * iv, t1 = (uB1 - vW) * iv, a = min(t0, t1), b = max(t0, t1);
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
       float ndl = max(dot(n, uSun) * .7 + .3 * max(n.z * sign(uSun.z) + .12, 0.), 0.); // a soft wrap: the lit faces' glow carries round the crests
       vec3 alb = vec3(.8, .64, .5) * (.94 + .12 * sin(vW.x * .013 + vW.z * .009));
       vec3 amb = mix(uHor * vec3(.5, .62, .9), uZen * 1.1 + uHor * vec3(.28, .34, .5), .5 + .5 * n.y);
-      vec3 c = alb * (uSunC * ndl * lit / 2. + amb * .55);
+      vec3 c = alb * (uSunC * (ndl / 2. + .05 * pow(max(dot(v, uSun), 0.), 8.) * (.3 + .7 * n.y)) * lit + amb * .55); // and a golden sheen on the sand looking into the sun
       vec3 hz = skyCol(normalize(vec3(v.x, max(v.y, 0.), v.z)));
       gl_FragColor = vec4(mix(c, hz, 1. - exp(-dist / 420.)), 1.); }` });
   m.userData.tick = () => { m.uniforms.uCl.value.copy(domeU.uCl.value).setX(0).setW(0); m.uniforms.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity); }; return m; };

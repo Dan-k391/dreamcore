@@ -23,8 +23,8 @@ defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sk
 const z = zones.dA;
 poolMats(z); z.tile.color.set(0x3a82a6); // a deep blue glaze: the water reads deep under the sky's reflection
 const As = M(z, 'limestone', { uv: [.4, .4], wear: .3, dirt: .3, macro: .22, grime: .1 }); As.color.setRGB(1.12, .98, .84); // honey sandstone ashlar, blocks about 1 x .75 m
-const Dk = M(z, 'limestone', { uv: [.6, .6], roughness: .5, dirt: .2, wear: 0, macro: .08, grime: .05 }); Dk.color.setRGB(1.42, 1.34, 1.2); // the decks: big honed pale slabs
-const Kb = M(z, 'limestone', { color: 0x3a3632, roughness: .3, wear: 0, dirt: 0 }); // the kerb: a dark band along the water
+const Dk = M(z, 'limestone', { uv: [.6, .6], roughness: .68, dirt: .2, wear: 0, macro: .08, grime: .05 }); Dk.color.setRGB(1.42, 1.34, 1.2); // the decks: big honed pale slabs
+const Kb = M(z, 'limestone', { color: 0x3a3632, roughness: .65, wear: 0, dirt: 0 }); // the kerb: a dark band along the water
 const T = z.tile, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 // a two-centred pointed arch from (-a, ys) over the crown at yc to (a, ys), n points a side
