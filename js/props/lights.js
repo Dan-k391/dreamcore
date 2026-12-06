@@ -219,7 +219,7 @@ function poolLight(z, x, y, zc, ry = 0, o = {}) {
   for (let k = 0; k < 6; k++) { const a = k * PI / 3 + PI / 6, sx = Math.cos(a) * (r + .022), sy = Math.sin(a) * (r + .022);
     A(ss, new THREE.SphereGeometry(.0055, 10, 4, 0, 2 * PI, 0, PI / 2).scale(1, 1, .45).rotateX(PI / 2).translate(sx, sy, .0075)); } // countersunk screws
   const g = new THREE.CircleGeometry(r - .002, 48), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) - .5) * (d / .24) + .5, (u.getY(i) - .5) * (d / .24) + .5);
-  A(on ? volume(M(null, 'poolLens', { uv: [.24, .24] })) : M(z, 'poolLens', { uv: [.24, .24], emit: null, color: 0xc8ccc8 }), g.translate(0, 0, .002), true);
+  A(on ? volume(M(null, 'poolLens', { uv: [.24, .24], ...(o.emit ? { emit: o.emit } : {}) })) : M(z, 'poolLens', { uv: [.24, .24], emit: null, color: 0xc8ccc8 }), g.translate(0, 0, .002), true);
   if (on && o.power && z.tile) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .3 * s, y, zc + .3 * c, o.power); }
 }
 
