@@ -61,6 +61,7 @@ Every function takes the zone `z` first; "(x, y, zc, ry, o)" below means `z, x, 
 | `stepLight` | (x, y, zc, ry, o: on, power) | small cast brick light with a louvred eyelid, for steps and passages |
 | `poolLight` | (x, y, zc, ry, o: on, power, d) | underwater niche light with a fluted lens |
 | `neonSign` | (x, y, zc, ry, o) | neon tube sign on standoffs with its transformer lead |
+| `lantern` | (x, y, zc, ry, o: on, power) | pierced brass hexagonal lantern (diamond lattice over a warm frosted chimney), tented roof and ring; power: a fixture |
 
 ### metalwork (`js/props/metalwork.js`)
 
@@ -92,6 +93,8 @@ The terrace court's blue sky door (`js/zones/terrace.js`) is one `door(..., { op
 | `palmPlanter` | (x, y, zc, ry, o) | terrazzo round planter with mulch and a palm |
 | `pottedPlant` | (x, y, zc, ry, o) | moulded pot with mulch and three palm canes |
 | `lounger` | (x, y, zc, ry, o) | poolside timber lounger with a raised slatted back |
+| `oliveUrn` | (x, y, zc, ry, o: height, leaves, urnColor) | rough-hewn stone urn with soil and a small olive: twisting twin stems, limbs and twigs, ~2600 narrow leaves (grey-green and silver, two materials) |
+| `daybed` | (x, y, zc, ry, o: throw) | low teak daybed with a thick cream mattress, raked back cushion and bolster; o.throw: a folded oatmeal throw |
 | `picnicTable` | (x, y, zc, ry, o) | boards on bearers with splayed legs, braces, bolted |
 | `fence` | (pts, o: span) | low timber post-and-rail fence with capped posts |
 
@@ -148,3 +151,4 @@ Zone `lG`, sky `lounge`, x 1400..1422, z 1400..1418: a carpeted conversation pit
 
 Zones `mP` (the hall) and `mQ` (the corridor), sky `moon`, x -2009..-1985, z 2000..2009.6: the moon pool. A 15 x 9 m hall, 4 m to a flat ceiling, sea-green plaster that takes the water's moving light, a pool 11 x 5 m (floor -1.25) with a sea-green tile coping, eight `poolLight`s (teal, the room's main light), two `poolLadder`s, a `pottedPlant` in a pale pot by the west wall, two `lounger`s; a round window 3.2 m across in the 60 cm north wall (sealed whole) onto the moon; a round-vaulted corridor 9 m long west of the hall's south-west corner with three globe pendants (built in the place file as the lounge's) and the lift's doorway at its end (stop `P`). From its mouth: `?dev#-1999.6,2001.4,-2.3,0.03`.
 
+Zone `dA`, sky `desert`, x -8.6..8.6, z -2401.5..-2360.2: the sunset arcade. Eight pointed transverse arches (span 10 m, crown 11 m) on 1.6 m piers 5 m apart, a ribbed ashlar vault between, a tall pointed window in each bay, honey `limestone` at 2.5x scale; a 4 x 35 m pool (floor -1.4, steps across the near end) running to a weir at the far opening; `oliveUrn` x8 (odd bays), `daybed` x6 (even bays), `lantern` x4 on stone blocks; slots and deck uplights at every pier (16 line fixtures). The lift's stop T is in a pointed recess in the near wall (x 0, z -2401.5, facing +z). The dunes: one skyOnly mesh to 3.6 km, lit in `sky.js` `dunes()`.

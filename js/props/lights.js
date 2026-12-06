@@ -250,6 +250,23 @@ function neonSign(z, x, y, zc, ry = 0, o = {}) {
   A(boot, pipe([[lo[0], lo[1], .006], [lo[0] * .6, (lo[1] + by) / 2, .006], [0, by + .035, .01]], .0035, 16, 6)); // its lead along the wall
 }
 
+// ---------- pierced brass lantern: a hexagonal cage standing on a stepped foot, its six panels pierced in a diamond lattice over a warm
+// frosted chimney, a tented roof with a finial and a carrying ring. 46 cm. Origin at its foot. o: on, power (fixture: the zone's soft light).
+function lantern(z, x, y, zc, ry = 0, o = {}) {
+  const on = o.on !== false, br = M(z, 'brass', { color: 0x9c7440, roughness: .38, dirt: .6 }), A = (m, g, own) => add(m, put(g, x, y, zc, ry), own);
+  const lat = M(z, 'brass', { color: 0x9c7440, roughness: .38, mesh: [.022, .0035] }), R = .1, H0 = .07, H1 = .34;
+  A(br, lathe([[0, 0], [.12, 0], [.125, .01], [.115, .025], [.105, .03], [.11, .05], [.1, H0], [0, H0]], 6).rotateY(PI / 6)); // the stepped foot
+  A(br, lathe([[0, H1], [.11, H1], [.115, H1 + .012], [.06, H1 + .075], [.02, H1 + .09], [.025, H1 + .1], [.012, H1 + .125], [0, H1 + .13]], 6).rotateY(PI / 6)); // the tented roof, its finial
+  A(br, new THREE.TorusGeometry(.022, .0035, 8, 24).translate(0, H1 + .15, 0));
+  for (let k = 0; k < 6; k++) { const a = k * PI / 3, cx = Math.cos(a) * R, cz = Math.sin(a) * R; A(br, new THREE.CylinderGeometry(.007, .007, H1 - H0, 8).translate(cx, (H0 + H1) / 2, cz)); // the posts
+    const w = R - .006, q = new THREE.PlaneGeometry(w, H1 - H0 - .01), u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * w, u.getY(i) * (H1 - H0));
+    A(lat, q.translate(0, (H0 + H1) / 2, R * Math.cos(PI / 6) - .002).rotateY(PI / 2 - a - PI / 6), true); }
+  const glass = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1] })) : M(z, 'frostedGlobe', { uv: [.1, .1], emit: null, color: 0xd8d4c8 });
+  A(glass, new THREE.CylinderGeometry(.045, .05, .2, 24).translate(0, H0 + .12, 0), true);
+  solidAt(x, y, zc, ry, 0, (H1 + .15) / 2, 0, .24, H1 + .15, .24);
+  if (on && o.power) fixture(z, x, y + H0 + .13, zc, o.power);
+}
+
 function yard(plot) { // the lights plot in the dev yard (js/zones/yard.js): one of each fitting, lamps glowing in its dark corner
   const z = plot.zone, X = plot.x, Z = plot.z, cy = 2.7;
   box(M(z, 'ceilingTile'), X + 4.6, cy, Z + .5, X + 9.4, cy + .06, Z + 4.5); // a ceiling island at room height for the troffers
@@ -261,6 +278,7 @@ function yard(plot) { // the lights plot in the dev yard (js/zones/yard.js): one
   neonSign(z, X + 1.1, 1.4, Z + .01, 0, {}); stepLight(z, X + 2.3, .35, Z + .01, 0, {}); poolLight(z, X + 3.05, .5, Z + .01, 0, {});
   globeLamp(z, X + 12, 0, Z + 4, 0, { power: 40 });
   mastLamp(z, X + 10.2, 0, Z + 1.2, 0, { power: 120 });
+  lantern(z, X + 2.6, 0, Z + 2.6, 0, {});
 }
 
-export { lamp, post, troffer, batten, opalPanel, streetLamp, globeLamp, mastLamp, sconce, stepLight, poolLight, neonSign, volume, yard, cost };
+export { lamp, post, troffer, batten, opalPanel, streetLamp, globeLamp, mastLamp, sconce, stepLight, poolLight, neonSign, lantern, volume, yard, cost };

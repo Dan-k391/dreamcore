@@ -3,7 +3,7 @@
 // their own key. Shown as the panel's count (index.html #pn) and, top right during play, the same count (#n), which names a place for four seconds the first time it is found.
 import { t } from './i18n.js';
 const places = [['bA', 'bB', 'bC'], ['pH'], ['pC'], ['pN'], ['pG'], ['pV'], ['hT'], ['hV'], ['hG'], ['hL'], ['mL'], ['sP'], ['cN'], ['pK'], ['fD'],
-  ['nL'], ['sK'], ['lW', 'lX'], ['mT'], ['gH'], ['pB', 'pE'], ['sL'], ['cT'], ['lG'], ['lC'], ['mP', 'mQ']];
+  ['nL'], ['sK'], ['lW', 'lX'], ['mT'], ['gH'], ['pB', 'pE'], ['sL'], ['cT'], ['lG'], ['lC'], ['mP', 'mQ'], ['dA']];
 const KEY = 'dreamcore.places', note = document.getElementById('n'), count = document.getElementById('pn');
 let found = new Set();
 let back = 0; // the timer that puts the count back after a place was named

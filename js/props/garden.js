@@ -308,6 +308,63 @@ function fence(z, pts, o = {}) {
   }
 }
 
+// ---- olive tree in a stone urn: a rough-hewn ovoid urn with a rolled lip, soil, and a small olive: a gnarled twisting trunk that splits
+// into a few limbs and many fine twigs, an airy crown of narrow leaves, grey-green above and silvery below (each leaf its own mix).
+// About 1 m of urn and 2.1 m of tree; the crown is ~2600 leaves of 2 triangles (o: height, leaves, urnColor).
+function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
+  const R = rng(seed(x, zc) + 11), P = g => put(g, x, y, zc, ry), uh = o.urn ?? .95;
+  const St = M(z, 'limestone', { tri: 1, color: o.urnColor ?? 0xe9dcc4, roughness: .9, wear: 0, dirt: .5 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: 0x8c877c, roughness: .85 });
+  const Lf = [M(z, 'palmLeaf', { color: 0xa8b090, roughness: .6 }), M(z, 'palmLeaf', { color: 0xd8dccb, roughness: .5 })]; // grey-green tops, silvery undersides
+  // the urn: an egg on a short foot, chiselled (each vertex pushed in by a few mm of tool marks and broad dents)
+  const prof = [[.17, 0], [.2, .015], [.21, .05], [.3, .14], [.39, .3], [.42, .46], [.4, .62], [.35, .76], [.29, .85], [.27, uh - .07], [.3, uh - .03], [.315, uh], [.3, uh + .02], [.26, uh + .015], [.25, uh - .05]];
+  const g = lathe(prof, 56), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const px = p.getX(i), py = p.getY(i), pz = p.getZ(i), a = Math.atan2(pz, px), r = Math.hypot(px, pz); if (r < .01) continue;
+    const k = 1 - .022 * (Math.sin(a * 7 + py * 9) * Math.sin(a * 3 - py * 23) * .5 + .5) - .012 * Math.sin(a * 23 + py * 41) * Math.sin(py * 57 + a * 5) * ss(.04, .2, py) * (1 - ss(uh - .1, uh, py));
+    p.setX(i, px * k); p.setZ(i, pz * k); }
+  g.computeVertexNormals(); add(St, P(g));
+  add(So, P(lathe([[.26, uh - .06], [.12, uh - .045], [0, uh - .04]], 32)));
+  // the tree: a trunk of two twisting stems fused, then limbs, then twigs; each a swept tube
+  const H = o.height ?? 2.1, lean = R() * 6.28, tips = [], tube = (pts, r0, r1) => { const n = pts.length - 1;
+    add(Bk, P(sweep(pts, i => { const t = i / n, r = lerp(r0, r1, t); return ellipse(r * (1 + .12 * Math.sin(i * 1.3)), r * (1 - .1 * Math.sin(i * 1.3)), 9); }, V(1, 0, 0).applyAxisAngle(UP, R() * 3), { uvf: (i, L, f) => [f * .3, L] })), true); };
+  const grow = (a, dir, len, r0, depth) => { const pts = [a.clone()], n = 6, d = dir.clone();
+    for (let i = 1; i <= n; i++) { d.add(V(R() - .5, R() * .3 - .1, R() - .5).multiplyScalar(.35)).normalize(); pts.push(pts[i - 1].clone().addScaledVector(d, len / n)); }
+    const r1 = r0 * (depth ? .45 : .6); tube(pts, r0, r1); const e = pts[n];
+    if (depth >= 4) { tips.push([e, d]); return; }
+    const k = depth === 0 ? 3 : 2 + (R() < .5 ? 1 : 0);
+    for (let j = 0; j < k; j++) { const az = j / k * 6.28 + R(), nd = d.clone().multiplyScalar(.9).add(V(Math.cos(az), .15, Math.sin(az)).multiplyScalar(.7 + .3 * depth)).normalize(); nd.y = Math.max(nd.y, .1 + .15 * (3 - depth)); nd.normalize();
+      grow(e.clone().addScaledVector(d, -.01), nd, len * (depth ? .72 : .6), r1, depth + 1); } };
+  const base = V(0, uh - .05, 0), up = V(Math.cos(lean) * .18, 1, Math.sin(lean) * .18).normalize();
+  for (const s of [-1, 1]) { // the two stems, winding round each other
+    const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8, a = s * 1.6 * t + lean; pts.push(base.clone().addScaledVector(up, H * .34 * t).add(V(Math.cos(a) * .035 * s, 0, Math.sin(a) * .035 * s))); }
+    tube(pts, .07, .05); if (s > 0) grow(pts[8], up.clone().add(V(.3, 0, .1)).normalize(), H * .36, .05, 0); else grow(pts[8], up.clone().add(V(-.3, 0, -.15)).normalize(), H * .3, .045, 1); }
+  // the leaves: narrow lances 5-8 cm along the last 35 cm of every twig, in pairs, turned every way, the crown thin enough to see through
+  const pos = [[], []], uvs = [[], []], nl = o.leaves ?? 2600, per = Math.ceil(nl / tips.length);
+  for (const [e, d] of tips) for (let i = 0; i < per; i++) {
+    const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() - .5, R() - .5).multiplyScalar(.22));
+    const L = .055 + .03 * R(), W = .007 + .004 * R(), ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize();
+    const a = c, b = c.clone().addScaledVector(ax, L), m1 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, W), m2 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, -W);
+    m1.y -= .004; m2.y -= .004; // a little fold along the midrib
+    const s = R() < .62 ? 0 : 1, u = .3 + .2 * R(), v = (8.5 + 2 * R()) / 12; // a deep green leaflet's middle in the palm set
+    for (const q of [a, m1, b, a, b, m2]) { pos[s].push(q.x, q.y, q.z); uvs[s].push(u + .02 * (q === b ? 1 : 0), v); } }
+  for (const s of [0, 1]) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos[s], 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs[s], 2)); lg.computeVertexNormals(); add(Lf[s], P(lg), true); }
+  round(x, zc, .42, y, y + uh); round(x, zc, .09, y + uh, y + uh + H * .4);
+}
+
+// ---- daybed: a low teak frame on block feet, a thick cream mattress cushion, a raked back cushion against a low back rail at the
+// head (-z), a small bolster, and (o.throw) a throw folded across the foot with one end hanging over the side. Seat at .42 m.
+function daybed(z, x, y, zc, ry = 0, o = {}) {
+  const R = rng(seed(x, zc) + 5), Wd = M(z, 'hardwood', { color: 0x8a6444, roughness: .5 }), Cu = M(z, 'loopCarpet', { color: 0xfff6e4, macro: .05, grime: 0 }), Th = M(z, 'loopCarpet', { color: 0xd8c4a0, macro: .05, grime: 0 }); // cream bouclé cushions, an oatmeal throw
+  const P = g => put(g, x, y, zc, ry), Wa = g => add(Wd, P(g), true), C = (m, w, h, d, r, px, py, pz, rx = 0) => add(m, P(new RoundedBoxGeometry(w, h, d, 4, r).rotateX(rx).translate(px, py, pz)));
+  for (const sx of [-1, 1]) { Wa(timber(.06, .14, 2, R, 'z', .008).translate(sx * .4, .19, 0)); for (const sz of [-.93, .93]) Wa(timber(.09, .12, .09, R, 'y', .01).translate(sx * .37, .06, sz)); }
+  for (const sz of [-.97, .97]) Wa(timber(.74, .14, .06, R, 'x', .008).translate(0, .19, sz));
+  Wa(timber(.86, .2, .06, R, 'x', .01).translate(0, .36, -.99)); // the back rail
+  C(Cu, .8, .17, 1.94, .06, 0, .345, .01); // the mattress
+  C(Cu, .74, .5, .16, .07, 0, .62, -.78, -.42); // the back cushion, raked
+  add(Cu, P(new THREE.CylinderGeometry(.09, .09, .66, 24, 1).rotateZ(Math.PI / 2).translate(0, .5, -.6))); // the bolster
+  if (o.throw) { C(Th, .84, .035, .46, .015, .01, .445, .62); C(Th, .035, .3, .44, .015, .425, .3, .62); C(Th, .8, .02, .4, .01, 0, .472, .62 + .02 * R()); } // folded over the foot, one fold hanging over the side
+  solidAt(x, y, zc, ry, 0, .21, 0, .86, .42, 2.04); solidAt(x, y, zc, ry, 0, .6, -.82, .8, .4, .3);
+}
+
 function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
   const { zone, x, z } = plot;
   parkBench(zone, x + 5, 0, z + 5.5);
@@ -316,7 +373,9 @@ function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
   pottedPlant(zone, x + 4.5, 0, z + 2.5);
   lounger(zone, x + 8, 0, z + 2.4, Math.PI / 2);
   picnicTable(zone, x + 2, 0, z + 6);
+  oliveUrn(zone, x + 12.5, 0, z + 6.5);
+  daybed(zone, x + 6.5, 0, z + 6.8, Math.PI / 2, { throw: true });
   fence(zone, [[x + 4, 0, z + .7], [x + 9.4, 0, z + .7]]);
 }
 
-export { parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, fence, yard };
+export { parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, fence, yard };
