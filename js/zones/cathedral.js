@@ -20,8 +20,8 @@ import { stoneBench, towelRoll } from '../props/structure.js';
 const PI = Math.PI, X0 = -2000, Z0 = 2000;
 const PW = 2.5, PZ1 = 1, PZ2 = 21, PF = -1.42, RN = 1.6, RF = .12; // the pool: half width, near and far ends, floor (1.3 m of water), corner radii near and far
 const COLS = [3, 7, 11, 15, 19, 23], BAYS = [1, 5, 9, 13, 17, 21, 25], VZ = -3.9; // the columns' rows (z), the bays between them, the lift doorway's plane
-defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .55, exp: .38, bloom: .12, sat: .92, wet: .7, water: .3, band: -9, shimmer: 0, caus: .2,
-  fog: [.03, .021, .013, .005], box: [X0 - 8.6, Z0 + VZ, X0 + 8.6, Z0 + 29], probe: [X0, 2, Z0 + 12], env: [[X0 - 8.6, PF, Z0 + VZ], [X0 + 8.6, 6.3, Z0 + 28.9]] });
+defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, exp: .48, tint: [1.03, 1, .93], bloom: .12, sat: .92, wet: .7, water: .3, band: -9, shimmer: 0, caus: .2,
+  fog: [.03, .021, .013, .005], box: [X0 - 8.6, Z0 + VZ, X0 + 8.6, Z0 + 28.6], probe: [X0, 2, Z0 + 12], env: [[X0 - 8.6, PF, Z0 + VZ], [X0 + 8.6, 6.3, Z0 + 28.9]] });
 const z = zones.cP;
 poolMats(z);
 
@@ -32,10 +32,11 @@ for (const b of BAYS) { ell(0, 1.3, b, 4.7, 4.4, 2.8); ell(5.5, 1, b, 1.7, 2.9, 
 ell(5.5, .6, 13, 1.1, 2.2, 13.6); ell(0, 1.3, 13, 3, 4, 13.4); // each aisle's run, and the nave's: its barrel under the domes turns the bays' ridges into a web from column to column, so it walks through behind the columns
 for (const b of BAYS.slice(1, -1)) { ell(7.2, .9, b, 1, 2.2, 1.1); ell(0, 4.9, b, 1.9, 1.3, 1.5); ell(4.3, 3.6, b, .9, 1, 1.3); } // the recesses, the domes over each bay, the scoops over the side arches
 ell(0, .9, -2.5, 1.4, 2.6, 2.2); // the vestibule from the lift
-const K = .55, NZ = 27.7, ND = 1.05, NY = 1, NR = 3.2, NDd = 2.35, NB = Math.sqrt(NR * NR - NDd * NDd); // blend; the niche: where it starts to close, its depth, a vesica's middle, radius, offset
+const K = .55, NZ = 27.7, ND = 1.05, NY = 1.1, NR = 3.6, NDd = 2.5, NB = Math.sqrt(NR * NR - NDd * NDd); // blend; the niche: where it starts to close, its depth, a vesica's middle, radius, offset
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
-const niche = (x, y, zc) => { const u = zc - NZ, f = u > 0 ? Math.sqrt(Math.max(1 - (u / ND) ** 2, 1e-4)) : 1, px = Math.abs(x) / f, py = Math.abs(y - NY) / f;
-  const v = -smin(NR - Math.hypot(px + NDd, py), NR - Math.hypot(px - NDd, py), .1); return Math.max(v * f, NZ - 2 - zc); }; // two circles' lens, its crease softened (surface nets cannot hold a sharp one)
+const niche = (x, y, zc) => { const px = Math.abs(x), py = y - NY, lens = -smin(NR - Math.hypot(px + NDd, py), NR - Math.hypot(px - NDd, py), .3); // the pointed outline, its crease softened
+  const dx = x / 1.25, dy = (y - NY - .2) / 3.1, dz = (zc - NZ + .6) / (ND + .6), k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 1.25, dy / 3.1, dz / (ND + .6)); // an ovoid back
+  return Math.max(-smin(-lens, -back, .25), NZ - 2 - zc); }; // the two intersected smoothly
 let list = E;
 const air = (x, y, zc) => {
   y = Math.max(y, 0); let d = 1e9; // under the deck the walls run straight down
@@ -72,7 +73,7 @@ for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1
   if (i < nx - 1 && s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
   if (j < ny - 1 && s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
   if (k < nz - 1 && s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); }
-const Pl = M(z, 'stucco', { color: 0xdcbf98, tri: 1, macro: .22, grime: .12, dirt: .3, roughness: .82 }); // hand-trowelled sand plaster
+const Pl = M(z, 'stucco', { color: 0xe4caa4, tri: 1, macro: .22, grime: .12, dirt: .3, roughness: .82 }); // hand-trowelled sand plaster
 { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.length / 3 * 2, 2)); g.setIndex(idx);
   add(Pl, g.translate(X0, 0, Z0)); z.skin = { tris: idx.length / 3, ms: Math.round(performance.now() - t0) }; }
 
@@ -114,12 +115,12 @@ stop('B', 'cP', liftDoor(z, X0, 0, Z0 + VZ, 0));
 
 // ---------- light ----------
 const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, y, zc) < 0 && Math.abs(x) < 8.7) x += dir * .01; return x; }; // the skin's face, going out from x0
-for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 2.6, 1.95, c, s); bowlSconce(z, X0 + x + s * .012, 1.95, Z0 + c, -s * PI / 2, { power: 8 }); } // on each column's nave face
-for (const c of [7, 19]) for (const s of [-1, 1]) { const x = faceAt(s * 5.5, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 6 }); } // in the aisles, between recesses
+for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 2.6, 1.95, c, s); bowlSconce(z, X0 + x + s * .012, 1.95, Z0 + c, -s * PI / 2, { power: 12 }); } // on each column's nave face
+for (const c of [7, 19]) for (const s of [-1, 1]) { const x = faceAt(s * 5.5, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 8 }); } // in the aisles, between recesses
 const teal = new THREE.Color(.22, .95, 1.1);
-for (const [i, c] of [5, 9, 13, 17].entries()) { fixture(z, X0 + (i % 2 ? 1 : -1) * (PW - .4), -.62, Z0 + c, 6, undefined, teal); for (const s of [-1, 1]) poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x52e0d4, 3] }); } // under the water: a fixture in front of every other lens, sides alternating (the fixtures' budget), each lens glowing
-fixture(z, X0, .5, Z0 + 27.8, 5, [.45, 0, 0], new THREE.Color(1, .82, .6)); // the niche's hidden strip, behind its bench
-for (const c of [9, 17]) fixture(z, X0, 5.5, Z0 + c, 6, undefined, new THREE.Color(1, .84, .62)); // concealed in two of the domes
+for (const [i, c] of [5, 9, 13, 17].entries()) { fixture(z, X0 + (i % 2 ? 1 : -1) * (PW - .4), -.62, Z0 + c, 4, undefined, teal); for (const s of [-1, 1]) poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x52e0d4, 3] }); } // under the water: a fixture in front of every other lens, sides alternating (the fixtures' budget), each lens glowing
+fixture(z, X0, .5, Z0 + 27.8, 10, [.5, 0, 0], new THREE.Color(1, .82, .6)); fixture(z, X0, 2, Z0 + 27.5, 3, undefined, new THREE.Color(1, .84, .62)); // the niche's hidden strip, behind its bench
+for (const c of [9, 17]) fixture(z, X0, 5.5, Z0 + c, 10, undefined, new THREE.Color(1, .84, .62)); // concealed in two of the domes
 
 // ---------- the things in it ----------
 for (const s of [-1, 1]) poolLadder(z, X0 + s * PW, 0, Z0 + 3.2, -s * PI / 2); // the grab rails at the near end
