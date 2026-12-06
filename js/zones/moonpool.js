@@ -7,16 +7,16 @@
 import * as THREE from 'three';
 import { dark, dry, zones, defZone } from '../core.js';
 import { M, poolMats, tileFX } from '../mat.js';
-import { flats, pools, add, box, slab, solid, round, lit, stop, RoundedBoxGeometry } from '../build.js';
+import { flats, pools, add, box, slab, solid, round, lit, stop, fixture, RoundedBoxGeometry } from '../build.js';
 import { liftDoor, poolLadder } from '../props/metalwork.js';
 import { poolLight, volume } from '../props/lights.js';
-import { pottedPlant, lounger } from '../props/garden.js';
+import { pottedPlant } from '../props/garden.js';
 
 const PI = Math.PI, X0 = -2000, Z0 = 2000, L = 15, D = 9, H = 4; // the hall's corner, length (x), depth (z), height
 const PX1 = 2, PX2 = 13, PZ1 = 3.2, PZ2 = 8.2, PF = -1.25; // the pool, its floor (1.13 m of water)
 const WX = 8.5, WC = 2.1, WR = 1.6, WT = .6; // the round window in the north wall: middle, radius, the wall's depth
 const CL = 9, CZ = 1.5, CS = 2; // the corridor: length, axis, spring of its round vault (crown at CS + 1)
-defZone('mP', { music: 'night', ...dark, sky: 'moon', grp: 'mp', k: .7, exp: .2, bloom: .34, wet: .8, band: -.14, bandCol: [.5, 1, .96], shimmer: .6, caus: .45, fixCol: 0xb8f2ea,
+defZone('mP', { music: 'night', ...dark, sky: 'moon', grp: 'mp', k: .7, exp: .2, bloom: .34, wet: .8, band: -.14, bandCol: [.5, 1, .96], shimmer: .6, net: [.55, 1.2, 1.1, .8], caus: .45, fixCol: 0xd2ece8,
   fog: [.01, .025, .03, .004], box: [X0 - .3, Z0 - .3, X0 + L + .3, Z0 + D + WT], probe: [X0 + 7.5, 1.6, Z0 + 5.7], env: [[X0, PF, Z0], [X0 + L, H, Z0 + D]] });
 defZone('mQ', { music: 'night', ...dry, sky: 'moon', step: 'tile', grp: 'mp', k: .8, exp: .3, fog: [.3, .2, .12, .004], bloom: .32, wet: .5, hum: .1,
   box: [X0 - CL - .3, Z0 + CZ - 1.3, X0 - .3, Z0 + CZ + 1.3], probe: [X0 - 4.5, 1.5, Z0 + CZ], env: [[X0 - CL, 0, Z0 + CZ - 1], [X0 - .3, CS + 1, Z0 + CZ + 1]] });
@@ -29,9 +29,9 @@ let n = 0; const hs = k => { const v = Math.sin(n * 12.9898 + k * 78.233) * 4375
 z.stir = () => { n++; return [[X0 + PX1 + .3 + hs(1) * (PX2 - PX1 - .6), Z0 + PZ1 + .3 + hs(2) * (PZ2 - PZ1 - .6), .0035 + .003 * hs(3)]]; };
 
 // ---------- materials ----------
-const T = z.tile, Pl = tileFX(M(z, 'plaster', { color: 0xdae4de, macro: .12, grime: .1 }), z); // sea-green plaster that takes the water's moving light
-const Pq = M(q, 'plaster', { color: 0xead6d2, macro: .12, grime: .12 }); // the corridor's: paler, warmer
-const tile = zz => M(zz, 'poolTile', { color: 0xe6e2d8, roughness: .1, macro: .1 }), Dk = tile(z), Dq = tile(q); // the deck's and the corridor's floor: big square glazed tiles
+const T = z.tile, Pl = tileFX(M(z, 'plaster', { color: 0xdcdfd8, macro: .08, grime: 0 }), z); // pale grey-sage plaster that takes the water's moving light
+const Pq = M(q, 'plaster', { color: 0xf2d6d0, macro: .08, grime: 0 }); // the corridor's: blush pink
+const tile = zz => M(zz, 'poolTile', { color: 0xf0e6d8, roughness: .05, macro: .1 }), Dk = tile(z), Dq = tile(q); // the deck's and the corridor's floor: big square glazed tiles
 const Cp = M(z, 'poolTile', { color: 0x5f9c95, roughness: .16 }); // the coping: a band of darker sea-green tile
 const Brs = M(q, 'brass', { roughness: .3 }), Rub = M(q, 'rubber', { color: 0x1a1816 }), Glow = volume(M(null, 'frostedGlobe', { uv: [.1, .1] }));
 const A = (m, g, own) => add(m, g.translate(X0, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2);
@@ -54,12 +54,19 @@ slab(Pl, 'z', X0 - .3, .3, Z0, Z0 + D, 0, H, [['arch', Z0 + CZ, 2, CS + 1]], tru
   const sh = new THREE.Shape().moveTo(-.3, 0).lineTo(L + .3, 0).lineTo(L + .3, H).lineTo(-.3, H).closePath(), hole = new THREE.Path().absarc(WX, WC, WR, 0, 2 * PI, true);
   sh.holes.push(hole); A(Pl, new THREE.ExtrudeGeometry(sh, { depth: WT, bevelEnabled: false, curveSegments: 120 }).translate(0, 0, D));
   solid(X0 - .3, 0, Z0 + D, X0 + L + .3, H, Z0 + D + WT); }
-// underwater lights: three in each long wall, one in each end, half way down; the room's main light, teal-white (fixCol)
-for (const x of [4.5, 7.5, 10.5]) { poolLight(z, X0 + x, -.62, Z0 + PZ1, 0, { power: 11 }); poolLight(z, X0 + x, -.62, Z0 + PZ2, PI, { power: 11 }); }
-poolLight(z, X0 + PX1, -.62, Z0 + 5.7, PI / 2, { power: 11 }); poolLight(z, X0 + PX2, -.62, Z0 + 5.7, -PI / 2, { power: 11 });
+// underwater lights: three in each long wall, one in each end, half way down. The room's main light (teal-white, fixCol) is the lit water itself:
+// fixtures a little over the surface, so the deck's edge casts no shadow up the walls (from the lamps' own faces it did: a ragged dark band at every wall's foot)
+for (const x of [4.5, 7.5, 10.5]) { poolLight(z, X0 + x, -.62, Z0 + PZ1, 0); poolLight(z, X0 + x, -.62, Z0 + PZ2, PI); }
+poolLight(z, X0 + PX1, -.62, Z0 + 5.7, PI / 2); poolLight(z, X0 + PX2, -.62, Z0 + 5.7, -PI / 2);
+for (const x of [4, 7.5, 11]) for (const zz of [4.4, 7]) fixture(z, X0 + x, .3, Z0 + zz, 9);
+fixture(z, X0 + 2.8, .3, Z0 + 5.7, 7); fixture(z, X0 + 12.2, .3, Z0 + 5.7, 7);
 poolLadder(z, X0 + 4, 0, Z0 + PZ1, 0); poolLadder(z, X0 + PX2, 0, Z0 + 4.4, -PI / 2);
+{ // a slim warm strip light on the south wall by the arch, low: a glow down the wall and across the wet deck toward the arch
+  const sx = 1.3; A(volume(M(null, 'neonTube', { emit: [0xffb478, 3] })), new RoundedBoxGeometry(.035, 1.5, .03, 2, .012).translate(sx, 1.35, .016));
+  A(M(z, 'brass', { roughness: .35 }), new THREE.BoxGeometry(.06, 1.56, .012).translate(sx, 1.35, .006));
+  lit(z, X0 + sx, 1.35, Z0 + .12, 9, [X0 + sx, 0, Z0 + 1.6], 1.4, 6, 0xffc08a); }
 pottedPlant(z, X0 + .55, 0, Z0 + 3.9, .4, { pot: 0xe8e2d6 }); // by the west wall beside the arch, its shadow on the wall
-lounger(z, X0 + 11.4, 0, Z0 + 1.2, 0); lounger(z, X0 + 12.8, 0, Z0 + 1.2, 0); // a pair on the wide deck, heads to the wall
+lit(z, X0 + WX, 2.4, Z0 + D - .2, 10, [X0 + WX, 0, Z0 + 4.5], .8, 13, 0x9a88ff); // the night through the window: violet on its reveal, the wall and deck beside it
 
 // ---------- the corridor: a round vault 2 m wide, the lift at its end ----------
 floor(Dq, -CL, CZ - 1, -.3, CZ + 1); B(Pq, -CL - .3, -.2, CZ - 1.3, -.3, 0, CZ + 1.3);
@@ -73,10 +80,10 @@ B(Pq, -CL - .3, 0, CZ - 1.3, -CL, CS + 1, CZ - .55); B(Pq, -CL - .3, 0, CZ + .55
 stop('P', 'mP', liftDoor(q, X0 - CL - .3, 0, Z0 + CZ, PI / 2));
 // three warm globe pendants on the vault's axis
 const lathe = (pts, s = 32) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), s);
-for (const x of [-2.2, -4.6, -7]) { const y = 2.4, top = CS + 1;
+for (const x of [-.9, -3.6, -6.3]) { const y = 2.4, top = CS + 1;
   A(Brs, lathe([[0, -.02], [.05, -.02], [.055, -.012], [.055, .02], [0, .02]]).translate(x, top - .004, CZ)); // the ceiling rose, let into the curve
   A(Rub, new THREE.CylinderGeometry(.0028, .0028, top - y - .19, 6).translate(x, (top + y + .19) / 2, CZ));
   A(Brs, lathe([[0, 0], [.045, 0], [.05, .02], [.02, .05], [.008, .06], [0, .06]]).translate(x, y + .13, CZ)); // the gallery holding the globe
   A(Glow, new THREE.SphereGeometry(.15, 40, 20).translate(x, y, CZ));
   round(X0 + x, Z0 + CZ, .16, y - .16, top);
-  lit(q, X0 + x, y - .05, Z0 + CZ, 12, [X0 + x, 0, Z0 + CZ], 1.45, 7, 0xffcfa6); }
+  lit(q, X0 + x, y - .05, Z0 + CZ, x > -1 ? 22 : 12, [X0 + x + (x > -1 ? .8 : 0), 0, Z0 + CZ], 1.45, x > -1 ? 10 : 7, 0xffcfa6); } // the last, by the mouth, leans its light out over the hall's deck

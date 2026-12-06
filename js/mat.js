@@ -296,7 +296,7 @@ const lampOn = M(null, 'troffer'), lampOff = libMat('trofferOff', { roughness: .
 function tileFX(m, z) {
   const u = z.tileU ||= { uTime, uBaking: bakingU, uBand: { value: z.band }, uBandCol: { value: new THREE.Color(...z.bandCol) }, uShimmer: { value: z.shimmer },
               uLight: { value: null }, uPond: { value: new THREE.Vector4(0, 0, 1, 1) }, // this zone's pool's light picture, filled in when the pool is made
-              uCaus: { value: z.caus || .45 }, uCausDir: { value: z.caus >= .9 ? sunDir : V(0, 1, 0) } }; // caustic strength: full only where the sun reaches
+              uCaus: { value: z.caus || .45 }, uCausDir: { value: z.caus >= .9 ? sunDir : V(0, 1, 0) }, uNet: { value: new THREE.Vector4(...(z.net || [0, 0, 0, 0])) } }; // caustic strength: full only where the sun reaches
   const lib = m.onBeforeCompile; // a library material underneath: its shader first
   m.onBeforeCompile = function (s, r) {
     lib.call(this, s, r);
@@ -304,7 +304,7 @@ function tileFX(m, z) {
     if (i < 0 || !s.fragmentShader.includes('#include <lights_fragment_begin>')) throw new Error("pool tiles: three's lights_fragment_begin changed"); // the sun's own share of direct light, taken round its loop
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', (LB.slice(0, i) + 'vec3 causSun0 = reflectedLight.directDiffuse;\n' + LB.slice(i, j) + '\ncausSun = reflectedLight.directDiffuse - causSun0;\n' + LB.slice(j)))
     Object.assign(s.uniforms, u);
-    s.fragmentShader = `float causShare = 0.; vec3 causSun = vec3(0.); uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond;
+    s.fragmentShader = `float causShare = 0.; vec3 causSun = vec3(0.); uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond, uNet;
       ${causticsGLSL}
     ` + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -319,6 +319,11 @@ function tileFX(m, z) {
           if (uCausDir.y < .999 && (uBaking == 0. || uCaus == 0.)) reflectedLight.directDiffuse -= 0.4845 * causSun; // the sun's own light reaches the floor at .5 in all (the art director's call: coloured tile between the lines, both references); other direct light as before. Not while the rooms' light is baked (the bounce off the floor stays as it was), but in the plan
           reflectedLight.directDiffuse *= (1. + c) * (uCausDir.y < .999 ? .97 * exp(-vec3(.42, .085, .06) * path.z) : vec3(1.)); // direct light only, so each light's own shadow cuts the net; sunlight also loses what the surface reflects and the water absorbs on its way down
           causShare = dot(reflectedLight.directDiffuse, vec3(.3, .6, .1)) / max(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.3, .6, .1)), 1e-6); }
+        else if (uNet.w > 0.) { // z.net [r, g, b, scale]: the water's light thrown up as a crisp moving net (the pool's light picture at its own sharpness, scale times
+          // as fine), looked up where the surface sees the water: a wall's point higher up looks further out over it (no streaks down a wall from one row)
+          vec2 q = vEW.xz - lN.xz * (vEW.y - ${WY}) * .6, m = (uPond.xy + uPond.zw) * .5, cq = clamp(q, uPond.xy, uPond.zw);
+          float c = texture2D(uLight, (m + (cq - m) * uNet.w - uPond.xy) / (uPond.zw - uPond.xy)).r - 1.;
+          reflectedLight.indirectDiffuse += uNet.rgb * diffuseColor.rgb * smoothstep(.05, .8, c) * exp(-1.1 * length(q - cq)) * smoothstep(.1, .8, vEW.y - ${WY}); }
         else if (uShimmer > 0.) reflectedLight.indirectDiffuse *= 1. + uShimmer * (texture2D(uLight, clamp((vEW.xz - uPond.xy) / (uPond.zw - uPond.xy), 0., 1.), 2.).r - 1.) * smoothstep(.2, 1.2, vEW.y - ${WY}) * exp((${WY} - vEW.y) * .3); // the nearest water's light, blurred`);
   };
   return m;
