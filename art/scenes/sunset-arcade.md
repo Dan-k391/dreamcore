@@ -1,6 +1,6 @@
 # The sunset arcade (lift floor T)
 
-Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **three art passes, not yet at standard.**
+Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **four art passes, not yet at standard.**
 
 ## The idea
 
@@ -122,14 +122,23 @@ In order; each measured on the key view and across, window, back at 1280x720.
 - **Water.** The shared water, untuned. A pale aqua glazed tile basin (about 0xa0cbcb), as such a pool would have; the mirror follows from the bright sky.
 - **Ground.** Dunes pale gold with soft form in warm haze; olives full and silver-green.
 
-## Open defects (2026-12-07, after the lighting pass)
+## As built (2026-12-07, golden pass: `feat/arcade-light2`)
 
-1. **Less golden than the reference**: frame S .53 against .68; the far sky orange but paler (S .48 against .71) and its streaks soft; the interior cream-tan rather than honey-gold; the vault brighter than the reference's (115 against 74).
-2. **A dark stair-stepped streak** on the bay wall beside each side opening (window view): not a fixture, the sun, AO or reflections (each switched off in turn); it goes when the bounce grid is bypassed: a fault of the bounce grid's cells beside an opening (shared code, `lights.js` / `mat.js agBounce`). Not fixed.
-3. **The near wall from the far end** still pale and nearly featureless where the sun strikes it square.
-4. **Olives** fuller but still read as small crowns from the door.
-5. **The dunes** pale and soft; the near sand beyond the far edge shows radial streaks (mesh rays); the valley under the sun flatter than the reference's.
-6. Not checked: `thin.mjs`, raking sun on the deck joints low and close.
+- Why the sky read pale: under the neutral curve a saturated orange keeps its colour only while its exposed luminance stays under about .35 (its red channel at full scale; past it, toward white). The old band and glow sat over it. Now horizon and haze (.82, .255, .021), glow (.24, .09, .008), mid (.7, .23, .065) at .55, zenith (.2, .13, .2); disc 3.6 degrees, strength 4.5. Streaks: 28 bands from 1.3 degrees, lit edges (.6 + .9 sw, .2 + .45 sw, .05 - .02 sw), bodies dark near the sun (.17, .07, .035), rose-lit away (.45, .17, .11).
+- The sun shafts were a grey airlight round the setting sun (the far opening's blue channel 78 against 46 without): `shaft: 0`. Sun 0xff9a4a (about 2000 K) at 2: a sun half set is weak and red; the near wall takes it orange.
+- Lamps: uplights 300, amber (1, .55, .18, about 2400 K), 32 cm off the pilaster, cone .35 (at 15 cm they burnt the foot white and reached a third up); slots 70 amber, cone 1.2, aimed up and in along the soffit; coves 5 (2600 K); lanterns 7 (2600 K). Ashlar honey cream (1.42, 1.15, .8); decks (1.55, 1.38, 1.12), roughness .28. Olives 3.4 m, spread .74; daybeds on pale limed oak.
+- Dunes: shade a warm tan from the low sky (little zenith), the sun's share .9, haze over 1400 m. Two kinds of rays fixed: the valley's swells had a period divided by the distance (an angular pattern), and the wind ripples ran their crests along the sun's line (under a sun 0.9 degrees up each crest drew a stripe toward it); the ripples now cross the line and fade by 6 m (25 cm) and 20 m (1.5 m).
+- Key view 1280x720: Y 80 (91), S .58 (.68), conc 79% (88%); vault 107 / S .75 (74 / .89), lit pier 103 / .74 (92 / .75), far sky 152 / .78 (173 / .71), side openings 111 / .72 (167 / .49), deck 88 (110), water 60 (77). Regions: `arc-key` as before but the lit pier at x .185-.205, y .2-.55 (the old box straddled a side opening). 2.77 M triangles, 180 calls (as before); GPU at 1920x1080 9.7 ms (dd6c1f6 9.4, `origin/main` 8.5).
+
+## Open defects (2026-12-07, after the golden pass)
+
+1. **Still less golden than the reference** at mid height: the piers' upper faces and the vault cells tan rather than honey; frame S .58 against .68; the vault 107 (74), the side openings 111 (167): they look east and west into the peach-rose middle sky, not the gold band.
+2. **The water** mirrors the orange far opening well near its far end, but from the door's eye height it is mostly the lit basin (teal-grey, Y 60): the reference's eye is lower over the water.
+3. **A dark stair-stepped streak** beside each side opening's jamb (window view): the shared bounce grid's cells beside an opening (`lights.js` / `mat.js agBounce`); another job.
+4. The slots' glow on the soffit is a soft rounded patch just above each slot, brighter than the arch beyond.
+5. The streaks near the zenith bend into arcs (constant-elevation bands seen in perspective) and read as folds from high up.
+6. Faint diagonal stripes remain on the near sand at the far edge (the 25 cm ripples at 2-6 m).
+7. `thin.mjs --taa` on key, midsun, across, back, kerb: the worst a daybed frame's lit edge in the back view, matching the 2x truth; deck joints under the raking sun (kerb) 1.6: clean.
 
 ## Keep
 
@@ -142,3 +151,4 @@ Strict symmetry; the receding arches with the sun in the far opening; the water 
 - 2026-12-07: rebuilt on the broader plan (17 m nave, five arches 8 m apart, 10.4 m pool, side openings); water untuned, ashlar stone, coves on the vault, olives lit as masses, dunes reshaped toward the sun. Not yet blind-reviewed.
 - 2026-12-07: lighting pass (`feat/arcade-light`): on the three opt-in systems, lamps 2600 K, sky deepened for the neutral curve, sun 5, arches to 1.05 their half-span, honey stone, fuller olives, pale urns. Not blind-reviewed.
 - 2026-12-07: form, sky and materials pass (`feat/arcade-form`): arches to a 22 m crown, tall narrow side openings, vault on the arches' curve; bright gold sky with lit bands and a 2.5 degree sun, pale gold sun light, paler layered dunes; cream ashlar in great blocks, pale slab decks, pale aqua basin, fuller olives, 36 fixtures placed. Lighting systems not yet switched on; not blind-reviewed.
+- 2026-12-07: golden pass (`feat/arcade-light2`): the sky's band put under the neutral curve's saturation limit (deep orange-gold, crisp streaks, a 3.6 degree gold sun), grey sun shafts off, a weak deep orange sun, amber pier lights (uplights further from the face, slots along the soffit), honey stone, warmer dunes, the rays on the near sand removed (valley swells and ripple orientation), fuller olives, pale daybeds. Not blind-reviewed.
