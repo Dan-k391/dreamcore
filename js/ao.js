@@ -106,7 +106,7 @@ function setSize(dw, dh, R) { // dw, dh: the depth texture's size; R: depth texe
   state.R = R; raw.setSize(Math.ceil(dw / R), Math.ceil(dh / R)); for (const t of hist) t.setSize(dw, dh); state.drop = true;
 }
 function render(ao) { // after ao.normals: the half-size AO, then the blend into history; returns the history texture just written
-  const cut = camera.userData.cut; camera.userData.cut = null;
+  const cut = state.cut = camera.userData.cut; camera.userData.cut = null; // state.cut: js/taa.js re-bases its history by the same
   if (cut === true) state.drop = true; else if (cut) state.pVI.multiply(_m.copy(cut).invert()); // re-based: last frame's camera as seen from this side
   if (!state.drop && _v.copy(state.pPos).applyMatrix4(cut || _m.identity()).distanceTo(camera.position) > 2) state.drop = true; // moved without a word
   if (state.drop) { state.k = 0; state.drop = false; }

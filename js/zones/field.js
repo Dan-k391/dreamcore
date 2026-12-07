@@ -193,7 +193,7 @@ let updateGrass;
     const tight = !!viewCamera.userData.portal, g = grassCamera, now = uTime.value; let v = views.get(viewCamera);
     if (!v) views.set(viewCamera, v = { at: new THREE.Vector3(Infinity, Infinity, Infinity), dir: new THREE.Vector3(), proj: new THREE.Matrix4(), frustum: new THREE.Frustum(), tight });
     else if (!(tight && frustum.planes.some((q, i) => { const n = q.normal, L = v.frustum.planes[i], m = L.normal; return Math.abs(n.x * g.x + n.y * g.y + n.z * g.z + q.constant - (m.x * g.x + m.y * g.y + m.z * g.z + L.constant)) + Math.hypot(n.x - m.x, n.y - m.y, n.z - m.z) * 62 > MARGIN; }))
-      && g.distanceToSquared(v.at) < .0625 && direction.dot(v.dir) > .9998 && v.proj.equals(viewCamera.projectionMatrix) && !stale(now)) { v.used = now; return; }
+      && g.distanceToSquared(v.at) < .0625 && direction.dot(v.dir) > .9998 && v.proj.elements.every((x, i) => Math.abs(x - viewCamera.projectionMatrix.elements[i]) <= (i === 8 || i === 9 ? .01 : 0)) && !stale(now)) { v.used = now; return; } // 8, 9: js/taa.js's sub-pixel jitter is no new view
     v.used = now; v.at.copy(g); v.dir.copy(direction); v.proj.copy(viewCamera.projectionMatrix); v.frustum.copy(frustum);
     for (const [c, w] of views) if (Math.abs(now - w.used) > .5) views.delete(c); // a camera that draws the grass no more
     const candidates = []; round++;

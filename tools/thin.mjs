@@ -1,4 +1,4 @@
-// Thin bright lines drawn too bright or dashed: node tools/thin.mjs <outDir> [--port 8200] [--views a.json,b.json] [--only name,name] [--size 1280x720] [--top 3] [--jobs 2] [--reuse]
+// Thin bright lines drawn too bright or dashed: node tools/thin.mjs <outDir> [--port 8200] [--views a.json,b.json] [--only name,name] [--size 1280x720] [--top 3] [--jobs 2] [--reuse] [--taa]
 // Photographs each view (tools/views.json by default; a view is {name, hash, lift?, pre?, eval?}) through tools/shots.mjs at WxH
 // (outDir/a) and at 2Wx2H (outDir/b), film grain off (dev.look), time held. The 2x picture box-averaged 2x2 in display space is the
 // truth. On luma (0-255) it marks pixels that are a ridge in the actual picture (brighter than both neighbours across, for a line 1 or
@@ -9,6 +9,7 @@
 // (at least 8 px long, at most 3 px of area per px of length) are spots. Spot score = summed excess / 100; view score = sum of its spots.
 // Prints views by score; writes outDir/thin.json and, for the --top spots of each view, outDir/crops/<view>-<k>.png: a 96x54 crop
 // round the spot's peak, actual above truth, 5x nearest neighbour. --reuse: analyse the pictures already in outDir/a and outDir/b.
+// --taa: the actual picture with temporal supersampling on (js/taa.js); the truth stays without it.
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { inflateSync, deflateSync, crc32 } from 'node:zlib';
@@ -27,7 +28,7 @@ mkdirSync(join(out, 'crops'), { recursive: true });
 // ---------- photos: shots.mjs at 1x and 2x, the views split over --jobs browsers per size ----------
 const shots = fileURLToPath(new URL('./shots.mjs', import.meta.url));
 const shoot = (dir, w, h, list, k) => new Promise(done => { const f = join(out, `views-${dir}-${k}.json`); writeFileSync(f, JSON.stringify(list));
-  const p = spawn(process.execPath, [shots, join(out, dir), '--port', port, '--views', f, '--size', `${w}x${h}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const p = spawn(process.execPath, [shots, join(out, dir), '--port', port, '--views', f, '--size', `${w}x${h}`, ...(dir === 'a' && argv.includes('--taa') ? ['--taa'] : [])], { stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; p.stdout.on('data', d => log += d); p.stderr.on('data', d => log += d);
   p.on('close', code => { if (code) console.log(`shots ${dir}-${k} exit ${code}:\n` + log.split('\n').filter(l => !l.startsWith('ok ')).slice(0, 12).join('\n')); done(); }); });
 if (!argv.includes('--reuse')) {

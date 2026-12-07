@@ -6,6 +6,7 @@ import { skyNow, under } from './sky.js';
 import { vel, eye, o, zone, feet, air, frame, place, looseCost, resetAll } from './player.js';
 import { groups, floaters } from './physics.js';
 import { composer, look as mood } from './post.js';
+import { taa } from './taa.js';
 import * as look from './look.js';
 import { libStats } from './tex.js';
 import { ponds, uTest } from './water.js';
@@ -22,6 +23,7 @@ if (new URLSearchParams(location.search).has('dev')) {
   renderer.info.autoReset = false; // so info() counts every pass of a frame, not just the last
   window.dev = { _ready: false, readyAt: 0, hold: false, // readyAt: ms from page start to the first frame drawn (tools/perf.mjs)
     get ready() { return this._ready; }, set ready(v) { if (v && !this._ready) this.readyAt = Math.round(performance.now()); this._ready = v; }, THREE, vel, renderer, scene, camera, composer, zones, colliders, emitters, floorH, uTime,
+    get taa() { return taa.on; }, set taa(v) { taa.on = !!v; }, // temporal supersampling (js/taa.js): off under ?dev unless asked, on in the game
     get lift() { return eye.lift; }, set lift(v) { eye.lift = v; }, // metres added to the eye height
     step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); }, // deterministic: only the caller's dt moves the game
     reset(x, z, yaw = 0, pitch = 0) { this.hold = true; resetAll(x, z, yaw, pitch); }, // a fresh load's starting state at (x, z): lift, fov, keys, clock, sky, lamps, waves, loose bodies, eye adaptation

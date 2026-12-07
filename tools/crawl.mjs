@@ -1,4 +1,4 @@
-// Texture crawl and sharpness: node tools/crawl.mjs [--port 8200] [--only name,name] [--size 1280x720] [--frames 60] [--strip dir --strip-views a,b]
+// Texture crawl and sharpness: node tools/crawl.mjs [--port 8200] [--only name,name] [--size 1280x720] [--frames 60] [--strip dir --strip-views a,b] [--taa]
 // For each view (tools/views.json names, or the built-in list below) walks forward (W held, 2.85 m/s, about 5 cm a frame) for
 // --frames frames with time held (dev.step), and on the luma of every frame measures, in the far band (rows 30-55 % from the top,
 // where the far floor and walls are; per view in `band` below) and over the whole frame:
@@ -8,6 +8,7 @@
 //  blocks should have); alias crawl: the frame-to-frame second difference of that error, the shimmer itself, with motion taken out.
 //  (the film grain is turned off for it, through dev.look)
 //  sharp: the mean |Laplacian| of the first frame in the far band, the energy of its fine detail (so calm is not bought with blur).
+// --taa: the walk drawn with temporal supersampling on (js/taa.js; it settles over the 30 frames standing); the 2x truth without it.
 // --strip dir: also saves 8 consecutive frames' far-band crop (centre 50 % wide) of the --strip-views as PNGs, for sheet.py.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -34,7 +35,7 @@ async function page(o) {
   const out = [];
   for (const v of o.views) {
     x0 = Math.floor(W * v.band[0] / o.bs) * o.bs; x1 = Math.floor(W * v.band[1] / o.bs) * o.bs; y0 = Math.floor(H * (1 - v.band[3]) / o.bs) * o.bs; y1 = Math.floor(H * (1 - v.band[2]) / o.bs) * o.bs; // gl rows run bottom up
-    const [x, z, yaw, pitch] = v.hash.split(',').map(Number); dev.hold = true; dev.reset(x, z, yaw, pitch); dev.step(30);
+    const [x, z, yaw, pitch] = v.hash.split(',').map(Number); dev.hold = true; dev.taa = o.taa; dev.reset(x, z, yaw, pitch); dev.step(30);
     dev.key('KeyW', true); dev.step(20); // up to walking speed
     let a = luma(), b, cF = 0, cA = 0, n = 0, sh = 0, fl = 0; const pics = [], S = o.bs, BW = ((x1 - x0) / S) | 0, B0 = (y0 / S) | 0, B1 = (y1 / S) | 0, ser = [];
     const blk = g => { const m = new Float32Array(BW * (B1 - B0)); for (let j = B0 * S; j < B1 * S; j++) for (let i = 0; i < BW * S; i++) m[(((j / S) | 0) - B0) * BW + ((i / S) | 0)] += g[j * W + x0 + i] / (S * S); ser.push(Array.from(m, q => Math.round(q * 100) / 100)); return m; };
@@ -53,7 +54,7 @@ async function page(o) {
 }
 const browse = fileURLToPath(new URL('./browse.mjs', import.meta.url)), [w, h] = arg('size', '1280x720').split('x').map(Number);
 const run = (k, pics) => JSON.parse(execFileSync(process.execPath, [browse, '--url', `http://127.0.0.1:${port}/?dev&bare#3.8,30,0,0`, '--size', `${w * k}x${h * k}`, '--wait', '900000',
-  '--eval', `(${page})(${JSON.stringify({ views: views.map(v => ({ ...v, strip: pics && v.strip })), frames: +arg('frames', 60), bs: 8 * k })})`], { encoding: 'utf8', maxBuffer: 1 << 29 }));
+  '--eval', `(${page})(${JSON.stringify({ views: views.map(v => ({ ...v, strip: pics && v.strip })), frames: +arg('frames', 60), bs: 8 * k, taa: k === 1 && argv.includes('--taa') })})`], { encoding: 'utf8', maxBuffer: 1 << 29 }));
 const res = run(1, true), ref = run(2, false); // ref: the same walk at twice the size, its 16 px blocks the supersampled truth of the 8 px ones
 for (const r of [res, ref]) if (r.errors?.length) console.log('page errors:', r.errors.slice(0, 3));
 for (const [vi, q] of (res.result || []).entries()) {

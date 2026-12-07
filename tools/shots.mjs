@@ -1,7 +1,8 @@
 // Photograph every viewpoint in tools/views.json: one 1280x720 PNG per view, named <view>.png, via tools/browse.mjs.
-//   node tools/shots.mjs <outDir> [--port 8200] [--only name,name] [--views file.json] [--size WxH] [--fresh]
+//   node tools/shots.mjs <outDir> [--port 8200] [--only name,name] [--views file.json] [--size WxH] [--fresh] [--taa]
 // Default: ONE browser and one page load for all views; each view starts with dev.reset(x, z, yaw, pitch) (js/dev.js), which puts the game back to what a fresh load there starts with.
 // --fresh: the reference and fallback, a new browser and page load per view (three at a time) through tools/browse.mjs.
+// --taa: temporal supersampling on (js/taa.js, off under ?dev otherwise); the 90 held frames before each photo let it settle.
 // --views: another list, same shape [{name, hash}] plus an optional "eval": JavaScript run in the page after the view is set up, before the photo.
 // Each view loads ?dev#x,z,yaw,pitch, freezes the clock (dev.hold), resets shader time and runs the same 90 frames at 1/60 s,
 // so two runs of the same code give the same picture up to film grain and GPU noise.
@@ -13,7 +14,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf('--' + k); return i < 0 ? d : argv[i + 1]; };
-const out = argv[0], port = arg('port', '8200'), only = arg('only')?.split(','), [W, H] = arg('size', '1280x720').split('x').map(Number);
+const out = argv[0], taa = argv.includes('--taa'), port = arg('port', '8200'), only = arg('only')?.split(','), [W, H] = arg('size', '1280x720').split('x').map(Number);
 if (!(W > 0 && H > 0)) { console.error('--size must be WxH'); process.exit(2); }
 if (!out || out.startsWith('--')) { console.error('usage: node tools/shots.mjs <outDir> [--port 8200] [--only name,name] [--views file.json] [--size WxH] [--fresh]'); process.exit(2); }
 const views = JSON.parse(readFileSync(arg('views') ? resolve(arg('views')) : new URL('./views.json', import.meta.url), 'utf8')).filter(v => !only || only.includes(v.name));
@@ -29,7 +30,7 @@ const shoot = v => new Promise(done => {
     '--eval', `(async () => { const c = dev.renderer.domElement, size = () => c.width === ${W} && c.height === ${H} && innerWidth === ${W} && innerHeight === ${H};
       for (let i = 0; i < 100 && !size(); i++) await new Promise(r => setTimeout(r, 50));
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      dev.hold = true; dev.lift = ${+v.lift || 0}; dev.uTime.value = 0; ${v.pre ? `await (0, eval)(${JSON.stringify(v.pre)});` : ""} dev.step(90, 1 / 60);
+      dev.hold = true; dev.lift = ${+v.lift || 0}; dev.taa = ${taa}; dev.uTime.value = 0; ${v.pre ? `await (0, eval)(${JSON.stringify(v.pre)});` : ""} dev.step(90, 1 / 60);
       ${v.eval ? `await (async () => { ${v.eval} })(); dev.step(3, 1 / 60);` : ''}
       await new Promise(r => requestAnimationFrame(r));
       if (${JSON.stringify(v.zone || '')} && dev.state().zone !== ${JSON.stringify(v.zone || '')}) throw new Error('wrong zone'); if (${!!v.zone} && (dev.settings.s.q !== 2 || !dev.settings.s.vsync || devicePixelRatio !== 1)) throw new Error('Expected High VSync DPR1'); if (!size()) throw new Error('canvas is ' + c.width + 'x' + c.height + ', window ' + innerWidth + 'x' + innerHeight); return true; })()`], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -103,7 +104,7 @@ const photo = async v => { // the same steps as the fresh load's eval, after dev
   await run(`(async () => { const c = dev.renderer.domElement, size = () => c.width === ${W} && c.height === ${H} && innerWidth === ${W} && innerHeight === ${H};
       for (let i = 0; i < 100 && !size(); i++) await new Promise(r => setTimeout(r, 50));
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      dev.reset(${x}, ${z}, ${yaw}, ${pitch}); dev.lift = ${+v.lift || 0}; ${v.pre ? `await (0, eval)(${JSON.stringify(v.pre)});` : ""} dev.step(90, 1 / 60);
+      dev.reset(${x}, ${z}, ${yaw}, ${pitch}); dev.lift = ${+v.lift || 0}; dev.taa = ${taa}; ${v.pre ? `await (0, eval)(${JSON.stringify(v.pre)});` : ""} dev.step(90, 1 / 60);
       ${v.eval ? `await (async () => { ${v.eval} })(); dev.step(3, 1 / 60);` : ''}
       await new Promise(r => requestAnimationFrame(r));
       if (${JSON.stringify(v.zone || '')} && dev.state().zone !== ${JSON.stringify(v.zone || '')}) throw new Error('wrong zone'); if (${!!v.zone} && (dev.settings.s.q !== 2 || !dev.settings.s.vsync || devicePixelRatio !== 1)) throw new Error('Expected High VSync DPR1'); if (!size()) throw new Error('canvas is ' + c.width + 'x' + c.height + ', window ' + innerWidth + 'x' + innerHeight); return true; })()`);

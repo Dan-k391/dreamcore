@@ -11,6 +11,7 @@ import { sun, farSun } from './sky.js';
 import './water.js';
 import { stats as seen } from './portals.js'; // hooks the scene draws below: what is seen through a portal goes into the same buffers
 import { setSize as aoTargets, render as aoTemporal, reset as aoReset } from './ao.js'; // the AO itself: half size, carried over frames
+import { TAAPass, begin as taaBegin, end as taaEnd } from './taa.js'; // temporal supersampling: the camera jittered for the whole frame, resolved before bloom
 
 import { zone0 as zone } from './lights.js'; // the starting zone: the look starts from it
 // ---------- post ----------
@@ -139,6 +140,10 @@ atmosPass.render = (r, w, read, ...x) => {
   }
   atmosRender(r, w, msaa, ...x); }; // reads the scene picture
 composer.addPass(atmosPass);
+const taaPass = new TAAPass(ao.depthTexture);
+composer.addPass(taaPass);
+const drawFrame = composer.render.bind(composer);
+composer.render = dt => { const on = taaPass.enabled = taaBegin(msaa.width, msaa.height); try { drawFrame(dt); } finally { if (on) taaEnd(); } }; // the jitter, in pixels of the scene's size, holds for every draw of the frame
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .85, .95);
 for (const rt of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) { rt.depthBuffer = false; rt.stencilBuffer = false; } // full-screen blur targets need no depth buffer
 composer.addPass(bloom);
