@@ -18,7 +18,7 @@ const AREAS = { // area: [check count (a full run warns when it differs), runs a
   load: [12, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
   water: [11, 0, 'pool pictures, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
-  light: [2, 0, 'shadow maps: every caster, the loose-things cache'],
+  light: [3, 0, 'shadow maps: every caster, the loose-things cache, none drawn by the bounce\'s sky'],
   look: [14, 0, 'zone culling, mood at openings, settings panel, grass viewport, look layer, tuning workspace, temporal supersampling and its ghosts'],
   loose: [14, 0, 'balls, rings, the pit and what they do'],
   sound: [1, 0, 'music'],
@@ -382,6 +382,12 @@ if (on('light')) { const f = run(base + '?dev&bare', `(async () => { const { ren
       out.push({ n, diff: maps.reduce((t, m) => t + m.diff, 0), content: maps.reduce((t, m) => t + m.content, 0), maps }); }
     return out; })()`);
   check('shadow maps redrawn for loose things alone match the full redraw (night hall rings, ball pit, field ball)', f.result?.length === 3 && f.result.every(o => o.n > 0 && o.diff === 0 && o.content > 0) && !f.errors.length, JSON.stringify(f.result || f.errors)); }
+// The bounce's sky draw (lights.js agSky, run at load when a zone opts in to bounce: true) draws no shadow map: with all else hidden it drew the
+// sun's and lamps' maps empty, every later bake saw no shadow, and places outside the opted-in zone changed (the pool hall's probe, 60 levels)
+if (on('light')) { const f = run(base + '?dev&bare', `(async () => { const { agSky, lights } = await import('/js/lights.js'), { sun, nearSun } = await import('/js/sky.js'), SM = dev.renderer.shadowMap;
+    const ss = [sun.shadow, nearSun, ...lights.map(l => l.shadow)]; for (const s of ss) s.needsUpdate = true; SM.needsUpdate = true; const d0 = ss.map(s => s.drawn);
+    agSky(['day']); return { SM: SM.needsUpdate, asked: ss.every(s => s.needsUpdate), same: ss.every((s, i) => s.drawn === d0[i]) }; })()`);
+  check("the bounce's sky draw draws no shadow map (lights.js agSky)", f.result?.SM && f.result.asked && f.result.same && !f.errors.length, JSON.stringify(f.result || f.errors)); }
 // Every zone seen.js lists is culled: its meshes have a layer bit of their own group, not layer 0 (drawn from everywhere). Bits once ran
 // out at 31 zones and the 32nd on stayed on layer 0 unnoticed.
 if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const seen = (await import('/js/seen.js')).default, bad = new Set(), got = new Set();
