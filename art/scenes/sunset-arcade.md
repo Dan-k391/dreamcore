@@ -39,23 +39,34 @@ The same sandstone, soft pointed arches, sun on the axis and furnishings, on a b
 
 The first sight keeps its picture: the water filling the bottom of the frame from the lift's door, five arches one behind another, the sun half set in the far opening. Wider bays let each one hold a composed group (urn and olive, daybed, lantern) with air around it.
 
-## As built
+## As built (2026-12-07, the broader plan)
 
-- Nave 10 m between piers, eight arches 5 m apart, crowns 11 m; pool 6.2 by about 35 m starting 2.2 m from the lift's door, steps under the water at the near end; a vanishing edge at the far opening.
-- A dune field of about 98k triangles out to 3.6 km, lit in its own shader; a sky entry `desert` with CPU-made cloud streaks.
-- The sun casts the only shadows. 24 fixtures: washes up each pier face, slot lights at the springings, lanterns.
-- 8 olive urns, 6 daybeds, 14 lanterns, in symmetry.
-- Key view: 183 draw calls, 2.16 M triangles.
+| | Before | Now |
+|---|---|---|
+| Nave | 10 m between piers | 17 m between the pilasters' faces (17.8 between the piers' faces) |
+| Arches | eight, 5 m apart | five, 8 m apart, four bays; the near bay a 1.5 m strip by the lift's wall |
+| Length | 40 m | 35.7 m from the near wall's face to the far opening (1 : 2.1) |
+| Piers | 1.6 m | 2.2 m square, a pilaster 40 cm proud on each |
+| Crown | 11 m | 15 m, rise 1.08 the half-span: broad shoulders, a small point; the far opening the same |
+| Pool | 6.2 x 35 m | 10.4 x 34.6 m, from 2.7 m off the lift's door to the vanishing edge (the plan's 27 m cannot both start by the door and reach the far opening) |
+| Decks | 1.6 to 2.2 m | 3.4 m by the piers, 4.1 m in the bays; a clear 2.1 m walk along the water |
+| Side walls | a tall narrow window a bay | a broad arched opening a bay (4.2 m wide, sill .45, crown 6.4), sealed by an unseen pane in its depth |
 
-## Open defects (after the second pass, 2026-12-06)
+- Stone: honey `limestone` ashlar, blocks about .73 x .5 m with vertical joints and block-to-block tone; decks and coping honed pale limestone slabs. Basin: deep blue-green glazed `poolTile`.
+- Water: the shared system; the outdoor pools' scatter and shimmer (the bluer scatter and calmer shimmer removed).
+- Light: 24 fixtures. A line up each of the 10 pilasters from a deck uplight to a slot at the springing; a cove where the vault springs on each bay side (8), its strip behind a lip, washing up the vault; the nearer three bays' lanterns (6). The sun casts the only shadows; its map covers x 11.8 and 17 m up round the building.
+- In each bay a side one group with air round it: an olive (2.6 m, 9000 leaves) in its urn by the nearer pier, a daybed before the opening, a lantern on its block a metre off the farther pier: 8 of each, strictly symmetric.
+- Dunes: long slopes toward the sun, low swells close by (also in the valley under the sun's line), big dunes from about 20 m out.
+- Key view: 181 draw calls, 2.74 M triangles (was 183, 2.16 M; the fuller olives and their mirror).
 
-1. **One orange wash.** Sunlit stone, shaded stone and vault differ in brightness but barely in colour, and all of it is too saturated. The reference's stone is pale honey with clear warm-to-cool variation between sun, shade and the recessed lamps. Waits on the lighting system work ([../lighting.md](../lighting.md)); then retune the stone's own albedo paler.
-2. **The stone's banding reads as planks** from a distance; blocks should read as large coursed ashlar.
-3. **The sky in the far opening is pale and unbanded**; the sun's glow is weak.
-4. **The dunes through the side openings are a plain slab**; near ripples are too regular.
-5. **Olive crowns are thin and read as dark silhouettes.**
-6. **Water**: its scatter was made bluer and its shimmer calmer to match the reference. Remove both; the shared water, a believable basin and a better sky must carry it. (The reference's orange mirror in mid-pool needs the sky to be that orange.)
-7. The vault is still a little darker than the ribs.
+## Open defects (2026-12-07, after the rebuild; not yet seen by a blind critic)
+
+1. **One orange wash.** Unchanged: the stone, vault and deck differ in brightness, little in colour, and the sky in the far opening is dull brown-orange beside the reference's bright banded gold. Waits on the lighting system and the sky.
+2. **The sunlit near wall** (seen from the far end and across the nave) reads as a pale flat glow: the low sun on the axis strikes it square.
+3. **Dunes**: from the side openings now layered ridges, but smooth and untextured beyond 10 m; the valley ahead from the far edge is still a near-flat plain to a flat far ridge.
+4. **Water** reads near-black near the steps; the reference's blue body and orange mirror want the brighter sky.
+5. **Raking sun on the deck joints** draws bright lines along every joint seen close and low.
+6. The key view keeps its picture, but with five arches the receding rhythm is shorter than the reference's; the near piers and their groups fall outside the frame.
 
 ## Keep
 
@@ -65,3 +76,4 @@ Strict symmetry; the receding arches with the sun in the far opening; the water 
 
 - 2026-12-06: first build. Blind critic: "halfway" (camera far and high over a narrow pool, washed-out sky, flat dunes, near-black water, Gothic lancets, dull vault).
 - 2026-12-06: second pass: pool widened and brought to the door, arches reshaped, stone and deck retextured, objects rebuilt, lanterns added. Merged to `main`. Not re-reviewed by a blind critic.
+- 2026-12-07: rebuilt on the broader plan (17 m nave, five arches 8 m apart, 10.4 m pool, side openings); water untuned, ashlar stone, coves on the vault, olives lit as masses, dunes reshaped toward the sun. Not yet blind-reviewed.
