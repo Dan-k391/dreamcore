@@ -134,11 +134,11 @@ function dune(x, zz, s) { // s: distance from the platform
   // the long windward slopes face the sun (+z), so from the side openings they are lit and the short lee faces shaded; crests run on the diagonal, stacked to either side
   let h0 = 3.2 * ridge((x * .68 - zz * .73 + w) / 26) * (.25 + 1.1 * vn(x / 40 + 6, zz / 40));
   const h1 = 11 * ridge((x * .62 - zz * .78 + w) / 70) * (.5 + vn(x / 90 + 3, zz / 90)), h2 = 16 * ridge((x * .55 - zz * .83 + w2) / 260) * (.4 + .8 * vn(x / 400, zz / 400 + 5));
-  const h3 = 55 * ridge((x * .95 + zz * .3 + 2 * w2) / 900) * (.5 + .7 * vn(x / 1400 + 9, zz / 1400));
-  const h4 = 110 * ridge((x * .99 + zz * .15 + 3 * w2) / 1900 + .3) * (.4 + .8 * vn(x / 2600 + 2, zz / 2600 + 4)); // the great far ranges, overlapping along the skyline
+  const h3 = 30 * ridge((x * .95 + zz * .3 + 2 * w2) / 900) * (.5 + .7 * vn(x / 1400 + 9, zz / 1400));
+  const h4 = 45 * ridge((x * .99 + zz * .15 + 3 * w2) / 1900 + .3) * (.4 + .8 * vn(x / 2600 + 2, zz / 2600 + 4)); // the great far ranges, overlapping along the skyline
   let h = SY + .25 * (vn(x / 9, zz / 9) - .5) + h1 * sm(20, 140, s) + 1.4 * h2 * sm(20, 200, s) + h3 * sm(200, 1300, s) + h4 * sm(900, 2800, s);
-  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.18, .55, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE) * (.55 + .45 * sm(40, 1600, dz))) * (1 + .9 * (vn(x / 110 + 1, dz / 140) - .5) * sm(.004, .03, Math.abs(x) / (dz + 30)));
-    const hv = .8 * cap * ridge((x * .3 + w) / 40 - 4 * Math.log(1 + dz / 120)) * (.45 + .55 * vn(x / 70 + 3, zz / 70)); // layered swells across the line of sight, their period growing with distance (30 m near, 4 times that 360 m out) as a phase in z alone: divided by the distance it turned angular, rays toward the sun
+  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.25, .7, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE) * (.55 + .45 * sm(40, 1600, dz))) * (1 + 1.3 * (vn(x / (40 + dz * .12) + 1, dz / 90) - .5) * sm(.006, .03, Math.abs(x) / (dz + 30))); // the skyline rolls: crests rise and dip across the opening, held under the sun's line only on the axis where it sets
+    const hv = 1.05 * cap * ridge((x * .3 + w) / 40 - 4 * Math.log(1 + dz / 120)) * (.45 + .55 * vn(x / 70 + 3, zz / 70)); // layered swells across the line of sight, their period growing with distance (30 m near, 4 times that 360 m out) as a phase in z alone: divided by the distance it turned angular, rays toward the sun
     const v = .3 * Math.max(h - SY, 0) + hv, k = .25 * cap, q = Math.min(1, Math.max(0, .5 + .5 * (cap - v) / k));
     h = h * (1 - c) + (SY + cap + (v - cap) * q - k * q * (1 - q)) * c; h0 *= 1 - .6 * c; } // the valley toward the sun: its own swells under the sun's line, the near crests further under it than the far, so they stand in layers (a min() to the line made a plain)
   return h + h0 * sm(1.5, 9, s); }
