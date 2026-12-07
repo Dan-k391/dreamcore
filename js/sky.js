@@ -151,8 +151,8 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       float ndl = max(dot(n, uSun), 0.) * 1.1 + .08 * max(n.z * sign(uSun.z) + .1, 0.); // a little wrap: the lit faces' glow carries round the crests, the lee faces in shade
       vec3 alb = vec3(.98, .84, .63) * (.92 + .16 * sin(vW.x * .013 + vW.z * .009) * sin(vW.z * .004 - vW.x * .007)) * (1. + .05 * fw2 * sin(.5 * ph2 + 1.3 * sin(vW.x * .3))); // pale gold sand, wind-sorted streaks
       vec3 hg = mix(vec3(dot(uHor, vec3(.4, .5, .1))), uHor, .8); // the low sky's light, less saturated than the band at the horizon itself: it comes from the whole lit sky
-      vec3 amb = .95 * mix(hg * vec3(.55, .4, .27) + uZen * .05, hg * vec3(.66, .5, .34) + uZen * .1, .5 + .5 * n.y); // the sky's light on the sand: the shade a soft warm tan lit by the violet zenith, not brown
-      vec3 c = alb * (uSunC * (ndl * .45 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * 1.05); // and a golden sheen on the sand looking into the sun
+      vec3 amb = .75 * mix(hg * vec3(.55, .4, .27) + uZen * .05, hg * vec3(.66, .5, .34) + uZen * .1, .5 + .5 * n.y); // the sky's light on the sand: the shade a soft warm tan lit by the violet zenith, not brown
+      vec3 c = alb * (uSunC * (ndl * .6 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * 1.05); // and a golden sheen on the sand looking into the sun
       vec3 hz = skyCol(normalize(vec3(v.x, max(v.y, .002), v.z)));
       gl_FragColor = vec4(mix(c, hz, (1. - exp(-dist / 800.)) * .85), 1.); }` });
   m.userData.tick = () => { m.uniforms.uCl.value.copy(domeU.uCl.value).setX(0).setW(0); m.uniforms.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity); }; return m; };
@@ -174,17 +174,17 @@ const streaks = () => { const W = 2048, H = 1024, rt = new THREE.WebGLRenderTarg
       vec4 C = vec4(0.); void over(vec3 c, float al) { float k = al * (1. - C.a); C += vec4(c * k, k); }
       void main() { vec2 uv = gl_FragCoord.xy / vec2(${W}., ${H}.); float el = uv.y * 90., se = sin(radians(el)), ce = cos(radians(el)), az = (uv.x - .5) * 6.2831853, dA = 1.5707963 / ${H}.;
         float dx = sin(az) * ce, dz = -cos(az) * ce, toSun = max(dz / max(ce, 1e-3), 0.), near = toSun * toSun * toSun, glow = exp((dz * .99988 + se * .0155 - 1.) * 9.);
-        mat2 wind = mat2(cos(.15), -sin(.15), sin(.15), cos(.15));
+        mat2 wind = mat2(cos(.6), -sin(.6), sin(.6), cos(.6));
         if (el < 55.) { float t = 2. / (se + .035), fp = t * dA / (se + .035) * 1.2; vec2 p = wind * vec2(dx, dz) * t; // the low stratus
-          float cov = fbm(p * vec2(.02, .03) + vec2(7., 0.), 2, fp * .03), wp = fbm(p * .08, 3, fp * .08), n = fbm(p * vec2(.12, .45) + vec2(3., 2.) * wp, 5, fp * .45);
+          float cov = fbm(p * vec2(.02, .03) + vec2(7., 0.), 2, fp * .03), wp = fbm(p * .08, 3, fp * .08), n = fbm(p * vec2(.16, .34) + vec2(3., 2.) * wp, 5, fp * .34);
           float th0 = .58 - .2 * cov, d = smoothstep(th0, th0 + .12, n) * smoothstep(.4, 1.6, el) * (1. - smoothstep(30., 55., el));
           float lit = 1. - .85 * smoothstep(th0 + .05, th0 + .22, n), k = 1.15 - el / 60.;
           vec3 L = vec3(.5 + 1.1 * near + .9 * glow, .18 + .38 * near + .42 * glow, .06 + .02 * glow) * k, B = vec3(.2, .08, .045) + vec3(.14, .06, .02) * (1. - near);
           over(mix(B, L, lit), .92 * d); }
         if (el > 1.) { float t = 8. / (se + .02), fp = t * dA / (se + .02) * .8; vec2 p = wind * vec2(dx, dz) * t; // the high cirrus
-          float cov = fbm(p * vec2(.012, .02) + vec2(3., 9.), 2, fp * .02);
-          if (cov > .42) { float wp = fbm(p * .03 + vec2(11., 0.), 3, fp * .03), n = fbm(p * vec2(.08, .35) + vec2(3., 2.5) * wp, 5, fp * .35), fib = fbm(p * vec2(.07, 1.6) + vec2(wp, 0.), 3, fp * 1.6);
-            float d = smoothstep(.54, .7, n * (.75 + .5 * fib)) * smoothstep(.42, .66, cov) * smoothstep(1., 3., el), r = smoothstep(0., 50., el); // high up the sun's light is redder: rose-lit
+          float cov = fbm(p * vec2(.012, .02) + vec2(3., 9.), 2, fp * .02), ra = 3. * (fbm(p * .006 + vec2(4., 1.), 2, fp * .006) - .5); p = mat2(cos(ra), -sin(ra), sin(ra), cos(ra)) * p; // the wind's direction wanders across the field: no two fields of wisps point at one vanishing point
+          if (cov > .42) { float wp = fbm(p * .03 + vec2(11., 0.), 3, fp * .03), n = fbm(p * vec2(.11, .24) + vec2(3., 2.5) * wp, 5, fp * .24), fib = fbm(p * vec2(.2, .6) + vec2(2. * wp, 0.), 3, fp * .6);
+            float d = smoothstep(.54, .7, n * (.75 + .5 * fib)) * smoothstep(.42, .66, cov) * smoothstep(3., 12., el), r = smoothstep(0., 50., el); // high up the sun's light is redder: rose-lit
             over(vec3((.6 + .9 * near + .6 * glow) * (1. - .35 * r), (.2 + .3 * near + .28 * glow) * (1. - .45 * r), .05 + .03 * r), .55 * d); } }
         float aw = pow((1. - dz / max(ce, 1e-3)) / 2., 1.5); over(vec3(.6, .24, .1), .2 * aw * smoothstep(4., 10., el) * (1. - smoothstep(18., 40., el))); // the anti-twilight, none in the first degrees: the band stays gold all round
         gl_FragColor = vec4(C.rgb * .85, C.a); }` }));
