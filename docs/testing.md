@@ -25,6 +25,7 @@ The optional prism-room reference study loads with `?scene=prism#2395.6335,2405.
 - `dev.lift`: metres added to the eye height (default 0; exists only with `?dev`).
 - `dev.bodies()` lists the loose bodies and rings.
 - `dev.settings`: `{ load, s, levels }` from `js/settings.js` (the pause panel: volume, mute, quality Low / Medium / High, resolution (native or 720 to 2160 lines), fps readout; saved in localStorage `dreamcore.settings`; quality levels are `setQuality` in `js/post.js`). Under `?dev` the fps readout and the P / F keys stay off unless `dev.fps = true` (then `dev.settings.load()`).
+- `dev.taa`: temporal supersampling (`js/taa.js`). On in the game, off under `?dev` so the tools' pictures stay as they were; `dev.taa = true` turns it on. Each frame the camera's projection is shifted by a sub-pixel step of a 16-long Halton (2, 3) sequence (the whole frame: scene, AO normals and depth, water and portal pictures, sky) and a pass after atmos (before bloom and film) blends it into a history reprojected by depth. The step comes from the frames drawn since the last reset (`dev.reset`, a teleport, a resize, as `js/ao.js` drops its own), so `dev.hold` + `dev.step(n)` gives the same picture every time; it settles in about 30 frames held still.
 - Also `camera`, `scene`, `renderer`, `zones`, `cost()`, `info()`, `lib` (the texture bake's cost), `texMem()` (material texture memory).
 
 ## `tools/browse.mjs`
@@ -60,7 +61,7 @@ The scheduler runs each area in a child process with its own browsers. After `pe
 
 ## `tools/shots.mjs`
 
-`node tools/shots.mjs <outDir> [--port 8200] [--only name,name] [--views file.json] [--size WxH] [--fresh]`
+`node tools/shots.mjs <outDir> [--port 8200] [--only name,name] [--views file.json] [--size WxH] [--fresh] [--taa]`
 
 One repeatable photo per viewpoint. It freezes time, resets the shader clock and runs 90 frames, so the same code differs run to run by well under 1/255 on average.
 
@@ -71,6 +72,7 @@ One repeatable photo per viewpoint. It freezes time, resets the shader clock and
 - `--views file.json`: your own list, same shape, plus an optional `eval` string per view: JavaScript run after the view is set up and before the photo (hold a key, change the fov).
 - `lift` per view: metres added to the eye height for the photo (e.g. `1` from above, `-1.2` near the floor). Sets `dev.lift`; do not set the camera by hand, it is re-derived from the player every step.
 - `--size WxH`: default 1280x720. Use a smaller size when the question is layout, not texture.
+- `--taa`: temporal supersampling on (`dev.taa`); the 90 held frames before each photo let it settle. `thin.mjs --taa` and `crawl.mjs --taa` draw their 1x pictures with it, their 2x truth without.
 
 ## `tools/compare.py`
 

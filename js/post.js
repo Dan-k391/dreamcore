@@ -1,4 +1,4 @@
-// Post-processing: AO, fog and sun shafts, bloom, tone mapping, grade and grain.
+// Post-processing: AO, fog and sun shafts, temporal supersampling (js/taa.js, in the game), bloom, tone mapping, grade and grain.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';

@@ -19,7 +19,7 @@ const AREAS = { // area: [check count (a full run warns when it differs), runs a
   water: [11, 0, 'pool pictures, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
   light: [2, 0, 'shadow maps: every caster, the loose-things cache'],
-  look: [12, 0, 'zone culling, mood at openings, settings panel, grass viewport, look layer, tuning workspace'],
+  look: [13, 0, 'zone culling, mood at openings, settings panel, grass viewport, look layer, tuning workspace, temporal supersampling'],
   loose: [14, 0, 'balls, rings, the pit and what they do'],
   sound: [1, 0, 'music'],
 };
@@ -294,6 +294,17 @@ if (on('water')) { const f = run(base + '?dev&bare&scene=prism', `(async () => (
 
 if (on('look')) { const f = run(base + '?dev&bare', `(async () => (await import('/tools/grass-viewport.js')).grassViewport(dev))()`);
   check('stationary narrow-to-wide resize shows the same grass as a freshly rebuilt view', f.result?.samePose && f.result.width === 1280 && f.result.height === 720 && f.result.maxDelta <= 1 && f.result.meanDelta <= .01 && f.result.glError === 0 && !f.errors.length, JSON.stringify(f.result || f)); }
+// Temporal supersampling (js/taa.js, dev.taa): held still it settles within 32 frames (frame 31 to 32: under a quarter level a pixel, summed over r g b), the same steps give the same picture, and the
+// skirting's top edge across the room (once drawn dashed) holds: pixels changing over 12 levels in 16 frames, 50 without the pass
+if (on('look')) { const f = run(base + '?dev&bare', `(() => { const r = dev.renderer, gl = r.getContext(), n = gl.drawingBufferWidth * gl.drawingBufferHeight, V = [8.8, 10.96, 1.667, -.195];
+    const grab = () => { const p = new Uint8Array(n * 4); r.setRenderTarget(null); gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
+    const diff = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); return d / n; };
+    dev.look.set({ all: { 'grade.grain': 0 } }); dev.hold = true; dev.taa = true; dev.reset(...V); dev.step(31); const a = grab(); dev.step(1); const b = grab(), lo = new Uint8Array(n).fill(255), hi = new Uint8Array(n);
+    for (let k = 0; k < 16; k++) { dev.step(1); const p = grab(); for (let i = 0; i < n; i++) { const y = (54 * p[4 * i] + 183 * p[4 * i + 1] + 19 * p[4 * i + 2]) >> 8; if (y < lo[i]) lo[i] = y; if (y > hi[i]) hi[i] = y; } }
+    let flick = 0; for (let i = 0; i < n; i++) if (hi[i] - lo[i] > 12) flick++;
+    dev.reset(...V); dev.step(32); const c = grab(); let same = 0; for (let i = 0; i < b.length; i++) same += b[i] !== c[i];
+    dev.taa = false; dev.look.set({}); return { settle: +diff(a, b).toFixed(3), same, flick }; })()`);
+  check('temporal supersampling settles held still, repeats exactly and keeps a thin edge steady', f.result && f.result.settle < .25 && f.result.same === 0 && f.result.flick < 10 && !f.errors.length, JSON.stringify(f.result || f)); }
 // The tuning workspace (tune.html, docs/look.md): two tiles load, and a change on "All rooms" reaches both pictures (and the look of both games)
 if (on('look')) { const f = run(base + 'tune.html?tiles=2', `(() => { const W = dev.tune, a = [0, 1].map(W.grab); W.target('all'); W.set('exposure', .8);
     const b = [0, 1].map(W.grab), r = { states: W.T.slice(0, 2).map(t => t.state), diff: a.map((x, i) => W.diff(x, b[i])), looks: W.T.slice(0, 2).map(t => t.d.look.get().all.exposure) }; W.setLook({}); return r; })()`, '--wait', '240000');
