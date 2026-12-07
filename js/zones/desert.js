@@ -24,7 +24,7 @@ defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sk
   shaft: 0 /* the shafts are a grey airlight: round the setting sun they washed the far sky pale */, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 23], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
-poolMats(z); const Bs = tileFX(M(z, 'plaster', { color: 0x3d7a9c, roughness: .45, macro: .12, grime: 0 }), z); // the basin: a seamless blue pool plaster, as a builder would finish a still reflecting pool (a pale tile grid under clear water showed through the mirror)
+poolMats(z); const Bs = tileFX(M(z, 'honed', { color: 0xa2dcdc, roughness: .45, macro: .1, grime: 0 }), z); // the basin: large honed slabs in a pale turquoise finish, as such a reflecting pool is lined: the near water reads turquoise, the slabs' joints visible but quiet (a small tile grid showed through the mirror as a contrasting net)
 const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .2, detail: 1, grime: 0 }); As.color.setRGB(1.45, 1.08, .56); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
 const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .55, dirt: .06, wear: 0, macro: .08, grime: 0 }); Dk.color.setRGB(1.55, 1.38, 1.12); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
 const Kb = M(z, 'travertine', { uv: [.5, .75], roughness: .4, dirt: .05, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.15); // the coping: pale honed travertine, flush with the deck
@@ -95,12 +95,12 @@ S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 
 const AMBER = new THREE.Color(1, .55, .18); // the pier lights amber-gold (about 2400 K), warmer than the sky-lit stone
 // ---------- light: each pier's foot an uplight in the deck grazing the pilaster's face, its head a slot at the springing washing the arch up and over the walk ----------
-const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .1), SP - .3, Z0 + fz, 40, [0, 0, .6], AMBER, { dir: [-.7 * sx, 1, 0], cone: 1.4, p: 1.6 }); // a line as long as the slot, aimed up the arch's soffit
-  fixture(z, AX + sx * (NW - .4), .03, Z0 + fz, 90, undefined, AMBER, { dir: [.12 * sx, 1, 0], cone: .8, p: 2.5, back: 0 }); }; // a narrow beam 32 cm off the face, washing it in a tall fan most of the way to the springing (at 15 cm it only grazed the foot white)
+const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .2), SP - .2, Z0 + fz, 70, [0, 0, .55], AMBER, { dir: [-1 * sx, 1, 0], cone: 1.05, p: 1.6 }); // a line along the impost's top, behind its lip, aimed up the arch's soffit
+  fixture(z, AX + sx * (NW - .25), .03, Z0 + fz, 38, undefined, AMBER, { dir: [.08 * sx, 1, 0], cone: .75, p: 1.2, back: 0 }); }; // a narrow beam 16 cm off the face: a tall graze, brightest low, the stone's relief readable at the foot (it meets the face at a glancing angle)
 const Gl = M(null, 'opalPanel', { emit: [0xffa24a, .45] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
-  A(Gl, new THREE.BoxGeometry(.03, .16, 1.2).translate(sx * (NW + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
-  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (NW - .32), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (NW - .32), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
+  B(As, sx > 0 ? NW - .3 : -NW - .05, SP - .44, FZ(k) - .72, sx > 0 ? NW + .05 : .3 - NW, SP - .3, FZ(k) + .72); // the impost at the springing: a plain stone band 16 cm proud that hides the wash's lamp from the walk below
+  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (NW - .25), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (NW - .25), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
 
 // a moulded ledge along the top of each bay's side walls where the vault springs (its cove lamps went for the sixth arch's fixtures: the vault glows by the slots and the bounce)
 for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 0 ? BW - .3 : -BW, x1 = sx > 0 ? BW : .3 - BW;
@@ -114,7 +114,7 @@ bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
   for (const sx of [-1, 1]) {
     oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 3.4, leaves: 7000, urn: 1.05, spread: .74, leaf: 2.1, bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1, wood: 0xe2cfae }); // pale limed oak under the cream cushions
-    const lx = sx * 8.25, lz = b - .7; // by the farther pier's side, toward the walk: its light reaches the side opening's reveal only edge-on (beside the jamb its 128-texel shadow drew a stepped streak down the wall)
+    const lx = sx * 8.1, lz = b - 1.5; // by the farther pier's side, toward the walk: its light reaches the side opening's reveal only edge-on (beside the jamb its 128-texel shadow drew a stepped streak down the wall)
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
     lantern(z, AX + lx, .42, Z0 + lz, sx * .3, { power: i < 5 ? 6 : 0, size: 1.5 }); } }); // the lanterns of the first four bays light the deck round them (the zone's last 8 of 40 fixtures); the farther ones glow unseen as lamps
 
