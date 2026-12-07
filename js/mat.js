@@ -145,13 +145,20 @@ const fixPars = `
       vec3 n = d / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
       vec2 p = (o * .5 + .5) * ${FT}. - .5; ivec2 org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT};
       float sl = .03 * dist * min(sqrt(1. - nd * nd) / max(nd, .05), 8.), b = .04 + .02 * dist + 1.5 * sl, t0 = 1e4, t1 = 0.;
-      for (int k = 0; k < 4; k++) { float t = texelFetch(tFix, org + clamp(ivec2(floor(p + 3. * vec2(k & 1, k >> 1) - 1.)), 0, ${FT - 1}), 0).r; t0 = min(t0, t); t1 = max(t1, t); }
-      if (t0 + b > dist + sl + .02) return vec2(1.); if (nd > .5 && t1 + b + sl + .02 < dist && t1 > .25) return vec2(0.); // the texels 3 apart round it agree: wholly lit, or wholly shadowed where the light is not grazing (on grazed curves four corners missed the lit texels between them and drew a saw-tooth: the full filter there)
-      float r = clamp(2. * (dist - b - t0) / max(t0, .05), 1., 3.); b += .5 * (r - 1.) * sl; vec2 s = vec2(0.);
+      // the fitting's own body within .25 m (a lantern's cage posts, 13 cm off) is lit through by its glowing chimney or globe, which spans much of
+      // it from here: its shadow is nearly all penumbra, magnified ten times and more onto a wall a metre or two away (a hard stripe stepped at the
+      // texels). From .6 to 1.2 m on (where the magnification shows; nearer, the foot or block it stands on shadows its own surroundings as
+      // before) it is left out of the compares (u) and dims by the share baked round each texel instead (lights.js bakeFixtures, green)
+      float w = smoothstep(.6, 1.2, dist), gN = w > 0. ? texture2D(tFix, (vec2(org) + clamp(p, 0., ${FT - 1}.) + .5) / vec2(textureSize(tFix, 0))).g : 0., u0 = 1e4, u1 = 0., c = sl + .02;
+      for (int k = 0; k < 4; k++) { float t = texelFetch(tFix, org + clamp(ivec2(floor(p + 3. * vec2(k & 1, k >> 1) - 1.)), 0, ${FT - 1}), 0).r, u = t < .25 ? 1e4 : t; t0 = min(t0, t); t1 = max(t1, t); u0 = min(u0, u); u1 = max(u1, u); }
+      // the texels 3 apart round it agree: wholly lit, or wholly shadowed where the light is not grazing (on grazed curves four corners missed the lit texels between them and drew a saw-tooth: the full filter there)
+      bool lo = t0 + b > dist + c, so = nd > .5 && t1 + b + c < dist && t1 > .25, ln = u0 + b > dist + c, sn = nd > .5 && u1 + b + c < dist && u1 > .25;
+      if ((lo || so || w >= 1.) && (ln || sn || w <= 0.)) return mix(lo ? vec2(1.) : vec2(0.), ln ? vec2(1. - gN, 1.) : vec2(0.), w);
+      float r = clamp(2. * (dist - b - t0) / max(t0, .05), 1., 3.); b += .5 * (r - 1.) * sl; vec3 s = vec3(0.);
       for (int j = 0; j < 4; j++) { vec2 q = p + r * (vec2(j & 1, j >> 1) - .5), f = fract(q); ivec2 i0 = ivec2(floor(q));
         for (int k = 0; k < 4; k++) { float t = texelFetch(tFix, org + clamp(i0 + ivec2(k & 1, k >> 1), 0, ${FT - 1}), 0).r, l = step(dist, t + b);
-          s += ((k & 1) == 1 ? f.x : 1. - f.x) * ((k >> 1) == 1 ? f.y : 1. - f.y) * vec2(l, max(l, step(t, .25))); } }
-      return s * .25; }
+          s += ((k & 1) == 1 ? f.x : 1. - f.x) * ((k >> 1) == 1 ? f.y : 1. - f.y) * vec3(l, max(l, step(t, .25)), t < .25 ? 1. : l); } }
+      return vec2(mix(s.x, s.z * (1. - gN), w), s.y) * .25; }
   #endif
 `;
 const fixMain = `

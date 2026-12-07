@@ -14,6 +14,8 @@ Only what would change how the next scene is directed or built. Newest at the bo
 
 ## Lighting
 
+- An effect that survives switching lamps off from the page may still be a lamp (the page's settings are re-applied every frame): switch terms off in the shader (direct, indirect, one fixture, its shadow) to attribute a fault. The arcade's 'bounce grid streak' was one lantern's cage post.
+
 - Colouring a room to match a picture with tinted fixtures and a tinted ambient gives a uniform wash that looks false from every other angle. This is the standing weakness; see [lighting.md](lighting.md).
 - Light sources under the water cast their shadow maps from below the deck's edge: ragged dark bands along the walls' feet.
 - A lamp placed close beside a curved surface prints a blot; lamps need room, or the surface needs light from a broader source.

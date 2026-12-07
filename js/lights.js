@@ -784,9 +784,15 @@ function bakeFixtures() {
     fragmentShader: 'uniform vec3 uP; varying vec3 vW; void main() { gl_FragColor = vec4(length(vW - uP)); }' });
   const oct = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tC: { value: cube.texture } }, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `uniform samplerCube tC; varying vec2 vU; void main() { vec2 o = vU * 2. - 1.; vec3 n = vec3(o.x, 1. - abs(o.x) - abs(o.y), o.y);
-      if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
-      float d = textureCube(tC, normalize(n)).r; gl_FragColor = vec4(d > 0. ? d : 1e4); }` })), octScene = new THREE.Scene(), octCam = new THREE.Camera();
+    // red: the distance to the nearest surface that way; green: the share of the 7 x 7 directions round it (6 texels across, about 9 degrees) that meet
+    // the fitting's own body within .25 m (a lantern's cage posts), pre-filtered here: mat.js fixVis dims by it instead of a hard, magnified shadow
+    fragmentShader: `uniform samplerCube tC; varying vec2 vU;
+      vec3 dir(vec2 u) { vec2 o = clamp(u, 0., 1.) * 2. - 1.; vec3 n = vec3(o.x, 1. - abs(o.x) - abs(o.y), o.y);
+        if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.); return normalize(n); }
+      float near(vec2 u) { float d = textureCube(tC, dir(u)).r; return d > 0. && d < .25 ? 1. : 0.; }
+      void main() { float d = textureCube(tC, dir(vU)).r, g = 0.;
+        for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) g += near(vU + (vec2(i, j) - 3.) / ${FT}.);
+        gl_FragColor = vec4(d > 0. ? d : 1e4, g / 49., 0., 0.); }` })), octScene = new THREE.Scene(), octCam = new THREE.Camera();
   octScene.add(oct); oct.frustumCulled = false;
   // what casts: what casts the lamps' shadows, less loose things (they move) and glass — per zone's sky so non-'day' zones (lG, cT) bake against real geometry
   const dyn = [...loose.map(l => l.mesh), ...rings];
