@@ -137,6 +137,11 @@ const wall = (z, x1, z1, x2, z2, h = H) => { box(z.paper, x1, 0, z1, x2, h, z2);
 // (default PI / 2: a hemisphere, an opening), p: how it falls toward that edge (1: cosine), back: the share it glows all round through its shade }
 const fixShape = s => { if (!s) return; const d = V(...s.dir).normalize().multiplyScalar(s.p ?? 1); return new THREE.Vector4(d.x, d.y, d.z, Math.cos(s.cone ?? Math.PI / 2) + 1 + 2 * Math.round((s.back ?? 0) * 1000)); };
 const fixture = (z, x, y, zc, power, seg, col, shape) => { (z.fix ||= []).push(V(x, y, zc)); z.fix.at(-1).w = power; z.fix.at(-1).seg = seg; z.fix.at(-1).col = col; z.fix.at(-1).D = fixShape(shape); z.fix.at(-1).shape = shape; console.assert(z.fix.length <= NL, 'over ' + NL + ' fixtures in ' + z.id); }; // a light every material of this zone computes, shadowed by a map baked at load (lights.js), up to 40 a zone; seg [dx, dy, dz]: a line of light from p - seg to p + seg (a cove's strip), its power spread evenly along it; col: its colour over the zone's lamp colour (default white: the lamps' warm 0xffedc0)
+// Lamp colours by fitting type, for a zone whose fixtures' shared base is neutral (lampBase: 'neutral', lights.js uLampCol) and for any shared lamp
+// (lit(), which carries its own colour) a zone passes one to: a blackbody as an eye adapted to a 4000 K white sees it, linear, brightest channel 1.
+// warm: incandescent-like sconces, bowls, lanterns (2600 K); wash: architectural washes, slots, uplights, step and pool lights (2850 K). Never white.
+const LAMP = { warm: new THREE.Color(1, .618, .231), wash: new THREE.Color(1, .689, .333) };
+const lampCol = (z, legacy, type) => z?.lampBase === 'neutral' ? LAMP[type] : legacy; // a kit fitting's default colour: the table's in such a zone, else what it always was
 const lit = (z, x, y, zc, power, to = [x, 0, zc], angle = 1.35, dist = 12, color = 0xffdfb0) => emitters.push({ zone: z, p: V(x, y, zc), t: V(...to), power, angle, dist, color });
 // Kit objects (js/props/, docs/props.md) are built about their own origin, feet at y 0, front toward +z, and set in the world by put():
 // turned by ry about the vertical, then moved to x, y, z. spot() is where a point of the object's own plan lands; solidAt() the solid
@@ -318,4 +323,4 @@ function merge() { // once every place is built (level.js)
   mergedCbs.length = 0;
 }
 
-export { ENV, keyOf, stops, stop, lift, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, lit, put, spot, solidAt, floorH, sea, merge, maskAt, zoneAt, onMerged, nearColliders, nearFlats, RoundedBoxGeometry, floorAt };
+export { LAMP, lampCol, ENV, keyOf, stops, stop, lift, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, lit, put, spot, solidAt, floorH, sea, merge, maskAt, zoneAt, onMerged, nearColliders, nearFlats, RoundedBoxGeometry, floorAt };

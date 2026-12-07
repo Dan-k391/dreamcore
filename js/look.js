@@ -29,7 +29,7 @@ function set(look) {
     z.lk = { exp: z.exp * 2 ** v.exposure, shaft: z.shaft * v.shafts, sat: z.sat * v['grade.sat'], bloom: z.bloom * v['bloom.strength'],
       tint: z.tint.clone().multiply(new THREE.Vector3((1 + .1 * t) * (1 - .04 * g), (1 + .01 * t) * (1 + .06 * g), (1 - .16 * t) * (1 - .04 * g))),
       fog: new THREE.Vector4(z.fog.x * v['fog.color'], z.fog.y * v['fog.color'], z.fog.z * v['fog.color'], z.fog.w * v['fog.density']),
-      con: .4 + v['grade.contrast'], vig: .7 * v['grade.vignette'], sun: v['light.sun'], light: v['light.strength'], warmC };
+      con: (z.con ?? .4) + v['grade.contrast'], cv: Math.min(1, Math.max(0, z.cv + v['grade.curve'])), vig: .7 * v['grade.vignette'], sun: v['light.sun'], light: v['light.strength'], warmC };
     for (const m of z.mats) { const b = base.get(m); m.roughness = b.r * v['mat.rough'] * (1 - .7 * wet); m.color.copy(b.c).multiplyScalar(1 - .3 * wet); m.envMapIntensity = b.k * v['light.strength'] * v['light.ambient']; }
     if (u) u.value.copy(fix0.get(z)).multiply(warmC).multiplyScalar(v['light.strength']);
     if (z.ag) z.ag.u.uAGk.value = v['light.bounce']; // the ambient grid's share (lights.js, mat.js agLight)

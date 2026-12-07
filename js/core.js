@@ -48,7 +48,9 @@ const dark = { step: 'tile', grp: 'd', k: .6, fog: [.006, .02, .018, .004], tint
 const dry = { step: 'tile', hum: 0, water: 0, shaft: 0, sat: 1, tint: [1, 1, 1] };
 // beyond the backrooms and pools. step: footstep sound; sky: which sky and sun it lives under (see skies); wade: a floor below 0 slows you, as water does
 const zones = {}; // id -> zone, in the order the places register them (see level.js)
-const defZone = (id, z) => zones[id] = Object.assign(z, { id, mats: [], fog: new THREE.Vector4(...z.fog), tint: V(...z.tint), probe: V(...(z.probe || [(z.box[0] + z.box[2]) / 2, 1.4, (z.box[1] + z.box[3]) / 2])) });
+// curve: 'neutral' (art/lighting.md, opt-in): the hue-preserving tone curve (post.js) where you stand in it; its own tint, sat and the extra S-curve
+// are then neutral (cv: its share of that curve, mixed by player.js mood; con: the S-curve's amount)
+const defZone = (id, z) => zones[id] = Object.assign(z, { id, mats: [], fog: new THREE.Vector4(...z.fog), tint: z.curve === 'neutral' ? V(1, 1, 1) : V(...z.tint), cv: +(z.curve === 'neutral'), ...(z.curve === 'neutral' && { sat: 1, con: 0 }), probe: V(...(z.probe || [(z.box[0] + z.box[2]) / 2, 1.4, (z.box[1] + z.box[3]) / 2])) });
 const inR = (x, z, x1, z1, x2, z2) => x > x1 && x < x2 && z > z1 && z < z2;
 
 export { uLod, sunNear, NEAR_M, lampDepth, LAMP_ATLAS, LAMP_NEAR, clip, renderer, scene, camera, uTime, V, sunDir, quadVS, H, PH, WY, warm, dark, dry, zones, defZone, inR };

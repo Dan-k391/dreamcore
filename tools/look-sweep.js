@@ -6,7 +6,7 @@
   const V = { hall: [3.8, 23, Math.PI, 0], back: [1.9, 20, 0, 0], pool: [7.5, -3, .75, -.18], shore: [.5, -5.3, 0, -.95], night: [26.5, -12, -1.75, .1], mall: [.5, 45, 1.2, .12], field: [3.8, 667, Math.PI, .1], gal: [23.2, 14.2, Math.PI, -.08] };
   const where = { 'light.strength': 'back', 'light.warmth': 'hall', 'light.ambient': 'back', 'light.bounce': 'back', 'light.sun': 'field', exposure: 'back', 'mat.rough': 'mall', 'mat.wet': 'mall',
     'water.scatter': 'gal', 'water.clarity': 'shore', 'water.reflect': 'pool', 'water.waves': 'pool', 'fog.density': 'night', 'fog.color': 'night', 'bloom.strength': 'night',
-    'bloom.threshold': 'night', 'bloom.radius': 'night', shafts: 'pool', 'grade.sat': 'mall', 'grade.temp': 'mall', 'grade.tint': 'mall', 'grade.contrast': 'mall', 'grade.vignette': 'mall', 'grade.grain': 'mall' };
+    'bloom.threshold': 'night', 'bloom.radius': 'night', shafts: 'pool', 'grade.sat': 'mall', 'grade.temp': 'mall', 'grade.tint': 'mall', 'grade.contrast': 'mall', 'grade.curve': 'mall', 'grade.vignette': 'mall', 'grade.grain': 'mall' };
   const gl = dev.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
   const shot = (look, v) => { dev.look.set(look); dev.reset(...v); dev.step(20); const a = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, a); return a; };
   const diff = (a, b, x0 = 0, x1 = 1) => { let s = 0, n = 0; for (let j = 0; j < H; j++) for (let i = Math.floor(x0 * W); i < Math.floor(x1 * W); i++) { const k = (j * W + i) * 4; s += Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]); n += 3; } return +(s / n).toFixed(2); };

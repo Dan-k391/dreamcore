@@ -25,6 +25,7 @@ const params = [
   P('grade.temp', 'grade', 'Temperature', 'add', -1, 1, .05, 'The whole picture warmer (amber) or cooler (blue).'),
   P('grade.tint', 'grade', 'Tint', 'add', -1, 1, .05, 'The whole picture toward green (up) or magenta (down).'),
   P('grade.contrast', 'grade', 'Contrast', 'add', -.4, .5, .02, 'The film S-curve: up gives deeper darks and cleaner highlights.'),
+  P('grade.curve', 'grade', 'Tone curve', 'add', -1, 1, 1, "Which tone curve: +1 the hue-preserving (neutral) one, -1 the legacy one, whatever the room uses. Follows the zone you stand in."),
   P('grade.vignette', 'grade', 'Vignette', 'mul', 0, 2, .05, 'Darkening toward the corners.'),
   P('grade.grain', 'grade', 'Grain', 'mul', 0, 3, .05, 'Film grain. One for the whole game: `all` only.', false),
 ];

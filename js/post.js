@@ -149,9 +149,9 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .85, .95);
 for (const rt of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) { rt.depthBuffer = false; rt.stencilBuffer = false; } // full-screen blur targets need no depth buffer
 composer.addPass(bloom);
 const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged OutputPass), lens fringing, per-zone grade, vignette, grain, TPDF dither
-  uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, t: uTime, uTint: { value: look.tint }, uSat: { value: 1 }, uCon: { value: .4 }, uVig: { value: .7 }, uGrain: { value: .035 } },
+  uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, t: uTime, uTint: { value: look.tint }, uSat: { value: 1 }, uCon: { value: .4 }, uVig: { value: .7 }, uGrain: { value: .035 }, uCurve: { value: 0 } }, // uCurve: the share of the neutral curve (0 legacy)
   vertexShader: quadVS,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float t, uSat, uCon, uVig, uGrain; uniform vec3 uTint; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float t, uSat, uCon, uVig, uGrain, uCurve; uniform vec3 uTint; varying vec2 vUv;
     float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); } // no sine: fract(sin(dot)) at pixel coordinates in the thousands came out as a regular lattice on the GPU, and sliding it each frame made fringes that crawled over the picture
     float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
     vec3 agxTone(vec3 x) {
@@ -174,12 +174,35 @@ const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged Ou
       x = clamp(mOut * x, 0., 1.);
       return sRGBTransferOETF(vec4(pow(x, vec3(2.2)), 1.)).rgb;
     }
+    // The neutral curve (a zone's curve: 'neutral', from feat/light-display): one tone curve on the exposed luminance, the colour scaled by it in
+    // linear light, so hue and saturation are kept (a lit yellow wall compressed as much as a grey one of its brightness, not by its red channel:
+    // its lobes keep their contrast). Its grey response is the legacy one's (an ACES toe under about a tenth, AgX's log shoulder, the 0.4 S-curve
+    // folded in), so a grey, and bloom's threshold, mean the same under both; uCon adds an S on top (0 for such a zone). A colour whose brightest
+    // channel would pass full scale moves toward the grey of its own luminance just enough to fit; from about 2.5 stops over mid grey it goes on to white along its hue.
+    float tone(float m) {
+      float a = clamp((m / .6 * (m / .6 + .0245786) - .000090537) / (m / .6 * (.983729 * m / .6 + .432951) + .238081), 0., 1.);
+      float u = clamp((log2(max(m * 1.55, 1e-10)) + 9.2) / 11.9, 0., 1.), u2 = u * u, u4 = u2 * u2;
+      float s = pow(clamp(15.5 * u4 * u2 - 40.14 * u4 * u + 31.96 * u4 - 6.868 * u2 * u + .4298 * u2 + .1191 * u - .00232, 0., 1.), 1.05);
+      s = mix(sRGBTransferOETF(vec4(a)).r, sRGBTransferOETF(vec4(pow(s, 2.2))).r, smoothstep(.08, .35, m));
+      s = mix(s, s * s * (3. - 2. * s), .4);
+      return clamp(mix(s, s * s * (3. - 2. * s), uCon), 0., 1.);
+    }
+    vec3 neutralTone(vec3 x) { x = max(x, 0.);
+      float m = dot(x, vec3(.2126, .7152, .0722)), s = tone(m), Ld = s <= .04045 ? s / 12.92 : pow((s + .055) / 1.055, 2.4);
+      vec3 y = x * (Ld / max(m, 1e-10)); float ym = max(y.r, max(y.g, y.b));
+      if (ym > 1.) y = Ld + (y - Ld) * (1. - Ld) / max(ym - Ld, 1e-6);
+      return mix(sRGBTransferOETF(vec4(y, 1.)).rgb, vec3(s), smoothstep(.78, 1., (log2(max(m * 1.55, 1e-10)) + 9.2) / 11.9)); }
     void main() { vec2 d = vUv - .5; float r = dot(d, d); vec2 o = d * r * .014;
       vec3 x = vec3(texture2D(tDiffuse, vUv - o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + o).b);
       // the dark end keeps the ACES curve: under about a tenth of full brightness the AgX curve crushed the weaker channels, and dim warm rooms turned orange-red (a warm 55 35 17 came out 66 32 5)
-      vec3 c = mix(sRGBTransferOETF(vec4(ACESFilmicToneMapping(x), 1.)).rgb, agxTone(x), smoothstep(.08, .35, max(x.r, max(x.g, x.b)) * toneMappingExposure));
+      vec3 c;
+      if (uCurve < 1.) { // the legacy curve (every zone without curve: 'neutral')
+      c = mix(sRGBTransferOETF(vec4(ACESFilmicToneMapping(x), 1.)).rgb, agxTone(x), smoothstep(.08, .35, max(x.r, max(x.g, x.b)) * toneMappingExposure));
       c = clamp(mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, uSat) * uTint, 0., 1.);
       c = mix(c, c * c * (3. - 2. * c), uCon) * (1. - r * uVig); // S-curve: deeper darks, cleaner highlights
+      }
+      if (uCurve > 0.) { vec3 n = neutralTone(x * toneMappingExposure); n = clamp(mix(vec3(dot(n, vec3(.2126, .7152, .0722))), n, uSat) * uTint, 0., 1.) * (1. - r * uVig);
+        c = uCurve < 1. ? mix(c, n, uCurve) : n; } // the hue-preserving curve, by the eye's share of zones that use it (player.js mood): no pop between them
       c += (hash(vec3(gl_FragCoord.xy, fract(t) * 1021.)) - .5) * uGrain;
       c += (ign(gl_FragCoord.xy) + ign(gl_FragCoord.xy + 37.) - 1.) / 255.;
       gl_FragColor = vec4(c, 1.); }`,

@@ -196,6 +196,7 @@ function bake(z, mats = z.mats, k = z.k) {
 // no tone mapping, linear; for the screen the variants would be ones no draw uses), and with an env map of the bakes' kind.
 // ---------- the fixtures' shadows: each fixture's distance to the nearest surface in every direction, baked once at load ----------
 // into one octahedral atlas (mat.js fixVis reads it); every material of a zone with fixtures computes them (mat.js fixMain).
+const lampBase = z => new THREE.Color(z.lampBase === 'neutral' ? 0xffffff : 0xffedc0); // the fixtures' shared colour, laid over each one's own: warm (legacy), or neutral where the zone sets each fitting's colour itself (build.js LAMP)
 const fixZ = Object.values(zones).filter(z => z.fix), nFix = fixZ.reduce((n, z) => n + z.fix.length, 0), AW = FT * FA, fixH = FT * Math.max(1, Math.ceil(nFix / FA));
 // ---------- ambient that varies with place: each indoor zone's grid of the bounced light every cell receives, in the same atlas below the fixtures ----------
 // The zone's capture is the light at its probe, out in the open: its level and its overall colour. A cell holds, for each of the six axis
@@ -219,7 +220,7 @@ const fixP = new Float32Array(16 * Math.max(1, nFix)); { let r = 0; for (const z
 const fixPT = new THREE.DataTexture(fixP, 4, Math.max(1, nFix), THREE.RGBAFormat, THREE.FloatType); fixPT.needsUpdate = true;
 { let base = 0; for (const z of fixZ) {
   const u = { uNL: { value: z.fix.length }, uFixMin: { value: .006 / z.exp }, // a fixture's range: where its light (k, before albedo) falls to what shows at the zone's exposure
-    tFixP: { value: fixPT }, uLampCol: { value: new THREE.Color(0xffedc0) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
+    tFixP: { value: fixPT }, uLampCol: { value: lampBase(z) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
   for (const m of z.mats) if (m.userData.envU) setU(m, u);
   base += z.fix.length; }
   for (const z of agZ) { const { lo, n, per, y0 } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / AG_H) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: 1 } }; // uAGk: look.js light.bounce
@@ -240,7 +241,7 @@ function ambientGrid() {
         for (let j = j0; j <= j1; j++) occ[i + PAD + px * (l + PAD + pz * (j + PAD))] = 1; } }
     // its light: the lamps (spots: position, colour x intensity, axis, cone, reach) and the fixtures (colour x power, a line's half length); its openings (doorways, portal ends)
     const src = [...emitters.filter(e => e.zone === z).map(e => { const c = new THREE.Color(e.color).multiplyScalar(e.power), a = e.t.clone().sub(e.p).normalize(); return [0, e.p.x, e.p.y, e.p.z, c.r, c.g, c.b, a.x, a.y, a.z, Math.cos(e.angle), e.dist]; }),
-      ...(z.fix || []).map(p => { const c = new THREE.Color(0xffedc0).multiply(new THREE.Color(p.col ?? 0xffffff)).multiplyScalar(p.w), s = p.seg || [0, 0, 0]; return [1, p.x, p.y, p.z, c.r, c.g, c.b, ...s, 0, 0]; })].flat();
+      ...(z.fix || []).map(p => { const c = lampBase(z).multiply(new THREE.Color(p.col ?? 0xffffff)).multiplyScalar(p.w), s = p.seg || [0, 0, 0]; return [1, p.x, p.y, p.z, c.r, c.g, c.b, ...s, 0, 0]; })].flat();
     const ops = z.openings.map(o => { if (!o.e) return [0, o.ax, o.at, o.lo, o.hi, 0, 0]; const e = o.e[o.p === z ? 0 : 1]; return [1, e.p.x, e.p.z, e.n.x, e.n.z, e.w, 0]; }).flat();
     // the old light term's sources (the lamps' pools and the fixtures), only to hold the room's mean where it was
     const old = [...emitters.filter(e => e.zone === z).map(e => [e.t.x, e.t.y, e.t.z, 4 * e.power / Math.max(1, e.p.distanceToSquared(e.t))]), ...(z.fix || []).map(p => [p.x, p.y, p.z, p.w])].flat();
