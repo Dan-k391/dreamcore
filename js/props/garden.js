@@ -314,7 +314,7 @@ function fence(z, pts, o = {}) {
 function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const R = rng(seed(x, zc) + 11), P = g => put(g, x, y, zc, ry), uh = o.urn ?? .95;
   const St = M(z, 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: 0x8c877c, roughness: .85 });
-  const Lf = [M(z, 'palmLeaf', { color: 0xb6bf9c, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe2e6d4, roughness: .5 })]; // grey-green tops, silvery undersides
+  const Lf = [M(z, 'palmLeaf', { color: 0xc4cba6, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe8ecdc, roughness: .5 })]; // silver-green tops, silvery undersides: a light crown that the low sun lights through
   // the urn: an egg on a short foot, chiselled (each vertex pushed in by a few mm of tool marks and broad dents)
   const prof = [[.17, 0], [.2, .015], [.21, .05], [.3, .14], [.39, .3], [.42, .46], [.4, .62], [.35, .76], [.29, .85], [.27, uh - .07], [.3, uh - .03], [.315, uh], [.3, uh + .02], [.26, uh + .015], [.25, uh - .05]];
   const g = lathe(prof, 96), p = g.attributes.position;
@@ -324,11 +324,11 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   g.computeVertexNormals(); add(St, P(g));
   add(So, P(lathe([[.26, uh - .06], [.12, uh - .045], [0, uh - .04]], 32)));
   // the tree: a trunk of two twisting stems fused, then limbs, then twigs; each a swept tube
-  const H = o.height ?? 2.1, lean = R() * 6.28, tips = [], tube = (pts, r0, r1) => { const n = pts.length - 1;
-    add(Bk, P(sweep(pts, i => { const t = i / n, r = lerp(r0, r1, t); return ellipse(r * (1 + .12 * Math.sin(i * 1.3)), r * (1 - .1 * Math.sin(i * 1.3)), 9); }, V(1, 0, 0).applyAxisAngle(UP, R() * 3), { uvf: (i, L, f) => [f * .3, L] })), true); };
-  const grow = (a, dir, len, r0, depth) => { const pts = [a.clone()], n = 6, d = dir.clone();
+  const H = o.height ?? 2.1, lean = R() * 6.28, tips = [], tube = (pts, r0, r1, sides = 9) => { const n = pts.length - 1;
+    add(Bk, P(sweep(pts, i => { const t = i / n, r = lerp(r0, r1, t); return ellipse(r * (1 + .12 * Math.sin(i * 1.3)), r * (1 - .1 * Math.sin(i * 1.3)), sides); }, V(1, 0, 0).applyAxisAngle(UP, R() * 3), { uvf: (i, L, f) => [f * .3, L] })), true); };
+  const grow = (a, dir, len, r0, depth) => { const pts = [a.clone()], n = depth >= 3 ? 3 : 6, d = dir.clone(); // the fine twigs, hidden in the leaves, cheaper
     for (let i = 1; i <= n; i++) { d.add(V(R() - .5, R() * .3 - .1, R() - .5).multiplyScalar(.35)).normalize(); pts.push(pts[i - 1].clone().addScaledVector(d, len / n)); }
-    const r1 = r0 * (depth ? .45 : .6); tube(pts, r0, r1); const e = pts[n];
+    const r1 = r0 * (depth ? .45 : .6); tube(pts, r0, r1, depth >= 3 ? 5 : depth >= 2 ? 7 : 9); const e = pts[n];
     if (depth >= 4) { tips.push([e, d]); return; }
     const k = depth === 0 ? 3 : 2 + (R() < .5 ? 1 : 0);
     for (let j = 0; j < k; j++) { const az = j / k * 6.28 + R(), nd = d.clone().multiplyScalar(.9).add(V(Math.cos(az), .15, Math.sin(az)).multiplyScalar(.7 + .3 * depth)).normalize(); nd.y = Math.max(nd.y, .1 + .15 * (3 - depth)); nd.normalize();
@@ -341,7 +341,7 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const pos = [[], []], uvs = [[], []], nrm = [[], []], nl = o.leaves ?? 4200, per = Math.ceil(nl / tips.length), mid = V();
   for (const [e] of tips) mid.addScaledVector(e, 1 / tips.length); mid.y -= .25; // the crown's middle, a little low: its leaves are shaded as one rounded mass
   for (const [e, d] of tips) for (let i = 0; i < per; i++) {
-    const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() - .5, R() - .5).multiplyScalar(.34));
+    const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() * .8 - .35, R() - .5).multiplyScalar(.46)); // a full rounded crown: each twig's cloud overlapping its neighbours'
     const on = c.clone().sub(mid).normalize();
     const L = .06 + .04 * R(), W = .009 + .005 * R(), ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize();
     const a = c, b = c.clone().addScaledVector(ax, L), m1 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, W), m2 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, -W);

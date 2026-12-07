@@ -24,10 +24,10 @@ defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sk
   shaft: .02, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 18], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
-poolMats(z); const Bs = tileFX(M(z, 'poolTile', { color: 0x2c6a6c, roughness: .3, grime: 0 }), z); // the basin: deep blue-green glazed tile, as a builder would line an outdoor pool in sandstone
-const As = M(z, 'limestone', { uv: [.55, .6], wear: .3, dirt: .3, macro: .2, grime: .1 }); As.color.setRGB(1.3, 1.16, .94); // honey sandstone ashlar: coursed blocks about .73 x .5 m, each its own tone
-const Dk = M(z, 'limestone', { uv: [.3, .4], roughness: .5, dirt: .15, wear: 0, macro: .06, grime: .04 }); Dk.color.setRGB(1.36, 1.3, 1.16); // the decks: big honed pale slabs, 1.33 x .75 m, softly glossy (banded travertine read as planks)
-const Kb = M(z, 'limestone', { uv: [.5, .75], roughness: .55, dirt: .1, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.14); // the coping: pale honed stone, flush with the deck
+poolMats(z); const Bs = tileFX(M(z, 'poolTile', { color: 0xa0cbcb, roughness: .3, grime: 0 }), z); // the basin: pale aqua glazed tile, as a builder would line an outdoor pool in pale stone
+const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .15, grime: 0 }); As.color.setRGB(1.36, 1.27, 1.1); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
+const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .45, dirt: .1, wear: 0, macro: .08, grime: 0 }); Dk.color.setRGB(1.4, 1.33, 1.2); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
+const Kb = M(z, 'travertine', { uv: [.5, .75], roughness: .4, dirt: .05, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.15); // the coping: pale honed travertine, flush with the deck
 const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 // a two-centred arch, softly pointed when its rise is a little over its half-span (centres close to the middle: broad shoulders, a small point), from (-a, ys) over the crown at yc to (a, ys), n points a side
@@ -113,10 +113,10 @@ for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 2.6, leaves: 9000 });
+    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 2.7, leaves: 9000, urn: 1.05 });
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1 });
-    B(Bl, sx * 9 - .22, 0, b - 1.22, sx * 9 + .22, .34, b - .78); B(Bl, sx * 9 - .25, .34, b - 1.25, sx * 9 + .25, .42, b - .75); // a dressed block, its cap proud
-    lantern(z, AX + sx * 9, .42, Z0 + b - 1, sx * .3, { power: i < 4 ? 4 : 0, size: 1.3, col: GOLD }); } }); // the nearer three bays' lanterns light the deck: the zone's last 6 of 24 fixtures (the farthest glow alone)
+    B(Bl, sx * 8.7 - .22, 0, b - 1.22, sx * 8.7 + .22, .34, b - .78); B(Bl, sx * 8.7 - .25, .34, b - 1.25, sx * 8.7 + .25, .42, b - .75); // a dressed block, its cap proud
+    lantern(z, AX + sx * 8.7, .42, Z0 + b - 1, sx * .3, { power: 4, size: 1.3, col: GOLD }); } }); // every lantern lights the deck round it: the zone's last 8 of 36 fixtures
 
 // ---------- the desert: dunes from the platform's foot to the horizon ----------
 // Heights in the place's own frame (x about the axis, z from the near wall). Soft asymmetric ridges at three sizes, rising with the
