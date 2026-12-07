@@ -60,7 +60,23 @@ Only the fixtures' part of the rework, on `main`'s ambient light and display cha
 - The sunset arcade's piers: the slot at the springing a 1.2 m line fixture as long as the slot (60, a broad upward profile, `cone` 2) washing the arch's soffit, and a deck uplight 15 cm out (300, a narrow soft beam, `cone` .35, `p` 2) grazing the pilaster: two sources in place of the line up the face.
 - Globes, pendants and battens stay shared shadow lamps.
 
-Each fixture has a range: past where its light (`k`, before albedo and lobe) falls under 0.006 / the zone's exposure (`lights.js uFixMin`) it is skipped, fading out over the last half so no edge shows; its shadow is not looked up under three times that; the pools' mirror and underwater pictures use four times the threshold (`mat.js uFixK`, set by `water.js`). The shadow filter's wholly-shadowed early-out is back where the light is not grazing (`nd > .5`). Cost (1920x1080, GPU ms, median of 60 frames, three alternating runs): the cathedral's key view 6.3 on `main`, 6.4 with the fittings; the arcade's 7.7 and 8.3 (before the range: 8.0 and 10.9). Pictures moved by at most 2.7 of 255 (mean, a view) against the fittings without the range: faint far fixture light left out in the baths, the gallery pool and the arcade.
+Each fixture has a range: past where its light (`k`, before albedo and lobe) falls under 0.006 / the zone's exposure (`lights.js uFixMin`) it is skipped, fading out over the last half so no edge shows; its shadow is not looked up under three times that; the pools' mirror and underwater pictures use four times the threshold (`mat.js uFixK`, set by `water.js`). The shadow filter's wholly-shadowed early-out is back where the light is not grazing (`nd > .5`). The fixtures' data live in one float texture, four texels a fixture (`lights.js tFixP`), not in uniform arrays: three uploads a material's uniform arrays again at every draw, and the four arrays of 40 cost every view 0.3 to 1.2 GPU ms, fixtures or none (`main`'s arrays of 24 cost it too). Cost (1920x1080, GPU ms, median of 80 frames, `reports/water/gpu.mjs`; the key views median of 60, `tools/profile.mjs`):
+
+| view | `main` (two runs) | with the fittings |
+|---|---|---|
+| gallery-pool | 7.35 7.91 | 6.47 6.37 |
+| corridor | 2.09 2.14 | 1.81 1.71 |
+| lido-top-outer | 4.05 4.32 | 3.82 3.98 |
+| lido-eye-wading | 4.52 4.7 | 4.03 4.25 |
+| lido-graze | 3.73 4.06 | 3.41 3.58 |
+| lido-wade | 5.23 5.27 | 5.03 5.05 |
+| poolhall-eye | 4.93 5.2 | 3.91 4.1 |
+| vault-eye | 5.87 6.05 | 5.68 5.69 |
+| hotel | 4.98 4.36 | 3.43 3.41 |
+| cathedral key | 6.42 | 6.45 |
+| arcade key | 7.74 | 8.48 |
+
+ Pictures moved by at most 2.7 of 255 (mean, a view) against the fittings without the range: faint far fixture light left out in the baths, the gallery pool and the arcade.
 
 ## The rework so far (branches, not on `main`)
 

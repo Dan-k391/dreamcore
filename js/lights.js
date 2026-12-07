@@ -211,10 +211,15 @@ for (const z of agZ) { const lo = z.env[0].map(v => Math.floor((v - 1) / AG_H) *
 const fixRT = new THREE.WebGLRenderTarget(AW, fixH + agRows, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }); // RGBA: the fixtures' maps (texelFetch, red) and the grids (filtered)
 console.assert(fixRT.height <= renderer.capabilities.maxTextureSize, 'fixture atlas taller than a texture may be');
 const setU = (m, u) => { Object.assign(m.userData.envU, u); Object.assign(renderer.properties.get(m).uniforms || {}, u); }; // and to a program compiled early (build.js), which holds the ones it was compiled with
+// every fixture's data, four RGBA float texels a row (mat.js fixMain): position and power; a line's direction and half length; its shape (build.js
+// fixShape); its colour. A texture, not uniform arrays: those were uploaded again at every draw of a lit material, which cost every view
+const fixP = new Float32Array(16 * Math.max(1, nFix)); { let r = 0; for (const z of fixZ) for (const p of z.fix) {
+  const s = V(...(p.seg || [0, 0, 0])), l = s.length(), c = new THREE.Color(p.col ?? 0xffffff); if (l) s.divideScalar(l);
+  fixP.set([p.x, p.y, p.z, p.w, s.x, s.y, s.z, l, ...(p.D ? p.D.toArray() : [0, 0, 0, 0]), c.r, c.g, c.b, 0], 16 * r++); } }
+const fixPT = new THREE.DataTexture(fixP, 4, Math.max(1, nFix), THREE.RGBAFormat, THREE.FloatType); fixPT.needsUpdate = true;
 { let base = 0; for (const z of fixZ) {
-  const pad = a => [...a, ...Array.from({ length: NL - a.length }, () => new THREE.Vector4())]; // zero-power fixtures the loop never reaches (mat.js NL)
   const u = { uNL: { value: z.fix.length }, uFixMin: { value: .006 / z.exp }, // a fixture's range: where its light (k, before albedo) falls to what shows at the zone's exposure
-    uLamp: { value: pad(z.fix.map(p => new THREE.Vector4(p.x, p.y, p.z, p.w))) }, uFixT: { value: pad(z.fix.map(p => { const s = V(...(p.seg || [0, 0, 0])), l = s.length(); return new THREE.Vector4(...(l ? s.divideScalar(l) : s).toArray(), l); })) }, uFixD: { value: pad(z.fix.map(p => p.D || new THREE.Vector4())) }, uLampCol: { value: new THREE.Color(0xffedc0) }, uFixC: { value: [...z.fix.map(p => new THREE.Color(p.col ?? 0xffffff)), ...Array.from({ length: NL - z.fix.length }, () => new THREE.Color())] }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
+    tFixP: { value: fixPT }, uLampCol: { value: new THREE.Color(0xffedc0) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
   for (const m of z.mats) if (m.userData.envU) setU(m, u);
   base += z.fix.length; }
   for (const z of agZ) { const { lo, n, per, y0 } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / AG_H) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: 1 } }; // uAGk: look.js light.bounce

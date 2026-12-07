@@ -126,7 +126,7 @@ const fixPars = `
       return mix(mix(vec3(1.), r, uAGk), vec3(1.), clamp(e - 1., 0., 1.)); } // past the grid's edge: the plain capture
   #endif
   #ifdef NL
-    uniform vec4 uLamp[NL], uFixT[NL], uFixD[NL]; uniform vec3 uLampCol, uFixC[NL]; uniform float uFixBase, uFixMin, uFixK; uniform int uNL;
+    uniform highp sampler2D tFixP; uniform vec3 uLampCol; uniform float uFixBase, uFixMin, uFixK; uniform int uNL; // tFixP: every fixture's four texels in a row (lights.js), not uniform arrays a draw would upload
     // How much of the fixture reaches here (x), and of the glow through its own shade (y: blockers within .25 m of it, its shade, passed).
     // Its distance map read as four bilinear 2x2 compares spread r texels apart: r from 1 (the texel grid hidden) up to 3, growing with how far
     // behind its nearest blocker the point lies (a soft edge far from the caster, a sharp one at contact; the blocker: the nearest of 4 texels round, which,
@@ -148,21 +148,21 @@ const fixPars = `
 const fixMain = `
   #ifdef NL
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
-      for (int i = 0; i < NL; i++) { if (i >= uNL) break;
-        vec3 dW = vEW - uLamp[i].xyz; vec4 T = uFixT[i]; float a = dot(dW, T.xyz);
-        vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (uFixT: its direction, half length); a point: dW
+      for (int i = 0; i < NL; i++) { if (i >= uNL) break; int fi = int(uFixBase) + i; vec4 FP = texelFetch(tFixP, ivec2(0, fi), 0);
+        vec3 dW = vEW - FP.xyz; vec4 T = texelFetch(tFixP, ivec2(1, fi), 0); float a = dot(dW, T.xyz);
+        vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (tFixP texel 1: its direction, half length); a point: dW
         #ifdef USE_CLEARCOAT
           if (dot(nW, dL) >= 0. && dot(inverseTransformDirection(geometryClearcoatNormal, viewMatrix), dL) >= 0.) continue;
         #else
           if (dot(nW, dL) >= 0.) continue; // behind the surface: RE_Direct would add nothing, so skip distance math and shadow lookup
         #endif
-        float k = uLamp[i].w / (dot(dL, dL) + .2); // exact for point fixtures, strict upper bound for line fixtures
+        float k = FP.w / (dot(dL, dL) + .2); // exact for point fixtures, strict upper bound for line fixtures
         if (k < fm) continue; // past its range (lights.js uFixMin, times uFixK: what the eye can see at the zone's exposure)
-        if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = uLamp[i].w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < fm) continue; } // its power spread evenly along it, so lines end to end make one even strip
-        // its emission profile (uFixD, build.js fixture shape): xyz its axis times the lobe's power p (0: all round); w packs the cosine where the lobe
+        if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = FP.w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < fm) continue; } // its power spread evenly along it, so lines end to end make one even strip
+        // its emission profile (tFixP texel 2, build.js fixture shape): xyz its axis times the lobe's power p (0: all round); w packs the cosine where the lobe
         // ends, c0 (w's part below 2, less 1), and the share it glows all round through its shade (w's even part / 2000). Lobe ((c - c0) / (1 - c0))^p:
         // c0 0, p 1 a cosine hemisphere (an opening); c0 cos(a) a cone of half-angle a with a soft edge
-        vec4 D = uFixD[i]; float pw = length(D.xyz), q = floor(D.w * .5), bk = q * .001, lobe = 1.;
+        vec4 D = texelFetch(tFixP, ivec2(2, fi), 0); float pw = length(D.xyz), q = floor(D.w * .5), bk = q * .001, lobe = 1.;
         if (pw > 0.) { float c0 = D.w - 2. * q - 1.; lobe = pow(clamp((dot(D.xyz, dL) / (pw * max(length(dL), 1e-4)) - c0) / (1. - c0), 0., 1.), pw); }
         float la = (1. - bk) * lobe, ke = (la + bk) * k; if (ke < fm) continue; k *= smoothstep(fm, 2. * fm, ke); // fading out over its range's last part: no edge
         float dLen = length(dW), nd = max(dot(nW, -dW) / max(dLen, 1e-4), 0.);
@@ -170,13 +170,13 @@ const fixMain = `
         float vis = la * vv.x + bk * vv.y; if (vis <= 0.) continue;
         #ifdef STANDARD
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
-            vec3 c = uLampCol * uFixC[i] * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
+            vec3 c = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
             float rd = dot(r, Ld); vec3 Ls = L0 + Ld * clamp((dot(r, L0) * rd - dot(L0, Ld)) / max(dot(Ld, Ld) - rd * rd, 1e-6), 0., 1.), Lp = normalize((viewMatrix * vec4(-dL, 0.)).xyz);
             reflectedLight.directDiffuse += saturate(dot(geometryNormal, Lp)) * c * BRDF_Lambert(material.diffuseColor);
             float a2 = pow2(material.roughness), nz = a2 / saturate(a2 + T.w / length(Ls)); Ls = normalize(Ls); // the streak's energy spread along the line (Karis 2013)
             reflectedLight.directSpecular += nz * saturate(dot(geometryNormal, Ls)) * c * BRDF_GGX(Ls, geometryViewDir, geometryNormal, material); continue; } // (no clearcoat or sheen from lines)
         #endif
-        IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * uFixC[i] * k * vis; fx.visible = true;
+        IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * k * vis; fx.visible = true;
         RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); } }
   #endif
 `;
@@ -184,10 +184,9 @@ const fixMain = `
 // followed from the shaded point to the zone's box (zone.env) and the probe looked up toward where it lands, not along the ray.
 // A light on the ceiling then shows in the floor where a mirror puts it, from anywhere in the room. No box (outdoors): the plain lookup.
 // lights.js's bake fills the uniforms from the zone. Every material a zone lights runs this (library ones inside libCompile).
-const noFix = Array.from({ length: NL }, () => new THREE.Vector4());
 const uFixK = { value: 1 }; // every fixture's range threshold times this, one for all: water.js raises it for the pools' mirror and underwater pictures, where faint light does not show
 const envBoxU = () => ({ uEMin: { value: V(1, 1, 1) }, uEMax: { value: V(-1, -1, -1) }, uEP: { value: V(0, 0, 0) }, // min > max: no box
-  uNL: { value: 0 }, uFixMin: { value: .01 }, uFixK, uLamp: { value: noFix }, uFixT: { value: noFix }, uFixD: { value: noFix }, uLampCol: { value: new THREE.Color() }, uFixC: { value: Array.from({ length: NL }, () => new THREE.Color()) }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
+  uNL: { value: 0 }, uFixMin: { value: .01 }, uFixK, tFixP: { value: null }, uLampCol: { value: new THREE.Color() }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
   uAG0: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1) }, uAG1: { value: new THREE.Vector4(1, 1, 1, 1) }, uAG2: { value: new THREE.Vector4() }, uAGk: { value: 1 } });
 // A library material made with a shade offset (M's option shade: [x, y, z]) is lit as if it stood that far back: every lookup by world
 // position (the sun's and lamps' shadows, the lamps, fixtures, ambient grid, reflection box, and the library's world-space pattern) takes
