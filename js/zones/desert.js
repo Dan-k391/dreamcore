@@ -20,12 +20,12 @@ const NF = 5, FZ = k => 2.6 + 8 * k, ZE = FZ(NF - 1) + PD; // the transverse fra
 const PW = 5.2, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.5 m from the lift's door), floor; the coping's width
 const VS = SP, VC = CR + 1.2; // the vault between the frames: springs from the bay walls' tops at the arches' springing, its crown over theirs
 const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.05 * WA; // the side openings, tall and narrow: half-width (3 m), sill, spring, crown just under the arches' springing
-defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: .72, fog: [.5, .32, .2, .00002], bloom: .05,
+defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: .86, fog: [.5, .32, .2, .00002], bloom: .05,
   shaft: 0 /* the shafts are a grey airlight: round the setting sun they washed the far sky pale */, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 18], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
 poolMats(z); const Bs = tileFX(M(z, 'poolTile', { color: 0xa0cbcb, roughness: .3, grime: 0 }), z); // the basin: pale aqua glazed tile, as a builder would line an outdoor pool in pale stone
-const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .15, grime: 0 }); As.color.setRGB(1.42, 1.15, .8); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
+const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .15, grime: 0 }); As.color.setRGB(1.45, 1.08, .56); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
 const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .28, dirt: .06, wear: 0, macro: .08, grime: 0 }); Dk.color.setRGB(1.55, 1.38, 1.12); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
 const Kb = M(z, 'travertine', { uv: [.5, .75], roughness: .4, dirt: .05, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.15); // the coping: pale honed travertine, flush with the deck
 const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
@@ -95,9 +95,9 @@ S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 
 const GOLD = LAMP.warm, AMBER = new THREE.Color(1, .55, .18); // the coves and lanterns warm gold-white (2600 K); the pier lights amber-gold (about 2400 K), warmer than the sky-lit stone
 // ---------- light: each pier's foot an uplight in the deck grazing the pilaster's face, its head a slot at the springing washing the arch up and over the walk ----------
-const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .1), SP - .3, Z0 + fz, 70, [0, 0, .6], AMBER, { dir: [-.7 * sx, 1, 0], cone: 1.2 }); // a line as long as the slot, aimed up the arch's soffit
-  fixture(z, AX + sx * (NW - .32), .03, Z0 + fz, 300, undefined, AMBER, { dir: [.07 * sx, 1, 0], cone: .35, p: 1.4, back: .04 }); }; // a narrow beam 32 cm off the face, washing it in a tall fan most of the way to the springing (at 15 cm it only grazed the foot white)
-const Gl = M(null, 'opalPanel', { emit: [0xffc27a, 2.2] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
+const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .1), SP - .3, Z0 + fz, 40, [0, 0, .6], AMBER, { dir: [-.7 * sx, 1, 0], cone: 1.4, p: 1.6 }); // a line as long as the slot, aimed up the arch's soffit
+  fixture(z, AX + sx * (NW - .4), .03, Z0 + fz, 110, undefined, AMBER, { dir: [.15 * sx, 1, 0], cone: 1.2, p: 3, back: 0 }); }; // a narrow beam 32 cm off the face, washing it in a tall fan most of the way to the springing (at 15 cm it only grazed the foot white)
+const Gl = M(null, 'opalPanel', { emit: [0xffa24a, 1.1] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
   A(Gl, new THREE.BoxGeometry(.03, .16, 1.2).translate(sx * (NW + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
   A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (NW - .32), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (NW - .32), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
