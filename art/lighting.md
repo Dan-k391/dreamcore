@@ -37,22 +37,35 @@ In rendered pictures, against these questions:
 From the investigation of 2026-12-06 (the full account, with line references, is in `art/lighting.md` on the branch `feat/light-final`).
 
 - **Shared lamps**: nine shadow-casting spot lights shared by every `lit()` emitter. Each is a one-way cone with inverse-square falloff; shadow edges have one fixed blur. `power` has no physical unit and is set by eye per zone.
-- **Fixtures**: up to 24 a zone, a point or a line, shining equally in every direction, with a small baked shadow map each. A fitting's own glowing bowl or shade casts no shadow.
+- **Fixtures**: up to 40 a zone, a point or a line, each with a small baked shadow map (128-texel octahedral distance map) and, since `feat/fittings`, a shape (`build.js fixture(..., shape)`: `{ dir, cone, p, back }`): a lobe about `dir` that ends at `cone` and falls toward it as `p`, and a `back` share glowing all round, which passes blockers within 25 cm of the fixture (its own fitting's arm or cup). A fitting's own glowing bowl or shade casts no shadow; its profile keeps the light where the shade would. The shadow is read with a penumbra (four bilinear 2x2 compares spread 1 to 3 texels, wider the farther the point lies behind its blocker) and an early-out only for points wholly lit: an early-out for wholly shadowed ones, from four corner texels, drew the saw-tooth on the cathedral's flares and vault.
 - **Sun**: one per sky, two shadow maps, a fixed shadow edge.
 - **Indirect light**: one capture from one probe point per zone, so a room has one ambient colour everywhere, scaled by a hand-set `k`; a coarse bounce grid only modulates it (clamped, half-coloured, without sun or sky).
 - **To the screen**: a fixed exposure per zone; ACES blended into AgX with a saturation boost, then the zone's tint and saturation, then an extra S-curve.
 
 Measured in the light lab (a dev-only room where each kit fitting is photographed and its light measured):
 
-- The half-bowl sconce lights the wall below it as much as above (ratio 0.98; a real one 5 to 20). Step lights and pool lights shine all round. The hotel's tulip sconce and the globes are downward cones.
+- Before `feat/fittings`: the half-bowl sconce lit the wall below it as much as above (ratio 0.98; a real one 5 to 20), step lights and pool lights shone all round, the hotel's tulip sconce was a downward cone. The globes still are.
 - The display chain raises the saturation of a lamp's light on neutral grey from 0.38 to 0.58 and turns bright warm light toward yellow.
 - Across 63 views the median picture has 93% of its lit pixels within 20 degrees of one hue.
+
+### The fittings on `main` (`feat/fittings`, 2026-12-07)
+
+Only the fixtures' part of the rework, on `main`'s ambient light and display chain, each fitting tuned in the lab (`node tools/lightlab.mjs`) so it lights by its shape and keeps its presence:
+
+- `bowlSconce`: a 0.2 m line across the bowl's mouth, up, fading out just past level (`cone` 1.75, `p` .8), a fifth all round through the stone (`back` .2). Lab: wall above to below 4.3, a broad fan.
+- The tulip `sconce`: its shared lamp aims up out of the open top (0.6 of its power), and a small glow fixture at the glass (`back` 1, 0.05 of its power) lights the wall round it in a halo. Lab: 11 to 1 up.
+- `poolLight`: 25 cm before the lens, 1.4 times its power, a broad beam (`cone` 1.4) with 70% of it all round: the lens and a patch of basin round it as on `main`.
+- `stepLight`: down and out (`cone` 1.2, nothing above level). `lantern`: all round.
+- The sunset arcade's piers: a slot at the springing (120, up and over the walk) and a deck uplight 35 cm out grazing the pilaster (100, `cone` .55, `p` 2): two sources in place of the line up the face.
+- Globes, pendants and battens stay shared shadow lamps.
+
+Cost: the cathedral's key view 6.3 to 8.1 GPU ms at 1920x1080, the arcade's 7.6 to 9.4 (the penumbra's taps and the arcade's ten more fixtures; the removed early-out alone 0.3 ms in the cathedral).
 
 ## The rework so far (branches, not on `main`)
 
 Built 2026-12-06/07 and held back by the art director:
 
-- `feat/light-fixtures`: fixtures with a direction, a profile and shades (the bowl sconce reaches 13 to 1 upward).
+- `feat/light-fixtures`: fixtures with a direction, a profile and shades (the bowl sconce reaches 13 to 1 upward). On `main` since `feat/fittings`, retuned (above).
 - `feat/light-bounce`, `feat/light-engine`, `feat/light-bake`: indirect light as a real bounce bake (full colour, absolute level, sun and sky as sources), checked within about 20% of a reference radiosity; outdoor zones included; load time back to about `main`'s.
 - `feat/light-display`: a hue-preserving tone curve driven by luminance, tints and saturation boosts removed, ambient occlusion on indirect light only, lamp colour by fitting type.
 - `feat/light-final`: all of it merged, full suite green.
