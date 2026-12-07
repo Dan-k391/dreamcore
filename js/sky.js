@@ -150,8 +150,9 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
       float ndl = max(dot(n, uSun), 0.) * 1.1 + .08 * max(n.z * sign(uSun.z) + .1, 0.); // a little wrap: the lit faces' glow carries round the crests, the lee faces in shade
       vec3 alb = vec3(.98, .84, .63) * (.92 + .16 * sin(vW.x * .013 + vW.z * .009) * sin(vW.z * .004 - vW.x * .007)) * (1. + .05 * fw2 * sin(.5 * ph2 + 1.3 * sin(vW.x * .3))); // pale gold sand, wind-sorted streaks
-      vec3 amb = mix(uHor * vec3(.2, .2, .24) + uZen * .3, uHor * vec3(.22, .21, .22) + uZen * .55, .5 + .5 * n.y); // the sky's light on the sand: the shade a soft warm tan lit by the violet zenith, not brown
-      vec3 c = alb * (uSunC * (ndl * .55 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * 1.05); // and a golden sheen on the sand looking into the sun
+      vec3 hg = mix(vec3(dot(uHor, vec3(.4, .5, .1))), uHor, .45); // the low sky's light, less saturated than the band at the horizon itself: it comes from the whole lit sky
+      vec3 amb = mix(hg * vec3(.4, .37, .34) + uZen * .25, hg * vec3(.44, .41, .38) + uZen * .4, .5 + .5 * n.y); // the sky's light on the sand: the shade a soft warm tan lit by the violet zenith, not brown
+      vec3 c = alb * (uSunC * (ndl * .9 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * 1.05); // and a golden sheen on the sand looking into the sun
       vec3 hz = skyCol(normalize(vec3(v.x, max(v.y, .002), v.z)));
       gl_FragColor = vec4(mix(c, hz, (1. - exp(-dist / 1100.)) * .9), 1.); }` });
   m.userData.tick = () => { m.uniforms.uCl.value.copy(domeU.uCl.value).setX(0).setW(0); m.uniforms.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity); }; return m; };

@@ -115,8 +115,9 @@ bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
   for (const sx of [-1, 1]) {
     oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 2.7, leaves: 9000, urn: 1.05 });
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1 });
-    B(Bl, sx * 8.7 - .22, 0, b - 1.22, sx * 8.7 + .22, .34, b - .78); B(Bl, sx * 8.7 - .25, .34, b - 1.25, sx * 8.7 + .25, .42, b - .75); // a dressed block, its cap proud
-    lantern(z, AX + sx * 8.7, .42, Z0 + b - 1, sx * .3, { power: 4, size: 1.3 }); } }); // every lantern lights the deck round it: the zone's last 8 of 36 fixtures
+    const lx = sx * 8.25, lz = b - .7; // by the farther pier's side, toward the walk: its light reaches the side opening's reveal only edge-on (beside the jamb its 128-texel shadow drew a stepped streak down the wall)
+    B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
+    lantern(z, AX + lx, .42, Z0 + lz, sx * .3, { power: 3.5, size: 1.3 }); } }); // every lantern lights the deck round it: the zone's last 8 of 36 fixtures
 
 // ---------- the desert: dunes from the platform's foot to the horizon ----------
 // Heights in the place's own frame (x about the axis, z from the near wall). Soft asymmetric ridges at three sizes, rising with the
