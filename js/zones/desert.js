@@ -15,11 +15,11 @@ import { lantern } from '../props/lights.js';
 
 const PI = Math.PI, AX = 0, Z0 = -2400; // the nave's axis (x) and the near wall's face (z); the nave runs toward +z, the sun ahead
 const NW = 8.5, HW = 8.9, OW = 10.6, BW = 9.6, RX = 12.1, PD = 1.1; // half-widths: the pilasters' faces (17 m of nave), the piers' faces, their outer faces (2.1 m piers with their pilasters, 2.2 deep; the bay walls 1 m thick), the bay walls' inner faces, the ledge outside; the piers' half-depth
-const CR = 22, SP = CR - 1.2 * HW, TOP = 25.2; // the outer arch's crown (1.24 its span) and spring at 11.3 m (its rise 1.2 its half-span: broad shoulders, a soft point), the masonry's top
+const CR = 22, SP = CR - 1.05 * HW, TOP = 25.2; // the outer arch's crown (1.24 its span) and spring at 12.7 m (its rise 1.05 its half-span: nearly round, wide round shoulders, only a soft point; at 1.2 it read Gothic), the masonry's top
 const NF = 5, FZ = k => 2.6 + 8 * k, ZE = FZ(NF - 1) + PD; // the transverse frames' middles, 8 m apart (four bays); the far face (35.7)
 const PW = 5.2, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.5 m from the lift's door), floor; the coping's width
 const VS = SP, VC = CR + 1.2; // the vault between the frames: springs from the bay walls' tops at the arches' springing, its crown over theirs
-const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.1 * WA; // the side openings, tall and narrow: half-width (3 m), sill, spring, crown just under the arches' springing
+const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.05 * WA; // the side openings, tall and narrow: half-width (3 m), sill, spring, crown just under the arches' springing
 defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: .72, fog: [.5, .32, .2, .00002], bloom: .05,
   shaft: .02, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 18], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
@@ -96,7 +96,7 @@ S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 const GOLD = LAMP.warm; // warm gold-white, 2600 K at the fitting, over the neutral base
 // ---------- light: each pier's foot an uplight in the deck grazing the pilaster's face, its head a slot at the springing washing the arch up and over the walk ----------
 const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .1), SP - .3, Z0 + fz, 30, [0, 0, .6], GOLD, { dir: [-.5 * sx, 1, 0], cone: 2 }); // a line as long as the slot
-  fixture(z, AX + sx * (NW - .15), .03, Z0 + fz, 350, undefined, GOLD, { dir: [.02 * sx, 1, 0], cone: .55, p: 1.4, back: .04 }); }; // a narrow beam close to the face, grazing it up its 12 m to the springing
+  fixture(z, AX + sx * (NW - .15), .03, Z0 + fz, 260, undefined, GOLD, { dir: [.02 * sx, 1, 0], cone: .55, p: 1.4, back: .04 }); }; // a narrow beam close to the face, grazing it up its 12 m to the springing
 const Gl = M(null, 'opalPanel', { emit: [0xffc27a, 2.2] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
   A(Gl, new THREE.BoxGeometry(.03, .16, 1.2).translate(sx * (NW + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
@@ -113,7 +113,7 @@ for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 2.7, leaves: 9000, urn: 1.05 });
+    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 3.1, leaves: 11000, urn: 1.05, spread: .64, leaf: 1.6, bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1 });
     const lx = sx * 8.25, lz = b - .7; // by the farther pier's side, toward the walk: its light reaches the side opening's reveal only edge-on (beside the jamb its 128-texel shadow drew a stepped streak down the wall)
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud

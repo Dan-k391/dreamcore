@@ -310,10 +310,10 @@ function fence(z, pts, o = {}) {
 
 // ---- olive tree in a stone urn: a rough-hewn ovoid urn with a rolled lip, soil, and a small olive: a gnarled twisting trunk that splits
 // into a few limbs and many fine twigs, an airy crown of narrow leaves, grey-green above and silvery below (each leaf its own mix).
-// About 1 m of urn and 2.1 m of tree; the crown is ~2600 leaves of 2 triangles (o: height, leaves, urnColor).
+// About 1 m of urn and 2.1 m of tree; the crown is ~2600 leaves of 2 triangles (o: height, leaves, urnColor, dirt: the urn's, spread: each twig's leaf cloud, leaf: the leaves' size, bark).
 function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const R = rng(seed(x, zc) + 11), P = g => put(g, x, y, zc, ry), uh = o.urn ?? .95;
-  const St = M(z, 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: 0x8c877c, roughness: .85 });
+  const St = M(z, 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: o.dirt ?? .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: o.bark ?? 0x8c877c, roughness: .85 });
   const Lf = [M(z, 'palmLeaf', { color: 0xc4cba6, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe8ecdc, roughness: .5 })]; // silver-green tops, silvery undersides: a light crown that the low sun lights through
   // the urn: an egg on a short foot, chiselled (each vertex pushed in by a few mm of tool marks and broad dents)
   const prof = [[.17, 0], [.2, .015], [.21, .05], [.3, .14], [.39, .3], [.42, .46], [.4, .62], [.35, .76], [.29, .85], [.27, uh - .07], [.3, uh - .03], [.315, uh], [.3, uh + .02], [.26, uh + .015], [.25, uh - .05]];
@@ -341,9 +341,9 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const pos = [[], []], uvs = [[], []], nrm = [[], []], nl = o.leaves ?? 4200, per = Math.ceil(nl / tips.length), mid = V();
   for (const [e] of tips) mid.addScaledVector(e, 1 / tips.length); mid.y -= .25; // the crown's middle, a little low: its leaves are shaded as one rounded mass
   for (const [e, d] of tips) for (let i = 0; i < per; i++) {
-    const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() * .8 - .35, R() - .5).multiplyScalar(.46)); // a full rounded crown: each twig's cloud overlapping its neighbours'
+    const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() * .8 - .35, R() - .5).multiplyScalar(o.spread ?? .46)); // a full rounded crown: each twig's cloud overlapping its neighbours'
     const on = c.clone().sub(mid).normalize();
-    const L = .06 + .04 * R(), W = .009 + .005 * R(), ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize();
+    const L = (.06 + .04 * R()) * (o.leaf ?? 1), W = (.009 + .005 * R()) * (o.leaf ?? 1), ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize();
     const a = c, b = c.clone().addScaledVector(ax, L), m1 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, W), m2 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, -W);
     m1.y -= .004; m2.y -= .004; // a little fold along the midrib
     const s = R() < .62 ? 0 : 1, u = .3 + .2 * R(), v = (8.5 + 2 * R()) / 12; // a deep green leaflet's middle in the palm set
