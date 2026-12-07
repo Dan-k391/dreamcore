@@ -95,11 +95,13 @@ stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
 S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 
 const GOLD = new THREE.Color(1, .6152, .3192); // the fixtures' golden light (0xffbf72) over the shared warm 0xffedc0, as the zone's old fixCol gave it
-// ---------- light: each pier's foot an uplight in the deck, its head a slot at the springing washing the arch; one line of light up the pilaster's face between them ----------
+// ---------- light: each pier's foot an uplight in the deck grazing the pilaster's face, its head a slot at the springing washing the arch up and over the walk ----------
+const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .04), SP - .3, Z0 + fz, 120, undefined, GOLD, { dir: [-.6 * sx, 1, 0], cone: 1.3 });
+  fixture(z, AX + sx * (NW - .35), .03, Z0 + fz, 100, undefined, GOLD, { dir: [.1 * sx, 1, 0], cone: .55, p: 2 }); };
 const Gl = M(null, 'opalPanel', { emit: [0xffc27a, 2.2] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
-for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { fixture(z, AX + sx * (NW - .18), 1.2, Z0 + FZ(k), 12, [0, SP - 1.4, 0], GOLD);
+for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
   A(Gl, new THREE.BoxGeometry(.03, .16, 1.2).translate(sx * (NW + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
-  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (NW - .18), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (NW - .18), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
+  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (NW - .35), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (NW - .35), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
 
 // a cove along the top of each bay's side walls: a moulded ledge where the vault springs, a warm strip behind its lip washing up the vault
 for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 0 ? BW - .3 : -BW, x1 = sx > 0 ? BW : .3 - BW;

@@ -95,13 +95,13 @@ const libMain = `
   lC = max(lC, vec3(.012)); // nothing so dark that it reads as a hole
   diffuseColor.rgb = lC * (gl_FrontFacing ? 1. : uL3.y);
 `;
-// A zone's fixtures (build.js fixture(): cheap lights with no lamp of their own, up to 24 a zone): every material the zone lights
+// A zone's fixtures (build.js fixture(): cheap lights with no lamp of their own, up to 40 a zone): every material the zone lights
 // computes them, tiles and props alike, each shadowed by its baked distance map (lights.js bakes them into one octahedral atlas,
 // FT texels a side, FA to a row, once at load; loose things are left out of it, so a ball is lit but casts no fixture shadow).
 // Every lit program carries the fixtures (built for NL, the most a zone may have, looping to uNL) and the ambient grid, whatever its zone has: a zone with
 // neither sets uNL 0 and a grid far away (envBoxU), which gives the plain capture times exactly 1. A material kind is then one program, not one per
 // fixture count and grid (37 lit programs were 19 kinds: the scene's compile at load is bounded by their sum).
-const FT = 128, FA = 8, NL = 24;
+const FT = 128, FA = 8, NL = 40;
 const fixPars = `
   #define NL ${NL}
   #define AG 1
@@ -126,13 +126,23 @@ const fixPars = `
       return mix(mix(vec3(1.), r, uAGk), vec3(1.), clamp(e - 1., 0., 1.)); } // past the grid's edge: the plain capture
   #endif
   #ifdef NL
-    uniform vec4 uLamp[NL], uFixT[NL]; uniform vec3 uLampCol, uFixC[NL]; uniform float uFixBase; uniform int uNL;
-    float fixVis(float tile, vec3 d, float dist) { // how much of the fixture reaches here: its distance map, 2x2 filtered
+    uniform vec4 uLamp[NL], uFixT[NL], uFixD[NL]; uniform vec3 uLampCol, uFixC[NL]; uniform float uFixBase; uniform int uNL;
+    // How much of the fixture reaches here (x), and of the glow through its own shade (y: blockers within .25 m of it, its shade, passed).
+    // Its distance map read as four bilinear 2x2 compares spread r texels apart: r from 1 (the texel grid hidden) up to 3, growing with how far
+    // behind its nearest blocker the point lies (a soft edge far from the caster, a sharp one at contact; the blocker: the nearest of 4 texels round, which,
+    // all on one side of the point, skip the kernel).
+    // The bias grows with the taps' spread and the light's slope across the surface (nd: the cosine there), so a grazed wall does not shadow itself.
+    vec2 fixVis(float tile, vec3 d, float dist, float nd) {
       vec3 n = d / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
-      vec2 p = (o * .5 + .5) * ${FT}. - .5, f = fract(p); ivec2 i0 = ivec2(floor(p)), org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT};
-      float b = .04 + .02 * dist; float v[4];
-      for (int k = 0; k < 4; k++) v[k] = step(dist, texelFetch(tFix, org + clamp(i0 + ivec2(k & 1, k >> 1), 0, ${FT - 1}), 0).r + b);
-      return mix(mix(v[0], v[1], f.x), mix(v[2], v[3], f.x), f.y); }
+      vec2 p = (o * .5 + .5) * ${FT}. - .5; ivec2 org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT};
+      float sl = .03 * dist * min(sqrt(1. - nd * nd) / max(nd, .05), 8.), b = .04 + .02 * dist + 1.5 * sl, t0 = 1e4;
+      for (int k = 0; k < 4; k++) { float t = texelFetch(tFix, org + clamp(ivec2(floor(p + 3. * vec2(k & 1, k >> 1) - 1.)), 0, ${FT - 1}), 0).r; t0 = min(t0, t); }
+      if (t0 + b > dist + sl + .02) return vec2(1.); // the texels 3 apart round it all past the point: wholly lit, no kernel (no such early-out for wholly shadowed: four corners missed the lit texels between them on grazed curves and drew a saw-tooth)
+      float r = clamp(2. * (dist - b - t0) / max(t0, .05), 1., 3.); b += .5 * (r - 1.) * sl; vec2 s = vec2(0.);
+      for (int j = 0; j < 4; j++) { vec2 q = p + r * (vec2(j & 1, j >> 1) - .5), f = fract(q); ivec2 i0 = ivec2(floor(q));
+        for (int k = 0; k < 4; k++) { float t = texelFetch(tFix, org + clamp(i0 + ivec2(k & 1, k >> 1), 0, ${FT - 1}), 0).r, l = step(dist, t + b);
+          s += ((k & 1) == 1 ? f.x : 1. - f.x) * ((k >> 1) == 1 ? f.y : 1. - f.y) * vec2(l, max(l, step(t, .25))); } }
+      return s * .25; }
   #endif
 `;
 const fixMain = `
@@ -149,8 +159,15 @@ const fixMain = `
         float k = uLamp[i].w / (dot(dL, dL) + .2); // exact for point fixtures, strict upper bound for line fixtures
         if (k < .002) continue;
         if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = uLamp[i].w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < .002) continue; } // its power spread evenly along it, so lines end to end make one even strip
+        // its emission profile (uFixD, build.js fixture shape): xyz its axis times the lobe's power p (0: all round); w packs the cosine where the lobe
+        // ends, c0 (w's part below 2, less 1), and the share it glows all round through its shade (w's even part / 2000). Lobe ((c - c0) / (1 - c0))^p:
+        // c0 0, p 1 a cosine hemisphere (an opening); c0 cos(a) a cone of half-angle a with a soft edge
+        vec4 D = uFixD[i]; float pw = length(D.xyz), q = floor(D.w * .5), bk = q * .001, lobe = 1.;
+        if (pw > 0.) { float c0 = D.w - 2. * q - 1.; lobe = pow(clamp((dot(D.xyz, dL) / (pw * max(length(dL), 1e-4)) - c0) / (1. - c0), 0., 1.), pw); }
+        float la = (1. - bk) * lobe; if ((la + bk) * k < .002) continue;
         float dLen = length(dW), nd = max(dot(nW, -dW) / max(dLen, 1e-4), 0.);
-        vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); float vis = k < .01 ? 1. : fixVis(uFixBase + float(i), dO, length(dO)); if (vis <= 0.) continue; // a faint far one: its shadow would not show
+        vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = (la + bk) * k < .01 ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one: its shadow would not show
+        float vis = la * vv.x + bk * vv.y; if (vis <= 0.) continue;
         #ifdef STANDARD
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
             vec3 c = uLampCol * uFixC[i] * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
@@ -169,7 +186,7 @@ const fixMain = `
 // lights.js's bake fills the uniforms from the zone. Every material a zone lights runs this (library ones inside libCompile).
 const noFix = Array.from({ length: NL }, () => new THREE.Vector4());
 const envBoxU = () => ({ uEMin: { value: V(1, 1, 1) }, uEMax: { value: V(-1, -1, -1) }, uEP: { value: V(0, 0, 0) }, // min > max: no box
-  uNL: { value: 0 }, uLamp: { value: noFix }, uFixT: { value: noFix }, uLampCol: { value: new THREE.Color() }, uFixC: { value: Array.from({ length: NL }, () => new THREE.Color()) }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
+  uNL: { value: 0 }, uLamp: { value: noFix }, uFixT: { value: noFix }, uFixD: { value: noFix }, uLampCol: { value: new THREE.Color() }, uFixC: { value: Array.from({ length: NL }, () => new THREE.Color()) }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
   uAG0: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1) }, uAG1: { value: new THREE.Vector4(1, 1, 1, 1) }, uAG2: { value: new THREE.Vector4() }, uAGk: { value: 1 } });
 // A library material made with a shade offset (M's option shade: [x, y, z]) is lit as if it stood that far back: every lookup by world
 // position (the sun's and lamps' shadows, the lamps, fixtures, ambient grid, reflection box, and the library's world-space pattern) takes

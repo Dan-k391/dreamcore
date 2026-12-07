@@ -194,22 +194,23 @@ function sconce(z, x, y, zc, ry = 0, o = {}) {
   A(glass, lathe([[.03, cy + .034], [.04, cy + .048], [.052, cy + .075], [.06, cy + .105], [.064, cy + .135], [.066, cy + .158], [.067, cy + .166], [.064, cy + .17]], 48).translate(0, 0, cz), true);
   A(glass, new THREE.TorusGeometry(.0655, .003, 6, 48).rotateX(PI / 2).translate(0, cy + .169, cz)); // the rolled rim, glass seen in its thickness
   solidAt(x, y, zc, ry, 0, .05, .1, .14, .32, .2);
-  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); lit(z, x + cz * s, y + .12, zc + cz * c, o.power, [x + .8 * s, floorH(x, zc), zc + .8 * c], 1.4, 8, 0xffcf96); }
+  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); lit(z, x + cz * s, y + .12, zc + cz * c, o.power * .6, [x + cz * s, y + 5, zc + cz * c], 1.4, 8, 0xffcf96); // up out of its open top, falling off softly to its rim
+    fixture(z, x + cz * s, y + .12, zc + cz * c, o.power * .08, undefined, new THREE.Color(1, .8, .58), { dir: [0, 1, 0], back: 1 }); } // all of it a glow (back 1): the arm and cup, inside its .25 m, cast no hard shadow of it // and the frosted glass's own glow all round: a soft halo on the wall about it (which a shared lamp cannot give)
 }
 
 // ---------- half-bowl wall sconce: a hand-turned alabaster half bowl on the wall, open at the top, its lamp hidden inside ----------
 // Origin on the wall's face at the bowl's middle, front (+z) out. The light washes the wall up out of the open top and, softer, down through
-// the stone: a vertical line fixture in the bowl (pool places' fixtures; one per sconce). o: on, power, col (the fixture's colour, warm), r (bowl's top radius).
+// the stone: a point fixture in the bowl, shining up, the bowl its shade (one per sconce). o: on, power, col (the fixture's colour, warm), r (bowl's top radius).
 function bowlSconce(z, x, y, zc, ry = 0, o = {}) {
   const on = o.on !== false, R = o.r ?? .15, A = (m, g, own) => add(m, put(g, x, y, zc, ry), own);
   const shell = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1], color: 0xe8d6bc, emit: [0xffb878, .55] })) : M(z, 'frostedGlobe', { uv: [.1, .1], emit: null, color: 0xd8ccb8, roughness: .45 });
-  const inner = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1], color: 0xf0dcc0, emit: [0xffc88a, 2.4] })) : shell;
+  const inner = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1], color: 0xf0dcc0, emit: [0xffc88a, 2.4] })) : shell; // glowing, so it casts no shadow: its profile (below) keeps the light off the wall under it
   const half = pts => new THREE.LatheGeometry(pts.map(([r, h]) => v2(r, h)), 40, -PI / 2, PI); // the half toward +z: the wall is its cut
   const out = [[.012, -.135], [.045, -.128], [.08, -.105], [.11, -.07], [R - .02, -.02], [R - .004, .03], [R, .062], [R - .002, .07], [R - .008, .074]]; // the outer face, bottom to the rim's crown
   A(shell, half(out), true);
   A(inner, half([[R - .008, .074], [R - .014, .068], [R - .016, .04], [R - .032, -.01], [.09, -.06], [.055, -.095], [.02, -.11], [0, -.112]]), true); // the inner face, rim down to the bottom: the lit hollow
   solidAt(x, y, zc, ry, 0, -.03, R / 2, 2 * R, .21, R);
-  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .06 * s, y + .12, zc + .06 * c, o.power, [0, .3, 0], o.col ?? new THREE.Color(1, .86, .66)); }
+  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .8 * R * s, y + .076, zc + .8 * R * c, o.power, [.7 * R * c, 0, -.7 * R * s], o.col ?? new THREE.Color(1, .86, .66), { dir: [0, 1, 0], cone: 1.75, p: .8, back: .35 }); } // the lamp in the bowl and its lit hollow: a line across its mouth (a broad fan) shining up out of the open top, fading out just past level (the rim's cut-off, soft: a shadow of the thin rim drew a saw-tooth on curved walls), a third glowing through the stone round it
 }
 
 // ---------- small wall / step light: a cast aluminium brick light with a three-louvre eyelid over an opal lens ----------
@@ -222,7 +223,7 @@ function stepLight(z, x, y, zc, ry = 0, o = {}) {
   for (const sx of [-.048, .048]) A(al, new THREE.BoxGeometry(.003, .056, .014).translate(sx, 0, .016)); // their cheeks
   const q = new THREE.PlaneGeometry(.094, .052), u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * .094 + hash(x, zc), u.getY(i) * .052);
   A(on ? M(null, 'opalPanel') : M(z, 'opalPanel', { emit: null, color: 0xd0ccc0 }), q.translate(0, 0, .004), true);
-  if (on && o.power && z.tile) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .1 * s, y - .05, zc + .1 * c, o.power); }
+  if (on && o.power && z.tile) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .05 * s, y - .02, zc + .05 * c, o.power, undefined, undefined, { dir: [.55 * s, -1, .55 * c], cone: 1.2 }); } // the louvres throw it down and out: nothing above the horizon
 }
 
 // ---------- underwater pool light: a stainless niche ring screwed over a fluted glass lens with its LED ring behind ----------
@@ -235,7 +236,7 @@ function poolLight(z, x, y, zc, ry = 0, o = {}) {
     A(ss, new THREE.SphereGeometry(.0055, 10, 4, 0, 2 * PI, 0, PI / 2).scale(1, 1, .45).rotateX(PI / 2).translate(sx, sy, .0075)); } // countersunk screws
   const g = new THREE.CircleGeometry(r - .002, 48), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) - .5) * (d / .24) + .5, (u.getY(i) - .5) * (d / .24) + .5);
   A(on ? volume(M(null, 'poolLens', { uv: [.24, .24], ...(o.emit ? { emit: o.emit } : {}) })) : M(z, 'poolLens', { uv: [.24, .24], emit: null, color: 0xc8ccc8 }), g.translate(0, 0, .002), true);
-  if (on && o.power && z.tile) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .3 * s, y, zc + .3 * c, o.power, undefined, o.col); }
+  if (on && o.power && z.tile) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .25 * s, y, zc + .25 * c, o.power, undefined, o.col, { dir: [s, 0, c], cone: 1.4, p: 1.2, back: .5 }); } // a broad beam out of the lens, and its glow scattered in the water lighting the basin wall round it
 }
 
 // ---------- neon tube sign on standoffs ----------
