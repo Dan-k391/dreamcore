@@ -194,7 +194,7 @@ function sconce(z, x, y, zc, ry = 0, o = {}) {
   A(glass, lathe([[.03, cy + .034], [.04, cy + .048], [.052, cy + .075], [.06, cy + .105], [.064, cy + .135], [.066, cy + .158], [.067, cy + .166], [.064, cy + .17]], 48).translate(0, 0, cz), true);
   A(glass, new THREE.TorusGeometry(.0655, .003, 6, 48).rotateX(PI / 2).translate(0, cy + .169, cz)); // the rolled rim, glass seen in its thickness
   solidAt(x, y, zc, ry, 0, .05, .1, .14, .32, .2);
-  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); lit(z, x + cz * s, y + .12, zc + cz * c, o.power, [x + cz * s, y + 5, zc + cz * c], 1.4, 8, 0xffcf96); } // up out of its open top, falling off softly to its rim (a shared lamp: no glow down through the glass yet)
+  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); lit(z, x + cz * s, y + .12, zc + cz * c, o.power * .5, [x + cz * s, y + 5, zc + cz * c], 1.4, 8, 0xffcf96); } // up out of its open top, falling off softly to its rim: about half its lamp's light (the rest is the frosted glass's glow, which a shared lamp cannot give)
 }
 
 // ---------- half-bowl wall sconce: a hand-turned alabaster half bowl on the wall, open at the top, its lamp hidden inside ----------
