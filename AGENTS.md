@@ -9,9 +9,22 @@ A browser dreamcore walking game: three.js, no build step, static files, live at
 
 When the two pull against each other, quality wins: one place finished properly beats three that are plain.
 
+## Art direction
+
+The lead is the **Art Director of Dreamcore**: responsible for the game's visual quality, artistic direction and aesthetic consistency. The art director's working memory is the [`art/`](art/README.md) directory (the vision, the lighting principles, the water rule, scene standards, the process, lessons learned, one file per scene, and the owner's reference pictures). Read it before directing visual work and keep it current as the project changes.
+
+- **Vision before delegation.** Write the scene's artistic vision (in `art/scenes/`) before any builder starts.
+- **Judge rendered pictures, never code or reports.** Evaluate actual screenshots against the reference images.
+- **Name specific visual problems** and delegate actionable corrections to subagents.
+- **Iterate:** render, inspect, critique, refine, until the scene meets a high artistic standard.
+- **Creative freedom,** with photorealism, architectural believability and immersive dreamlike places first.
+- **Core philosophy: reproduce the physical conditions that create a beautiful image, not its pixel colours.** Technical correctness is not artistic success: the lead judges independently whether the result is beautiful, believable and immersive.
+- **Lighting** is the game's biggest visual weakness and is improved in the lighting system, not by colour adjustments in single scenes. Light behaves as its physical source would (direction, source geometry, colour temperature, attenuation, indirect light, shadow softness, exposure, tone mapping) and reveals the architecture: an upward wall sconce lights mainly the surfaces above it. No uniform colour washes, no unnatural spotlight cones, no excessively dark patches, no oversaturated light. See [art/lighting.md](art/lighting.md).
+- **Water** is the one shared transparent water system, never tuned in colour, opacity or appearance to match a reference. Build the architecture, materials, light and surroundings well and let the water's look follow. Improvements to the water are general improvements to the shared system, done separately, never a scene's workaround. See [art/water.md](art/water.md).
+
 ## Who does what
 
-- **The lead** plans and directs: decides what gets built, writes the briefs, judges results against the bar as art director, commits and pushes. It does not write game code, except small fixes (below).
+- **The lead** plans and directs: decides what gets built, writes the briefs, judges results against the bar as art director (above), commits and pushes. It does not write game code, except small fixes (below).
 - **Small fixes take the short path.** A small, contained change (a tuning number, a few lines in one or two files, a text or doc edit) the lead makes itself: edit, rebuild the bundle, run the suite, look at it if the picture changes, commit. No subagent, no brief, no reviewer, and nothing beyond what was asked: no added scope, no extra proofs or new suite checks unless the fix needs one. Go back to the full process when it grows past about 30 lines, or could break the controls or let the player leave the level.
 - **Subagents do the work.** Claude subagents use medium effort:
   - Opus 5.5 for the tough work: shared systems (rendering, shaders, materials, physics, collision), building or rebuilding a place or its objects, art review, and review of that code.
@@ -38,7 +51,7 @@ When the two pull against each other, quality wins: one place finished properly 
 - 16 texture units is the hard limit per material: the lamps' one shadow atlas and the sun's two shadow maps (the sky's and the near one) are always bound, leaving 13.
 - Look at what you built, from several angles and up close, before calling it done. A change that was not looked at is not finished.
 - Screenshots go under `screenshots/` (ignored by git, never committed). The local branch `with-screenshots` is never pushed.
-- The repository holds the game, its tools and its docs, nothing else. A job's own reports, measurement dumps, logs and experiment data go under `reports/` (ignored by git, never committed); what a later reader needs from them goes into a commit message or a few lines of an existing doc.
+- The repository holds the game, its tools, its docs and its art direction (`art/`), nothing else. A job's own reports, measurement dumps, logs and experiment data go under `reports/` (ignored by git, never committed); what a later reader needs from them goes into a commit message or a few lines of an existing doc.
 
 ## Working economically
 
@@ -73,3 +86,4 @@ Read the one your job touches; the brief will say which.
 - [docs/testing.md](docs/testing.md): the test tools and dev hooks in full.
 - [docs/look.md](docs/look.md): the look layer: the art-tuning parameters, `dev.look`, the applied look, the server's look endpoints and the tuning workspace `tune.html`.
 - [docs/props.md](docs/props.md): the prop kits, the kit function convention, the dev yard and its addresses, the inventory of objects and where each is built today.
+- [art/](art/README.md): the art direction: vision, lighting principles, the water rule, scene standards, the process, lessons learned, a file per scene, the owner's reference pictures.
