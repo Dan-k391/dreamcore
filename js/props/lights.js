@@ -210,7 +210,7 @@ function bowlSconce(z, x, y, zc, ry = 0, o = {}) {
   A(shell, half(out), true);
   A(inner, half([[R - .008, .074], [R - .014, .068], [R - .016, .04], [R - .032, -.01], [.09, -.06], [.055, -.095], [.02, -.11], [0, -.112]]), true); // the inner face, rim down to the bottom: the lit hollow
   solidAt(x, y, zc, ry, 0, -.03, R / 2, 2 * R, .21, R);
-  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .8 * R * s, y + .076, zc + .8 * R * c, o.power, [.7 * R * c, 0, -.7 * R * s], o.col ?? lampCol(z, new THREE.Color(1, .86, .66), 'warm'), { dir: [0, 1, 0], cone: 1.75, p: .8, back: .3 }); } // the lamp in the bowl and its lit hollow: a line across its mouth (a broad fan) shining up out of the open top, fading out just past level (the rim's cut-off, soft: a shadow of the thin rim drew a saw-tooth on curved walls), a fifth glowing through the stone round it
+  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); const f = o.off ?? .8; fixture(z, x + f * R * s, y + .076, zc + f * R * c, o.power, [.7 * R * c, 0, -.7 * R * s], o.col ?? lampCol(z, new THREE.Color(1, .86, .66), 'warm'), { dir: [0, 1, 0], cone: 1.75, p: .8, back: .3, ...o.shape }); } // o.off, o.shape: a place may set the lamp nearer the wall and its fan tighter // the lamp in the bowl and its lit hollow: a line across its mouth (a broad fan) shining up out of the open top, fading out just past level (the rim's cut-off, soft: a shadow of the thin rim drew a saw-tooth on curved walls), a fifth glowing through the stone round it
 }
 
 // ---------- small wall / step light: a cast aluminium brick light with a three-louvre eyelid over an opal lens ----------
