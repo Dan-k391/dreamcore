@@ -168,13 +168,13 @@ const streaks = () => { const W = 2048, H = 1024, a = new Float32Array(W * H * 4
     for (let x = 0; x < W; x++) { const u = (x + .5) / W, cz = Math.cos(TAU * u), sw = Math.max(cz, 0) ** 2, k = 1.15 - e0 / 45;
       const e = e0 + .45 * (1 + e0 / 20) * per(u, 2, s + 9), w = th * (.45 + .55 * Math.max(0, per(u, 4, s + 3) * .6 + .5)), p = Math.min(1, Math.max(0, (per(u, 5, s) * .5 + .12) * 2.4));
       if (p <= 0) continue;
-      const lit = [(1.7 + 4.6 * sw) * k, (.6 + 1.5 * sw) * k, (.62 - .3 * sw) * k], dark = [.55 + .6 * sw, .34 + .2 * sw, .44 - .06 * sw], fib = .8 + .2 * per(u, 4, s + 21, 23);
+      const lit = [(.77 + 2.2 * sw) * k, (.22 + .66 * sw) * k, (.085 - .04 * sw) * k], dark = [.14 + .12 * sw, .047 + .03 * sw, .034], fib = .8 + .2 * per(u, 4, s + 21, 23);
       for (let y = Math.max(0, Math.floor((e - 2.6 * w) / 90 * H)); y < Math.min(H, Math.ceil((e + 2.6 * w) / 90 * H)); y++) {
         const t = ((y + .5) / H * 90 - e) / w, l = Math.min(1, .2 + 1.1 * Math.exp(-(((t + .35) / .65) ** 2)));
         over((y * W + x) * 4, [0, 1, 2].map(c => dark[c] + (lit[c] - dark[c]) * l), al * p * fib * Math.exp(-t * t)); } } }
   // behind them a veil away from the sun: the low sky there rose and lilac (the anti-twilight); none under 1.5 degrees, so the horizon's gold meets the dunes' haze all round
   for (let x = 0; x < W; x++) { const u = (x + .5) / W, aw = ((1 - Math.cos(TAU * u)) / 2) ** 1.5;
-    for (let y = 0; y < H * 40 / 90; y++) { const el = (y + .5) / H * 90, v = .5 * aw * sm(1.5, 7, el) * (1 - sm(14, 40, el)); if (v > 0) over((y * W + x) * 4, [1.3 - el / 60, .66 - el / 140, .7], v); } }
+    for (let y = 0; y < H * 40 / 90; y++) { const el = (y + .5) / H * 90, v = .5 * aw * sm(1.5, 7, el) * (1 - sm(14, 40, el)); if (v > 0) over((y * W + x) * 4, [.68 - el / 120, .26 - el / 350, .2], v); } }
   const d = new Uint16Array(W * H * 4); for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(a[i]);
   const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.HalfFloatType); Object.assign(t, { wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true }); return t; };
 // The far-off places each have their own sky. There is one sun and one shadow map: on crossing into one (setSky)
@@ -186,7 +186,7 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   lido: { dir: [.22, .5, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.04, .17, .95], [.55, .78, 1.15], [1.9, 1.7, 1.4], 0, [.5, .9999, .99996, 18]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
   courts: { dir: [-.86, -.2, -.5], light: 0, color: 0x8090c0, at: [1408, -1420], r: [36, 28], sky: [[.008, .04, .26], [.07, .1, .3], [2.4, .95, .3], .35, [0, .99955, .9998, 0]], show: [dome, ...skyOnly.courts] }, // the floodlit courts at blue hour: the sun just under the west horizon (no sunlight, its afterglow a band), deep blue overhead, the first stars
   lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, 1409.7], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
-  desert: { dir: [0, .0155, 1], light: 14, color: 0xffc490, at: [0, -2382], r: [11.8, 24], sky: [[.36, .3, .52], [3.1, 1.55, .36], [4, 2, .5], 0, [1, .99975, .9998, 11]], mid: [1.35, .58, .48, .2], haze: [2.5, 1.3, .45, 1], clouds: streaks(), show: [dome, ...skyOnly.desert] }, // the sunset arcade (js/zones/desert.js): the sun on its nave's axis, half set on the dunes, its disc 2.5 degrees; a pale gold sun (3300 K) under a bright gold horizon, peach and rose to violet-grey, long streaks lit from below
+  desert: { dir: [0, .0155, 1], light: 5, color: 0xffc490, at: [0, -2382], r: [11.8, 24], sky: [[.11, .06, .11], [1.02, .36, .04], [1.55, .47, .035], 0, [1, .99975, .9998, 11]], mid: [.47, .145, .05, .2], haze: [1.02, .36, .04, 1], clouds: streaks(), show: [dome, ...skyOnly.desert] }, // the sunset arcade (js/zones/desert.js): the sun on its nave's axis, half set on the dunes, its disc 2.5 degrees; a pale gold sun (3300 K) under a bright gold horizon, peach and rose to violet-grey, long streaks lit from below
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
 };
 // Optional enclosed reference room: its own native sun/shadow volume and sky.

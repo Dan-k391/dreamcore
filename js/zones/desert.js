@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { WY, zones, defZone, scene } from '../core.js';
 import { M, poolMats, tileFX } from '../mat.js';
-import { flats, pools, skyOnly, add, box, solid, fixture, stop } from '../build.js';
+import { flats, pools, skyOnly, add, box, solid, fixture, stop, LAMP } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { oliveUrn, daybed } from '../props/garden.js';
 import { lantern } from '../props/lights.js';
@@ -20,7 +20,7 @@ const NF = 5, FZ = k => 2.6 + 8 * k, ZE = FZ(NF - 1) + PD; // the transverse fra
 const PW = 5.2, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.5 m from the lift's door), floor; the coping's width
 const VS = SP, VC = CR + 1.2; // the vault between the frames: springs from the bay walls' tops at the arches' springing, its crown over theirs
 const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.1 * WA; // the side openings, tall and narrow: half-width (3 m), sill, spring, crown just under the arches' springing
-defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', k: 1.5, exp: .3, fog: [.5, .32, .2, .00002], tint: [1, .98, .96], sat: 1, bloom: .05,
+defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: .72, fog: [.5, .32, .2, .00002], bloom: .05,
   shaft: .02, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 18], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
@@ -93,10 +93,10 @@ stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
 // ---------- keeping you in: an unseen pane across the far opening, from under the water to the arch ----------
 S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 
-const GOLD = new THREE.Color(1, .6152, .3192); // the fixtures' golden light (0xffbf72) over the shared warm 0xffedc0, as the zone's old fixCol gave it
+const GOLD = LAMP.warm; // warm gold-white, 2600 K at the fitting, over the neutral base
 // ---------- light: each pier's foot an uplight in the deck grazing the pilaster's face, its head a slot at the springing washing the arch up and over the walk ----------
-const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .1), SP - .3, Z0 + fz, 60, [0, 0, .6], GOLD, { dir: [-.5 * sx, 1, 0], cone: 2 }); // a line as long as the slot
-  fixture(z, AX + sx * (NW - .15), .03, Z0 + fz, 600, undefined, GOLD, { dir: [.02 * sx, 1, 0], cone: .22, p: 2 }); }; // a narrow beam close to the face, grazing it up its 12 m to the springing
+const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .1), SP - .3, Z0 + fz, 30, [0, 0, .6], GOLD, { dir: [-.5 * sx, 1, 0], cone: 2 }); // a line as long as the slot
+  fixture(z, AX + sx * (NW - .15), .03, Z0 + fz, 350, undefined, GOLD, { dir: [.02 * sx, 1, 0], cone: .55, p: 1.4, back: .04 }); }; // a narrow beam close to the face, grazing it up its 12 m to the springing
 const Gl = M(null, 'opalPanel', { emit: [0xffc27a, 2.2] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
   A(Gl, new THREE.BoxGeometry(.03, .16, 1.2).translate(sx * (NW + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
@@ -106,7 +106,7 @@ for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k)
 for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 0 ? BW - .3 : -BW, x1 = sx > 0 ? BW : .3 - BW;
   B(As, x0, VS - .32, a, x1, VS - .12, b); B(As, sx > 0 ? BW - .3 : .22 - BW, VS - .12, a, sx > 0 ? BW - .22 : .3 - BW, VS + .04, b); // the ledge and its upstand lip
   A(Gl, new THREE.BoxGeometry(.04, .03, b - a - .2).translate(sx * (BW - .1), VS - .105, (a + b) / 2)); // the strip, seen only from high up
-  fixture(z, AX + sx * (BW - .12), VS - .05, Z0 + a + .2, 24, [0, 0, b - a - .4], GOLD); }
+  fixture(z, AX + sx * (BW - .12), VS - .05, Z0 + a + .2, 14, [0, 0, b - a - .4], GOLD); }
 
 // ---------- on the decks, in symmetry, one group in each bay against its side wall, a clear 2 m walk along the water: an olive in a
 // stone urn by the nearer pier, a daybed before the opening (its head toward the lift), a pierced lantern on a stone block by the farther pier ----------
@@ -116,7 +116,7 @@ bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
     oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 2.7, leaves: 9000, urn: 1.05 });
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1 });
     B(Bl, sx * 8.7 - .22, 0, b - 1.22, sx * 8.7 + .22, .34, b - .78); B(Bl, sx * 8.7 - .25, .34, b - 1.25, sx * 8.7 + .25, .42, b - .75); // a dressed block, its cap proud
-    lantern(z, AX + sx * 8.7, .42, Z0 + b - 1, sx * .3, { power: 4, size: 1.3, col: GOLD }); } }); // every lantern lights the deck round it: the zone's last 8 of 36 fixtures
+    lantern(z, AX + sx * 8.7, .42, Z0 + b - 1, sx * .3, { power: 4, size: 1.3 }); } }); // every lantern lights the deck round it: the zone's last 8 of 36 fixtures
 
 // ---------- the desert: dunes from the platform's foot to the horizon ----------
 // Heights in the place's own frame (x about the axis, z from the near wall). Soft asymmetric ridges at three sizes, rising with the

@@ -486,7 +486,7 @@ function bounceGrid() {
             if (i >= 0 && j >= 0 && l >= 0 && i < G.n[0] && j < G.n[1] && l < G.n[2] && A > G.best[c6]) { G.best[c6] = A; G.mid[c6] = id; } } }
         if (A < 1e-7 || A < .04 && !glow && rnd() * .04 > A) continue; nx /= n2; ny /= n2; nz /= n2; // a small one stands for its share of 0.04 m² by chance
         const ax = Math.abs(nx) > Math.abs(ny) ? Math.abs(nx) > Math.abs(nz) ? 0 : 2 : Math.abs(ny) > Math.abs(nz) ? 1 : 2, slot = 2 * ax + ([nx, ny, nz][ax] < 0 ? 1 : 0);
-        const ns = Math.min(400, Math.ceil(A / (inn.some(gi => grids[gi].h < 1) ? .04 : .16))), w = (glow ? A : Math.max(A, .04)) / ns; // (a grid of 1 m cells only: every 40 cm)
+        const ns = Math.min(4000, Math.ceil(A / (inn.some(gi => grids[gi].h < 1) ? .04 : .16))), w = (glow ? A : Math.max(A, .04)) / ns; // (a grid of 1 m cells only: every 40 cm; up to 4000, not 400: a pool floor in two triangles left four in five of its cells with no material)
         // a broad opaque surface (no thinner than 12 cm across: a ceiling, a vault, a wall, not a rail or a glazing bar) is solid to the light
         // even where it is no collider (most ceilings): else the sun and the sky came in through every room's top
         const shell = !glow && !m.transparent && !(m.transmission > 0) && 2 * A / Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2)) > .12;
