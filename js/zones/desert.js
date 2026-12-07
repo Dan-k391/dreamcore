@@ -19,15 +19,16 @@ const CR = 22, SP = CR - 1.15 * HW, TOP = 25.2; // the outer arch's crown (1.24 
 const NF = 8, FZ = k => 2.45 + 6.2 * k, ZE = FZ(NF - 1) + PD; // the transverse frames' middles, 6.2 m apart (seven bays: eight rings nest down to a small far arch in the first sight, each bay still broad); the far face (46.8)
 const PW = 5.2, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.5 m from the lift's door), floor; the coping's width
 const VS = SP, VC = CR + 1.2; // the vault between the frames: springs from the bay walls' tops at the arches' springing, its crown over theirs
-const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.05 * WA; // the side openings, tall and narrow: half-width (3 m), sill, spring, crown just under the arches' springing
-defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: .92, fog: [.5, .32, .2, .00002], bloom: .05,
+const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.45 * WA; // the side openings, tall narrow lancets with a soft point: half-width (3 m), sill, spring, crown just under the arches' springing
+defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: 1.1, fog: [.5, .32, .2, .00002], bloom: .05,
   shaft: 0 /* the shafts are a grey airlight: round the setting sun they washed the far sky pale */, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 23], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
 poolMats(z); const Bs = tileFX(M(z, 'honed', { color: 0xa2dcdc, roughness: .45, macro: .1, grime: 0 }), z); // the basin: large honed slabs in a pale turquoise finish, as such a reflecting pool is lined: the near water reads turquoise, the slabs' joints visible but quiet (a small tile grid showed through the mirror as a contrasting net)
-const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .2, detail: 1, grime: 0 }); As.color.setRGB(1.45, 1.08, .56); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
+const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .25, detail: .5, grime: 0 }); As.color.setRGB(1.34, 1.08, .7); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
 const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .55, dirt: .06, wear: 0, macro: .08, grime: 0 }); Dk.color.setRGB(1.55, 1.38, 1.12); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
 const Kb = M(z, 'travertine', { uv: [.5, .75], roughness: .4, dirt: .05, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.15); // the coping: pale honed travertine, flush with the deck
+const Hs = M(z, 'honed', { color: 0xf0d6a8, roughness: .5, macro: .1, grime: 0 }); // the side openings' sills: one large honed slab each (the travertine's bands read as planks there)
 const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 // a two-centred arch, softly pointed when its rise is a little over its half-span (centres close to the middle: broad shoulders, a small point), from (-a, ys) over the crown at yc to (a, ys), n points a side
@@ -71,7 +72,8 @@ bays.forEach(([a, b], i) => {
   if (!i) { S(-OW, -.2, a, -BW, VS, b); S(BW, -.2, a, OW, VS, b); }
   else for (const sx of [-1, 1]) { const x1 = sx > 0 ? BW : -OW, x2 = sx > 0 ? OW : -BW, m = (a + b) / 2;
     S(x1, -.2, a, x2, VS, m - WA); S(x1, -.2, m + WA, x2, VS, b); S(x1, -.2, m - WA, x2, WS, m + WA); S(x1, WC, m - WA, x2, VS, m + WA);
-    S(x1 + (OW - BW) / 2 - .05, WS, m - WA, x1 + (OW - BW) / 2 + .05, WC, m + WA); } // the opening: its sill, its head, and an unseen pane in the middle of its depth
+    S(x1 + (OW - BW) / 2 - .05, WS, m - WA, x1 + (OW - BW) / 2 + .05, WC, m + WA); // the opening: its sill, its head, and an unseen pane in the middle of its depth
+    B(Hs, x1 - .04, WS - .02, m - WA + .002, x2 + .04, WS + .01, m + WA - .002); } // a honed stone sill slab with a nosing each side (the wall's own faces there took its blocks sideways, as planks)
   // the vault: the arches' own softly pointed curve from the bay walls' tops to the crown, seen from below; its courses run along the curve (own UVs, metres)
   const vp = arch(BW, VS, VC).reverse(), N = vp.length - 1, pos = [], uv = [], idx = []; let L = 0;
   vp.forEach(([x, y], j) => { if (j) L += Math.hypot(x - vp[j - 1][0], y - vp[j - 1][1]);
@@ -88,6 +90,8 @@ const rec = arch(1.3, 3, 4.4);
 A(As, ext(portalWall(OW, -.2, TOP, rec), 1.2).translate(0, 0, -1.2));
 A(As, ext(portalWall(1.32, -.2, 4.5, [[-.55, 2.25], [.55, 2.25]]), .3).translate(0, 0, -1.5));
 S(-OW, -.2, -1.5, -1.3, TOP, 0); S(1.3, -.2, -1.5, OW, TOP, 0); S(-1.3, 2.9, -1.5, 1.3, TOP, 0); S(-1.3, -.2, -1.5, -.55, 2.9, -1.2); S(.55, -.2, -1.5, 1.3, 2.9, -1.2);
+// a pointed archivolt round the recess, 25 cm proud of the wall: the doorway framed in depth, a second order as the nave's arches have
+A(As, ext(shape([[-2.5, -.2], [-1.3, -.2], ...rec, [1.3, -.2], [2.5, -.2], ...arch(2.5, 3.2, 6.6).reverse()]), .4)); S(-2.5, -.2, 0, -1.3, 6.6, .4); S(1.3, -.2, 0, 2.5, 6.6, .4);
 stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
 
 // ---------- keeping you in: an unseen pane across the far opening, from under the water to the arch ----------
@@ -112,8 +116,8 @@ for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 3.4, leaves: 7000, urn: 1.05, spread: .74, leaf: 2.1, bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
-    daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1, wood: 0xe2cfae }); // pale limed oak under the cream cushions
+    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 3.4, leaves: 10000, urn: 1.05, spread: .85, leaf: 2.2, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
+    daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: true, wood: 0xe2cfae }); // pale limed oak under the cream cushions
     const lx = sx * 8.1, lz = b - 1.5; // by the farther pier's side, toward the walk: its light reaches the side opening's reveal only edge-on (beside the jamb its 128-texel shadow drew a stepped streak down the wall)
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
     lantern(z, AX + lx, .42, Z0 + lz, sx * .3, { power: i < 5 ? 6 : 0, size: 1.5 }); } }); // the lanterns of the first four bays light the deck round them (the zone's last 8 of 40 fixtures); the farther ones glow unseen as lamps
