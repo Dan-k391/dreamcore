@@ -37,7 +37,7 @@ function set(look) {
   for (const w of ponds) { const p = w.material.uniforms, z = w.zone.id; if (!scat0.has(w)) scat0.set(w, p.uScatter.value.clone());
     const v = id => val(L, z, byId[id]);
     p.uLook.value.set(1 / v('water.clarity'), v('water.reflect'), v('water.waves'), v('light.strength') * v('light.ambient') ** .5); // the plan is the floor as baked: direct and ambient light together
-    p.uScatter.value.copy(scat0.get(w)).multiplyScalar(v('water.scatter') * v('light.strength')); }
+    p.uScatter.value.copy(scat0.get(w)).multiplyScalar(v('water.scatter')); } // the scattered light is the basin's, already lit by light.strength
   for (const l of lights) if (l.e) { l.color.set(l.e.color); if (l.e.zone.lk) l.color.multiply(l.e.zone.lk.warmC); } // intensities: relight, every frame
   bloom.threshold = bloom0.t + (L.all['bloom.threshold'] ?? 0); bloom.radius = bloom0.r + (L.all['bloom.radius'] ?? 0);
   film.uniforms.uGrain.value = .035 * (L.all['grade.grain'] ?? 1);

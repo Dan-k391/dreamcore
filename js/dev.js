@@ -99,6 +99,28 @@ if (new URLSearchParams(location.search).has('dev')) {
         const png = A => { for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = ((H - 1 - j) * W + i) * 4, l = (j * W + i) * 4; for (let c = 0; c < 3; c++) id.data[l + c] = isW(k / 4) ? g(A[k + c]) : 40 + g(A[k + c]) * .15; id.data[l + 3] = 255; } /* outside the water dimmed */ cx.putImageData(id, 0, 0); return cv.toDataURL(); };
         out.imgs = { mask: png(mask.map(v => -v)), lensT: png(lensT), lensR: png(lensR), mirT: png(mirT), mirR: png(mirR) }; }
       return out; },
+    mirrorCheck(x, z, yaw, pitch = 0, lift = 0) { // still water's reflection against physics, by the angle of view from vertical (5 degree bins): over the water, the
+      // reflected share alone (uTest 4) and the mirror picture alone (2) against the truly mirrored camera's render; fres: the exact Fresnel of still water (n 1.333) there.
+      // eff = reflected / direct (physics: fres), pic = picture / direct (1: nothing lost), refl and out: the reflected share's and the water's mean, sharp = the picture's edge energy / the direct render's
+      this.reset(x, z, yaw, pitch); eye.lift = lift; this.step(30);
+      const W = 1280, H = 720, rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType }), on = ponds.map(w => w.visible), cps = renderer.clippingPlanes;
+      const grab = (cam, mode, water) => { uTest.value = mode; ponds.forEach((w, i) => w.visible = water && on[i]); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam);
+        const a = new Float32Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, a); return a; };
+      const mask = grab(camera, 3, true), refl = grab(camera, 4, true), pic = grab(camera, 2, true), full = grab(camera, 0, true);
+      const mc = camera.clone(), m = new THREE.Matrix4().makeTranslation(0, 2 * WY, 0).multiply(new THREE.Matrix4().makeScale(1, -1, 1)).multiply(camera.matrixWorld).multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+      m.decompose(mc.position, mc.quaternion, mc.scale); mc.updateMatrixWorld(true);
+      renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), -WY)]; const d0 = grab(mc, 0, false); renderer.clippingPlanes = cps;
+      uTest.value = 0; ponds.forEach((w, i) => w.visible = on[i]); renderer.setRenderTarget(null); rt.dispose();
+      const L = (A, k) => .2126 * A[k * 4] + .7152 * A[k * 4 + 1] + .0722 * A[k * 4 + 2], dir = (A, j, i) => L(A, j * W + W - 1 - i); // the direct render is the mirror image left-right
+      const fres = c => { const n = 1.333, s = Math.sqrt(1 - c * c) / n, t = Math.sqrt(1 - s * s), rs = (c - n * t) / (c + n * t), rp = (n * c - t) / (n * c + t); return (rs * rs + rp * rp) / 2; };
+      const P = camera.projectionMatrixInverse, Mw = camera.matrixWorld, v = new THREE.Vector3(), bins = {}, g = q => Math.sqrt(Math.max(q, 0));
+      let eT = 0, eR = 0;
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i; if (mask[k * 4] > -.5) continue;
+        v.set((i + .5) / W * 2 - 1, (j + .5) / H * 2 - 1, .5).applyMatrix4(P).transformDirection(Mw); const a = Math.acos(Math.min(1, -v.y)) * 180 / Math.PI, key = Math.min(17, Math.floor(a / 5)) * 5;
+        const b = bins[key] ||= { n: 0, d: 0, r: 0, p: 0, f: 0, o: 0 }, dk = dir(d0, j, i); b.n++; b.o += L(full, k); b.d += dk; b.r += L(refl, k); b.p += L(pic, k); b.f += fres(Math.cos(a * Math.PI / 180)) * dk;
+        if (i + 1 < W && j + 1 < H && mask[(k + 1) * 4] < -.5 && mask[(k + W) * 4] < -.5) { eT += Math.abs(g(L(pic, k)) - g(L(pic, k + 1))) + Math.abs(g(L(pic, k)) - g(L(pic, k + W))); eR += Math.abs(g(dk) - g(dir(d0, j, i + 1))) + Math.abs(g(dk) - g(dir(d0, j + 1, i))); } }
+      const out = {}; for (const [k, b] of Object.entries(bins)) if (b.n > 200) out[k] = { n: b.n, direct: +(b.d / b.n).toFixed(4), eff: +(b.r / b.d).toFixed(3), fres: +(b.f / b.d).toFixed(3), pic: +(b.p / b.d).toFixed(3), refl: +(b.r / b.n).toFixed(4), out: +(b.o / b.n).toFixed(4) };
+      return { bins: out, sharp: +(eT / Math.max(eR, 1e-9)).toFixed(3) }; },
     info() { renderer.info.reset(); this.step(1); return { ...renderer.info.render, ...renderer.info.memory, programs: renderer.info.programs.length }; }, // draw calls and triangles for one whole frame
   };
 }
