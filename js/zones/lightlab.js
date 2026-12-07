@@ -19,7 +19,8 @@ const FIT = [
   // z.tile: stepLight and poolLight light only pool places (a truthy flag; the floor is at 0, so no wading)
   ['stepLight', 3.5, 'wall', (z, x, w) => { z.tile = z.mats[0]; stepLight(z, x, .35, w + .001, 0, { power: 1.6 }); }],
   ['poolLight', 3.5, 'wall', (z, x, w) => { z.tile = z.mats[0]; poolLight(z, x, .9, w + .001, 0, { power: 5 }); }], // in air here: its light as the shader computes it, without the water
-  ['arcadeLine', 7, 'wall', (z, x, w) => { fixture(z, x, 2.7, w + .5, 8, [0, 2.5, 0], GOLD); block(lampOn, x - .015, .2, w + .485, x + .015, 5.2, w + .515); }], // the sunset arcade's pier light: a line 0.5 m off the face, 0.2 to 5.2 m
+  ['arcadePier', 7, 'wall', (z, x, w) => { fixture(z, x, 4.9, w + .04, 30, undefined, GOLD, { dir: [0, 1, .6], cone: 1.3 }); fixture(z, x, .03, w + .2, 10, undefined, GOLD, { dir: [0, 1, -.12], cone: .5 });
+    block(lampOn, x - .45, 4.83, w, x + .45, 4.97, w + .03); block(lampOn, x - .05, 0, w + .15, x + .05, .006, w + .25); }], // the sunset arcade's pier lights (desert.js pierLights): the slot at the springing (5.2 m) washing up, the uplight in the deck 0.2 m out grazing the face
   ['pendant', 3.5, 'ceiling', (z, x, w, h) => pendant(z, M(z, 'brass', { roughness: .3, dirt: .6 }), volume(M(null, 'frostedGlobe', { uv: [.1, .1] })), x, h, w + 3, 2.45, 30)], // the hotel's
   ['downlight', 3.5, 'ceiling', (z, x, w, h) => downlight(z, M(z, 'brass', { roughness: .3, dirt: .6 }), x, h, w + 3)],
   ['troffer', 3.5, 'ceiling', (z, x, w, h) => troffer(z, x, h, w + 3, 0, { power: 36 })],

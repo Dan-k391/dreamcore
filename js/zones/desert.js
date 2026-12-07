@@ -91,12 +91,15 @@ stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
 // ---------- keeping you in: an unseen pane across the far opening, from under the water to the arch ----------
 S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 
+// each pier's two sources: the slot at the springing washing the arch up and over the walk, the uplight in the deck grazing the pilaster's face
+const pierLights = (z, ax, z0, sx, fz) => { fixture(z, ax + sx * (PI2 - .04), SP - .3, z0 + fz, 30, undefined, GOLD, { dir: [-.6 * sx, 1, 0], cone: 1.3 });
+  fixture(z, ax + sx * (PI2 - .2), .03, z0 + fz, 10, undefined, GOLD, { dir: [.12 * sx, 1, 0], cone: .5 }); }; // (the lens was 15 cm inside the pilaster)
 const GOLD = new THREE.Color(1, .6152, .3192); // the fixtures' golden light (0xffbf72) over the shared warm 0xffedc0, as the zone's old fixCol gave it
 // ---------- light: a warm slot at each pier's head washing the arch, an uplight at its foot; one line of light up each pier's face ----------
 const Gl = M(null, 'opalPanel', { emit: [0xffc27a, 2.2] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
-for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { fixture(z, AX + sx * (HW - .5), 2.7, Z0 + FZ(k), 8, [0, 2.5, 0], GOLD);
+for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, AX, Z0, sx, FZ(k));
   A(Gl, new THREE.BoxGeometry(.03, .14, .9).translate(sx * (PI2 + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
-  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (HW - .2), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (HW - .2), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
+  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (PI2 - .2), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (PI2 - .2), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
 
 // ---------- on the decks, in symmetry, set back into the bays (a clear metre of deck along the water): olives in stone urns in the odd
 // bays, daybeds in the even ones (their heads toward the lift), a pierced lantern on a stone block in every bay ----------

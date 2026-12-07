@@ -118,7 +118,7 @@ const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, 
 for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 2.6, 1.95, c, s); bowlSconce(z, X0 + x + s * .012, 1.95, Z0 + c, -s * PI / 2, { power: 12 }); } // on each column's nave face
 for (const c of [7, 19]) for (const s of [-1, 1]) { const x = faceAt(s * 5.5, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 8 }); } // in the aisles, between recesses
 const teal = new THREE.Color(.22, .95, 1.1);
-for (const [i, c] of [5, 9, 13, 17].entries()) { fixture(z, X0 + (i % 2 ? 1 : -1) * (PW - .4), -.62, Z0 + c, 4, undefined, teal); for (const s of [-1, 1]) poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x52e0d4, 3] }); } // under the water: a fixture in front of every other lens, sides alternating (the fixtures' budget), each lens glowing
+for (const [i, c] of [5, 9, 13, 17].entries()) { fixture(z, X0 + (i % 2 ? 1 : -1) * (PW - .03), -.62, Z0 + c, 4, undefined, teal, { dir: [i % 2 ? -1 : 1, 0, 0], cone: 1.05, p: 1.5 }); for (const s of [-1, 1]) poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x52e0d4, 3] }); } // under the water: a fixture in front of every other lens, sides alternating (the fixtures' budget), each lens glowing
 fixture(z, X0, .5, Z0 + 27.8, 10, [.5, 0, 0], new THREE.Color(1, .82, .6)); fixture(z, X0, 2, Z0 + 27.5, 3, undefined, new THREE.Color(1, .84, .62)); // the niche's hidden strip, behind its bench
 for (const c of [9, 17]) fixture(z, X0, 5.5, Z0 + c, 10, undefined, new THREE.Color(1, .84, .62)); // concealed in two of the domes
 
