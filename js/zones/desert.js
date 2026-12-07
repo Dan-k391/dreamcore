@@ -130,17 +130,20 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const RZ1 = -1.5, RZ2 = ZE + 1, CZ = (RZ1 + RZ2) / 2, HZ = (RZ2 - RZ1) / 2, SY = -.8; // the platform's rectangle; the sand at its foot
 const SUN = .0155; // the sun's line from the deck's eye: its dir [0, .0155, 1] in sky.js
 function dune(x, zz, s) { // s: distance from the platform
-  const w = 18 * (vn(x / 140, zz / 140) - .5), w2 = 60 * (vn(x / 500 + 7, zz / 500) - .5);
+  const w = 18 * (vn(x / 140, zz / 140) - .5) + 22 * (vn(x / 55 + 4, zz / 55 + 2) - .5), w2 = 60 * (vn(x / 500 + 7, zz / 500) - .5); // warped: no two crests alike
   // the long windward slopes face the sun (+z), so from the side openings they are lit and the short lee faces shaded; crests run on the diagonal, stacked to either side
-  let h0 = 3.2 * ridge((x * .68 - zz * .73 + .5 * w) / 26) * (.4 + vn(x / 40 + 6, zz / 40));
+  let h0 = 3.2 * ridge((x * .68 - zz * .73 + w) / 26) * (.25 + 1.1 * vn(x / 40 + 6, zz / 40));
   const h1 = 11 * ridge((x * .62 - zz * .78 + w) / 70) * (.5 + vn(x / 90 + 3, zz / 90)), h2 = 16 * ridge((x * .55 - zz * .83 + w2) / 260) * (.4 + .8 * vn(x / 400, zz / 400 + 5));
   const h3 = 55 * ridge((x * .95 + zz * .3 + 2 * w2) / 900) * (.5 + .7 * vn(x / 1400 + 9, zz / 1400));
   const h4 = 110 * ridge((x * .99 + zz * .15 + 3 * w2) / 1900 + .3) * (.4 + .8 * vn(x / 2600 + 2, zz / 2600 + 4)); // the great far ranges, overlapping along the skyline
   let h = SY + .25 * (vn(x / 9, zz / 9) - .5) + h1 * sm(20, 140, s) + 1.4 * h2 * sm(20, 200, s) + h3 * sm(200, 1300, s) + h4 * sm(900, 2800, s);
-  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.18, .55, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE)) * (1 + .9 * (vn(x / 70 + 1, dz / 300) - .5) * sm(.004, .03, Math.abs(x) / (dz + 30))); h = Math.min(h, h * (1 - c) + Math.min(h, cap) * c); h0 *= 1 - .6 * c; } // the valley toward the sun: under the sun's line, low swells in it
+  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.18, .55, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE) * (.55 + .45 * sm(40, 1600, dz))) * (1 + .9 * (vn(x / 70 + 1, dz / 300) - .5) * sm(.004, .03, Math.abs(x) / (dz + 30)));
+    const hv = .8 * cap * ridge((x * .3 - zz * .95 + w) / (30 + .1 * dz)) * (.45 + .55 * vn(x / 60 + 3, zz / (60 + .2 * dz))); // layered swells across the line of sight, larger with distance
+    const v = .3 * Math.max(h - SY, 0) + hv, k = .25 * cap, q = Math.min(1, Math.max(0, .5 + .5 * (cap - v) / k));
+    h = h * (1 - c) + (SY + cap + (v - cap) * q - k * q * (1 - q)) * c; h0 *= 1 - .6 * c; } // the valley toward the sun: its own swells under the sun's line, the near crests further under it than the far, so they stand in layers (a min() to the line made a plain)
   return h + h0 * sm(1.5, 9, s); }
 {
-  const NA = 512, rings = [0]; for (let s = .6; s < 3600; s = s * 1.065 + .6) rings.push(s);
+  const NA = 512, rings = [0]; for (let s = .6; s < 3600; s = s * 1.04 + .5) rings.push(s); // close enough that a swell of 30 m is not faceted into rays
   const corners = [[RX, HZ], [-RX, HZ], [-RX, -HZ], [RX, -HZ]].map(([x, y]) => Math.atan2(y, x));
   const angs = Array.from({ length: NA }, (_, i) => -PI + 2 * PI * i / NA).concat(corners).sort((a, b) => a - b);
   const n = angs.length, pos = new Float32Array(rings.length * n * 3), idx = [];
