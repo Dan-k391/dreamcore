@@ -25,6 +25,7 @@ Only what would change how the next scene is directed or built. Newest at the bo
 - **Do the display chain first.** It decides how every other lighting change looks. Fixing fittings and bounce under a chain that adds saturation hid what they did; replacing the chain afterwards changed every place again.
 - **A whole-game look change needs the blind A/B before the last job, not after.** Three rounds of jobs were judged on numbers (saturation, hue spread, near-black share) that improved while the pictures got worse.
 - Lamps' own warmth was partly supplied by the display chain; a neutral chain needs lamps set warm at the source, and literal 2700 K through a neutral chain reads deep orange.
+- Looking toward a low sun, everything seen is lit by what the sun strikes behind the eye: keep the sun strong and let its bounce do the work. In the sunset arcade the faces the eye saw were edge-on to the sunlit end wall, so most of the gold had to come from a fill without blue (no violet zenith in the bounce) on a warm stone.
 
 ## Water
 
