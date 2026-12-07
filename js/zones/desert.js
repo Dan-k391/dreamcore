@@ -25,8 +25,8 @@ defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sk
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
 poolMats(z); const Bs = tileFX(M(z, 'poolTile', { color: 0xa0cbcb, roughness: .3, grime: 0 }), z); // the basin: pale aqua glazed tile, as a builder would line an outdoor pool in pale stone
-const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .15, grime: 0 }); As.color.setRGB(1.36, 1.27, 1.1); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
-const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .45, dirt: .1, wear: 0, macro: .08, grime: 0 }); Dk.color.setRGB(1.4, 1.33, 1.2); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
+const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .15, grime: 0 }); As.color.setRGB(1.42, 1.2, .9); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
+const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .45, dirt: .1, wear: 0, macro: .08, grime: 0 }); Dk.color.setRGB(1.44, 1.28, 1.04); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
 const Kb = M(z, 'travertine', { uv: [.5, .75], roughness: .4, dirt: .05, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.15); // the coping: pale honed travertine, flush with the deck
 const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);

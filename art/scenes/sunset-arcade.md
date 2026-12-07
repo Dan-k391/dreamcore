@@ -1,6 +1,6 @@
 # The sunset arcade (lift floor T)
 
-Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **two art passes, not yet at standard.**
+Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **three art passes, not yet at standard.**
 
 ## The idea
 
@@ -58,6 +58,14 @@ The first sight keeps its picture: the water filling the bottom of the frame fro
 - Each bay side: an olive (2.7 m, 9000 paler silver-green leaves in fuller overlapping clouds, cheaper fine twigs) in a 1.05 m urn by the nearer pier, a daybed before the opening, a lantern on its block .9 m off the bay wall and a metre off the farther pier: 8 of each, strictly symmetric.
 - Key view: 180 draw calls, 2.54 M triangles (was 180, 2.74 M).
 
+## As built (2026-12-07, lighting pass: `feat/arcade-light`)
+
+- Systems: `curve: 'neutral'`, `lampBase: 'neutral'`, `bounce: true`; tint and saturation gone; `k` 1 (it scales only the reflections now: without it the materials' env intensity was NaN and the interior drew black); exposure .72.
+- Lamps at 2600 K (`LAMP.warm`): uplights 260, a soft beam (`cone` .55, `p` 1.4, `back` .04) 15 cm off each pilaster; slots at the springing 30; coves 14; lanterns by their kit (power 3.5), now by the farther pier's side toward the walk.
+- Sky: horizon (1.02, .36, .04), glow (1.55, .47, .035), middle (.47, .145, .05) at .2, zenith (.11, .06, .11), haze the horizon's; streaks lit (.77 + 2.2 sw, .22 + .66 sw, .085 - .04 sw), bodies (.14 + .12 sw, .047 + .03 sw, .034), the veil away from the sun coral. Under the neutral curve the old bright peach sky compressed toward white (far sky S .36): it is now about 2.5 times dimmer and deeper in hue, and exposure rose to meet it. Sun 0xffc490 at 5 (was 14: the end wall facing it was a white arch). Dunes: their sky light from the whole lit sky (less saturated than the horizon band), the sun's share .9.
+- Form: arches, ribs, vault and side openings rise 1.05 their half-span (crown 22 m, springing 12.7 m): round shoulders, a soft point. Stone a honey cream (1.42, 1.2, .9), decks (1.44, 1.28, 1.04). Olives 3.1 m, 11000 leaves 1.6 times the size, paler bark; urns pale (dirt .2).
+- Key view 1280x720: Y 85 (reference 91), S .53 (.68), conc 76% (88%); lit stone 99 / S .68, far sky 190 / S .48, side openings 117, deck 75, water 64 (blue-teal, H 86). GPU at 1920x1080: 10.2-10.7 ms against `origin/main`'s 9.8.
+
 ## Why it looks off (investigation, 2026-12-07)
 
 Controlled experiments on `main` (e6b64f3), key view `0,-2400.9,3.1416,0.02` at 1280x720, one change at a time; luma 0-255, share near black, HSV saturation of lit pixels (S), dominant hue (H) and share within 20 degrees of it (conc). Reference: **Y 91, S .68, H 25, conc 88%**; lit pier 92 / S .75, vault 74, sky in the far arch 173 / S .71, side openings 167 / S .49, deck 110 / S .53, water 77 (orange mirror over a blue body). Game: **Y 68, S .88, H 24, conc 99%**; lit pier 100 / S .84, vault 85, far sky 134 / S .78, side openings 74 / S .86, deck 68 / S .93, water 36. The hue is the reference's; the gap is saturation everywhere, a darker deck and water, a dull sky and dark side openings, and no second colour anywhere (99% of lit pixels in one hue; the reference has blue water and violet sky).
@@ -114,14 +122,14 @@ In order; each measured on the key view and across, window, back at 1280x720.
 - **Water.** The shared water, untuned. A pale aqua glazed tile basin (about 0xa0cbcb), as such a pool would have; the mirror follows from the bright sky.
 - **Ground.** Dunes pale gold with soft form in warm haze; olives full and silver-green.
 
-## Open defects (2026-12-07, after the form, sky and materials pass)
+## Open defects (2026-12-07, after the lighting pass)
 
-1. **One warm wash**: the lighting systems (display curve, bounce, lamp warmth) are not yet switched on here; the far sky reads pale peach where the reference's is saturated orange-gold. The lighting pass.
-2. **A dark stair-stepped streak** down the bay wall beside each side opening's jamb (window and lantern views): a shadow artefact, not dirt (it stayed with dirt and grime off and the lantern moved); likely a fixture's shadow map. The lighting systems.
-3. **The sunlit near wall** (from the far end) a bright flat arch of sun: physical (the far opening's silhouette), but nearly featureless at that exposure.
-4. **Olives** read as thin dark trunks under small crowns from the door; their crowns are full only close up.
-5. **The valley under the sun** still reads flatter than the reference's layered dunes at eye height; five arches against the reference's nine.
-6. **Raking sun on the deck joints** (not re-checked low and close).
+1. **Less golden than the reference**: frame S .53 against .68; the far sky orange but paler (S .48 against .71) and its streaks soft; the interior cream-tan rather than honey-gold; the vault brighter than the reference's (115 against 74).
+2. **A dark stair-stepped streak** on the bay wall beside each side opening (window view): not a fixture, the sun, AO or reflections (each switched off in turn); it goes when the bounce grid is bypassed: a fault of the bounce grid's cells beside an opening (shared code, `lights.js` / `mat.js agBounce`). Not fixed.
+3. **The near wall from the far end** still pale and nearly featureless where the sun strikes it square.
+4. **Olives** fuller but still read as small crowns from the door.
+5. **The dunes** pale and soft; the near sand beyond the far edge shows radial streaks (mesh rays); the valley under the sun flatter than the reference's.
+6. Not checked: `thin.mjs`, raking sun on the deck joints low and close.
 
 ## Keep
 
@@ -132,4 +140,5 @@ Strict symmetry; the receding arches with the sun in the far opening; the water 
 - 2026-12-06: first build. Blind critic: "halfway" (camera far and high over a narrow pool, washed-out sky, flat dunes, near-black water, Gothic lancets, dull vault).
 - 2026-12-06: second pass: pool widened and brought to the door, arches reshaped, stone and deck retextured, objects rebuilt, lanterns added. Merged to `main`. Not re-reviewed by a blind critic.
 - 2026-12-07: rebuilt on the broader plan (17 m nave, five arches 8 m apart, 10.4 m pool, side openings); water untuned, ashlar stone, coves on the vault, olives lit as masses, dunes reshaped toward the sun. Not yet blind-reviewed.
+- 2026-12-07: lighting pass (`feat/arcade-light`): on the three opt-in systems, lamps 2600 K, sky deepened for the neutral curve, sun 5, arches to 1.05 their half-span, honey stone, fuller olives, pale urns. Not blind-reviewed.
 - 2026-12-07: form, sky and materials pass (`feat/arcade-form`): arches to a 22 m crown, tall narrow side openings, vault on the arches' curve; bright gold sky with lit bands and a 2.5 degree sun, pale gold sun light, paler layered dunes; cream ashlar in great blocks, pale slab decks, pale aqua basin, fuller olives, 36 fixtures placed. Lighting systems not yet switched on; not blind-reviewed.
