@@ -4,7 +4,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js';
 import { Refractor } from 'three/addons/objects/Refractor.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { renderer, scene, camera, uTime, V, quadVS, WY, zones, inR } from './core.js';
-import { causticsGLSL } from './mat.js';
+import { causticsGLSL, uFixK } from './mat.js';
 import { colliders, pools, floorH, seeThrough } from './build.js';
 import { sky } from './sky.js';
 
@@ -721,12 +721,13 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
     for (const k of [mirror.camera, lens.camera, deepCam]) k.userData.mask = c.userData.mask; // a far eye's captures draw its far zone's layers: their cameras stand behind the far doorway, where no zone's box would pick them (build.js maskAt: every zone)
     const on = ponds.map(q => q.visible); // every pool is at the same level, so none belongs in another's mirror or underwater picture
     for (const q of ponds) q.visible = false;
+    uFixK.value = 4; // the pictures, rippled and dimmed by the water: a fixture's faint far light is left out (mat.js fixMain range)
     mirror.matrixWorld.copy(w.matrixWorld); captureUnder(() => mirror.onBeforeRender(r, s, wideCam));
     row(INV.copy(mirror.camera.projectionMatrix).invert(), 3, uMirrorW.value);
     // three's Refractor sets only its camera's matrixWorld; a scene hook calling getWorldPosition() rebuilds that from .matrix (identity), so keep .matrix the same
     lens.camera.matrix.copy(wideCam.matrixWorld);
     const skyVisible = sky.visible;
-    sky.visible = false; lens.matrixWorld.copy(w.matrixWorld); captureUnder(() => { lens.onBeforeRender(r, s, wideCam); drawDeep(wideCam); }); sky.visible = skyVisible; // the sky ignores the clip and would fill the gaps
+    sky.visible = false; lens.matrixWorld.copy(w.matrixWorld); captureUnder(() => { lens.onBeforeRender(r, s, wideCam); drawDeep(wideCam); }); sky.visible = skyVisible; uFixK.value = 1; // the sky ignores the clip and would fill the gaps
     ponds.forEach((q, i) => q.visible = on[i]);
     captured = true; farTaken = c !== camera;
   };

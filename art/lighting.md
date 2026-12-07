@@ -60,7 +60,7 @@ Only the fixtures' part of the rework, on `main`'s ambient light and display cha
 - The sunset arcade's piers: the slot at the springing a 1.2 m line fixture as long as the slot (60, a broad upward profile, `cone` 2) washing the arch's soffit, and a deck uplight 15 cm out (300, a narrow soft beam, `cone` .35, `p` 2) grazing the pilaster: two sources in place of the line up the face.
 - Globes, pendants and battens stay shared shadow lamps.
 
-Cost (1920x1080, `main` to this): the cathedral's key view 7.1 to 9.0 GPU ms, the arcade's 8.8 to 12.0 (the penumbra's taps; in the arcade the ten line slots and ten uplights, which light, and so shadow-test, nearly every pixel of the hall: fixtures have no range).
+Each fixture has a range: past where its light (`k`, before albedo and lobe) falls under 0.006 / the zone's exposure (`lights.js uFixMin`) it is skipped, fading out over the last half so no edge shows; its shadow is not looked up under three times that; the pools' mirror and underwater pictures use four times the threshold (`mat.js uFixK`, set by `water.js`). The shadow filter's wholly-shadowed early-out is back where the light is not grazing (`nd > .5`). Cost (1920x1080, GPU ms, median of 60 frames, three alternating runs): the cathedral's key view 6.3 on `main`, 6.4 with the fittings; the arcade's 7.7 and 8.3 (before the range: 8.0 and 10.9). Pictures moved by at most 2.7 of 255 (mean, a view) against the fittings without the range: faint far fixture light left out in the baths, the gallery pool and the arcade.
 
 ## The rework so far (branches, not on `main`)
 

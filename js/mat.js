@@ -126,7 +126,7 @@ const fixPars = `
       return mix(mix(vec3(1.), r, uAGk), vec3(1.), clamp(e - 1., 0., 1.)); } // past the grid's edge: the plain capture
   #endif
   #ifdef NL
-    uniform vec4 uLamp[NL], uFixT[NL], uFixD[NL]; uniform vec3 uLampCol, uFixC[NL]; uniform float uFixBase; uniform int uNL;
+    uniform vec4 uLamp[NL], uFixT[NL], uFixD[NL]; uniform vec3 uLampCol, uFixC[NL]; uniform float uFixBase, uFixMin, uFixK; uniform int uNL;
     // How much of the fixture reaches here (x), and of the glow through its own shade (y: blockers within .25 m of it, its shade, passed).
     // Its distance map read as four bilinear 2x2 compares spread r texels apart: r from 1 (the texel grid hidden) up to 3, growing with how far
     // behind its nearest blocker the point lies (a soft edge far from the caster, a sharp one at contact; the blocker: the nearest of 4 texels round, which,
@@ -135,9 +135,9 @@ const fixPars = `
     vec2 fixVis(float tile, vec3 d, float dist, float nd) {
       vec3 n = d / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
       vec2 p = (o * .5 + .5) * ${FT}. - .5; ivec2 org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT};
-      float sl = .03 * dist * min(sqrt(1. - nd * nd) / max(nd, .05), 8.), b = .04 + .02 * dist + 1.5 * sl, t0 = 1e4;
-      for (int k = 0; k < 4; k++) { float t = texelFetch(tFix, org + clamp(ivec2(floor(p + 3. * vec2(k & 1, k >> 1) - 1.)), 0, ${FT - 1}), 0).r; t0 = min(t0, t); }
-      if (t0 + b > dist + sl + .02) return vec2(1.); // the texels 3 apart round it all past the point: wholly lit, no kernel (no such early-out for wholly shadowed: four corners missed the lit texels between them on grazed curves and drew a saw-tooth)
+      float sl = .03 * dist * min(sqrt(1. - nd * nd) / max(nd, .05), 8.), b = .04 + .02 * dist + 1.5 * sl, t0 = 1e4, t1 = 0.;
+      for (int k = 0; k < 4; k++) { float t = texelFetch(tFix, org + clamp(ivec2(floor(p + 3. * vec2(k & 1, k >> 1) - 1.)), 0, ${FT - 1}), 0).r; t0 = min(t0, t); t1 = max(t1, t); }
+      if (t0 + b > dist + sl + .02) return vec2(1.); if (nd > .5 && t1 + b + sl + .02 < dist && t1 > .25) return vec2(0.); // the texels 3 apart round it agree: wholly lit, or wholly shadowed where the light is not grazing (on grazed curves four corners missed the lit texels between them and drew a saw-tooth: the full filter there)
       float r = clamp(2. * (dist - b - t0) / max(t0, .05), 1., 3.); b += .5 * (r - 1.) * sl; vec2 s = vec2(0.);
       for (int j = 0; j < 4; j++) { vec2 q = p + r * (vec2(j & 1, j >> 1) - .5), f = fract(q); ivec2 i0 = ivec2(floor(q));
         for (int k = 0; k < 4; k++) { float t = texelFetch(tFix, org + clamp(i0 + ivec2(k & 1, k >> 1), 0, ${FT - 1}), 0).r, l = step(dist, t + b);
@@ -147,7 +147,7 @@ const fixPars = `
 `;
 const fixMain = `
   #ifdef NL
-    { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix);
+    { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
       for (int i = 0; i < NL; i++) { if (i >= uNL) break;
         vec3 dW = vEW - uLamp[i].xyz; vec4 T = uFixT[i]; float a = dot(dW, T.xyz);
         vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (uFixT: its direction, half length); a point: dW
@@ -157,16 +157,16 @@ const fixMain = `
           if (dot(nW, dL) >= 0.) continue; // behind the surface: RE_Direct would add nothing, so skip distance math and shadow lookup
         #endif
         float k = uLamp[i].w / (dot(dL, dL) + .2); // exact for point fixtures, strict upper bound for line fixtures
-        if (k < .002) continue;
-        if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = uLamp[i].w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < .002) continue; } // its power spread evenly along it, so lines end to end make one even strip
+        if (k < fm) continue; // past its range (lights.js uFixMin, times uFixK: what the eye can see at the zone's exposure)
+        if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = uLamp[i].w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < fm) continue; } // its power spread evenly along it, so lines end to end make one even strip
         // its emission profile (uFixD, build.js fixture shape): xyz its axis times the lobe's power p (0: all round); w packs the cosine where the lobe
         // ends, c0 (w's part below 2, less 1), and the share it glows all round through its shade (w's even part / 2000). Lobe ((c - c0) / (1 - c0))^p:
         // c0 0, p 1 a cosine hemisphere (an opening); c0 cos(a) a cone of half-angle a with a soft edge
         vec4 D = uFixD[i]; float pw = length(D.xyz), q = floor(D.w * .5), bk = q * .001, lobe = 1.;
         if (pw > 0.) { float c0 = D.w - 2. * q - 1.; lobe = pow(clamp((dot(D.xyz, dL) / (pw * max(length(dL), 1e-4)) - c0) / (1. - c0), 0., 1.), pw); }
-        float la = (1. - bk) * lobe; if ((la + bk) * k < .002) continue;
+        float la = (1. - bk) * lobe, ke = (la + bk) * k; if (ke < fm) continue; k *= smoothstep(fm, 2. * fm, ke); // fading out over its range's last part: no edge
         float dLen = length(dW), nd = max(dot(nW, -dW) / max(dLen, 1e-4), 0.);
-        vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = (la + bk) * k < .01 ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one: its shadow would not show
+        vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = ke < max(.01, 3. * fm) ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one: its shadow would not show
         float vis = la * vv.x + bk * vv.y; if (vis <= 0.) continue;
         #ifdef STANDARD
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
@@ -185,8 +185,9 @@ const fixMain = `
 // A light on the ceiling then shows in the floor where a mirror puts it, from anywhere in the room. No box (outdoors): the plain lookup.
 // lights.js's bake fills the uniforms from the zone. Every material a zone lights runs this (library ones inside libCompile).
 const noFix = Array.from({ length: NL }, () => new THREE.Vector4());
+const uFixK = { value: 1 }; // every fixture's range threshold times this, one for all: water.js raises it for the pools' mirror and underwater pictures, where faint light does not show
 const envBoxU = () => ({ uEMin: { value: V(1, 1, 1) }, uEMax: { value: V(-1, -1, -1) }, uEP: { value: V(0, 0, 0) }, // min > max: no box
-  uNL: { value: 0 }, uLamp: { value: noFix }, uFixT: { value: noFix }, uFixD: { value: noFix }, uLampCol: { value: new THREE.Color() }, uFixC: { value: Array.from({ length: NL }, () => new THREE.Color()) }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
+  uNL: { value: 0 }, uFixMin: { value: .01 }, uFixK, uLamp: { value: noFix }, uFixT: { value: noFix }, uFixD: { value: noFix }, uLampCol: { value: new THREE.Color() }, uFixC: { value: Array.from({ length: NL }, () => new THREE.Color()) }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
   uAG0: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1) }, uAG1: { value: new THREE.Vector4(1, 1, 1, 1) }, uAG2: { value: new THREE.Vector4() }, uAGk: { value: 1 } });
 // A library material made with a shade offset (M's option shade: [x, y, z]) is lit as if it stood that far back: every lookup by world
 // position (the sun's and lamps' shadows, the lamps, fixtures, ambient grid, reflection box, and the library's world-space pattern) takes
@@ -373,4 +374,4 @@ function paintedBall(z, r, paint, o) {
 const beachBall = z => paintedBall(z, .25, (x, y, zc) => Math.abs(y) > .93 ? 0xf4f0e6 : [0xe8402e, 0xf4f0e6, 0xf6c22b, 0xf4f0e6, 0x2f7fd8, 0xf4f0e6][Math.floor((Math.atan2(zc, x) / Math.PI + 1) * 3) % 6], { roughness: .28 }); // six vinyl gores, white caps
 const wallMat = (z, color, o) => M(z, 'plaster', { color, ...o }); // painted plaster in any colour
 
-export { FT, FA, NL, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };
+export { FT, FA, NL, uFixK, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };
