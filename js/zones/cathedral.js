@@ -33,7 +33,7 @@ const E = []; // ellipsoids [x, y, z, rx, ry, rz, h, rim]: h stretches one along
 const ell = (x, y, zc, a, b, c, h = 0, rim) => { E.push([x, y, zc, a, b, c, h, rim]); if (x) E.push([-x, y, zc, a, b, c, h, rim]); };
 const HR = 6.5, RZ = (WZ + 22.1) / 2, RH = (22.1 - WZ) / 2, YC = 1.7, RIM = 7.43; // every arch's hollow is widest at YC: the columns' waist, a third of their height; the domes' rims
 ell(0, YC, RZ, 6.85, 3.9, 1.2, RH - 1.2); ell(AX, YC, RZ, 1.85, 3.6, 1.2, RH - 1.2); // the nave's run, low (5.6 m): it shapes the columns' nave faces; above it the bays meet; each aisle's run (5.3 m)
-for (const b of BAYS) { ell(0, YC, b, 6.85, 7, 4.5); ell(0, RIM, b, 4.3, 2.7, 2.95, 0, RIM); ell(CX, .8, b, 2.3, 5.6, 2.7); ell(AX, .6, b, 1.9, 5, 2.8); ell(11.9, 0, b, 1, 3.2, 1.3); ell(5.6, HR, b, 2.5, 2.4, 2.75, 0, HR); } // each bay: the nave's vault (8.7 m; neighbours meet over the pairs in the transverse arches' arris, 6.8 m), its dome over a rim (10.1 m), the side arches (tall half-ovals from the floor, 6.4 m), the aisles' bays (5.6 m), their recesses, the hollows over the side arches (8.6 m)
+for (const b of BAYS) { ell(0, YC, b, 6.85, 7, 4.5); ell(0, RIM, b, 4.3, 2.7, 2.95, 0, RIM); ell(CX, .8, b, 2.3, 5.6, 2.7); ell(AX, .6, b, 1.9, 5, 2.8); ell(11.9, 0, b, 1, 3.2, 1.3); ell(5.6, 6.8, b, 2.5, 2.3, 2.75); } // each bay: the nave's vault (8.7 m; neighbours meet over the pairs in the transverse arches' arris, 6.8 m), its dome over a rim (10.1 m), the side arches (tall half-ovals from the floor, 6.4 m), the aisles' bays (5.6 m), their recesses, the hollows over the side arches (8.6 m)
 for (const [b, c] of [[-2.4, -3.5], [20, 20.2]]) { ell(0, YC, b, 6.85, 6.4, 2.2); ell(CX, .8, c, 2.3, 5.6, 1.9); ell(AX, .6, c, 1.9, 5, 1.9); ell(6.3, 6, c, 2, 2.1, 1.7); } // the end bays, the same smaller
 const NZ = 22, ND = 1.2, NY = 1.4, NR = 5.8, NDd = 3.7; // the niche: where it starts to close, its depth, a vesica's middle, radius, offset
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
@@ -100,14 +100,14 @@ const Pl = M(z, 'stucco', { color: 0xdcc8b2, tri: 1, macro: .12, grime: .05, dir
   add(Pl, g.translate(X0, 0, Z0)); z.skin = { tris: idx.length / 3, ms: Math.round(performance.now() - t0) }; }
 
 // ---------- solids from the same field ----------
-{ const run = (zs, y, dx) => { const r = []; let a = null; for (let x = ox; x <= -ox + 1e-6; x += dx) { const s = zs.some(zc => y.some(h => air(x, h, zc) > 0)); if (s && a === null) a = x; if (!s && a !== null) { r.push([a, x]); a = null; } } if (a !== null) r.push([a, -ox]); return r; };
-  const layer = (z1, z2, dz, dx, ys, y1, y2) => { let prev = null, from = z1;
+{ const run = (zs, y, dx, all) => { const r = []; let a = null; for (let x = ox; x <= -ox + 1e-6; x += dx) { const s = all ? zs.every(zc => y.every(h => air(x, h, zc) > 0)) : zs.some(zc => y.some(h => air(x, h, zc) > 0)); if (s && a === null) a = x; if (!s && a !== null) { r.push([a, x]); a = null; } } if (a !== null) r.push([a, -ox]); return r; };
+  const layer = (z1, z2, dz, dx, ys, y1, y2, all) => { let prev = null, from = z1;
     const flush = to => { if (prev) for (const [a, b] of prev) solid(X0 + a - dx / 2, y1, Z0 + from, X0 + b - dx / 2, y2, Z0 + to); };
-    for (let zc = z1; zc < z2 - 1e-6; zc += dz) { list = near(zc + dz / 2); const r = run([zc + .01, zc + dz / 2, zc + dz - .01], ys, dx), key = JSON.stringify(r);
+    for (let zc = z1; zc < z2 - 1e-6; zc += dz) { list = near(zc + dz / 2); const r = run([zc + .01, zc + dz / 2, zc + dz - .01], ys, dx, all), key = JSON.stringify(r);
       if (key !== JSON.stringify(prev)) { flush(zc); prev = r; from = zc; } }
     flush(z2); };
   layer(VZ, ZE, .2, .1, [.4, .9, 1.4, 1.9], 0, 2.3); // body height
-  for (let y = 2.3; y < 10.1; y += .7) layer(VZ, ZE, .5, .25, [y + .05, y + .35, y + .65], y, y + .7); } // above: for the bounce light and a jump's head
+  for (let y = 2.3; y < 10.1; y += .7) layer(VZ, ZE, .5, .25, [y + .05, y + .35, y + .65], y, y + .7, true); } // above: for the bounce light and a jump's head: solid only where the whole box is (a box that took any solid sample stood in a ledged hollow's air: the bounce drew its cells as dark steps)
 
 // ---------- the floor, the pool ----------
 const outline = (p, d) => { // the pool's edge grown by d: its near end's corners rounded RN, the far end's RF
@@ -138,15 +138,14 @@ stop('B', 'cP', liftDoor(z, X0, 0, Z0 + VZ, 0));
 const AMB = new THREE.Color(1, .54, .22), COVE = new THREE.Color(1, .58, .27); // the sconces' lamps amber, about 2300 K under the zone's neutral base; the coves' strips a little paler, about 2500 K
 const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, y, zc) < 0 && Math.abs(x) < XE) x += dir * .01; return x; }; // the skin's face, going out from x0
 for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 26, col: AMB }); } // on every column's nave face
-for (const c of COLS.slice(1, 3)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 12, col: AMB }); } // on the aisles' outer walls, between the recesses
+for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 20, col: AMB }); } // on the aisles' outer walls, between the recesses
 const aqua = new THREE.Color(.12, .95, .8); // turquoise LED lamps
-for (let i = 0; i < 5; i++) { const c = 2 + i * 3.5, lamp = i < 4; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 6] }); if (lamp) fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 9, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten lenses evenly down the long walls, each with its lamp: a forward beam, most of it the glow scattered round the lens
-fixture(z, X0, .5, Z0 + NZ + .1, 14, [.6, 0, 0], COVE); // the niche's cove: a strip hidden behind its bench, and its glow up the niche
+for (let i = 0; i < 5; i++) { const c = 2 + i * 3.5, lamp = true; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 6] }); if (lamp) fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 9, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten lenses evenly down the long walls, each with its lamp: a forward beam, most of it the glow scattered round the lens
+fixture(z, X0, .5, Z0 + NZ + .1, 14, [.6, 0, 0], COVE); fixture(z, X0, 2.4, Z0 + NZ - .2, 3, undefined, COVE); // the niche's cove: a strip hidden behind its bench, and its glow up the niche
 const cove = COVE, RA = 4.12, RB = 2.77; // each dome's cove: four strips on the ledge behind its rim (the ledge's middle, a .3 m shelf the rim hides from below), on the diagonals, washing the dome
 for (const b of BAYS) for (const q of [PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4]) { const tx = -RA * Math.sin(q), tz = RB * Math.cos(q), l = .7 / Math.hypot(tx, tz);
-  fixture(z, X0 + RA * Math.cos(q), RIM + .06, Z0 + b + RB * Math.sin(q), 6, [tx * l, 0, tz * l], cove, { dir: [0, 1, 0], cone: 1.6, p: .8, back: .2 }); }
+  fixture(z, X0 + RA * Math.cos(q), RIM + .06, Z0 + b + RB * Math.sin(q), 6, [tx * l, 0, tz * l], cove, { dir: [0, 1, 0], cone: 1.2, p: .8, back: .2 }); }
 
-for (const b of BAYS) for (const s of [-1, 1]) fixture(z, X0 + s * 6.9, HR + .06, Z0 + b, 5, [0, 0, 1.1], cove, { dir: [-s * .4, 1, 0], cone: 1.6, p: .8, back: .2 }); // each hollow over a side arch: a strip on its ledge's outer side (hidden by the vault's lip from the floor), washing the hollow
 
 // ---------- the things in it ----------
 for (const s of [-1, 1]) poolLadder(z, X0 + s * PW, 0, Z0 + PZ1 + RN + .7, -s * PI / 2); // the grab rails at the near end
