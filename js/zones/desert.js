@@ -17,7 +17,7 @@ const PI = Math.PI, AX = 0, Z0 = -2400; // the nave's axis (x) and the near wall
 // The proportions are the reference's drawing, measured (art/scenes/sunset-arcade.md, "Proportion record") and refitted for the game's eye
 // (1.62 m, 72 degree field) at the lift's door: each ring's springing .6 and crown 1.6 of the nave's half-width above the eye, rings
 // stepping down at 5.5 m bays (the drawing's 4.4 m is under the owner's floor), the far opening 31 m off, the pool most of the nave.
-const HW = 7, NW = HW, OW = 9.2, BW = 8.2, RX = 10.7, PD = 1.1; // half-widths: the piers' faces (14 m of nave), their outer faces (2.2 m piers, 2.2 deep: each ring a deep flat soffit), the bay walls' inner faces (a 1.2 m recess a bay), the ledge outside; the piers' half-depth
+const HW = 7, NW = HW, OW = 9.2, BW = 8.2, WT = .4, RX = 10.7, PD = 1.1; // half-widths: the piers' faces (14 m of nave), their outer faces (2.2 m piers, 2.2 deep: each ring a deep flat soffit), the bay walls' inner faces (a 1.2 m recess a bay) and their thickness (40 cm: a lancet seen aslant from the door keeps its sky; the piers stand out past them as buttresses), the ledge outside; the piers' half-depth
 const SP = 6, CR = SP + 1.09 * HW, TOP = 16.6; // the arches spring at 6 m and rise 1.09 their half-span to 13.6 m: round shoulders, a soft point; the masonry's top
 const NF = 5, FZ = k => k ? 8.95 + 5.5 * k : 7.9, ZE = FZ(NF - 1) + PD; // the transverse frames' middles, 5.5 m apart (6.55 from the first to the second, whose bay's lancet shows beside the first ring in the first sight; a 6.8 m bay at the lift); the far face (32.05)
 const PW = 5, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10 m of water), near end (2.5 m from the lift's door), floor; the coping's width
@@ -45,7 +45,7 @@ const portalWall = (w, y0, y1, open) => shape([[-w, y0], [open[0][0], y0], ...op
 
 // ---------- the platform, the decks, the pool ----------
 B(As, -RX, -2.2, -1.5, -BW, -.2, ZE + 1); B(As, BW, -2.2, -1.5, RX, -.2, ZE + 1); // the platform's sides under the bay walls and the ledges outside
-B(Dk, -RX, -.2, -1.5, -OW, 0, ZE + 1); B(Dk, OW, -.2, -1.5, RX, 0, ZE + 1); // the ledges outside the side openings
+B(Dk, -RX, -.2, -1.5, -BW - WT, 0, ZE + 1); B(Dk, BW + WT, -.2, -1.5, RX, 0, ZE + 1); // the ledges outside the side openings
 B(T, -BW, PF - .2, -1.5, BW, -.2, PZ); B(T, -BW, PF - .2, PZ, -PW, -.2, ZE); B(T, PW, PF - .2, PZ, BW, -.2, ZE); // the masses under the decks: their faces are the basin's walls
 B(T, -PW, PF - .3, PZ, PW, PF, ZE + .3); // the basin's floor
 { const st = [-.28, -.56, -.84, -1.12, -1.4]; st.forEach((y, i) => B(T, -PW, PF, PZ + .4 * i, PW, y, PZ + .4 * (i + 1))); // steps down across the near end, under water from the coping down
@@ -56,7 +56,7 @@ B(Kb, -PW - CW, -.2, PZ - CW, PW + CW, 0, PZ); B(Kb, -PW - CW, -.2, PZ, -PW, 0, 
 // the vanishing edge: a stone weir across the far end 5 mm under the surface, the water running over it into a dark trough below
 B(As, -PW, PF, ZE, PW, WY - .005, ZE + .3); B(As, -PW, -2.2, ZE + .3, PW, -.75, ZE + 1); B(As, -BW, -2.2, ZE, -PW, -.2, ZE + 1); B(As, PW, -2.2, ZE, BW, -.2, ZE + 1);
 // the decks end at the far opening: the terrace beyond under the paving
-B(Dk, -OW, -.2, ZE, -PW, 0, ZE + 1); B(Dk, PW, -.2, ZE, OW, 0, ZE + 1);
+B(Dk, -BW - WT, -.2, ZE, -PW, 0, ZE + 1); B(Dk, PW, -.2, ZE, BW + WT, 0, ZE + 1);
 
 // ---------- the arcade ----------
 const opening = arch(HW, SP, CR);
@@ -67,10 +67,10 @@ const win = arch(WA, WP, WC), bays = [[0, FZ(0) - PD]]; for (let k = 1; k < NF; 
 bays.forEach(([a, b], i) => {
   const w = (b - a) / 2, s = shape([[-w, -.2], [w, -.2], [w, VS], [-w, VS]]);
   s.holes.push(new THREE.Path([[-WA, WS], [WA, WS], ...win.slice().reverse()].map(([x, y]) => new THREE.Vector2(x, y))));
-  for (const sx of [-1, 1]) { const g = ext(s, OW - BW).rotateY(-PI / 2).translate(sx > 0 ? OW : -BW, 0, (a + b) / 2); A(As, g); }
-  for (const sx of [-1, 1]) { const x1 = sx > 0 ? BW : -OW, x2 = sx > 0 ? OW : -BW, m = (a + b) / 2;
+  for (const sx of [-1, 1]) { const g = ext(s, WT).rotateY(-PI / 2).translate(sx > 0 ? BW + WT : -BW, 0, (a + b) / 2); A(As, g); }
+  for (const sx of [-1, 1]) { const x1 = sx > 0 ? BW : -BW - WT, x2 = sx > 0 ? BW + WT : -BW, m = (a + b) / 2;
     S(x1, -.2, a, x2, VS, m - WA); S(x1, -.2, m + WA, x2, VS, b); S(x1, -.2, m - WA, x2, WS, m + WA); S(x1, WC, m - WA, x2, VS, m + WA);
-    S(x1 + (OW - BW) / 2 - .05, WS, m - WA, x1 + (OW - BW) / 2 + .05, WC, m + WA); // the opening: its sill, its head, and an unseen pane in the middle of its depth
+    S(x1 + WT / 2 - .05, WS, m - WA, x1 + WT / 2 + .05, WC, m + WA); // the opening: its sill, its head, and an unseen pane in the middle of its depth
     B(Hs, x1 - .04, WS - .02, m - WA + .002, x2 + .04, WS + .01, m + WA - .002); } // a honed stone sill slab with a nosing each side (the wall's own faces there took its blocks sideways, as planks)
   // the vault: a low elliptical barrel from the bay walls' tops to its crown, a recessed strip seen from below between the rings; its courses run along the curve (own UVs, metres)
   const vp = Array.from({ length: 49 }, (_, j) => { const t = PI * j / 48; return [BW * Math.cos(t), VS + (VC - VS) * Math.sin(t)]; }), N = vp.length - 1, pos = [], uv = [], idx = []; let L = 0;
@@ -95,14 +95,14 @@ stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
 // ---------- keeping you in: an unseen pane across the far opening, from under the water to the arch ----------
 S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 
-const AMBER = new THREE.Color(1, .55, .18); // the pier lights amber-gold (about 2400 K), warmer than the sky-lit stone
-// ---------- light: each pier's foot an uplight in the deck grazing the pilaster's face, its head a slot at the springing washing the arch up and over the walk ----------
-const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .2), SP - .2, Z0 + fz, 70, [0, 0, .55], AMBER, { dir: [-1 * sx, 1, 0], cone: 1.05, p: 1.6 }); // a line along the impost's top, behind its lip, aimed up the arch's soffit
-  fixture(z, AX + sx * (NW - .25), .03, Z0 + fz, 38, undefined, AMBER, { dir: [.08 * sx, 1, 0], cone: .75, p: 1.2, back: 0 }); }; // a narrow beam 16 cm off the face: a tall graze, brightest low, the stone's relief readable at the foot (it meets the face at a glancing angle)
+const GOLD = new THREE.Color(1, .64, .3); // the pier lights a warm gold (about 2700 K): honey on the stone, not orange
+// ---------- light: each pier's foot an uplight in the deck washing its face up from the deck, its head a line on the impost's top lighting the arch's soffit from its springing ----------
+const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (HW - .2), SP - .05, Z0 + fz, 14, [0, 0, PD - .15], GOLD, { dir: [-.5 * sx, 1, 0], cone: 1.5, p: 1.2 }); // a line along the impost's top, aimed up the soffit and in over the nave: the springing glows, the soffit bright near it and darker toward the crown
+  fixture(z, AX + sx * (HW - .5), .03, Z0 + fz, 45, undefined, GOLD, { dir: [0, 1, 0], cone: 1.5, p: 3, back: 0 }); }; // a broad soft beam half a metre off the face: no cone's edge on the stone, a warm wash brightest low that climbs the pier and fades
 const Gl = M(null, 'opalPanel', { emit: [0xffa24a, .45] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
-  B(As, sx > 0 ? HW - .2 : -HW - .02, SP - .36, FZ(k) - PD - .02, sx > 0 ? HW + .02 : .2 - HW, SP - .08, FZ(k) + PD + .02); // the impost at the springing: a plain stone band 20 cm proud across the pier's face that hides the wash's lamp from the walk below
-  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (NW - .25), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (NW - .25), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
+  B(As, sx > 0 ? HW - .28 : -HW - .02, SP - .36, FZ(k) - PD - .02, sx > 0 ? HW + .02 : .28 - HW, SP - .08, FZ(k) + PD + .02); // the impost at the springing: a plain stone band 28 cm proud across the pier's face that hides the wash's lamp from the walk below
+  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (HW - .5), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (HW - .5), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
 
 // a moulded ledge along the top of each bay's side walls where the vault springs (its cove lamps went for the sixth arch's fixtures: the vault glows by the slots and the bounce)
 for (const [a, b] of bays) for (const sx of [-1, 1]) { const x0 = sx > 0 ? BW - .3 : -BW, x1 = sx > 0 ? BW : .3 - BW;
@@ -114,7 +114,7 @@ for (const [a, b] of bays) for (const sx of [-1, 1]) { const x0 = sx > 0 ? BW - 
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { const m = i ? a + 2.15 : 4, u = i ? a + .55 : b - .6, lz = i ? b - .35 : 2.2;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 7.7, 0, Z0 + u, sx * 1.1, { height: 3.4, leaves: 4500, urn: 1.05, spread: .82, leaf: 3, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
+    oliveUrn(z, AX + sx * (i ? 7.7 : 7.3), 0, Z0 + u, sx * 1.1, { height: 3.4, leaves: 4500, urn: 1.05, spread: .82, leaf: 3, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
     daybed(z, AX + sx * 7.7, 0, Z0 + m, 0, { throw: true, wood: 0xe2cfae }); // pale limed oak under the cream cushions
     const lx = sx * (i ? 6.95 : 7.7); // at the daybed's foot by the farther pier's corner (the long first bay: against its wall before the bed's head)
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
