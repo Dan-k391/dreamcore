@@ -24,6 +24,7 @@ const cases = {
   'e-cathedral-wade': { at: [-2000, 2002, 3.14159, -.15], n: 50, st: 20, s: k => { if (k === 0) dev.key('KeyW', true); if (k === 49) dev.key('KeyW', false); } },
   'e-cathedral-still': { at: [-2000, 2002, 3.14159, -.15], n: 60, st: 10, pre: 50, s: () => {} },
   'f-caustics': { at: [23.2, 22, 1.5708, -.35], n: 60, st: 10, pre: 40, s: () => {} },
+  'h-grass': { at: [3.8, 667, 3.14159, -.25], n: 60, st: 10, s: () => {} },
   'g-control': { at: [8.80, 10.96, 1.667, -.195], n: 40, st: 10, s: () => {} },
 };
 const only = arg('only', '') ? arg('only').split(',') : Object.keys(cases);
@@ -55,7 +56,7 @@ async function page(o) {
     const last = new Int16Array(N).fill(-99); let anyMove = false;
     for (let k = 1; k < c.n; k++) for (let i = 0; i < N; i++) if (Math.abs(off[k][i] - off[k - 1][i]) > 3) anyMove = true;
     const hist = new Float64Array(256); let eS = 0, eN = 0, tS = 0, tN = 0, lOn = 0, lOff = 0, bx = [w, h, 0, 0];
-    run(true, (k, g, keep) => { if (keep) rgbOn.push(rgba()); if (k === 0) return; const A = off[k], P = off[k - 1];
+    run(!o.same, (k, g, keep) => { if (keep) rgbOn.push(rgba()); if (k === 0) return; const A = off[k], P = off[k - 1];
       for (let j = 2; j < h - 2; j++) for (let i = 2; i < w - 2; i++) { const p = j * w + i, d = Math.abs(A[p] - P[p]), e = Math.abs(g[p] - A[p]);
         if (d > 3) last[p] = k;
         if (d > 3 || !anyMove) { eS += e; eN++; hist[e]++; lOn += lap(g, p); lOff += lap(A, p);
@@ -78,7 +79,7 @@ async function page(o) {
 }
 const browse = fileURLToPath(new URL('./browse.mjs', import.meta.url)), list = only.map(n => ({ name: n, ...cases[n], s: cases[n].s.toString() }));
 const res = JSON.parse(execFileSync(process.execPath, [browse, '--url', `http://127.0.0.1:${port}/?dev&bare#3.8,30,0,0`, '--size', `${W}x${H}`, '--wait', '1800000',
-  '--eval', `(${page})(${JSON.stringify({ cases: list, strip: !!strip })})`], { encoding: 'utf8', maxBuffer: 1 << 30 }));
+  '--eval', `(${page})(${JSON.stringify({ cases: list, strip: !!strip, same: argv.includes("--same") })})`], { encoding: 'utf8', maxBuffer: 1 << 30 }));
 if (res.errors?.length) console.log('page errors:', res.errors.slice(0, 3));
 console.log('case                moving%   err   p99  trail  sharp(on/off)');
 for (const q of res.result || []) {

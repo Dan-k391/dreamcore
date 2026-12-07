@@ -8,6 +8,11 @@
 // value, so one bright sample does not dominate). Where the history's depth is the depth expected there (the same surface, still),
 // the box is wider: a thin line missed by every sample of this frame stays in the history instead of flickering at the jitter's rate;
 // where it is not (a ring, a ball, a door leaf moving, or just uncovered) the box is tight, so nothing trails.
+// What moves or changes on its own (no motion vectors here) is marked, per pixel, in the alpha of the AO's normal picture (post.js; 1 there
+// otherwise): a door leaf, the lift's doors and dials, a loose ball or ring on a frame its pose changed (`movers`), the water and every tile
+// its light falls on while its waves live (`changing`, water.js). Under the mark the box is tight and the frame counts for half: what
+// moves stays as sharp as drawn, its texture does not slide through its own past, and nothing trails. A new moving thing adds its meshes
+// to `movers` (once; marked only on frames its matrix, instances, visibility or material change) or a function to `changing`.
 // Resets: with js/ao.js's (teleport, dev.reset, a resize or quality change, a 2 m jump), re-based on a portal crossing as it is.
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -17,10 +22,10 @@ import { state as aoState } from './ao.js';
 const taa = { on: !new URLSearchParams(location.search).has('dev'), lod: -1 }; // lod: the library's texture bias while the pass runs (js/mat.js lBias): the jitter gathers the samples a finer mip needs (walking sharp 73 -> 94 % in the hallway) // under ?dev off unless asked (dev.taa = true): the tools' pictures stay as they were
 const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
 const JIT = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - .5, halton(i + 1, 3) - .5]);
-const s = { n: 0, was: false, P0: new THREE.Matrix4(), PI0: new THREE.Matrix4(), pV: new THREE.Matrix4(), pP: new THREE.Matrix4() }, _m = new THREE.Matrix4();
+const s = { n: 0, was: false, on: false, P0: new THREE.Matrix4(), PI0: new THREE.Matrix4(), pV: new THREE.Matrix4(), pP: new THREE.Matrix4() }, _m = new THREE.Matrix4();
 
 function begin(w, h) { // before the frame: jitter the camera (the step from the drawn frame count, so dev.step is deterministic)
-  if (!taa.on) { s.was = false; return false; }
+  if (!(s.on = taa.on)) { s.was = false; return false; }
   if (!s.was || aoState.drop || camera.userData.cut === true) s.n = 0; // a fresh start: drawn unjittered, as a cut's picture always was
   s.P0.copy(camera.projectionMatrix); s.PI0.copy(camera.projectionMatrixInverse);
   const [x, y] = s.n ? JIT[(s.n - 1) % 16] : [0, 0], e = camera.projectionMatrix.elements;
@@ -31,10 +36,10 @@ function end() { uLod.value = 0; camera.projectionMatrix.copy(s.P0); camera.proj
 
 const rt = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
 const resolve = new THREE.ShaderMaterial({ name: 'taa.resolve', depthTest: false, depthWrite: false, blending: THREE.NoBlending,
-  uniforms: { tCur: { value: null }, tHist: { value: null }, tDepth: { value: null }, uPI: { value: camera.projectionMatrixInverse }, uP0: { value: s.P0 }, uReV: { value: new THREE.Matrix4() }, uPP: { value: s.pP }, uReset: { value: 1 } },
-  vertexShader: quadVS,
+  uniforms: { tCur: { value: null }, tHist: { value: null }, tDepth: { value: null }, tMark: { value: null }, uPI: { value: camera.projectionMatrixInverse }, uP0: { value: s.P0 }, uReV: { value: new THREE.Matrix4() }, uPP: { value: s.pP }, uReset: { value: 1 } },
+  defines: { MKBOX: '1.', MKW: '.75' }, vertexShader: quadVS,
   // history: rgb HDR, a: the eye distance it was drawn at
-  fragmentShader: `uniform sampler2D tCur, tHist; uniform highp sampler2D tDepth; uniform mat4 uPI, uP0, uReV, uPP; uniform float uReset;
+  fragmentShader: `uniform sampler2D tCur, tHist, tMark; uniform highp sampler2D tDepth; uniform mat4 uPI, uP0, uReV, uPP; uniform float uReset;
     vec3 tm(vec3 c) { return c / (1. + max(c.r, max(c.g, c.b))); } // reversible tone map: blending and clipping weigh like the eye, not like HDR (at the film's exposure it scored worse)
     vec3 itm(vec3 c) { return c / max(1. - max(c.r, max(c.g, c.b)), 1e-3); }
     vec3 ycc(vec3 c) { return vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0., -.5)), dot(c, vec3(-.25, .5, -.25))); }
@@ -49,10 +54,10 @@ const resolve = new THREE.ShaderMaterial({ name: 'taa.resolve', depthTest: false
     }
     void main() {
       ivec2 p = ivec2(gl_FragCoord.xy), mx = textureSize(tCur, 0) - 1; vec2 sz = vec2(mx + 1), uv = (vec2(p) + .5) / sz;
-      vec3 m1 = vec3(0.), m2 = vec3(0.), c0; float dn = texture2D(tDepth, uv).x; vec2 no = vec2(0.);
+      vec3 m1 = vec3(0.), m2 = vec3(0.), c0; float dn = texture2D(tDepth, uv).x, mk = 0.; vec2 no = vec2(0.);
       for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         vec3 c = ycc(tm(texelFetch(tCur, clamp(p + ivec2(x, y), ivec2(0), mx), 0).rgb)); m1 += c; m2 += c * c;
-        if (x == 0 && y == 0) c0 = c;
+        if (x == 0 && y == 0) c0 = c; mk = max(mk, 1. - texture2D(tMark, uv + vec2(x, y) / sz).a); // moving or changing here or beside: its silhouette too
         float d = texture2D(tDepth, uv + vec2(x, y) / sz).x; if (1. - d > (1. - dn) * 1.05) { dn = d; no = vec2(x, y); } } // a neighbour 5 % nearer (1 - depth goes as 1 / distance): a silhouette moves with what is in front; a plane's own slope is not one (its neighbour's motion smeared it)
       m1 /= 9.; vec3 sd = sqrt(max(m2 / 9. - m1 * m1, 0.));
       vec4 v = uPI * vec4(vec3(uv + no / sz, dn) * 2. - 1., 1.); vec3 vp = v.xyz / v.w;
@@ -61,11 +66,11 @@ const resolve = new THREE.ShaderMaterial({ name: 'taa.resolve', depthTest: false
       vec3 o = c0;
       if (uReset < .5 && b.w > 0. && all(greaterThan(hp, vec2(0.))) && all(lessThan(hp, vec2(1.)))) {
         vec3 h = ycc(tm(catmull(hp, sz))); float zh = texture2D(tHist, hp).a, zp = -pv.z;
-        float same = 1. - smoothstep(.01, .03, abs(zh - zp) / zp); // the history shows the surface that is here: wider box (thin lines kept)
-        vec3 e = sd * mix(1.25, 2.5, same) + same * .25 * m1.x + 1e-4, d = h - m1, u = abs(d) / e; // .25 of the local brightness: what a sliver missed this frame may add
+        float same = (1. - smoothstep(.01, .03, abs(zh - zp) / zp)) * (1. - mk); // the history shows the surface that is here: wider box (thin lines kept)
+        vec3 e = sd * mix(mix(1.25, 2.5, same), MKBOX, mk) + same * .25 * m1.x + 1e-4, d = h - m1, u = abs(d) / e; // .25 of the local brightness: what a sliver missed this frame may add
         float k = max(u.x, max(u.y, u.z)); if (k > 1.) h = m1 + d / k;
         vec2 fr = fract(hp * sz - .5); fr = min(fr, 1. - fr); float off = .7 * length(fr) * clamp(speed * 8., 0., 1.);
-        o = mix(h, c0, min(.5, mix(.1, .05, same) + .06 * speed + off)); // + off: a resample between texels softens the history, one on a texel centre does not (walking, sharp fell to 55-75 % without it) // the same surface still: 20 frames (at 10 an edge's jitter still showed: 420 px of frame-3m changing over 12 levels, against 32); moving: each resample softens the history, so it counts for less (near grass walked past smeared)
+        o = mix(h, c0, max(min(.5, mix(.1, .05, same) + .06 * speed + off), MKW * mk)); // + off: a resample between texels softens the history, one on a texel centre does not (walking, sharp fell to 55-75 % without it) // the same surface still: 20 frames (at 10 an edge's jitter still showed: 420 px of frame-3m changing over 12 levels, against 32); moving: each resample softens the history, so it counts for less (near grass walked past smeared)
       }
       gl_FragColor = vec4(itm(rgbOf(o)), z);
     }`,
@@ -74,9 +79,21 @@ const resolve = new THREE.ShaderMaterial({ name: 'taa.resolve', depthTest: false
 const copy = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { t: { value: null } }, vertexShader: quadVS,
   fragmentShader: 'uniform sampler2D t; void main() { gl_FragColor = vec4(texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }' });
 const quad = new FullScreenQuad(resolve), hist = [rt(), rt()];
+const movers = new Set(), changing = [], poses = new WeakMap(); // see the top
+const markMat = new THREE.MeshNormalMaterial({ opacity: 0, blending: THREE.NoBlending, depthWrite: false, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); // not opaque (NoBlending): alpha 0 is written
+const pose = o => [o.visible, o.count, o.material, o.instanceMatrix?.version, ...o.matrixWorld.elements];
+const shown = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
+function mark(r, cam) { // into the bound normal picture, its depth drawn: the movers that moved since last frame and what changes now
+  const ac = r.autoClear; r.autoClear = false;
+  const draw = o => { if (!shown(o)) return; const m = o.material; o.material = markMat; try { r.render(o, cam); } finally { o.material = m; } };
+  try {
+    for (const o of movers) { const p = pose(o), q = poses.get(o); poses.set(o, p); if (q && !p.some((v, i) => v !== q[i])) continue; draw(o); }
+    for (const f of changing) for (const o of f()) draw(o);
+  } finally { r.autoClear = ac; }
+}
 let f = 0;
 class TAAPass extends Pass { // reads the frame in `read`, writes the resolve to history and back into `read` for bloom and film
-  constructor(depth) { super(); this.needsSwap = false; resolve.uniforms.tDepth.value = depth; }
+  constructor(depth, marks) { super(); this.needsSwap = false; resolve.uniforms.tDepth.value = depth; resolve.uniforms.tMark.value = marks; }
   render(r, w, read) {
     const U = resolve.uniforms, cut = aoState.cut; let fresh = s.n === 0 || aoState.k === 1; // js/ao.js dropped its history this frame: so does this
     if (hist[0].width !== read.width || hist[0].height !== read.height) { for (const t of hist) t.setSize(read.width, read.height); fresh = true; }
@@ -87,4 +104,4 @@ class TAAPass extends Pass { // reads the frame in `read`, writes the resolve to
     s.pV.copy(camera.matrixWorldInverse); s.pP.copy(s.P0);
   }
 }
-export { taa, TAAPass, begin, end, s as state };
+export { taa, TAAPass, begin, end, mark, movers, changing, s as state };

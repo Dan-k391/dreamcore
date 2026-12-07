@@ -7,6 +7,7 @@ import { renderer, scene, camera, uTime, V, quadVS, WY, zones, inR } from './cor
 import { causticsGLSL, uFixK } from './mat.js';
 import { colliders, pools, floorH, seeThrough } from './build.js';
 import { sky } from './sky.js';
+import { changing } from './taa.js';
 
 import './level.js';
 // ---------- water ----------
@@ -807,4 +808,10 @@ function calm(S) { // the sheet's waves zeroed and its light traced flat
   renderer.setRenderTarget(t); renderer.setClearColor(CLEAR, a); S.lightDirty = false; light(S);
 }
 
+let tiles = null; // tile meshes by the light picture they take (mat.js tileFX), found once
+changing.push(() => { // while a sheet's waves live, its water and the tiles its light falls on change in place: the temporal pass keeps a short history there (js/taa.js)
+  const live = sheets.filter(S => S.stir > 0); if (!live.length) return [];
+  if (!tiles) { tiles = new Map(); scene.traverse(o => { if (o.isMesh) for (const m of [o.material].flat()) { const u = m?.userData.tileU; if (u) tiles.set(u, [...new Set([...(tiles.get(u) || []), o])]); } }); }
+  return live.flatMap(S => [...S.ponds, ...new Set(S.ponds.flatMap(w => tiles.get(w.tileU) || []))]);
+});
 export { ponds, warmWater, sheets, ripple, resetWater, uTest, waterViews };

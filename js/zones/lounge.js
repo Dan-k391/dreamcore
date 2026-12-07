@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scene, uTime, V, zones, defZone } from '../core.js';
+import { changing } from '../taa.js';
 import { M, neon } from '../mat.js';
 import { flats, seeThrough, portal, via, doors, add, block, box, solid, round, turned, put, solidAt, lit, fixture, RoundedBoxGeometry } from '../build.js';
 import { door } from '../props/metalwork.js';
@@ -255,7 +256,7 @@ varying vec3 vW, vN; uniform float t; uniform vec3 uD;
         vec3 q = vW * 9. + vec3(0., t * .05, t * .03), i = floor(q); float mote = step(.965, h(i)) * smoothstep(.4, .05, length(fract(q) - .5 + .2 * sin(t * .07 + i.yzx * 3.))) * c; // a few still motes, drifting slowly
         gl_FragColor = vec4(vec3(1., .84, .6) * (.1 * th * fw + .45 * mote) * f, 1.); }` }));
   fixture(z, X0 + 8.2, PY + .45, Z0 + 10.9, 60, [-1, 0, .67]); fixture(z, X0 + OX, 2.4, Z0 + OZ, 8); // the sunlit carpet's warm bounce: low along the patch, and its glow up round the oculus
-  m.renderOrder = 2; m.castShadow = false; scene.add(m); seeThrough.push(m);
+  m.renderOrder = 2; m.castShadow = false; scene.add(m); seeThrough.push(m); changing.push(() => [m]); // its motes drift: a short history under it (js/taa.js)
 }
 
 // ---------- a reading chair by the floor lamp, turned to the fire: a walnut shell on a sled, deep brown velvet cushions ----------

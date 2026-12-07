@@ -1,6 +1,7 @@
 // The glasshouse at dusk: an empty Victorian palm house far from everything, reached through a dark recess in its brick back wall.
 import * as THREE from 'three';
 import { scene, uTime, V, dry, zones, defZone } from '../core.js';
+import { changing } from '../taa.js';
 import { M, P, noCast } from '../mat.js';
 import { add, block, box, solid, round, turned, put, spot, spots, portal, via, doors } from '../build.js';
 import { door } from '../props/metalwork.js';
@@ -302,7 +303,7 @@ spots.push(['dusk', 820, -612, 860, -588, [X0, Z0], [15, 8]]);
       d[o] = 127.5 * (nx / l + 1); d[o + 1] = 127.5 * (ny / l + 1); d[o + 2] = 127.5 * (1 / l + 1); d[o + 3] = 255; }
     const tx = new THREE.DataTexture(d, n, n); tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping; tx.magFilter = THREE.LinearFilter; tx.minFilter = THREE.LinearMipmapLinearFilter; tx.generateMipmaps = true; tx.center.set(.5, .5); tx.needsUpdate = true;
     const water = new THREE.Mesh(new THREE.CircleGeometry(1.13, 96).rotateX(-PI / 2).translate(X0, .39, Z0), P(z, { color: 0x06100c, roughness: .04, metalness: .1, normalMap: tx, normalScale: new THREE.Vector2(1, 1), envMapIntensity: 1.4 }));
-    water.receiveShadow = true; water.onBeforeRender = () => tx.repeat.setScalar(Math.pow(q, -((uTime.value / 7) % 1))); scene.add(water);
+    water.receiveShadow = true; water.onBeforeRender = () => tx.repeat.setScalar(Math.pow(q, -((uTime.value / 7) % 1))); scene.add(water); changing.push(() => [water]); // its pattern flows always: a short history on it (js/taa.js)
     block(Pit, X0 - 1.01, .2, Z0 - 1.01, X0 + 1.01, .247, Z0 + 1.01); } // 3 mm under the kerb's inner step
   round(X0, Z0, 1.38, 0, .25); for (let k = 0; k < 18; k++) { const t = k * PI / 9; turned(X0 + 1.25 * Math.cos(t), Z0 + 1.25 * Math.sin(t), .14, .24, -t, .25, .435); }
 

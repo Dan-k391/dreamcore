@@ -11,6 +11,7 @@ import { lights } from './lights.js';
 import { sun, nearSun } from './sky.js';
 
 import { looseRoot } from './shadows.js';
+import { movers } from './taa.js';
 
 const h = 1 / 60, G = 9.8;
 const pondAt = (x, z) => ponds.find(w => inR(x, z, w.rect.x, w.rect.y, w.rect.z, w.rect.w));
@@ -221,6 +222,7 @@ function fine(g) {
 // Settle a freshly poured group before anyone sees it (the pit, at load): step it with no one near until it sleeps, at most `max` steps.
 function settle(g, max) { const nobody = { x: 1e9, z: 1e9 }; const cap = g.cap; g.cap = .8; for (let i = 0; i < max && g.awake; i++) stepGroup(g, nobody); g.cap = cap; while (g.bq >= 0) bury(g); draw(g, 1); g.moved = 0; } // gently: no ball is thrown out
 looseRoot.children = [...groups.flatMap(g => g.fine ? [g.mesh, g.fine] : [g.mesh]), ...rings, ...doors.flatMap(d => d.meshes)]; // a door's leaf too: it moves // not their parent: only the list the loose pass walks
+for (const o of looseRoot.children) movers.add(o); // and the temporal pass marks them on a frame they move (js/taa.js)
 for (const g of groups) { g.awake = g.n; if (g.pour) settle(g, g.pour); else g.awake = 0, g.still.fill(30); draw(g, 1); }
 
 // ---------- rings: float on the waves, pushed by the body, the water's flow and each other; bounce softly off the pool's sides ----------
@@ -287,9 +289,9 @@ function drawLoose(near) { // once a frame, after the steps: meshes, and the sha
 
 // ?dev only: dev.reset() puts the loose things back as they were when the level finished loading (tools/shots.mjs, one load for many photos)
 const snap = new URLSearchParams(location.search).has('dev') ? { g: groups.map(g => Object.fromEntries(Object.entries(g).filter(([k, v]) => k !== 'hi' && (ArrayBuffer.isView(v) || typeof v === 'number' || typeof v === 'boolean')).map(([k, v]) => [k, ArrayBuffer.isView(v) ? v.slice() : v]))),
-  f: floaters.map(f => ({ ...f, shade: f.shade.slice() })) } : null; // 'hi' (which balls the fine mesh draws) is kept: it matches the instance matrices, and fine() re-derives it
+  f: floaters.map(f => ({ ...f, shade: f.shade.slice() })), q: groups.map(g => g.q?.clone()) } : null; // q: a ball's spin // 'hi' (which balls the fine mesh draws) is kept: it matches the instance matrices, and fine() re-derives it
 function resetLoose() {
-  groups.forEach((g, i) => { for (const [k, v] of Object.entries(snap.g[i])) if (ArrayBuffer.isView(v)) g[k].set(v); else g[k] = v; g.dirty = true; g.drawn = false; g.moved = 1; draw(g, 1); }); // moved: the lamps' shadows are drawn again
+  groups.forEach((g, i) => { for (const [k, v] of Object.entries(snap.g[i])) if (ArrayBuffer.isView(v)) g[k].set(v); else g[k] = v; if (g.q) g.q.copy(snap.q[i]); g.dirty = true; g.drawn = false; g.moved = 1; draw(g, 1); }); // moved: the lamps' shadows are drawn again
   floaters.forEach((f, i) => Object.assign(f, snap.f[i], { shade: snap.f[i].shade.slice() }));
   wakes.length = 0;
 }

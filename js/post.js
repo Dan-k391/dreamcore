@@ -11,7 +11,7 @@ import { sun, farSun } from './sky.js';
 import './water.js';
 import { stats as seen } from './portals.js'; // hooks the scene draws below: what is seen through a portal goes into the same buffers
 import { setSize as aoTargets, render as aoTemporal, reset as aoReset } from './ao.js'; // the AO itself: half size, carried over frames
-import { TAAPass, begin as taaBegin, end as taaEnd } from './taa.js'; // temporal supersampling: the camera jittered for the whole frame, resolved before bloom
+import { TAAPass, begin as taaBegin, end as taaEnd, mark as taaMark, state as taaState } from './taa.js'; // temporal supersampling: the camera jittered for the whole frame, resolved before bloom
 
 import { zone0 as zone } from './lights.js'; // the starting zone: the look starts from it
 // ---------- post ----------
@@ -50,6 +50,7 @@ class NormalDepthPass extends Pass { // lightweight replacement for GTAOPass: on
       scene.overrideMaterial = this.normalMaterial;
       r.render(scene, camera);
       scene.overrideMaterial = null;
+      if (taaState.on) { noAO.forEach((w, i) => w.visible = on[i]); taaMark(r, camera); for (const w of noAO) w.visible = false; } // what moves on its own, marked in the alpha (js/taa.js)
       r.autoClear = ac; r.setClearColor(this._cc, ca);
       atmos.uniforms.tAO.value = aoTemporal(this);
     } finally {
@@ -140,7 +141,7 @@ atmosPass.render = (r, w, read, ...x) => {
   }
   atmosRender(r, w, msaa, ...x); }; // reads the scene picture
 composer.addPass(atmosPass);
-const taaPass = new TAAPass(ao.depthTexture);
+const taaPass = new TAAPass(ao.depthTexture, ao.normalRenderTarget.texture);
 composer.addPass(taaPass);
 const drawFrame = composer.render.bind(composer);
 composer.render = dt => { const on = taaPass.enabled = taaBegin(msaa.width, msaa.height); try { drawFrame(dt); } finally { if (on) taaEnd(); } }; // the jitter, in pixels of the scene's size, holds for every draw of the frame

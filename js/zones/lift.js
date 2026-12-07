@@ -10,6 +10,7 @@ import { M, P, neon } from '../mat.js';
 import { add, box, flats, lit, fixture, portal, stops, lift, side, across, RoundedBoxGeometry } from '../build.js';
 import { liftDoor, lettering } from '../props/metalwork.js';
 import { t } from '../i18n.js';
+import { movers } from '../taa.js';
 
 const Y = -200, CX = 420, Z0 = 300.2, W = .8, ZB = 301.8, H = 2.7; // the doorway's plane at Z0 (the cabin on +z), the inside 1.6 x 1.5 m, 2.7 m to the ceiling (the doorway is the landings' 2.25 and its dial stands over it)
 defZone('lC', { music: 'hotel', ...dry, step: 'tile', grp: 'm', k: .9, exp: .34, fog: [.3, .2, .12, .004], bloom: .32, wet: .15, hum: .08, box: [CX - W - .1, Z0, CX + W + .1, ZB + .1], probe: [CX, Y + 1.4, (Z0 + ZB) / 2 + .05], env: [[CX - W, Y, Z0 + .1], [CX + W, Y + H, ZB]] });
@@ -100,6 +101,7 @@ lift.aim = (p, f, reach) => { let best = null, bc = 0; // the call plate or floo
     const c = (dx * f.x + dy * f.y + dz * f.z) / r; if (c > q.cone && c > bc) { bc = c; best = q; } }
   return best && (best.use ??= () => press(best.i, best.cab), best.tip ??= () => best.cab ? t('floor').replace('%', t(stops[best.i].name)) : t('call'), best);
 };
+for (const m of [...car.meshes, ...stops.flatMap(s => s.d.meshes), ...rings]) movers.add(m); // doors, dials, call buttons and floor rings: marked for the temporal pass when they move or light (js/taa.js)
 lift.reset = () => { hum?.stop(); hum = null; Object.assign(S, { at: HOME, to: HOME, from: HOME, phase: 'idle', t: 0, u: 0, want: 0, hold: 0, called: -1, chosen: -1, pos: HOME, dirWas: -1 }); lift.dy = 0; for (const s of stops) s.d.set(0); car.set(0); };
 lift.press = press; // for the tests: as E on stop i's call plate (cab false) or its button in the cabin
 lift.state = () => ({ at: stops[S.at].id, to: stops[S.to].id, phase: S.phase, open: +ease(S.u).toFixed(3) });

@@ -1,6 +1,7 @@
 // The night hall: a dark pool under glowing windows, with a water slide.
 import * as THREE from 'three';
-import { V, WY, dark, zones, defZone, uTime } from '../core.js';
+import { V, WY, dark, zones, defZone, uTime, scene } from '../core.js';
+import { changing } from '../taa.js';
 import { S, M, glow, poolMats, noCast } from '../mat.js';
 import { emitters, flats, pools, rings, box, round, slab, add, solid, turned, RoundedBoxGeometry } from '../build.js';
 import { poolLadder, railing, drain, door } from '../props/metalwork.js';
@@ -155,6 +156,7 @@ const band = (r0, r1, yTop) => ccw([...curve(r0, yTop), ...curve(r1, yTop).rever
     normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2)); diffuseColor.a *= .6 + .4 * smoothstep(-.6, .8, hg); }`); };
   const filmProf = []; for (let k = 6; k >= -6; k--) { const f = k / 6 * .48; filmProf.push([(R - .004) * Math.sin(f), R - (R - .004) * Math.cos(f), Math.sign(k)]); }
   for (const g of sweep(fs.filter(f => f.s > .25), filmProf, false)) add(film, g, true);
+  let filmMeshes = null; changing.push(() => filmMeshes ??= (() => { const a = []; scene.traverse(o => { if (o.material === film) a.push(o); }); return a; })()); // its ripples run always: a short history on it (js/taa.js)
 
   // the start platform: deck x 39.3..43.45, z -2.8..0 at 3.6 m on six posts, knee braced (you walk under it along the south deck)
   const X0 = 39.3, X1 = 43.45, Z0 = -2.8, Z1 = -.02, posts = [];
