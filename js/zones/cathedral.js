@@ -23,60 +23,77 @@ const PI = Math.PI, X0 = -2000, Z0 = 2000;
 const PW = 4.4, PZ1 = 0, PZ2 = 16.8, PF = -1.42, RN = 2.2, RF = .12; // the pool: half width, near and far ends, floor (1.3 m of water), corner radii near and far
 const CX = 7.25, AX = 9.5, COLS = [-.8, 5.4, 11.6, 17.8], BAYS = [2.3, 8.5, 14.7], VZ = -3.9, WZ = VZ + .3, XE = 13.3, ZE = 23.7; // the column rows (x), the aisles' middles, the column pairs (z), the bays between them, the lift doorway's plane, the wall it stands in, the field's reach
 defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, exp: .7, tint: [1.03, 1, .93], bloom: .12, sat: .92, wet: .7, water: .3, band: -9, shimmer: .25,
-  fog: [.03, .021, .013, .005], box: [X0 - XE, Z0 + VZ, X0 + XE, Z0 + ZE], probe: [X0, 2, Z0 + 9], env: [[X0 - XE, PF, Z0 + VZ], [X0 + XE, 8.3, Z0 + ZE]] });
+  fog: [.03, .021, .013, .005], box: [X0 - XE, Z0 + VZ, X0 + XE, Z0 + ZE], probe: [X0, 2, Z0 + 9], env: [[X0 - XE, PF, Z0 + VZ], [X0 + XE, 10.4, Z0 + ZE]] });
 const z = zones.cP;
 poolMats(z);
 
 // ---------- the field: negative in the hall's air ----------
-const E = []; // ellipsoids [x, y, z, rx, ry, rz, h]: h stretches one along z (a run); mirrored across the axis
-const ell = (x, y, zc, a, b, c, h = 0) => { E.push([x, y, zc, a, b, c, h]); if (x) E.push([-x, y, zc, a, b, c, h]); };
-const RZ = (WZ + 22.1) / 2, RH = (22.1 - WZ) / 2;
-ell(0, 1.4, RZ, 6.6, 3.8, 1.6, RH - 1.6); ell(AX, .8, RZ, 1.65, 3.6, 1.5, RH - 1.2); // the nave's run (its crown the transverse arches between the pairs) and each aisle's
-for (const b of BAYS) { ell(0, 1, b, 6.9, 6.8, 3.2); ell(0, 4.6, b, 3.4, 3.2, 2.5); ell(CX, 2, b, 2.4, 4, 2.55); ell(AX, 1.5, b, 1.9, 3.9, 2.7); ell(11.9, 1.3, b, 1, 2.4, 1.3); ell(6.4, 5, b, 2.6, 2.6, 2.4); } // each bay: the nave's, its dome, the side arches, the aisles' bays, their recesses, the hollows over the side arches
-for (const [b, c] of [[-2.4, -3.5], [20, 20.2]]) { ell(0, 1, b, 6.9, 6.2, 2.2); ell(0, 4.2, b, 3, 3, 1.7); ell(CX, 2, c, 2.4, 4, 1.9); ell(AX, 1.5, c, 1.9, 3.9, 1.9); ell(6.7, 4.8, c, 1.8, 2, 1.6); } // the end bays, the same smaller
-const K = .6, NZ = 22, ND = 1.2, NY = 1.4, NR = 5, NDd = 3.4; // blend; the niche: where it starts to close, its depth, a vesica's middle, radius, offset
+const E = []; // ellipsoids [x, y, z, rx, ry, rz, h, rim]: h stretches one along z (a run); rim: a dome, cut flat below that height (its cove's ledge); mirrored across the axis
+const ell = (x, y, zc, a, b, c, h = 0, rim) => { E.push([x, y, zc, a, b, c, h, rim]); if (x) E.push([-x, y, zc, a, b, c, h, rim]); };
+const RZ = (WZ + 22.1) / 2, RH = (22.1 - WZ) / 2, YC = 1.7, RIM = 7.43; // every arch's hollow is widest at YC: the columns' waist, a third of their height; the domes' rims
+ell(0, YC, RZ, 6.85, 3.9, 1.2, RH - 1.2); ell(AX, YC, RZ, 1.85, 3.6, 1.2, RH - 1.2); // the nave's run, low (5.6 m): it shapes the columns' nave faces; above it the bays meet; each aisle's run (5.3 m)
+for (const b of BAYS) { ell(0, YC, b, 6.85, 7, 4.5); ell(0, RIM, b, 4.3, 2.7, 2.95, 0, RIM); ell(CX, .8, b, 2.3, 5.6, 2.7); ell(AX, .6, b, 1.9, 5, 2.8); ell(11.9, 0, b, 1, 3.2, 1.3); ell(5.8, 6.7, b, 2.1, 2.1, 2.4); } // each bay: the nave's vault (8.7 m; neighbours meet over the pairs in the transverse arches' arris, 6.8 m), its dome over a rim (10.1 m), the side arches (tall half-ovals from the floor, 6.4 m), the aisles' bays (5.6 m), their recesses, the hollows over the side arches (8.6 m)
+for (const [b, c] of [[-2.4, -3.5], [20, 20.2]]) { ell(0, YC, b, 6.85, 6.4, 3.3); ell(CX, .8, c, 2.3, 5.6, 1.9); ell(AX, .6, c, 1.9, 5, 1.9); ell(6.3, 6, c, 2, 2.1, 1.7); } // the end bays, the same smaller
+const NZ = 22, ND = 1.2, NY = 1.4, NR = 5, NDd = 3.4; // the niche: where it starts to close, its depth, a vesica's middle, radius, offset
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
+const blend = y => .55 - .41 * Math.min(Math.max((y - 2.4) / 2.6, 0), 1) ** 2 * (3 - 2 * Math.min(Math.max((y - 2.4) / 2.6, 0), 1)); // the union soft at the columns' feet and waists (.55), crisp in the vault (.14, about a cell: a narrow round ridge the mesh can hold): the arrises
 const niche = (x, y, zc) => { const px = Math.abs(x), py = y - NY, lens = -smin(NR - Math.hypot(px + NDd, py), NR - Math.hypot(px - NDd, py), .3); // the pointed outline, its crease softened
   const dx = x / 1.8, dy = (y - NY - .2) / 4.1, dz = (zc - NZ + .6) / (ND + .6), k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 1.8, dy / 4.1, dz / (ND + .6)); // an ovoid back
   return Math.max(-smin(-lens, -back, .25), NZ - 2 - zc); }; // the two intersected smoothly
 let list = E;
 const air = (x, y, zc) => {
-  y = Math.max(y, 0); let d = 1e9; // under the deck the walls run straight down
+  y = Math.max(y, 0); let d = 1e9; const K = blend(y); // under the deck the walls run straight down
   for (let i = 0; i < list.length; i++) { const e = list[i], dx = (x - e[0]) / e[3], dy = (y - e[1]) / e[4], dz = Math.max(Math.abs(zc - e[2]) - e[6], 0) / e[5];
     const k0 = Math.sqrt(dx * dx + dy * dy + dz * dz), k1 = Math.sqrt((dx / e[3]) ** 2 + (dy / e[4]) ** 2 + (dz / e[5]) ** 2);
-    d = smin(d, k1 > 1e-9 ? k0 * (k0 - 1) / k1 : -1, K); }
+    let f = k1 > 1e-9 ? k0 * (k0 - 1) / k1 : -1; if (e[7] !== undefined) f = -smin(-f, y - e[7], .1); // a dome stands on its ledge
+    d = smin(d, f, K); }
+  d += .13 * Math.max(1 - y / .8, 0) ** 2; // a soft broad foot to every wall and column
   d = -smin(-d, zc - WZ, .5); // cut flat by the wall the lift's doorway stands in
   d = smin(d, Math.max(Math.abs(x) - .55, y - 2.25, VZ - .2 - zc, zc - WZ - .3), .12); // and the doorway through it
   return zc > NZ - 2.5 ? smin(d, niche(x, y, zc), .14) : d; };
 const near = zc => E.filter(e => Math.abs(zc - e[2]) < e[5] + e[6] + 1.3); // what can touch a slice (a farther ellipsoid is more than the blend away)
 
-// ---------- the skin: surface nets ----------
-const t0 = performance.now(), S = .17, nx = 157, ny = 52, nz = 166, ox = -S * (nx - 1) / 2, oy = -.3, oz = VZ - .5, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
+// ---------- the skin: dual contouring ----------
+// Each cell that the surface crosses gets one vertex where the tangent planes at its edges' crossings meet (least squares, pulled a little
+// to their middle): on a smooth stretch that is on the surface, at an arris it is on the ridge itself, so a crease is a clean line, not the
+// saw-tooth a surface-net's averaged vertex gives. The field is symmetric across the axis: half the cells are worked out, then mirrored.
+const t0 = performance.now(), S = .14, nx = 193, ny = 78, nz = 202, ox = -S * (nx - 1) / 2, oy = -.3, oz = VZ - .5, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
 for (let k = 0; k < nz; k++) { list = near(oz + k * S); for (let j = 0; j < ny; j++) for (let i = 0; i <= (nx - 1) / 2; i++) F[I(i, j, k)] = F[I(nx - 1 - i, j, k)] = air(ox + i * S, oy + j * S, oz + k * S); }
 const vid = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1), pos = [], nor = [], C = (i, j, k) => i + (nx - 1) * (j + (ny - 1) * k);
-const grad = (x, y, zc) => { const e = .01; return [air(x + e, y, zc) - air(x - e, y, zc), air(x, y + e, zc) - air(x, y - e, zc), air(x, y, zc + e) - air(x, y, zc - e)].map(v => v / (2 * e)); };
+const grad = (x, y, zc) => { const e = .005; return [air(x + e, y, zc) - air(x - e, y, zc), air(x, y + e, zc) - air(x, y - e, zc), air(x, y, zc + e) - air(x, y, zc - e)]; };
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-for (let k = 0; k < nz - 1; k++) { list = near(oz + (k + .5) * S); for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+for (let k = 0; k < nz - 1; k++) { list = near(oz + (k + .5) * S); for (let j = 0; j < ny - 1; j++) for (let i = 0; i < (nx - 1) / 2; i++) {
   const v = []; let m = 0; for (let c = 0; c < 8; c++) { const f = F[I(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))]; v.push(f); if (f > 0) m |= 1 << c; }
   if (m === 0 || m === 255) continue;
-  let px = 0, py = 0, pz = 0, n = 0;
-  for (const [a, b] of EDGES) if ((m >> a & 1) !== (m >> b & 1)) { const t = v[a] / (v[a] - v[b]); px += (a & 1) + ((b & 1) - (a & 1)) * t; py += (a >> 1 & 1) + ((b >> 1 & 1) - (a >> 1 & 1)) * t; pz += (a >> 2) + ((b >> 2) - (a >> 2)) * t; n++; }
-  let p = [ox + (i + px / n) * S, oy + (j + py / n) * S, oz + (k + pz / n) * S];
-  for (let it = 0; it < 2; it++) { const f = air(...p), g = grad(...p), gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; if (gg < 1e-8) break; // onto the surface, within the cell's reach
-    p = p.map((c, a) => c - f * g[a] / gg); }
-  p[0] = Math.min(Math.max(p[0], ox + (i - .5) * S), ox + (i + 1.5) * S); p[1] = Math.min(Math.max(p[1], oy + (j - .5) * S), oy + (j + 1.5) * S); p[2] = Math.min(Math.max(p[2], oz + (k - .5) * S), oz + (k + 1.5) * S);
-  const g = grad(...p), l = Math.hypot(...g) || 1; vid[C(i, j, k)] = pos.length / 3; pos.push(...p); nor.push(-g[0] / l, -g[1] / l, -g[2] / l); } }
-const idx = [], quad = (a, b, c, d) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; // a quad of four cells' vertices, turned to face the air, split on its shorter diagonal
-  const P = q => [pos[3 * q], pos[3 * q + 1], pos[3 * q + 2]], A = P(a), B = P(b), Cc = P(c), D = P(d), u = B.map((x, t) => x - A[t]), w = D.map((x, t) => x - A[t]);
-  const cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], nn = [0, 1, 2].map(t => nor[3 * a + t] + nor[3 * b + t] + nor[3 * c + t] + nor[3 * d + t]);
-  if (cr[0] * nn[0] + cr[1] * nn[1] + cr[2] * nn[2] < 0) [b, d] = [d, b];
-  const d1 = Math.hypot(...A.map((x, t) => x - Cc[t])), d2 = Math.hypot(...B.map((x, t) => x - D[t]));
-  if (d1 <= d2) idx.push(a, b, c, a, c, d); else idx.push(a, b, d, b, c, d); };
+  const x0 = ox + i * S, y0 = oy + j * S, z0 = oz + k * S, A = [0, 0, 0, 0, 0, 0], B = [0, 0, 0], c = [0, 0, 0], N = [0, 0, 0]; let n = 0;
+  for (const [a, b] of EDGES) if ((m >> a & 1) !== (m >> b & 1)) { const t = v[a] / (v[a] - v[b]);
+    const p = [x0 + ((a & 1) + ((b & 1) - (a & 1)) * t) * S, y0 + ((a >> 1 & 1) + ((b >> 1 & 1) - (a >> 1 & 1)) * t) * S, z0 + ((a >> 2) + ((b >> 2) - (a >> 2)) * t) * S];
+    const g = grad(...p), l = Math.hypot(...g) || 1, q = [g[0] / l, g[1] / l, g[2] / l], d = q[0] * p[0] + q[1] * p[1] + q[2] * p[2];
+    A[0] += q[0] * q[0]; A[1] += q[0] * q[1]; A[2] += q[0] * q[2]; A[3] += q[1] * q[1]; A[4] += q[1] * q[2]; A[5] += q[2] * q[2];
+    for (let t2 = 0; t2 < 3; t2++) { B[t2] += q[t2] * d; c[t2] += p[t2]; N[t2] += q[t2]; } n++; }
+  for (let t2 = 0; t2 < 3; t2++) c[t2] /= n;
+  const L = .04 * n; A[0] += L; A[3] += L; A[5] += L; for (let t2 = 0; t2 < 3; t2++) B[t2] += L * c[t2]; // pulled toward the crossings' middle where the planes are near parallel
+  const det = A[0] * (A[3] * A[5] - A[4] * A[4]) - A[1] * (A[1] * A[5] - A[4] * A[2]) + A[2] * (A[1] * A[4] - A[3] * A[2]);
+  let p = [(B[0] * (A[3] * A[5] - A[4] * A[4]) - A[1] * (B[1] * A[5] - A[4] * B[2]) + A[2] * (B[1] * A[4] - A[3] * B[2])) / det,
+    (A[0] * (B[1] * A[5] - B[2] * A[4]) - B[0] * (A[1] * A[5] - A[4] * A[2]) + A[2] * (A[1] * B[2] - B[1] * A[2])) / det,
+    (A[0] * (A[3] * B[2] - A[4] * B[1]) - A[1] * (A[1] * B[2] - B[1] * A[2]) + B[0] * (A[1] * A[4] - A[3] * A[2])) / det];
+  p = [Math.min(Math.max(p[0], x0), x0 + S), Math.min(Math.max(p[1], y0), y0 + S), Math.min(Math.max(p[2], z0), z0 + S)];
+  for (let it = 0; it < 2; it++) { const f = air(...p), g = grad(...p), gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; if (gg < 1e-10 || Math.abs(f) < 1e-4) break; p = p.map((q, t) => q - .01 * f * g[t] / gg); } // onto the surface (grad is the bare difference over 1 cm): an arris's narrow fillet, not the planes' meeting point beyond it (a spike)
+  p = [Math.min(Math.max(p[0], x0), x0 + S), Math.min(Math.max(p[1], y0), y0 + S), Math.min(Math.max(p[2], z0), z0 + S)];
+  const l = Math.hypot(...N) || 1, w = C(i, j, k), w2 = C(nx - 2 - i, j, k);
+  vid[w] = pos.length / 3; pos.push(...p); nor.push(-N[0] / l, -N[1] / l, -N[2] / l);
+  vid[w2] = pos.length / 3; pos.push(-p[0], p[1], p[2]); nor.push(N[0] / l, -N[1] / l, -N[2] / l); } }
+const idx = [], quad = (a, b, c, d, ax, sg) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; // a quad of four cells' vertices round a grid edge on axis ax, turned to face the air (sg along it)
+  const P = q => [pos[3 * q], pos[3 * q + 1], pos[3 * q + 2]], f = (p, q, r) => { const A = P(p), u = P(q).map((x, t) => x - A[t]), w = P(r).map((x, t) => x - A[t]); // how squarely a triangle faces the air: -1 .. 1
+    const cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; return sg * cr[ax] / (Math.hypot(...cr) || 1); };
+  if (f(a, b, d) + f(b, c, d) + f(a, b, c) + f(a, c, d) < 0) [b, d] = [d, b];
+  const s1 = Math.min(f(a, b, c), f(a, c, d)), s2 = Math.min(f(a, b, d), f(b, c, d)); // split on the diagonal that keeps both halves facing out (at an arris the other folds one under)
+  if (s1 >= s2) idx.push(a, b, c, a, c, d); else idx.push(a, b, d, b, c, d); };
 for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
   const s0 = F[I(i, j, k)] > 0;
-  if (i < nx - 1 && s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
-  if (j < ny - 1 && s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
-  if (k < nz - 1 && s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); }
+  if (i < nx - 1 && s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)], 0, s0 ? 1 : -1);
+  if (j < ny - 1 && s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)], 1, s0 ? 1 : -1);
+  if (k < nz - 1 && s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)], 2, s0 ? 1 : -1); }
 const Pl = M(z, 'stucco', { color: 0xe4caa4, tri: 1, macro: .3, grime: .1, dirt: .3, roughness: .82 }); // hand-trowelled sand plaster
 { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.length / 3 * 2, 2)); g.setIndex(idx);
   add(Pl, g.translate(X0, 0, Z0)); z.skin = { tris: idx.length / 3, ms: Math.round(performance.now() - t0) }; }
@@ -89,7 +106,7 @@ const Pl = M(z, 'stucco', { color: 0xe4caa4, tri: 1, macro: .3, grime: .1, dirt:
       if (key !== JSON.stringify(prev)) { flush(zc); prev = r; from = zc; } }
     flush(z2); };
   layer(VZ, ZE, .2, .1, [.4, .9, 1.4, 1.9], 0, 2.3); // body height
-  for (let y = 2.3; y < 8.2; y += .7) layer(VZ, ZE, .5, .25, [y + .05, y + .35, y + .65], y, y + .7); } // above: for the bounce light and a jump's head
+  for (let y = 2.3; y < 10.1; y += .7) layer(VZ, ZE, .5, .25, [y + .05, y + .35, y + .65], y, y + .7); } // above: for the bounce light and a jump's head
 
 // ---------- the floor, the pool ----------
 const outline = (p, d) => { // the pool's edge grown by d: its near end's corners rounded RN, the far end's RF
