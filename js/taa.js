@@ -64,7 +64,7 @@ const resolve = new THREE.ShaderMaterial({ name: 'taa.resolve', depthTest: false
         float same = 1. - smoothstep(.01, .03, abs(zh - zp) / zp); // the history shows the surface that is here: wider box (thin lines kept)
         vec3 e = sd * mix(1.25, 2.5, same) + same * .25 * m1.x + 1e-4, d = h - m1, u = abs(d) / e; // .25 of the local brightness: what a sliver missed this frame may add
         float k = max(u.x, max(u.y, u.z)); if (k > 1.) h = m1 + d / k;
-        vec2 fr = fract(hp * sz - .5); fr = min(fr, 1. - fr); float off = length(fr) * clamp(speed * 8., 0., 1.);
+        vec2 fr = fract(hp * sz - .5); fr = min(fr, 1. - fr); float off = .7 * length(fr) * clamp(speed * 8., 0., 1.);
         o = mix(h, c0, min(.5, mix(.1, .05, same) + .06 * speed + off)); // + off: a resample between texels softens the history, one on a texel centre does not (walking, sharp fell to 55-75 % without it) // the same surface still: 20 frames (at 10 an edge's jitter still showed: 420 px of frame-3m changing over 12 levels, against 32); moving: each resample softens the history, so it counts for less (near grass walked past smeared)
       }
       gl_FragColor = vec4(itm(rgbOf(o)), z);
