@@ -1,6 +1,6 @@
 # The cathedral pool (lift floor B)
 
-Reference: [../references/cathedral-pool.jpg](../references/cathedral-pool.jpg). Zone `cP`, `js/zones/cathedral.js`, at x -2000, z 2000. State: **second build (wide plan), not yet at standard.**
+Reference: [../references/cathedral-pool.jpg](../references/cathedral-pool.jpg). Zone `cP`, `js/zones/cathedral.js`, at x -2000, z 2000. State: **fourth build, second lighting pass (keeled ribs, light along them), not yet at standard.**
 
 ## The idea
 
@@ -36,16 +36,28 @@ The same organic skin, sconces, niche and materials, on a broader plan:
 
 With bays this wide the vault can carry what the reference has and the first build lacked: deep ovoid domes between four flares, scooped hollows over the side arches, the ceiling's sculpture readable from the door. Fewer, larger columns: each a real trunk.
 
-## As built (2026-12-07, form and materials rebuilt; lighting systems not yet switched on)
+## As built (2026-12-07, light and structure refined, branch `feat/cathedral-light4`)
 
-- Plan unchanged: a hall about 26 m wide (recess to recess) and 27 m long; four column pairs 6.2 m apart, rows 14.5 m apart; pool 8.8 by 16.8 m, near end rounded 2.2 m; aisles 3.3 m with three recesses a side; the niche 3.2 m wide, 5 m tall at z 22. Clear deck at a column's foot about 1.4 m (the broad foot took 0.3 m), 2.2 m at its waist.
-- Form: every hollow is widest at 1.7 m, so each column is slender at its waist (about 0.8 m), on a soft broad foot, and flares in a long concave sweep. The nave's run is low (5.6 m); the bays (crown 8.7 m) meet over each pair in the transverse arris, crown 6.8 m, so the vault shows from the lift's door. Each bay's dome (10.1 m) stands on a 30 cm ledge at 7.43 m behind a clear rim (the cove); hollows over the side arches 8.6 m; side arches tall half-ovals from the floor, 6.4 m. The union is soft (.55) below 2.4 m, crisp (.14) above 5 m: arrises where hollows meet.
-- The skin: dual contouring on a 16 cm grid (a cell's vertex where the tangent planes at its crossings meet, projected onto the surface; quads split on the diagonal that keeps both halves facing out), half the cells mirrored: 191k triangles, 0.7-0.86 s (was 149k, 0.5-0.63 s, surface nets on 17 cm).
-- Materials: plaster 0xdccfba with a faint sheen; deck, kerb, benches (thick blocks, 4 cm eased edges) and basin (a little greyer) in `honed`, a new library set of pale cream limestone in 1.2 m square slabs with no bedding bands.
-- 38 fixtures: amber (about 2500 K, set at the fitting) half-bowl sconces on every column's nave face (8) and the aisles' outer walls (6); ten underwater lenses evenly down the long walls, each with its turquoise-white lamp (10); four strips on each dome's ledge (12); the niche's cove behind its bench (2). Strengths are placeholders for the lighting pass; the zone's tint, sat and exposure untouched.
-- Benches in the six recesses and the niche, towels on three; two steel ladders.
-- Key view (1920x1080): 127 draw calls, 1.97 M triangles (was 1.60 M).
-- Photos: `screenshots/elevator/cathedral-form/` (views.json, shots, clay set, sheets).
+The ribs-and-cells build below, changed:
+
+- Form: ribs thinner (radii .42 / .36 / .42 / .3 m where they branch) with a blunt keel under the round, so each soffit is a line that catches the light; blended into the shell at .5 (was 1.1), cells deeper (1.8 m over their ribs). The transverse arches rise to meet over the axis at 7.2 m in a shallow point (no hanging double bulge). Columns straight and slender (.56 m) on a small soft foot. The niche's outline a crisp point with a clean arris. Folded-under slivers of the skin (the small light-blue triangles) turned to face the air. The skin builds in about 0.87 s (was 1.7-2.1): a plain square root for Math.hypot, forward-difference gradients, the field sampled on every other node first.
+- Light (exposure .21, all amber (1, .55, .22) unless said): column sconces at 2.5 m on each column's nave face (8, power 380, the fan leaning out over the nave: `dir` (-.9 across, 1 up), `cone` 1.35, `p` .7, `back` .06, lamp 12 cm off the wall), aisle wall sconces (6, 70, `cone` 1.6, `p` 1, `back` .12), recess sconces (6, 40, `back` .3, lighting the bench below), every bowl's own glow x2.5 (`bowlSconce` `glow`); a concealed strip over each of three junctions (30, (1, .58, .25)); the niche's strip low behind its bench (200, a broad upward fan); ten pool lenses, five a side, 22 cm, glow 28, lamps 26 turquoise (.06, 1, .72), `back` .7, 14 cm off the basin wall. 34 fixtures.
+- Materials: plaster 0x9c9082 (albedo about .3: the bounce no longer flattens the vault), clean (macro .05, no dirt or grime); deck version A's polished honed stone 0x8c7c6a (roughness .12); basin a mid-toned grey-green render 0x6f807a; benches a plain rendered stone (no slab joints). The pool's scatter is the dark rooms' [.003, .01, .009].
+- Ladders on the long sides just past the near curves (as version A), in the first sight's foreground.
+- Key view (1920x1080) against the reference: mean 67 (64), p5/p95 18/134 (34/118), near black 3.0% (.1), S .58 (.60), hue 35 (36), lit plaster 86 (79), shade 52 (45), vault 75 (81), niche 83 (91), deck 37 (98), water 34 (44) at S .38 (.47).
+- Cost, key view 1920x1080: GPU 8.6-9.0 ms (shared GPU). Build of the skin 0.87 s.
+- Photos: `screenshots/elevator/cathedral-light4/`.
+
+## As built (2026-12-07, ribs and cells, branch `feat/cathedral-light3`)
+
+- Plan unchanged (hall about 26 x 27 m, four column pairs 6.2 m apart, rows 14.5 m apart, pool 8.8 x 16.8 m with its rounded near end, aisles with three recesses a side, the niche on the axis, the lift's vestibule).
+- Form: a structure of ribs, not holes in mass. The field is a smooth union of solids: each column a slender core (.6 m at the waist) on a soft foot; ribs, round tubes swept along elliptic arches that spring inside each column at 1.6 m and divide upward: from each column a transverse arch crowning at 7.4 m over x 2.4 and coming down to meet its twin over the axis in a rounded hanging junction at 6.6 m; round arches along each row (5.8 m), out to the aisle wall (5.2 m), wall ribs along the aisle walls; half columns in the end walls where the end ribs land. Radii .62 / .58 / .5 / .42 m where they branch, half that where they gather into the column, kept apart low down (blend .15, a slender waist) and webbed where they branch (to .85 from 3 to 5 m). Over the ribs a shell: per cell the higher of its two pairs of edge arches, softly, plus a dome (nave cells 1.2 m, aisle cells 1.5 m), edges running along the ribs' tops; a deep dome (crown 9.9 m) over each inner nave bay, its rim crisp (.22). Ribs blend into the shell at 1.1.
+- Skin: dual contouring on 16 cm, 178 k triangles, built in about 1.9 s at load; collision rasterised from the same field (walked: both decks, both aisles, between every column pair, the recesses, the water and both ladders, the niche, the doorway).
+- Light, all linear under the zone's neutral base: column sconces (8, power 60), aisle wall sconces (6, 32), recess sconces (6, 14), all amber (1, .55, .22), each lamp 4.5 cm off the wall with a tight fan (`bowlSconce` o.off .3, cone 1.2, p 1.3, back .14); a strip on top of each of three transverse junctions (9, (1, .58, .25), washing the dome behind it); the niche's strip low behind its bench (46, same colour, up the back, nothing all round); eight 16 cm pool lenses, lamps 9, turquoise (.06, 1, .72), back .5. 32 fixtures. Exposure .68, fog density halved (.001).
+- Materials: plaster 0xbcb0a0 unchanged; deck pale honed limestone slabs (roughness .16); basin a dark grey-green render 0x2c4642; benches single limestone blocks with 7 cm rounded edges; grab rails on the near end's curves.
+- Key view (1920x1080) against the reference: mean 62 (64), p5/p95 32/117 (34/118), near black .5% (.1), S .51 (.60), hue 36 (36), lit plaster 87 (79), shade 48 (45), deck 86 (98), water 44 (44) at S .27 (.46).
+- Cost, key view at 1920x1080 (GPU shared with other jobs, runs spread 8.8 to 12.3 ms): about 9; fixtures off 5.6, the 14 big sconces about 3 of it.
+- Photos: `screenshots/elevator/cathedral-light3/`.
 
 ## Why it looks off (investigation, 2026-12-07)
 
@@ -99,17 +111,28 @@ In order; each measured on the key view and three more (far-back, across, vault)
 - **Materials.** Plaster pale warm grey-beige (about 0xdccfba), hand-trowelled; deck large pale polished stone slabs that carry the lamps; benches of the same stone, towels lit by the aisle sconces.
 - **No uniform fill.** Proven twice to make grey haze. Shade is filled only by light that left a lit surface.
 
-## Open defects (2026-12-07, after the form rebuild)
+## Open defects (2026-12-07, after `feat/cathedral-light4`)
 
-1. Lighting is still main's chain, base colour and probe fill: the room is one amber-olive wash, shade too dark (items 1-3 of the plan; the lighting pass).
-2. The form against the reference in grey: the vault reads as separate ovals on a plain web, where the reference's domes and hollows crowd and intersect everywhere; the flares are narrower than the reference's; the hollows over the side arches read as round bulbs from across the pool.
-3. The niche's pointed outline barely reads from the door: the far end bay is a large plain hollow around it.
-4. Rims carry a faint beaded line close up in raking light; arrises are clean from the deck.
-5. The deck at a column's foot is 1.4 m clear (was 1.7).
-6. Benches and towels sit dim in their recesses (the lighting pass).
+1. The form is now a ribbed hall (crisp ribs, slender columns); the reference's columns are thick trunks that branch like trees into broad flaring ribs with deep scooped cells between. Ours read more Gothic than organic: the flare where the ribs leave a column is modest and the cells shallow.
+2. Global contrast overshoots at the ends (p5/p95 18/134 against 34/118; near black 3%): the deck (37 against 98) is dark polished stone mirroring a dark room; the reference's deck is brighter.
+3. A faint ripple along the concave crease where a rib meets its cell (16 cm skin; visible up close in `sconce`).
+4. Cost: about 8.6-9 GPU ms at 1920x1080. Measured: the fixtures' range threshold is the cost (raising the zone's `uFixMin` x4 gives 5.8 ms); the shader already reckons a fixture's reach through its lobe (`mat.js` fixMain: `ke = (la + bk) * k`), so the "reckoned all round" fix the brief proposed does not exist to make; the bright sconces at a low exposure reach far by design. Not changed.
+5. Water still darker than the reference's luminous jade (34 against 44); the halos round the lenses are soft smears more than round glows.
+
+## Open defects (2026-12-07, after the ribs-and-cells rebuild)
+
+1. The vault's modelling: rib undersides and cells are lit almost only by bounce, so the upper half is an even mid beige where the reference has bright creamy rib edges over darker cells. The tight sconce fans the reference shows end low; its ribs are lit by more than that (probably wider soft up-light). Next: a second, broad and weak upward lobe per sconce, or concealed up-lights at the column heads.
+2. Saturation .51 against .60 and the water's .27 against .46: the water body stays dark grey-teal, turquoise only near the lenses. The pool's registered "scattered light" ([.06, .17, .17], `pools.push`, the lido's daylight value; the dark rooms use about [.003, .01, .009]) was not touched: whether it counts as a scene condition or a water parameter is the art director's call.
+3. The first sight: from the doorway (z -3.6) the near column pair stands 2.8 m ahead at 60 degrees off axis, so the near columns and the ladders sit at the frame's edges where the reference has them at a quarter of the width; the plan (kept) puts the eye too close to the first pair.
+4. Stepped dark shadow edges where fixtures graze curved plaster: the recess openings (`bench-towels`), the column tops beside the sconces (`sconce`), dashes on the deck by a column's foot (`aisle`). The shared fixture shadow lookup's leak (another job).
+5. Cost about 9 GPU ms against a target of 8: fixture-bound; a tight fan's range is reckoned as if it shone all round.
+6. The hanging junctions read as two drips from the side (`across`).
 
 ## Log
 
 - 2026-12-06: first build merged to `main` with the sunset arcade. Rated by the art director from the key picture: atmospheric, about halfway to the reference.
 - 2026-12-07: rebuilt on the wide plan (four pairs, 8.8 x 16.8 m pool, domes and hollows per bay); the tunnel is gone; vault light and shadow edges remain.
 - 2026-12-07: form rebuilt (waisted columns, arrises, transverse arris at 6.8 m, rimmed domes with coves, dual-contoured skin); pale plaster, honed slab deck and basin; 38 fixtures laid out. Lighting systems still to switch on.
+- 2026-12-07: the vault rebuilt as packed cells (deep nave cells, large hollows over the side arches, one great dome on a rim); plaster to albedo .45, a dark polished deck, deeper amber and stronger sconces, exposure .44; the niche a real 1.4 m recess lit from a strip behind its bench; recess benches against their backs with towels and a sconce each; a pool lamp's range above the water counts what passes the surface (shared, bounce zones only).
+
+- 2026-12-07: rebuilt as a structure of ribs and cells (columns, ribs swept along arches, a shell of domes over them, a deep dome per inner bay); tight sconce fans, paler amber, a glow over each junction, fog halved; a dark basin with small pool lamps; pale limestone deck; ladders on the near curves; the niche lit evenly from behind its bench; block benches.- 2026-12-07: light concentrated (column sconces higher, fans leaning out over the nave along the ribs, exposure .21, darker clean plaster), the dark rooms' water scatter, ten bigger pool lenses, version A's deck; ribs keeled and thinner, a tight crossing, straight slender columns, a crisp niche, ladders in the foreground; folded skin slivers fixed; skin built in 0.87 s.

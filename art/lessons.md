@@ -45,6 +45,7 @@ Only what would change how the next scene is directed or built. Newest at the bo
 
 ## Building
 
+- An organic vault is ribs and cells: solids (columns, tubes swept along arches, a shell of domes over them) blended together, not holes punched in a mass. Built as a union of air ellipsoids the cathedral pool got fat trumpet columns and paper-thin opening edges twice.
 - Portal rooms closer than about 30 m to each other darken each other: lamps are carried through any live portal end within that range.
 - The lift's stops read in the order the zones register them; a new floor is one `stop(...)` call and a name.
 - Parallel builders on separate branches merge cleanly if each keeps its edits to shared lists small; a shared system changed by one (the fixtures' colour) must be reconciled by hand in the other.

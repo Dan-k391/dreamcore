@@ -13,9 +13,17 @@
 - `main` has still water: a mirror unless something disturbs it.
 - The branch `feat/photoreal-water` holds a general upgrade that is not on `main`: permanent multiscale ripples, a traced caustic net at rest, depth-dependent absorption. It predates the lift, the two lift floors and the temporal anti-aliasing, and must be brought up to `main` before it can land.
 
+## How the shared water reflects
+
+- Still water is a mirror weighted by the exact Fresnel of water (n 1.333): 2% looking straight down, 9% at 65 degrees from vertical, 35% at 80, 61% at 85. The rest is what comes up through the water: the basin as lit, dimmed by absorption (red first), plus a little light scattered back by the water itself.
+- The mirror is the room drawn from the mirrored eye, in linear HDR before exposure and the display curve (which then apply to the water as to everything else): the sky with its sun, glow and clouds, emissive surfaces, everything at any distance. Left out: other pools, and fixtures' faint far light (`uFixK` 4). It is as sharp as the screen (a texel a screen pixel). `dev.mirrorCheck(x, z, yaw, pitch, lift)` measures it by angle against the truly mirrored render.
+- The scattered light is lit: the water scatters back a share of the light the basin receives (backscatter .003-.005 per metre, red to blue), so a dark basin under a dim sky stays a dark mirror, and a sunlit or lamplit one gets a pale body. The water has no glow or colour of its own to set; a pool's eighth entry (its old scatter colour) is no longer read.
+- What dulls a reflection is the scene, not the water: a dim thing mirrored, a steep view (near the feet), ripples, or a bright basin showing through.
+- Fixed in December 2026: the mirror was a 1280 square (half the screen's sharpness at 1080p: arches soft), and every pool added a fixed, unlit scatter colour (up to .17) whatever its light, a grey-teal veil several times brighter than the reflection in the sunset arcade (at 60 degrees: .065 of a .075 water, reflection .01).
+
 ## Known scene-specific water settings to remove
 
 These were added before this rule and are to be taken out when each scene is next revised:
 
-- The sunset arcade: its pool's scatter was made bluer and its shimmer calmer to match the reference.
+- The sunset arcade: its pool's shimmer was made calmer to match the reference (its bluer scatter colour is no longer read).
 - The cathedral pool: check for any per-pool water setting beyond the basin's finish and the underwater lamps.
