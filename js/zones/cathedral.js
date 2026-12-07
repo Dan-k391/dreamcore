@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import { dark, zones, defZone } from '../core.js';
 import { M, poolMats } from '../mat.js';
-import { flats, pools, add, box, solid, stop, fixture, put, solidAt, RoundedBoxGeometry } from '../build.js';
+import { flats, pools, add, box, solid, stop, fixture, put, solidAt, RoundedBoxGeometry, LAMP } from '../build.js';
 import { liftDoor, poolLadder } from '../props/metalwork.js';
 import { poolLight, bowlSconce } from '../props/lights.js';
 import { towelRoll } from '../props/structure.js';
@@ -23,8 +23,8 @@ import { towelRoll } from '../props/structure.js';
 const PI = Math.PI, X0 = -2000, Z0 = 2000;
 const PW = 4.4, PZ1 = 0, PZ2 = 16.8, PF = -1.42, RN = 2.2, RF = .12; // the pool: half width, near and far ends, floor (1.3 m of water), corner radii near and far
 const CX = 7.25, AX = 9.5, COLS = [-.8, 5.4, 11.6, 17.8], BAYS = [2.3, 8.5, 14.7], VZ = -3.9, WZ = VZ + .3, XE = 13.3, ZE = 23.7; // the column rows (x), the aisles' middles, the column pairs (z), the bays between them, the lift doorway's plane, the wall it stands in, the field's reach
-defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, exp: .7, tint: [1.03, 1, .93], bloom: .12, sat: .92, wet: .7, water: .3, band: -9, shimmer: .25,
-  fog: [.03, .021, .013, .005], box: [X0 - XE, Z0 + VZ, X0 + XE, Z0 + ZE], probe: [X0, 2, Z0 + 9], env: [[X0 - XE, PF, Z0 + VZ], [X0 + XE, 10.4, Z0 + ZE]] });
+defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, curve: 'neutral', lampBase: 'neutral', bounce: true, exp: .5, bloom: .12, wet: .7, water: .3, band: -9, shimmer: .25,
+  fog: [.03, .021, .013, .002], box: [X0 - XE, Z0 + VZ, X0 + XE, Z0 + ZE], probe: [X0, 2, Z0 + 9], env: [[X0 - XE, PF, Z0 + VZ], [X0 + XE, 10.4, Z0 + ZE]] });
 const z = zones.cP;
 poolMats(z);
 
@@ -95,7 +95,7 @@ for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1
   if (i < nx - 1 && s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)], 0, s0 ? 1 : -1);
   if (j < ny - 1 && s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)], 1, s0 ? 1 : -1);
   if (k < nz - 1 && s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)], 2, s0 ? 1 : -1); }
-const Pl = M(z, 'stucco', { color: 0xdccfba, tri: 1, macro: .35, grime: .1, dirt: .3, roughness: .66 }); // pale warm grey-beige lime plaster, hand-trowelled: soft tonal clouds, a faint sheen where light grazes
+const Pl = M(z, 'stucco', { color: 0xdccfba, tri: 1, macro: .12, grime: .05, dirt: .1, roughness: .66 }); // pale warm grey-beige lime plaster, hand-trowelled: soft tonal clouds, a faint sheen where light grazes
 { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.length / 3 * 2, 2)); g.setIndex(idx);
   add(Pl, g.translate(X0, 0, Z0)); z.skin = { tris: idx.length / 3, ms: Math.round(performance.now() - t0) }; }
 
@@ -121,7 +121,7 @@ const Dk = M(z, 'honed', { color: 0xf0e6d4, roughness: .2, macro: .12, wear: .2 
   const cop = outline(new THREE.Shape(), .35); cop.holes.push(outline(new THREE.Path(), 0));
   add(St, slab(cop, -.005, .1, { bevelEnabled: true, bevelThickness: .028, bevelSize: .028, bevelSegments: 4 })); // the coping: a rounded stone kerb 2.3 cm proud, its nose over the water
   const bas = new THREE.Shape().moveTo(-PW - .8, PZ1 - .8).lineTo(PW + .8, PZ1 - .8).lineTo(PW + .8, PZ2 + .8).lineTo(-PW - .8, PZ2 + .8).closePath(); bas.holes.push(outline(new THREE.Path(), 0));
-  const Bs = M(z, 'honed', { color: 0xd4d4cc, tri: 1, roughness: .3, macro: .1, grime: 0, dirt: 0 }); add(Bs, slab(bas, -.1, 1.4)); box(Bs, X0 - PW - .1, -1.6, Z0 + PZ1 - .1, X0 + PW + .1, PF, Z0 + PZ2 + .1); } // the basin lined in the same pale honed stone, a little greyer: the turquoise comes from clear water over a pale lit floor
+  const Bs = M(z, 'honed', { color: 0x7d8a86, tri: 1, roughness: .3, macro: .1, grime: 0, dirt: 0 }); add(Bs, slab(bas, -.1, 1.4)); box(Bs, X0 - PW - .1, -1.6, Z0 + PZ1 - .1, X0 + PW + .1, PF, Z0 + PZ2 + .1); } // the basin lined in the same pale honed stone, a little greyer: the turquoise comes from clear water over a pale lit floor
 const inPool = (x, zc) => { const dx = Math.abs(x) - (PW - RN), dz = PZ1 + RN - zc; return Math.abs(x) < PW && zc > PZ1 && zc < PZ2 && (dx <= 0 || dz <= 0 || Math.hypot(dx, dz) < RN); };
 flats.push([X0 - PW, Z0 + PZ1, X0 + PW, Z0 + PZ2, (x, zc) => inPool(x - X0, zc - Z0) ? PF : 0]);
 pools.push([X0 - PW, Z0 + PZ1, X0 + PW, Z0 + PZ2, PF, 'cP', ['cP'], [.06, .17, .17]]);
@@ -135,14 +135,14 @@ box(Pl, X0 - 2, 0, Z0 + VZ - 1.5, X0 + 2, 4, Z0 + VZ - .04);
 stop('B', 'cP', liftDoor(z, X0, 0, Z0 + VZ, 0));
 
 // ---------- light ----------
+const AMB = new THREE.Color(1, .54, .22), COVE = new THREE.Color(1, .6, .3); // the sconces' lamps amber, about 2300 K under the zone's neutral base; the coves' strips a little paler, about 2500 K
 const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, y, zc) < 0 && Math.abs(x) < XE) x += dir * .01; return x; }; // the skin's face, going out from x0
-const amber = new THREE.Color(1, .6, .3); // the sconces' lamps: amber incandescent, about 2500 K, set at the fitting
-for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 11, col: amber }); } // on every column's nave face
-for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 8, col: amber }); } // on the aisles' outer walls, between the recesses
-const aqua = new THREE.Color(.45, 1, 1.05); // turquoise-white
-for (let i = 0; i < 5; i++) { const c = 4.4 + i * 2.9; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x6ae8dc, 4] }); fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 5, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten lenses evenly down the long walls, each with its lamp: a forward beam, most of it the glow scattered round the lens
-fixture(z, X0, .5, Z0 + NZ + .1, 12, [.6, 0, 0], new THREE.Color(1, .74, .46)); fixture(z, X0, 2.4, Z0 + NZ - .2, 4, undefined, new THREE.Color(1, .74, .46)); // the niche's cove: a strip hidden behind its bench, and its glow up the niche
-const cove = new THREE.Color(1, .72, .44), RA = 4.12, RB = 2.77; // each dome's cove: four strips on the ledge behind its rim (the ledge's middle, a .3 m shelf the rim hides from below), on the diagonals, washing the dome
+for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 18, col: AMB }); } // on every column's nave face
+for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 12, col: AMB }); } // on the aisles' outer walls, between the recesses
+const aqua = new THREE.Color(.12, .95, .8); // turquoise LED lamps
+for (let i = 0; i < 5; i++) { const c = 4.4 + i * 2.9; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 6] }); fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 9, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten lenses evenly down the long walls, each with its lamp: a forward beam, most of it the glow scattered round the lens
+fixture(z, X0, .5, Z0 + NZ + .1, 9, [.6, 0, 0], COVE); fixture(z, X0, 2.4, Z0 + NZ - .2, 2, undefined, COVE); // the niche's cove: a strip hidden behind its bench, and its glow up the niche
+const cove = COVE, RA = 4.12, RB = 2.77; // each dome's cove: four strips on the ledge behind its rim (the ledge's middle, a .3 m shelf the rim hides from below), on the diagonals, washing the dome
 for (const b of BAYS) for (const q of [PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4]) { const tx = -RA * Math.sin(q), tz = RB * Math.cos(q), l = .7 / Math.hypot(tx, tz);
   fixture(z, X0 + RA * Math.cos(q), RIM + .06, Z0 + b + RB * Math.sin(q), 6, [tx * l, 0, tz * l], cove, { dir: [0, 1, 0], cone: 1.6, p: .8, back: .2 }); }
 

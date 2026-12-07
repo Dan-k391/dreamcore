@@ -648,6 +648,8 @@ function bnWork({ grids, AW, H, R, RB, WY }) {
       for (let r = 0; r < NB; r++) { let h = -1; for (let s = T.D0[r]; s < T.D0[r + 1]; s++) if (occ[s0 + T.DD[s]]) { h = meet(T, T.D0[r], s, i, j, l, hemi[k][r]); if (h < 0) h = edge(T, T.D0[r], s, i, j, l, hemi[k][r]); break; } link[p * NB + r] = h; } // -1: nothing within RB, -3: a solid with no patch
       wetP[p] = isWet(lo[0] + i * H, lo[1] + j * H, lo[2] + l * H) ? 1 : 0;
       ids[p] = mid[pc[p]] || mid[at(i, j, l) * 6 + k] || mid[c * 6] || mid[c * 6 + 1] || mid[c * 6 + 2] || mid[c * 6 + 3] || mid[c * 6 + 4] || mid[c * 6 + 5];
+      for (let q = 0; q < 162 && !ids[p]; q++) { const o = q / 6 | 0, I = c % nx + o % 3 - 1, L = (c / nx | 0) % nz + (o / 3 | 0) % 3 - 1, J = (c / (nx * nz) | 0) + (o / 9 | 0) - 1; // a curved skin of small triangles marks the cells beside: the nearest neighbour's material, not a guess
+        if (I >= 0 && J >= 0 && L >= 0 && I < nx && J < ny && L < nz) ids[p] = mid[at(I, J, L) * 6 + q % 6]; }
       // direct light where the surface is on average (the solid cell's middle: a face lies a quarter metre in front of it, and taken there the patches,
       // fewer than the surface's area, caught all the light: the lab's closed cell bounced 1.2 x what it should) from every source, shadowed by the solids between (marched from the open cell, to 0.75 m short of the source)
       const fx = lo[0] + (i - D[k][0]) * H, fy = lo[1] + (j - D[k][1]) * H, fz = lo[2] + (l - D[k][2]) * H, ox = lo[0] + i * H, oy = lo[1] + j * H, oz = lo[2] + l * H, nk = D[k];
