@@ -1,7 +1,7 @@
 // Materials more than one place uses, and the helpers places make their own with.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { scene, renderer, quadVS, uTime, V, WY, sunDir } from './core.js';
+import { scene, renderer, quadVS, uTime, uLod, V, WY, sunDir } from './core.js';
 import { maxA, wn0, sets, LIB, libTex, detailTex } from './tex.js';
 
 // ---------- materials ----------
@@ -30,7 +30,7 @@ const S = o => new THREE.MeshStandardMaterial(o);
 const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'grid', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook'];
 // The shader every library material shares (one program, whatever the material): maps sampled by the geometry's UVs in metres
 // (build.js box-projects them) or triplanar in world space, a micro detail, macro variation, dirt and edge wear from the geometry.
-const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; uniform float uLGrid; varying vec3 vLN; varying vec2 vLUv;
+const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; uniform float uLGrid, uLod; varying vec3 vLN; varying vec2 vLUv;
   // uL0: 1 / metres a set covers, triplanar?, 1 / detail metres, detail strength. uL1: wear, dirt, vary, sheen.
   // uL2: normal strength, floor height, metres per UV unit (u, v). uL3: emitter?, back-face albedo, macro amount, swap u and v?
   // uL4: grime, metres of the finest pattern (0: no fade)
@@ -41,12 +41,13 @@ const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL
   // A regular grid (uLGrid metres from line to line: tiles and their joints) cannot be shown at 2 to 3 pixels a cell: sampled by the pixel grid its lines
   // come out bolder every few cells, a coarser grid over the far floor that crawls as the eye moves. So from 5 pixels a cell down to 3.3 the lookup is
   // biased up to a footprint of half a cell, where a set that holds a power of two of cells has two texels a cell and no line left: the even tone of tile and joint.
+  // uLod: js/taa.js's bias, negative while it runs: its jitter gathers the samples a finer mip needs (0 otherwise, the same picture)
   float lBias(vec2 t) {
-    if (uL4.y <= 0. && uLGrid <= 0.) return 0.;
+    if (uL4.y <= 0. && uLGrid <= 0.) return uLod;
     float l = max(min(length(dFdx(t)), length(dFdy(t))), 1e-9), b = 0.;
     if (uL4.y > 0.) { float f = uL4.y * uL0.x; b = smoothstep(.3, .6, l / f) * log2(max(1., 2. * f / l)); } // up to a footprint of 2 f; none while the pattern spans 3 pixels or more
     if (uLGrid > 0.) { float p = uLGrid * uL0.x; b = max(b, smoothstep(.2, .3, l / p) * log2(max(1., .5 * p / l))); }
-    return b; }
+    return b + uLod; }
   void lTap(vec2 t, out vec4 a, out vec4 b) {
     float lb = lBias(t); a = texture(tLA, t, lb); b = texture(tLB, t, lb);
     if (uL1.z > 0.) { // break the repeat: a second, turned copy faded in and out by a slow field
@@ -245,7 +246,7 @@ function libMat(name, o = {}) {
   }
   const m = S({ roughness: o.roughness == null ? 1 : o.roughness / s.r0, metalness: 1, ...props });
   if (o.emit) { m.emissive.set(o.emit[0]); m.emissiveIntensity = o.emit[1]; noCast.add(m); }
-  m.userData.libU = { tLA: { value: t.A.texture }, tLB: { value: t.B.texture }, tLD: { value: detailTex },
+  m.userData.libU = { uLod, tLA: { value: t.A.texture }, tLB: { value: t.B.texture }, tLD: { value: detailTex },
     uL0: { value: new THREE.Vector4(1 / s.m, o.tri ? 1 : 0, 1 / o.dm, o.detail) }, uL1: { value: new THREE.Vector4(o.wear, o.dirt, o.vary, o.sheen) },
     uL2: { value: new THREE.Vector4(1, o.floor, o.uv[0], o.uv[1]) }, uL3: { value: new THREE.Vector4(o.emit ? 1 : 0, o.back, o.macro, o.swap ? 1 : 0) },
     uL4: { value: new THREE.Vector4(o.grime, o.fine, o.mesh ? o.mesh[0] : 0, o.mesh ? o.mesh[1] : 0) }, uLDirt: { value: col3(o.dirtCol) }, uLEdge: { value: col3(o.edgeCol) }, uLGrid: { value: o.grid } };

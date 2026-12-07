@@ -15,7 +15,7 @@ const camera = new THREE.PerspectiveCamera(72, 1, .08, 5000);
 const spawn = location.hash.slice(1).split(',').map(Number), spawned = spawn.length > 1 && spawn.every(isFinite); // optional #x,z,yaw,pitch: start anywhere (used for stage photos)
 camera.position.set(spawned ? spawn[0] : 1.9, 1.62, spawned ? spawn[1] : 20);
 if (spawned) camera.rotation.set(spawn[3] || 0, spawn[2] || 0, 0, 'YXZ');
-const uTime = { value: 0 }, V = (x, y, z) => new THREE.Vector3(x, y, z), sunDir = V(0, 1, 0);
+const uTime = { value: 0 }, uLod = { value: 0 }, V = (x, y, z) => new THREE.Vector3(x, y, z), sunDir = V(0, 1, 0);
 const quadVS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 // The one clipping plane every program is built with: js/portals.js moves it onto a portal's far plane while drawing what is seen through
 // it, and everywhere else it clips nothing. Set, and one render made, before anything compiles (compile() takes the clipping state of the
@@ -51,4 +51,4 @@ const zones = {}; // id -> zone, in the order the places register them (see leve
 const defZone = (id, z) => zones[id] = Object.assign(z, { id, mats: [], fog: new THREE.Vector4(...z.fog), tint: V(...z.tint), probe: V(...(z.probe || [(z.box[0] + z.box[2]) / 2, 1.4, (z.box[1] + z.box[3]) / 2])) });
 const inR = (x, z, x1, z1, x2, z2) => x > x1 && x < x2 && z > z1 && z < z2;
 
-export { sunNear, NEAR_M, lampDepth, LAMP_ATLAS, LAMP_NEAR, clip, renderer, scene, camera, uTime, V, sunDir, quadVS, H, PH, WY, warm, dark, dry, zones, defZone, inR };
+export { uLod, sunNear, NEAR_M, lampDepth, LAMP_ATLAS, LAMP_NEAR, clip, renderer, scene, camera, uTime, V, sunDir, quadVS, H, PH, WY, warm, dark, dry, zones, defZone, inR };

@@ -11,10 +11,10 @@
 // Resets: with js/ao.js's (teleport, dev.reset, a resize or quality change, a 2 m jump), re-based on a portal crossing as it is.
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { camera, quadVS } from './core.js';
+import { camera, quadVS, uLod } from './core.js';
 import { state as aoState } from './ao.js';
 
-const taa = { on: !new URLSearchParams(location.search).has('dev') }; // under ?dev off unless asked (dev.taa = true): the tools' pictures stay as they were
+const taa = { on: !new URLSearchParams(location.search).has('dev'), lod: -1 }; // lod: the library's texture bias while the pass runs (js/mat.js lBias): the jitter gathers the samples a finer mip needs (walking sharp 73 -> 94 % in the hallway) // under ?dev off unless asked (dev.taa = true): the tools' pictures stay as they were
 const halton = (i, b) => { let f = 1, r = 0; for (; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
 const JIT = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - .5, halton(i + 1, 3) - .5]);
 const s = { n: 0, was: false, P0: new THREE.Matrix4(), PI0: new THREE.Matrix4(), pV: new THREE.Matrix4(), pP: new THREE.Matrix4() }, _m = new THREE.Matrix4();
@@ -24,10 +24,10 @@ function begin(w, h) { // before the frame: jitter the camera (the step from the
   if (!s.was || aoState.drop || camera.userData.cut === true) s.n = 0; // a fresh start: drawn unjittered, as a cut's picture always was
   s.P0.copy(camera.projectionMatrix); s.PI0.copy(camera.projectionMatrixInverse);
   const [x, y] = s.n ? JIT[(s.n - 1) % 16] : [0, 0], e = camera.projectionMatrix.elements;
-  e[8] += 2 * x / w; e[9] += 2 * y / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  e[8] += 2 * x / w; e[9] += 2 * y / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); uLod.value = taa.lod;
   return true;
 }
-function end() { camera.projectionMatrix.copy(s.P0); camera.projectionMatrixInverse.copy(s.PI0); s.n++; s.was = true; } // game logic and culling outside the frame see the plain camera
+function end() { uLod.value = 0; camera.projectionMatrix.copy(s.P0); camera.projectionMatrixInverse.copy(s.PI0); s.n++; s.was = true; } // game logic and culling outside the frame see the plain camera
 
 const rt = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
 const resolve = new THREE.ShaderMaterial({ name: 'taa.resolve', depthTest: false, depthWrite: false, blending: THREE.NoBlending,
@@ -64,13 +64,13 @@ const resolve = new THREE.ShaderMaterial({ name: 'taa.resolve', depthTest: false
         float same = 1. - smoothstep(.01, .03, abs(zh - zp) / zp); // the history shows the surface that is here: wider box (thin lines kept)
         vec3 e = sd * mix(1.25, 2.5, same) + same * .25 * m1.x + 1e-4, d = h - m1, u = abs(d) / e; // .25 of the local brightness: what a sliver missed this frame may add
         float k = max(u.x, max(u.y, u.z)); if (k > 1.) h = m1 + d / k;
-        o = mix(h, c0, min(.5, mix(.1, .05, same) + .06 * speed)); // the same surface still: 20 frames (at 10 an edge's jitter still showed: 420 px of frame-3m changing over 12 levels, against 32); moving: each resample softens the history, so it counts for less (near grass walked past smeared)
+        vec2 fr = fract(hp * sz - .5); fr = min(fr, 1. - fr); float off = length(fr) * clamp(speed * 8., 0., 1.);
+        o = mix(h, c0, min(.5, mix(.1, .05, same) + .06 * speed + off)); // + off: a resample between texels softens the history, one on a texel centre does not (walking, sharp fell to 55-75 % without it) // the same surface still: 20 frames (at 10 an edge's jitter still showed: 420 px of frame-3m changing over 12 levels, against 32); moving: each resample softens the history, so it counts for less (near grass walked past smeared)
       }
       gl_FragColor = vec4(itm(rgbOf(o)), z);
     }`,
 });
-// no sharpen: one in this copy (5 taps, clamped to their range) took back half the softness crawl.mjs's sharp shows walking, but
-// raised thin.mjs's summed score from 5.8 k to 15.7 k, the bright ridges this pass is for
+// no sharpen: a plain one in this copy tripled thin.mjs's score; a contrast-adaptive one (AMD CAS, k 1) made it 22.6 k from 6.5 k
 const copy = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { t: { value: null } }, vertexShader: quadVS,
   fragmentShader: 'uniform sampler2D t; void main() { gl_FragColor = vec4(texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }' });
 const quad = new FullScreenQuad(resolve), hist = [rt(), rt()];
