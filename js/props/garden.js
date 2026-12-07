@@ -314,13 +314,16 @@ function fence(z, pts, o = {}) {
 function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const R = rng(seed(x, zc) + 11), P = g => put(g, x, y, zc, ry), uh = o.urn ?? .95;
   const St = M(z, o.urnStone ?? 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: o.dirt ?? .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: o.bark ?? 0x8c877c, roughness: .85 });
-  const Lf = [M(z, 'palmLeaf', { color: 0xc4cba6, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe8ecdc, roughness: .5 })]; // silver-green tops, silvery undersides: a light crown that the low sun lights through
+  const Lf = o.silver ? [M(z, 'plaster', { color: 0x8e9a72, roughness: .55, macro: 0, grime: 0 }), M(z, 'plaster', { color: 0xc3c9b0, roughness: .5, macro: 0, grime: 0 })] // (o.silver) true olive leaves: a pale grey-green top, a silver underside, no darker palm green under them
+    : [M(z, 'palmLeaf', { color: 0xc4cba6, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe8ecdc, roughness: .5 })]; // silver-green tops, silvery undersides: a light crown that the low sun lights through
   // the urn: an egg on a short foot, chiselled (each vertex pushed in by a few mm of tool marks and broad dents)
-  const gi = o.girth ?? 1, prof = [[.17, 0], [.2, .015], [.21, .05], [.3, .14], [.39, .3], [.42, .46], [.4, .62], [.35, .76], [.29, .85], [.27, uh - .07], [.3, uh - .03], [.315, uh], [.3, uh + .02], [.26, uh + .015], [.25, uh - .05]].map(([r, y]) => [r * gi, y]);
+  // (o.carved) a turned urn: a moulded foot, a necked base, gadroons round the lower body, a raised band at the shoulder, a fillet and a rolled rim
+  const gi = o.girth ?? 1, prof = (o.carved ? [[.25, 0], [.262, .01], [.262, .055], [.25, .066], [.205, .08], [.19, .11], [.24, .14], [.34, .24], [.405, .38], [.42, .5], [.4, .62], [.35, .74], [.3, .82], [.272, uh - .13], [.292, uh - .115], [.292, uh - .09], [.272, uh - .078], [.3, uh - .045], [.328, uh - .012], [.328, uh + .012], [.305, uh + .026], [.26, uh + .02], [.25, uh - .05]] : [[.17, 0], [.2, .015], [.21, .05], [.3, .14], [.39, .3], [.42, .46], [.4, .62], [.35, .76], [.29, .85], [.27, uh - .07], [.3, uh - .03], [.315, uh], [.3, uh + .02], [.26, uh + .015], [.25, uh - .05]]).map(([r, y]) => [r * gi, y]);
   const g = lathe(prof, 96), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const px = p.getX(i), py = p.getY(i), pz = p.getZ(i), a = Math.atan2(pz, px), r = Math.hypot(px, pz); if (r < .01) continue;
     const k = 1 - .022 * (Math.sin(a * 7 + py * 9) * Math.sin(a * 3 - py * 23) * .5 + .5) - .012 * Math.sin(a * 23 + py * 41) * Math.sin(py * 57 + a * 5) * ss(.04, .2, py) * (1 - ss(uh - .1, uh, py));
-    p.setX(i, px * k); p.setZ(i, pz * k); }
+    const kc = o.carved ? 1 - .03 * (1 - Math.abs(Math.cos(a * 9))) * ss(.15, .2, py) * (1 - ss(.38, .46, py)) + .012 * ss(.6, .615, py) * (1 - ss(.645, .66, py)) : k; // gadroons, the shoulder's band; no random dents on a turned urn
+    p.setX(i, px * kc); p.setZ(i, pz * kc); }
   g.computeVertexNormals(); add(St, P(g));
   add(So, P(lathe([[.26 * gi, uh - .06], [.12 * gi, uh - .045], [0, uh - .04]], 32)));
   // the tree: a trunk of two twisting stems fused, then limbs, then twigs; each a swept tube
@@ -357,12 +360,16 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
 // ---- daybed: a low teak frame on block feet, a thick cream mattress cushion, a raked back cushion against a low back rail at the
 // head (-z), a small bolster, and (o.throw) a throw folded across the foot with one end hanging over the side. Seat at .42 m.
 function daybed(z, x, y, zc, ry = 0, o = {}) {
-  const R = rng(seed(x, zc) + 5), Wd = M(z, 'hardwood', { color: o.wood ?? 0xc9a57a, roughness: .55 }), Cu = M(z, 'plaster', { color: 0xf6eedf, macro: .04, grime: 0, roughness: .95 }), Th = M(z, 'loopCarpet', { color: 0xffeccc, macro: .05, grime: 0 }); // cream canvas cushions (matte, soft), a looped oatmeal throw
+  const R = rng(seed(x, zc) + 5), Wd = M(z, 'hardwood', { color: o.wood ?? 0xc9a57a, roughness: .55 }), Cu = o.soft ? M(z, 'velvet', { color: 0xf4e8d4, sheen: .35, macro: .03, grime: 0 }) : M(z, 'plaster', { color: 0xf6eedf, macro: .04, grime: 0, roughness: .95 }), Th = M(z, 'loopCarpet', { color: 0xffeccc, macro: .05, grime: 0 }); // cream canvas cushions (matte, soft), a looped oatmeal throw
   const P = g => put(g, x, y, zc, ry), Wa = g => add(Wd, P(g), true), C = (m, w, h, d, r, px, py, pz, rx = 0) => add(m, P(new RoundedBoxGeometry(w, h, d, 4, r).rotateX(rx).translate(px, py, pz)));
   for (const sx of [-1, 1]) { Wa(timber(.06, .14, 2, R, 'z', .008).translate(sx * .4, .19, 0)); for (const sz of [-.93, .93]) Wa(timber(.09, .12, .09, R, 'y', .01).translate(sx * .37, .06, sz)); }
   for (const sz of [-.97, .97]) Wa(timber(.74, .14, .06, R, 'x', .008).translate(0, .19, sz));
   Wa(timber(.86, .2, .06, R, 'x', .01).translate(0, .36, -.99)); // the back rail
-  C(Cu, .8, .2, 1.94, .08, 0, .36, .01); // the mattress, thick, its edges well rounded
+  if (o.soft) { const cush = (d, pz) => { const g = new RoundedBoxGeometry(.8, .2, d, 5, .09), q = g.attributes.position; // (o.soft) two seat cushions, their tops crowned where they are filled, a seam between them
+      for (let i = 0; i < q.count; i++) if (q.getY(i) > .03) q.setY(i, q.getY(i) + .035 * (1 - (q.getX(i) / .4) ** 2) * (1 - (q.getZ(i) / (d / 2)) ** 2));
+      g.computeVertexNormals(); add(Cu, P(g.translate(0, .36, pz))); };
+    cush(.97, -.475); cush(.97, .495); C(Cu, .42, .3, .12, .055, -.12 + .1 * (R() - .5), .62, -.42, -.35); } // and a second pillow
+  else C(Cu, .8, .2, 1.94, .08, 0, .36, .01); // the mattress, thick, its edges well rounded
   C(Cu, .74, .5, .16, .07, 0, .62, -.78, -.42); // the back cushion, raked
   add(Cu, P(new THREE.CylinderGeometry(.09, .09, .66, 24, 1).rotateZ(Math.PI / 2).translate(0, .52, -.62))); // the bolster
   C(Cu, .46, .32, .11, .05, .1 * (R() - .5), .64, -.5, -.5); // a square pillow leant on the back cushion
