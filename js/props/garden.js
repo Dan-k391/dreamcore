@@ -338,15 +338,19 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
     const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8, a = s * 1.6 * t + lean; pts.push(base.clone().addScaledVector(up, H * .34 * t).add(V(Math.cos(a) * .035 * s, 0, Math.sin(a) * .035 * s))); }
     tube(pts, .085, .06); if (s > 0) grow(pts[8], up.clone().add(V(.3, 0, .1)).normalize(), H * .36, .05, 0); else grow(pts[8], up.clone().add(V(-.3, 0, -.15)).normalize(), H * .3, .045, 1); }
   // the leaves: narrow lances 6-10 cm in a rounded cloud round the last 35 cm of every twig, turned every way: a full crown, still broken by gaps
-  const pos = [[], []], uvs = [[], []], nl = o.leaves ?? 4200, per = Math.ceil(nl / tips.length);
+  const pos = [[], []], uvs = [[], []], nrm = [[], []], nl = o.leaves ?? 4200, per = Math.ceil(nl / tips.length), mid = V();
+  for (const [e] of tips) mid.addScaledVector(e, 1 / tips.length); mid.y -= .25; // the crown's middle, a little low: its leaves are shaded as one rounded mass
   for (const [e, d] of tips) for (let i = 0; i < per; i++) {
     const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() - .5, R() - .5).multiplyScalar(.34));
+    const on = c.clone().sub(mid).normalize();
     const L = .06 + .04 * R(), W = .009 + .005 * R(), ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize();
     const a = c, b = c.clone().addScaledVector(ax, L), m1 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, W), m2 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, -W);
     m1.y -= .004; m2.y -= .004; // a little fold along the midrib
     const s = R() < .62 ? 0 : 1, u = .3 + .2 * R(), v = (8.5 + 2 * R()) / 12; // a deep green leaflet's middle in the palm set
-    for (const q of [a, m1, b, a, b, m2]) { pos[s].push(q.x, q.y, q.z); uvs[s].push(u + .02 * (q === b ? 1 : 0), v); } }
-  for (const s of [0, 1]) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos[s], 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs[s], 2)); lg.computeVertexNormals(); add(Lf[s], P(lg), true); }
+    const fn = V().crossVectors(b.clone().sub(a), m1.clone().sub(a)).normalize(); if (fn.dot(on) < 0) fn.negate();
+    const n = fn.multiplyScalar(.4).addScaledVector(on, .6).normalize(); // each leaf lit partly as its own plane, mostly as part of the crown's rounded mass (a face normal alone left a crown of random dark facets)
+    for (const q of [a, m1, b, a, b, m2]) { pos[s].push(q.x, q.y, q.z); uvs[s].push(u + .02 * (q === b ? 1 : 0), v); nrm[s].push(n.x, n.y, n.z); } }
+  for (const s of [0, 1]) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos[s], 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs[s], 2)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm[s], 3)); add(Lf[s], P(lg), true); }
   round(x, zc, .42, y, y + uh); round(x, zc, .09, y + uh, y + uh + H * .4);
 }
 

@@ -146,7 +146,7 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       n = normalize(n + rk * vec3(.94, 0., .34) * (sin(ph) + .35 * sin(2. * ph)));
       vec3 iv = 1. / (uSun + 1e-6), t0 = (uB0 - vW) * iv, t1 = (uB1 - vW) * iv, a = min(t0, t1), b = max(t0, t1);
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
-      float ndl = max(dot(n, uSun) * .8 + .2 * max(n.z * sign(uSun.z) + .1, 0.), 0.); // a soft wrap: the lit faces' glow carries round the crests
+      float ndl = max(dot(n, uSun), 0.) * 1.1 + .08 * max(n.z * sign(uSun.z) + .1, 0.); // a little wrap: the lit faces' glow carries round the crests, the lee faces in shade
       vec3 alb = vec3(.95, .76, .52) * (.92 + .16 * sin(vW.x * .013 + vW.z * .009) * sin(vW.z * .004 - vW.x * .007));
       vec3 amb = mix(uHor * vec3(.34, .28, .22), uHor * vec3(.3, .26, .24) + uZen * .35, .5 + .5 * n.y); // the sky's light on the sand: warm, the shade a warm brown
       vec3 c = alb * (uSunC * (ndl * .55 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * 1.05); // and a golden sheen on the sand looking into the sun

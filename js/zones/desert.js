@@ -26,8 +26,8 @@ defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sk
 const z = zones.dA;
 poolMats(z); const Bs = tileFX(M(z, 'poolTile', { color: 0x2c6a6c, roughness: .3, grime: 0 }), z); // the basin: deep blue-green glazed tile, as a builder would line an outdoor pool in sandstone
 const As = M(z, 'limestone', { uv: [.55, .6], wear: .3, dirt: .3, macro: .2, grime: .1 }); As.color.setRGB(1.3, 1.16, .94); // honey sandstone ashlar: coursed blocks about .73 x .5 m, each its own tone
-const Dk = M(z, 'travertine', { uv: [.4, .4], roughness: .5, dirt: .15, wear: 0, macro: .06, grime: .04 }); Dk.color.setRGB(1.3, 1.25, 1.14); // the decks: big honed pale travertine slabs, 1.5 x .75 m, softly glossy
-const Kb = M(z, 'travertine', { uv: [.5, .5], roughness: .55, dirt: .1, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.26, 1.22, 1.12); // the coping: pale honed stone, flush with the deck
+const Dk = M(z, 'limestone', { uv: [.3, .4], roughness: .5, dirt: .15, wear: 0, macro: .06, grime: .04 }); Dk.color.setRGB(1.36, 1.3, 1.16); // the decks: big honed pale slabs, 1.33 x .75 m, softly glossy (banded travertine read as planks)
+const Kb = M(z, 'limestone', { uv: [.5, .75], roughness: .55, dirt: .1, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.14); // the coping: pale honed stone, flush with the deck
 const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 // a two-centred arch, softly pointed when its rise is a little over its half-span (centres close to the middle: broad shoulders, a small point), from (-a, ys) over the crown at yc to (a, ys), n points a side
@@ -101,15 +101,21 @@ for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { fixture(z, AX + sx * (N
   A(Gl, new THREE.BoxGeometry(.03, .16, 1.2).translate(sx * (NW + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
   A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (NW - .18), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (NW - .18), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
 
+// a cove along the top of each bay's side walls: a moulded ledge where the vault springs, a warm strip behind its lip washing up the vault
+for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 0 ? BW - .3 : -BW, x1 = sx > 0 ? BW : .3 - BW;
+  B(As, x0, VS - .32, a, x1, VS - .12, b); B(As, sx > 0 ? BW - .3 : .22 - BW, VS - .12, a, sx > 0 ? BW - .22 : .3 - BW, VS + .04, b); // the ledge and its upstand lip
+  A(Gl, new THREE.BoxGeometry(.04, .03, b - a - .2).translate(sx * (BW - .1), VS - .105, (a + b) / 2)); // the strip, seen only from high up
+  fixture(z, AX + sx * (BW - .12), VS - .05, Z0 + a + .2, 24, [0, 0, b - a - .4], GOLD); }
+
 // ---------- on the decks, in symmetry, one group in each bay against its side wall, a clear 2 m walk along the water: an olive in a
 // stone urn by the nearer pier, a daybed before the opening (its head toward the lift), a pierced lantern on a stone block by the farther pier ----------
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1);
+    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 2.6, leaves: 9000 });
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1 });
-    B(Bl, sx * 9 - .22, 0, b - .7, sx * 9 + .22, .34, b - .26); B(Bl, sx * 9 - .25, .34, b - .73, sx * 9 + .25, .42, b - .23); // a dressed block, its cap proud
-    lantern(z, AX + sx * 9, .42, Z0 + b - .48, sx * .3, { power: 4, size: 1.3, col: GOLD }); } }); // eight lanterns: the zone's last 8 fixtures
+    B(Bl, sx * 9 - .22, 0, b - 1.22, sx * 9 + .22, .34, b - .78); B(Bl, sx * 9 - .25, .34, b - 1.25, sx * 9 + .25, .42, b - .75); // a dressed block, its cap proud
+    lantern(z, AX + sx * 9, .42, Z0 + b - 1, sx * .3, { power: i < 4 ? 4 : 0, size: 1.3, col: GOLD }); } }); // the nearer three bays' lanterns light the deck: the zone's last 6 of 24 fixtures (the farthest glow alone)
 
 // ---------- the desert: dunes from the platform's foot to the horizon ----------
 // Heights in the place's own frame (x about the axis, z from the near wall). Soft asymmetric ridges at three sizes, rising with the
@@ -124,12 +130,14 @@ const RZ1 = -1.5, RZ2 = ZE + 1, CZ = (RZ1 + RZ2) / 2, HZ = (RZ2 - RZ1) / 2, SY =
 const SUN = .0155; // the sun's line from the deck's eye: its dir [0, .0155, 1] in sky.js
 function dune(x, zz, s) { // s: distance from the platform
   const w = 18 * (vn(x / 140, zz / 140) - .5), w2 = 60 * (vn(x / 500 + 7, zz / 500) - .5);
-  const h1 = 11 * ridge((x * .82 + zz * .57 + w) / 70) * (.5 + vn(x / 90 + 3, zz / 90)), h2 = 16 * ridge((x * .9 + zz * .44 + w2) / 260) * (.4 + .8 * vn(x / 400, zz / 400 + 5));
+  // the long windward slopes face the sun (+z), so from the side openings they are lit and the short lee faces shaded; crests run on the diagonal, stacked to either side
+  let h0 = 3.2 * ridge((x * .68 - zz * .73 + .5 * w) / 26) * (.4 + vn(x / 40 + 6, zz / 40));
+  const h1 = 11 * ridge((x * .62 - zz * .78 + w) / 70) * (.5 + vn(x / 90 + 3, zz / 90)), h2 = 16 * ridge((x * .55 - zz * .83 + w2) / 260) * (.4 + .8 * vn(x / 400, zz / 400 + 5));
   const h3 = 55 * ridge((x * .95 + zz * .3 + 2 * w2) / 900) * (.5 + .7 * vn(x / 1400 + 9, zz / 1400));
   const h4 = 110 * ridge((x * .99 + zz * .15 + 3 * w2) / 1900 + .3) * (.4 + .8 * vn(x / 2600 + 2, zz / 2600 + 4)); // the great far ranges, overlapping along the skyline
-  let h = SY + .25 * (vn(x / 9, zz / 9) - .5) + h1 * sm(4, 30, s) + 1.4 * h2 * sm(20, 200, s) + h3 * sm(200, 1300, s) + h4 * sm(900, 2800, s);
-  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.18, .55, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE)) * (1 + .9 * (vn(x / 70 + 1, dz / 300) - .5) * sm(.004, .03, Math.abs(x) / (dz + 30))); h = Math.min(h, h * (1 - c) + Math.min(h, cap) * c); } // the valley toward the sun
-  return h; }
+  let h = SY + .25 * (vn(x / 9, zz / 9) - .5) + h1 * sm(20, 140, s) + 1.4 * h2 * sm(20, 200, s) + h3 * sm(200, 1300, s) + h4 * sm(900, 2800, s);
+  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.18, .55, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE)) * (1 + .9 * (vn(x / 70 + 1, dz / 300) - .5) * sm(.004, .03, Math.abs(x) / (dz + 30))); h = Math.min(h, h * (1 - c) + Math.min(h, cap) * c); h0 *= 1 - .6 * c; } // the valley toward the sun: under the sun's line, low swells in it
+  return h + h0 * sm(1.5, 9, s); }
 {
   const NA = 512, rings = [0]; for (let s = .6; s < 3600; s = s * 1.065 + .6) rings.push(s);
   const corners = [[RX, HZ], [-RX, HZ], [-RX, -HZ], [RX, -HZ]].map(([x, y]) => Math.atan2(y, x));
