@@ -1,13 +1,15 @@
 // The cathedral pool: a secluded pool under the ground, the lift's bottom stop (B). A broad still pool down the axis of a low hall whose
 // columns, arches and vault are one skin of pale lime plaster, as if clay had been smoothed by hand: four pairs of columns, each slender at
 // its waist (a third of its height) on a soft broad foot, flaring in a long concave sweep into the vault with no capital; where two hollows
-// meet, a crisp curved arris runs from the flares up and over like the ribs of a leaf; between each four flares a deep ovoid dome over a
-// clear rim, its cove's strips hidden on the ledge behind the rim; over each side arch a scooped hollow; the side arches (tall half-ovals)
+// meet, a crisp curved arris runs from the flares up and over like the ribs of a leaf. The whole vault is cells packed against each other,
+// no flat web: a deep cell over each bay of the nave, a large ovoid hollow over each side arch; each column's flare is where four cells
+// meet and splits upward into their arrises like a tree's branches; over the pool's middle a great dome on a rim, its cove's strips hidden
+// on the ledge behind the rim; the side arches (tall half-ovals)
 // lead to aisles with recesses; on the axis at the far end a tall pointed niche glows from a cove behind its stone bench. Lit only by amber
 // half-bowl sconces, the domes' and niche's coves, and the turquoise lamps under the water.
 // It stands at ground level far out (every pool lies on the one plane WY, so a pool room cannot stand 200 m down), fully enclosed: local
 // x across (-12.9..12.9), z along (-3.9 the lift's doorway .. 23.2 the niche's back), from X0, Z0.
-// The skin: the hall's air is a union of ellipsoids (nave bays, side arches, aisle bays, recesses, domes standing on their ledges, hollows;
+// The skin: the hall's air is a union of ellipsoids (the nave's cells, side arches and the hollows over them, aisle bays, recesses, the dome on its ledge;
 // the nave's and aisles' runs stretched along z) and a pointed niche, cut flat by the wall the lift's doorway stands in; the solid left
 // between them is the columns and vault. The union is soft low down and crisp in the vault. Meshed once at load by dual contouring on a 16 cm
 // grid (below), so the skin is closed by construction (no seams to hide) and holds its arrises as clean lines.
@@ -31,13 +33,16 @@ poolMats(z);
 // ---------- the field: negative in the hall's air ----------
 const E = []; // ellipsoids [x, y, z, rx, ry, rz, h, rim]: h stretches one along z (a run); rim: a dome, cut flat below that height (its cove's ledge); mirrored across the axis
 const ell = (x, y, zc, a, b, c, h = 0, rim) => { E.push([x, y, zc, a, b, c, h, rim]); if (x) E.push([-x, y, zc, a, b, c, h, rim]); };
-const HR = 6.5, RZ = (WZ + 22.1) / 2, RH = (22.1 - WZ) / 2, YC = 1.7, RIM = 7.43; // every arch's hollow is widest at YC: the columns' waist, a third of their height; the domes' rims
+const HR = 6.5, RZ = (WZ + 22.1) / 2, RH = (22.1 - WZ) / 2, YC = 1.7, RIM = 8.4; // every arch's hollow is widest at YC: the columns' waist, a third of their height; the domes' rims
 ell(0, YC, RZ, 6.85, 3.9, 1.2, RH - 1.2); ell(AX, YC, RZ, 1.85, 3.6, 1.2, RH - 1.2); // the nave's run, low (5.6 m): it shapes the columns' nave faces; above it the bays meet; each aisle's run (5.3 m)
-for (const b of BAYS) { ell(0, YC, b, 6.85, 7, 4.5); ell(0, RIM, b, 4.3, 2.7, 2.95, 0, RIM); ell(CX, .8, b, 2.3, 5.6, 2.7); ell(AX, .6, b, 1.9, 5, 2.8); ell(11.9, 0, b, 1, 3.2, 1.3); ell(5.6, 6.8, b, 2.5, 2.3, 2.75); } // each bay: the nave's vault (8.7 m; neighbours meet over the pairs in the transverse arches' arris, 6.8 m), its dome over a rim (10.1 m), the side arches (tall half-ovals from the floor, 6.4 m), the aisles' bays (5.6 m), their recesses, the hollows over the side arches (8.6 m)
-for (const [b, c] of [[-2.4, -3.5], [20, 20.2]]) { ell(0, YC, b, 6.85, 6.4, 2.2); ell(CX, .8, c, 2.3, 5.6, 1.9); ell(AX, .6, c, 1.9, 5, 1.9); ell(6.3, 6, c, 2, 2.1, 1.7); } // the end bays, the same smaller
+const NV = [0, 3.5, 6.2, 5.5], SV = [CX, .8, 2.3, 6], HV = [7.4, 6, 3.3, 3], DOME = [8.5, 3.5, 1.7, 2.7]; // the cells (x, centre height, half width, half height): the nave's (crown 9 m), the side arches' (6.8 m), the hollows over them (9 m); the great dome's bay and size
+const cells = (b, rz, rs) => { ell(NV[0], NV[1], b, NV[2], NV[3], rz); ell(SV[0], SV[1], b, SV[2], SV[3], rs); ell(HV[0], HV[1], b, HV[2], HV[3], rs + .15); }; // packed: where neighbours meet, an arris; what no cell reaches is the columns (the hollows stop .4 m short of each other over a column: a rib, not a window)
+for (const b of BAYS) { cells(b, 4.3, 2.7); ell(AX, .6, b, 1.9, 5, 2.8); ell(11.9, 0, b, 1, 3.2, 1.3); } // each bay: its cells (the nave's neighbours meet over the column pairs at 7.3 m), the aisles' bays (5.6 m), their recesses
+ell(0, RIM, DOME[0], DOME[1], DOME[2], DOME[3], 0, RIM); // the great dome over the pool's middle, on its ledge
+for (const [b, c, r] of [[-2.4, -3.5, 2.4], [20, 20.2, 2.6]]) { ell(NV[0], NV[1], b, NV[2], NV[3] - .6, r); ell(SV[0], SV[1], c, SV[2], SV[3] - .6, 1.9); ell(HV[0], HV[1] - .5, c, HV[2] - .6, HV[3] - .3, 2.4); ell(AX, .6, c, 1.9, 5, 1.9); } // the end bays, the same smaller
 const NZ = 22, ND = 1.2, NY = 1.4, NR = 5.8, NDd = 3.7; // the niche: where it starts to close, its depth, a vesica's middle, radius, offset
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
-const blend = y => .55 - .41 * Math.min(Math.max((y - 2.4) / 2.6, 0), 1) ** 2 * (3 - 2 * Math.min(Math.max((y - 2.4) / 2.6, 0), 1)); // the union soft at the columns' feet and waists (.55), crisp in the vault (.14, about a cell: a narrow round ridge the mesh can hold): the arrises
+const blend = y => { const t = Math.min(Math.max((y - 1.8) / 2, 0), 1); return .55 - .33 * t * t * (3 - 2 * t); }; // the union soft at the columns' feet and waists (.55), crisp from 3.8 m up (.22, about a cell and a half: a narrow round ridge the mesh holds without fraying): the arrises
 const niche = (x, y, zc) => { const px = Math.abs(x), py = y - NY, lens = -smin(NR - Math.hypot(px + NDd, py), NR - Math.hypot(px - NDd, py), .3); // the pointed outline, its crease softened
   const dx = x / 2.2, dy = (y - NY - .2) / 4.7, dz = (zc - NZ + .6) / (ND + .6), k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 2.2, dy / 4.7, dz / (ND + .6)); // an ovoid back
   return Math.max(-smin(-lens, -back, .25), NZ - 2 - zc); }; // the two intersected smoothly
@@ -142,8 +147,8 @@ for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * A
 const aqua = new THREE.Color(.12, .95, .8); // turquoise LED lamps
 for (let i = 0; i < 5; i++) { const c = 2 + i * 3.5, lamp = true; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 6] }); if (lamp) fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 9, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten lenses evenly down the long walls, each with its lamp: a forward beam, most of it the glow scattered round the lens
 fixture(z, X0, .5, Z0 + NZ + .1, 14, [.6, 0, 0], COVE); fixture(z, X0, 2.4, Z0 + NZ - .2, 3, undefined, COVE); // the niche's cove: a strip hidden behind its bench, and its glow up the niche
-const cove = COVE, RA = 4.12, RB = 2.77; // each dome's cove: four strips on the ledge behind its rim (the ledge's middle, a .3 m shelf the rim hides from below), on the diagonals, washing the dome
-for (const b of BAYS) for (const q of [PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4]) { const tx = -RA * Math.sin(q), tz = RB * Math.cos(q), l = .7 / Math.hypot(tx, tz);
+const cove = COVE, RA = 3.4, RB = 2.55; // each dome's cove: four strips on the ledge behind its rim (the ledge's middle, a .3 m shelf the rim hides from below), on the diagonals, washing the dome
+for (const b of [DOME[0]]) for (const q of [PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4]) { const tx = -RA * Math.sin(q), tz = RB * Math.cos(q), l = .7 / Math.hypot(tx, tz);
   fixture(z, X0 + RA * Math.cos(q), RIM + .06, Z0 + b + RB * Math.sin(q), 6, [tx * l, 0, tz * l], cove, { dir: [0, 1, 0], cone: 1.2, p: .8, back: .2 }); }
 
 
