@@ -147,7 +147,7 @@ const outline = (p, d) => { // the pool's edge grown by d: its near end's corner
   p.moveTo(x1 + rn, z1); p.lineTo(x2 - rn, z1); p.absarc(x2 - rn, z1 + rn, rn, -PI / 2, 0, false); p.lineTo(x2, z2 - rf); p.absarc(x2 - rf, z2 - rf, rf, 0, PI / 2, false);
   p.lineTo(x1 + rf, z2); p.absarc(x1 + rf, z2 - rf, rf, PI / 2, PI, false); p.lineTo(x1, z1 + rn); p.absarc(x1 + rn, z1 + rn, rn, PI, 1.5 * PI, false); return p; };
 const slab = (sh, y, depth, o = {}) => new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 24, ...o }).rotateX(PI / 2).translate(X0, y, Z0); // a plan (x, z) extruded down from y
-const Dk = M(z, 'honed', { color: 0x8c7c6a, roughness: .12, macro: .12, wear: .2 }), St = M(z, 'honed', { color: 0xc8baa6, tri: 1, roughness: .24, wear: .4 }), Bn = M(z, 'limestone', { color: 0xe4d8c8, roughness: .3, wear: .4, grime: 0 }); // the deck's pale honed limestone slabs, glossy enough to carry the lamps; the kerb and the benches a paler stone
+const Dk = M(z, 'honed', { color: 0x8c7c6a, roughness: .12, macro: .12, wear: .2 }), St = M(z, 'honed', { color: 0xc8baa6, tri: 1, roughness: .24, wear: .4 }), Bn = M(z, 'stucco', { color: 0xd4c8b6, tri: 1, roughness: .4, macro: .04, grime: 0, dirt: 0 }); // the deck's pale honed limestone slabs, glossy enough to carry the lamps; the kerb and the benches a paler stone
 { const deck = new THREE.Shape().moveTo(-XE, VZ - 1.2).lineTo(XE, VZ - 1.2).lineTo(XE, ZE).lineTo(-XE, ZE).closePath(); deck.holes.push(outline(new THREE.Path(), .35));
   const g = slab(deck, 0, .3), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2.4 + .25, uv.getY(i) / 2.4); add(Dk, g, true); // honed slabs 1.2 m square, one centred on the axis
   const cop = outline(new THREE.Shape(), .35); cop.holes.push(outline(new THREE.Path(), 0));
@@ -184,4 +184,4 @@ const bench = (x, zc, ry, L) => { add(Bn, put(new RoundedBoxGeometry(L, .44, .5,
 bench(X0, Z0 + 23, PI, 2.4); towelRoll(z, X0 - .95, .45, Z0 + 23, .05); towelRoll(z, X0 + .95, .45, Z0 + 23, -.04); // in the niche, against its back
 for (const b of BAYS) for (const s of [-1, 1]) { const x = s * 12.25, t = b - s * .45; bench(X0 + x, Z0 + b, -s * PI / 2, 1.6); // one in each aisle recess, against its back, a stack of towels at one end, a sconce over it
   towelRoll(z, X0 + x - .06, .45, Z0 + t, s * PI / 2); towelRoll(z, X0 + x + .06, .45, Z0 + t + .02, s * PI / 2 + .03); if (b === 8.5) towelRoll(z, X0 + x, .55, Z0 + t, s * PI / 2 - .02);
-  const w = faceAt(s * 12, 1.75, b, s); bowlSconce(z, X0 + w + s * .012, 1.75, Z0 + b, -s * PI / 2, { power: 14, col: AMB, glow: 2.5, ...FAN }); }
+  const w = faceAt(s * 12, 1.75, b, s); bowlSconce(z, X0 + w + s * .012, 1.75, Z0 + b, -s * PI / 2, { power: 40, col: AMB, glow: 2.5, off: .8, shape: { ...FAN.shape, back: .3 } }); }
