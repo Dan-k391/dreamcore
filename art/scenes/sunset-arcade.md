@@ -20,6 +20,25 @@ A monumental sandstone arcade standing alone in an endless desert, a long still 
 - **Material**: pale honey sandstone or travertine in large coursed blocks with pits and block-to-block variation; pale honed deck slabs.
 - **Objects**: full silver-green olive trees in big rough stone urns; low daybeds with thick cream upholstery; pierced lanterns on stone blocks.
 
+## Revised plan (2026-12-07): wider, more open
+
+The owner: "make both elevator destination rooms wider and more spacious, particularly the pools and surrounding walkways. The current proportions feel too long and narrow, creating a tunnel-like appearance. Reduce the length-to-width ratio and increase the spacing between columns to achieve a more open, elegant atmosphere while preserving the existing architectural style."
+
+The same sandstone, soft pointed arches, sun on the axis and furnishings, on a broader plan:
+
+| | As built | Revised |
+|---|---|---|
+| Nave between pier faces | 10 m | about 17 m |
+| Arches | eight, 5 m apart | five, about 8.5 m apart (four bays) |
+| Length | about 40 m (1 : 4) | about 34 m (1 : 2) |
+| Piers | 1.6 m square | about 2.2 m square (the wider span needs the mass) |
+| Arch crown | 11 m | about 14 m, the arch broad and softly pointed, never a lancet |
+| Pool | 6.2 x 35 m (1 : 5.6) | about 10 x 27 m (1 : 2.7) |
+| Decks | 1.6 to 2.2 m | about 3.5 m each side, a clear 2 m walkway in front of the furniture |
+| Side openings | one tall narrow window a bay | a broad arched opening a bay, so the desert is seen from the decks |
+
+The first sight keeps its picture: the water filling the bottom of the frame from the lift's door, five arches one behind another, the sun half set in the far opening. Wider bays let each one hold a composed group (urn and olive, daybed, lantern) with air around it.
+
 ## As built
 
 - Nave 10 m between piers, eight arches 5 m apart, crowns 11 m; pool 6.2 by about 35 m starting 2.2 m from the lift's door, steps under the water at the near end; a vanishing edge at the far opening.

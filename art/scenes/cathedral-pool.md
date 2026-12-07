@@ -18,6 +18,24 @@ An underground sanctuary: a still dark pool down the axis of a low hall whose co
 - **Material**: warm sand-beige plaster with a hand-trowelled surface; honed stone deck with a soft gloss; polished steel rails.
 - **Eye**: low and close to the near end of the pool, so the water is the lower half of the picture.
 
+## Revised plan (2026-12-07): wider, more open
+
+The owner: "make both elevator destination rooms wider and more spacious, particularly the pools and surrounding walkways. The current proportions feel too long and narrow, creating a tunnel-like appearance. Reduce the length-to-width ratio and increase the spacing between columns to achieve a more open, elegant atmosphere while preserving the existing architectural style."
+
+The same organic skin, sconces, niche and materials, on a broader plan:
+
+| | As built | Revised |
+|---|---|---|
+| Hall (width x length) | 17.4 x 32 m (1 : 1.8) | about 25 x 27 m (near square) |
+| Column rows | six pairs, 4 m apart, 7.8 m between rows | four pairs, about 6.5 m apart, about 13 m between rows |
+| Pool | 5 x 20 m (1 : 4) | about 9 x 17 m (1 : 1.9) |
+| Deck between pool and columns | about 1.4 m | about 2 m, clear |
+| Aisle behind the columns | about 1.6 m | about 3 m, with recesses beyond |
+| Crown / domes | 5.7 / 6.2 m | about 7 / 7.8 m (the vault rises with the span, so the hall stays low and broad, never squat) |
+| Niche | 28 m from the lift | about 22 m, larger: the bright centre of the first sight |
+
+With bays this wide the vault can carry what the reference has and the first build lacked: deep ovoid domes between four flares, scooped hollows over the side arches, the ceiling's sculpture readable from the door. Fewer, larger columns: each a real trunk.
+
 ## As built
 
 - A hall 17.4 m wide and 32 m long; six column pairs 4 m apart; pool 5 by 20 m with a rounded near end; the niche about 28 m from the lift.
