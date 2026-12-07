@@ -14,12 +14,12 @@ import { oliveUrn, daybed } from '../props/garden.js';
 import { lantern } from '../props/lights.js';
 
 const PI = Math.PI, AX = 0, Z0 = -2400; // the nave's axis (x) and the near wall's face (z); the nave runs toward +z, the sun ahead
-const NW = 8.5, HW = 8.9, OW = 11.1, BW = 9.6, RX = 12.6, PD = 1.1; // half-widths: the pilasters' faces (17 m of nave), the piers' faces, their outer faces (2.2 m piers), the bay walls' inner faces, the ledge outside; the piers' half-depth
-const CR = 15, SP = CR - 1.08 * HW, TOP = 17.8; // the outer arch's crown and spring (its rise 1.08 its half-span: broad shoulders, a small point), the masonry's top
+const NW = 8.5, HW = 8.9, OW = 10.6, BW = 9.6, RX = 12.1, PD = 1.1; // half-widths: the pilasters' faces (17 m of nave), the piers' faces, their outer faces (2.1 m piers with their pilasters, 2.2 deep; the bay walls 1 m thick), the bay walls' inner faces, the ledge outside; the piers' half-depth
+const CR = 22, SP = CR - 1.2 * HW, TOP = 25.2; // the outer arch's crown (1.24 its span) and spring at 11.3 m (its rise 1.2 its half-span: broad shoulders, a soft point), the masonry's top
 const NF = 5, FZ = k => 2.6 + 8 * k, ZE = FZ(NF - 1) + PD; // the transverse frames' middles, 8 m apart (four bays); the far face (35.7)
-const PW = 5.2, PZ = 1.2, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.7 m from the lift's door), floor; the coping's width
-const VS = 9.6, VC = CR + 1.4; // the vault between the frames: springs from the bay walls' tops, crown
-const WA = 2.1, WS = .45, WP = 4.1, WC = 6.4; // the side openings: half-width, sill, spring, crown
+const PW = 5.2, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.5 m from the lift's door), floor; the coping's width
+const VS = SP, VC = CR + 1.2; // the vault between the frames: springs from the bay walls' tops at the arches' springing, its crown over theirs
+const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.1 * WA; // the side openings, tall and narrow: half-width (3 m), sill, spring, crown just under the arches' springing
 defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', k: 1.5, exp: .3, fog: [.5, .32, .2, .00002], tint: [1, .98, .96], sat: 1, bloom: .05,
   shaft: .02, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 18], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
@@ -72,11 +72,10 @@ bays.forEach(([a, b], i) => {
   else for (const sx of [-1, 1]) { const x1 = sx > 0 ? BW : -OW, x2 = sx > 0 ? OW : -BW, m = (a + b) / 2;
     S(x1, -.2, a, x2, VS, m - WA); S(x1, -.2, m + WA, x2, VS, b); S(x1, -.2, m - WA, x2, WS, m + WA); S(x1, WC, m - WA, x2, VS, m + WA);
     S(x1 + (OW - BW) / 2 - .05, WS, m - WA, x1 + (OW - BW) / 2 + .05, WC, m + WA); } // the opening: its sill, its head, and an unseen pane in the middle of its depth
-  // the vault: a half ellipse from the bay walls' tops to the crown, seen from below; its courses run along the curve (own UVs, metres)
-  const N = 64, pos = [], uv = [], idx = []; let L = 0;
-  for (let j = 0; j <= N; j++) { const t = PI * j / N, x = BW * Math.cos(t), y = VS + (VC - VS) * Math.sin(t);
-    if (j) { const t0 = PI * (j - 1) / N; L += Math.hypot(x - BW * Math.cos(t0), y - VS - (VC - VS) * Math.sin(t0)); }
-    for (const zz of [a, b]) { pos.push(x, y, zz); uv.push(zz, L); } }
+  // the vault: the arches' own softly pointed curve from the bay walls' tops to the crown, seen from below; its courses run along the curve (own UVs, metres)
+  const vp = arch(BW, VS, VC).reverse(), N = vp.length - 1, pos = [], uv = [], idx = []; let L = 0;
+  vp.forEach(([x, y], j) => { if (j) L += Math.hypot(x - vp[j - 1][0], y - vp[j - 1][1]);
+    for (const zz of [a, b]) { pos.push(x, y, zz); uv.push(zz, L); } });
   for (let j = 0; j < N; j++) { const p = 2 * j; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   A(As, g, true);
@@ -97,7 +96,7 @@ S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 const GOLD = new THREE.Color(1, .6152, .3192); // the fixtures' golden light (0xffbf72) over the shared warm 0xffedc0, as the zone's old fixCol gave it
 // ---------- light: each pier's foot an uplight in the deck grazing the pilaster's face, its head a slot at the springing washing the arch up and over the walk ----------
 const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .1), SP - .3, Z0 + fz, 60, [0, 0, .6], GOLD, { dir: [-.5 * sx, 1, 0], cone: 2 }); // a line as long as the slot
-  fixture(z, AX + sx * (NW - .15), .03, Z0 + fz, 300, undefined, GOLD, { dir: [.045 * sx, 1, 0], cone: .35, p: 2 }); }; // a narrow beam close to the face, grazing it up its height
+  fixture(z, AX + sx * (NW - .15), .03, Z0 + fz, 600, undefined, GOLD, { dir: [.02 * sx, 1, 0], cone: .22, p: 2 }); }; // a narrow beam close to the face, grazing it up its 12 m to the springing
 const Gl = M(null, 'opalPanel', { emit: [0xffc27a, 2.2] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
   A(Gl, new THREE.BoxGeometry(.03, .16, 1.2).translate(sx * (NW + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
