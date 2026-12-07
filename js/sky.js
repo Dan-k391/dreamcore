@@ -144,30 +144,38 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       float ph = dot(vW.xz, vec2(.94, .34)) * 24. + 9. * sin(vW.x * .13 + vW.z * .21) + 5. * sin(vW.x * .31 + vW.z * .17) + 2.5 * sin(vW.z * .53 - vW.x * .21) + 3. * sin(vW.x * .9 - vW.z * .6) * pat; // wind ripples, about 25 cm, wandering
       float rk = .045 * pat * (1. - smoothstep(.1, .3, fwidth(ph) / 3.1416)) * (1. - smoothstep(3., 10., dist)) * (1. - smoothstep(.15, .5, abs(n.x * .94 + n.z * .34))); // only close by, where resolved, on the gentler slopes
       n = normalize(n + rk * vec3(.94, 0., .34) * (sin(ph) + .35 * sin(2. * ph)));
+      float ph2 = dot(vW.xz, vec2(.9, .43)) * 4.1 + 4. * sin(vW.x * .05 + vW.z * .07) + 2. * sin(vW.z * .13 - vW.x * .09), fw2 = 1. - smoothstep(.12, .35, fwidth(ph2) / 3.1416); // larger ripples, about 1.5 m, out to where they stop resolving
+      n = normalize(n + .06 * fw2 * (1. - smoothstep(.15, .5, abs(n.x * .9 + n.z * .43))) * vec3(.9, 0., .43) * sin(ph2));
       vec3 iv = 1. / (uSun + 1e-6), t0 = (uB0 - vW) * iv, t1 = (uB1 - vW) * iv, a = min(t0, t1), b = max(t0, t1);
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
       float ndl = max(dot(n, uSun), 0.) * 1.1 + .08 * max(n.z * sign(uSun.z) + .1, 0.); // a little wrap: the lit faces' glow carries round the crests, the lee faces in shade
-      vec3 alb = vec3(.95, .76, .52) * (.92 + .16 * sin(vW.x * .013 + vW.z * .009) * sin(vW.z * .004 - vW.x * .007));
-      vec3 amb = mix(uHor * vec3(.34, .28, .22), uHor * vec3(.3, .26, .24) + uZen * .35, .5 + .5 * n.y); // the sky's light on the sand: warm, the shade a warm brown
+      vec3 alb = vec3(.98, .84, .63) * (.92 + .16 * sin(vW.x * .013 + vW.z * .009) * sin(vW.z * .004 - vW.x * .007)) * (1. + .05 * fw2 * sin(.5 * ph2 + 1.3 * sin(vW.x * .3))); // pale gold sand, wind-sorted streaks
+      vec3 amb = mix(uHor * vec3(.2, .2, .24) + uZen * .3, uHor * vec3(.22, .21, .22) + uZen * .55, .5 + .5 * n.y); // the sky's light on the sand: the shade a soft warm tan lit by the violet zenith, not brown
       vec3 c = alb * (uSunC * (ndl * .55 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * 1.05); // and a golden sheen on the sand looking into the sun
       vec3 hz = skyCol(normalize(vec3(v.x, max(v.y, .002), v.z)));
-      gl_FragColor = vec4(mix(c, hz, (1. - exp(-dist / 2200.)) * .85), 1.); }` });
+      gl_FragColor = vec4(mix(c, hz, (1. - exp(-dist / 1100.)) * .9), 1.); }` });
   m.userData.tick = () => { m.uniforms.uCl.value.copy(domeU.uCl.value).setX(0).setW(0); m.uniforms.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity); }; return m; };
 for (const o of Object.values(skyOnly).flat()) if (o.userData.sand) { o.material = dunes(o.userData.sand); o.onBeforeRender = o.material.userData.tick; seeThrough.push(o); }
-// The desert's clouds: a few long thin streaks low over the dunes, lit gold from below toward the sun and rose away from it; made once
+// The desert's clouds: long thin streaks over the dunes, lit gold from below toward the sun and rose away from it, their bodies darker, and a rose veil low in the sky away from the sun; made once
 // here (azimuth across, elevation 0..90 deg up, premultiplied, as the baked cumulus), not marched: 2048 x 1024 half float, 16 MB.
-const streaks = () => { const W = 2048, H = 1024, d = new Uint16Array(W * H * 4), f = THREE.DataUtils.toHalfFloat, TAU = 2 * Math.PI;
-  const per = (u, k, s) => { let v = 0; for (let i = 1; i <= k; i++) v += Math.sin(TAU * (i * 3 + s % 5) * u + s * i * 1.7) / i; return v; }; // periodic in azimuth
-  const bands = [[3.4, .22, .5, 1], [4.9, .3, .55, 2], [6.8, .42, .45, 3], [9.6, .55, .4, 4], [13.2, .75, .3, 5], [17.5, .9, .18, 6]];
-  for (let x = 0; x < W; x++) { const u = (x + .5) / W, sw = Math.max(Math.cos(TAU * u), 0) ** 2;
-    const col = [1.1 + 2.6 * sw, .42 + .85 * sw, .4 - .15 * sw];
-    for (const [e0, th, al, s] of bands) {
-      const e = e0 + .5 * per(u, 2, s + 9), w = th * (.5 + .5 * Math.max(0, per(u, 4, s + 3) * .6 + .5)), p = Math.min(1, Math.max(0, (per(u, 5, s) * .5 + .15) * 2.2));
+const streaks = () => { const W = 2048, H = 1024, a = new Float32Array(W * H * 4), TAU = 2 * Math.PI;
+  const per = (u, k, s, f0 = 3) => { let v = 0; for (let i = 1; i <= k; i++) v += Math.sin(TAU * (i * f0 + s % 5) * u + s * i * 1.7) / i; return v; }; // periodic in azimuth
+  const sm = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+  const over = (i, c, al) => { const k = al * (1 - a[i + 3]); a[i] += c[0] * k; a[i + 1] += c[1] * k; a[i + 2] += c[2] * k; a[i + 3] += k; }; // behind what is there already
+  // the bands: sixteen long thin streaks, denser low, each in broken lengths; the lower edge lit by the sun under them (gold toward it, rose
+  // away), the body above a darker mauve-grey, so they read as bands with real contrast, not as a tint
+  for (let b = 0; b < 16; b++) { const s = b + 1, e0 = 3.2 + 34 * (b / 15) ** 1.6, th = .3 + 1.1 * e0 / 38 + .12 * (b % 3), al = .9 - .3 * e0 / 38;
+    for (let x = 0; x < W; x++) { const u = (x + .5) / W, cz = Math.cos(TAU * u), sw = Math.max(cz, 0) ** 2, k = 1.15 - e0 / 45;
+      const e = e0 + .45 * (1 + e0 / 20) * per(u, 2, s + 9), w = th * (.45 + .55 * Math.max(0, per(u, 4, s + 3) * .6 + .5)), p = Math.min(1, Math.max(0, (per(u, 5, s) * .5 + .12) * 2.4));
       if (p <= 0) continue;
-      for (let y = Math.max(0, Math.floor((e - 3 * w) / 90 * H)); y < Math.min(H, Math.ceil((e + 3 * w) / 90 * H)); y++) {
-        const el = (y + .5) / H * 90, a = al * p * Math.exp(-(((el - e) / w) ** 2)) * (1 + .3 * per(u * 3 % 1, 3, s + 21) * .3), i = (y * W + x) * 4, k = 1.1 - e / 40;
-        const prev = THREE.DataUtils.fromHalfFloat(d[i + 3]), na = prev + a * (1 - prev);
-        for (let c = 0; c < 3; c++) d[i + c] = f(THREE.DataUtils.fromHalfFloat(d[i + c]) + col[c] * k * a * (1 - prev)); d[i + 3] = f(na); } } }
+      const lit = [(1.7 + 4.6 * sw) * k, (.6 + 1.5 * sw) * k, (.62 - .3 * sw) * k], dark = [.55 + .6 * sw, .34 + .2 * sw, .44 - .06 * sw], fib = .8 + .2 * per(u, 4, s + 21, 23);
+      for (let y = Math.max(0, Math.floor((e - 2.6 * w) / 90 * H)); y < Math.min(H, Math.ceil((e + 2.6 * w) / 90 * H)); y++) {
+        const t = ((y + .5) / H * 90 - e) / w, l = Math.min(1, .2 + 1.1 * Math.exp(-(((t + .35) / .65) ** 2)));
+        over((y * W + x) * 4, [0, 1, 2].map(c => dark[c] + (lit[c] - dark[c]) * l), al * p * fib * Math.exp(-t * t)); } } }
+  // behind them a veil away from the sun: the low sky there rose and lilac (the anti-twilight); none under 1.5 degrees, so the horizon's gold meets the dunes' haze all round
+  for (let x = 0; x < W; x++) { const u = (x + .5) / W, aw = ((1 - Math.cos(TAU * u)) / 2) ** 1.5;
+    for (let y = 0; y < H * 40 / 90; y++) { const el = (y + .5) / H * 90, v = .5 * aw * sm(1.5, 7, el) * (1 - sm(14, 40, el)); if (v > 0) over((y * W + x) * 4, [1.3 - el / 60, .66 - el / 140, .7], v); } }
+  const d = new Uint16Array(W * H * 4); for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(a[i]);
   const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat, THREE.HalfFloatType); Object.assign(t, { wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true }); return t; };
 // The far-off places each have their own sky. There is one sun and one shadow map: on crossing into one (setSky)
 // the sun is turned, recoloured and its shadows aimed at that place; seen through a portal, a place is drawn under its own (under(), below).
@@ -178,7 +186,7 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   lido: { dir: [.22, .5, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.04, .17, .95], [.55, .78, 1.15], [1.9, 1.7, 1.4], 0, [.5, .9999, .99996, 18]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
   courts: { dir: [-.86, -.2, -.5], light: 0, color: 0x8090c0, at: [1408, -1420], r: [36, 28], sky: [[.008, .04, .26], [.07, .1, .3], [2.4, .95, .3], .35, [0, .99955, .9998, 0]], show: [dome, ...skyOnly.courts] }, // the floodlit courts at blue hour: the sun just under the west horizon (no sunlight, its afterglow a band), deep blue overhead, the first stars
   lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, 1409.7], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
-  desert: { dir: [0, .0155, 1], light: 14, color: 0xffa860, at: [0, -2382], r: [11.8, 17], sky: [[.17, .12, .24], [1.25, .5, .09], [1.3, .5, .06], 0, [1, .99986, .9999, 11]], mid: [.8, .26, .1, .12], haze: [1.2, .46, .09, 1], clouds: streaks(), show: [dome, ...skyOnly.desert] }, // the sunset arcade (js/zones/desert.js): the sun on its nave's axis, half set on the dunes; gold to rose to violet-grey, a few long thin streaks lit from below
+  desert: { dir: [0, .0155, 1], light: 14, color: 0xffc490, at: [0, -2382], r: [11.8, 24], sky: [[.36, .3, .52], [3.1, 1.55, .36], [4, 2, .5], 0, [1, .99975, .9998, 11]], mid: [1.35, .58, .48, .2], haze: [2.5, 1.3, .45, 1], clouds: streaks(), show: [dome, ...skyOnly.desert] }, // the sunset arcade (js/zones/desert.js): the sun on its nave's axis, half set on the dunes, its disc 2.5 degrees; a pale gold sun (3300 K) under a bright gold horizon, peach and rose to violet-grey, long streaks lit from below
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
 };
 // Optional enclosed reference room: its own native sun/shadow volume and sky.

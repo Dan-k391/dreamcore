@@ -14,20 +14,20 @@ import { oliveUrn, daybed } from '../props/garden.js';
 import { lantern } from '../props/lights.js';
 
 const PI = Math.PI, AX = 0, Z0 = -2400; // the nave's axis (x) and the near wall's face (z); the nave runs toward +z, the sun ahead
-const NW = 8.5, HW = 8.9, OW = 11.1, BW = 9.6, RX = 12.6, PD = 1.1; // half-widths: the pilasters' faces (17 m of nave), the piers' faces, their outer faces (2.2 m piers), the bay walls' inner faces, the ledge outside; the piers' half-depth
-const CR = 15, SP = CR - 1.08 * HW, TOP = 17.8; // the outer arch's crown and spring (its rise 1.08 its half-span: broad shoulders, a small point), the masonry's top
+const NW = 8.5, HW = 8.9, OW = 10.6, BW = 9.6, RX = 12.1, PD = 1.1; // half-widths: the pilasters' faces (17 m of nave), the piers' faces, their outer faces (2.1 m piers with their pilasters, 2.2 deep; the bay walls 1 m thick), the bay walls' inner faces, the ledge outside; the piers' half-depth
+const CR = 22, SP = CR - 1.2 * HW, TOP = 25.2; // the outer arch's crown (1.24 its span) and spring at 11.3 m (its rise 1.2 its half-span: broad shoulders, a soft point), the masonry's top
 const NF = 5, FZ = k => 2.6 + 8 * k, ZE = FZ(NF - 1) + PD; // the transverse frames' middles, 8 m apart (four bays); the far face (35.7)
-const PW = 5.2, PZ = 1.2, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.7 m from the lift's door), floor; the coping's width
-const VS = 9.6, VC = CR + 1.4; // the vault between the frames: springs from the bay walls' tops, crown
-const WA = 2.1, WS = .45, WP = 4.1, WC = 6.4; // the side openings: half-width, sill, spring, crown
+const PW = 5.2, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.5 m from the lift's door), floor; the coping's width
+const VS = SP, VC = CR + 1.2; // the vault between the frames: springs from the bay walls' tops at the arches' springing, its crown over theirs
+const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.1 * WA; // the side openings, tall and narrow: half-width (3 m), sill, spring, crown just under the arches' springing
 defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', k: 1.5, exp: .3, fog: [.5, .32, .2, .00002], tint: [1, .98, .96], sat: 1, bloom: .05,
   shaft: .02, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 18], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
-poolMats(z); const Bs = tileFX(M(z, 'poolTile', { color: 0x2c6a6c, roughness: .3, grime: 0 }), z); // the basin: deep blue-green glazed tile, as a builder would line an outdoor pool in sandstone
-const As = M(z, 'limestone', { uv: [.55, .6], wear: .3, dirt: .3, macro: .2, grime: .1 }); As.color.setRGB(1.3, 1.16, .94); // honey sandstone ashlar: coursed blocks about .73 x .5 m, each its own tone
-const Dk = M(z, 'limestone', { uv: [.3, .4], roughness: .5, dirt: .15, wear: 0, macro: .06, grime: .04 }); Dk.color.setRGB(1.36, 1.3, 1.16); // the decks: big honed pale slabs, 1.33 x .75 m, softly glossy (banded travertine read as planks)
-const Kb = M(z, 'limestone', { uv: [.5, .75], roughness: .55, dirt: .1, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.14); // the coping: pale honed stone, flush with the deck
+poolMats(z); const Bs = tileFX(M(z, 'poolTile', { color: 0xa0cbcb, roughness: .3, grime: 0 }), z); // the basin: pale aqua glazed tile, as a builder would line an outdoor pool in pale stone
+const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .15, grime: 0 }); As.color.setRGB(1.36, 1.27, 1.1); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
+const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .45, dirt: .1, wear: 0, macro: .08, grime: 0 }); Dk.color.setRGB(1.4, 1.33, 1.2); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
+const Kb = M(z, 'travertine', { uv: [.5, .75], roughness: .4, dirt: .05, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.15); // the coping: pale honed travertine, flush with the deck
 const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
 // a two-centred arch, softly pointed when its rise is a little over its half-span (centres close to the middle: broad shoulders, a small point), from (-a, ys) over the crown at yc to (a, ys), n points a side
@@ -72,11 +72,10 @@ bays.forEach(([a, b], i) => {
   else for (const sx of [-1, 1]) { const x1 = sx > 0 ? BW : -OW, x2 = sx > 0 ? OW : -BW, m = (a + b) / 2;
     S(x1, -.2, a, x2, VS, m - WA); S(x1, -.2, m + WA, x2, VS, b); S(x1, -.2, m - WA, x2, WS, m + WA); S(x1, WC, m - WA, x2, VS, m + WA);
     S(x1 + (OW - BW) / 2 - .05, WS, m - WA, x1 + (OW - BW) / 2 + .05, WC, m + WA); } // the opening: its sill, its head, and an unseen pane in the middle of its depth
-  // the vault: a half ellipse from the bay walls' tops to the crown, seen from below; its courses run along the curve (own UVs, metres)
-  const N = 64, pos = [], uv = [], idx = []; let L = 0;
-  for (let j = 0; j <= N; j++) { const t = PI * j / N, x = BW * Math.cos(t), y = VS + (VC - VS) * Math.sin(t);
-    if (j) { const t0 = PI * (j - 1) / N; L += Math.hypot(x - BW * Math.cos(t0), y - VS - (VC - VS) * Math.sin(t0)); }
-    for (const zz of [a, b]) { pos.push(x, y, zz); uv.push(zz, L); } }
+  // the vault: the arches' own softly pointed curve from the bay walls' tops to the crown, seen from below; its courses run along the curve (own UVs, metres)
+  const vp = arch(BW, VS, VC).reverse(), N = vp.length - 1, pos = [], uv = [], idx = []; let L = 0;
+  vp.forEach(([x, y], j) => { if (j) L += Math.hypot(x - vp[j - 1][0], y - vp[j - 1][1]);
+    for (const zz of [a, b]) { pos.push(x, y, zz); uv.push(zz, L); } });
   for (let j = 0; j < N; j++) { const p = 2 * j; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   A(As, g, true);
@@ -97,7 +96,7 @@ S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 const GOLD = new THREE.Color(1, .6152, .3192); // the fixtures' golden light (0xffbf72) over the shared warm 0xffedc0, as the zone's old fixCol gave it
 // ---------- light: each pier's foot an uplight in the deck grazing the pilaster's face, its head a slot at the springing washing the arch up and over the walk ----------
 const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .1), SP - .3, Z0 + fz, 60, [0, 0, .6], GOLD, { dir: [-.5 * sx, 1, 0], cone: 2 }); // a line as long as the slot
-  fixture(z, AX + sx * (NW - .15), .03, Z0 + fz, 300, undefined, GOLD, { dir: [.045 * sx, 1, 0], cone: .35, p: 2 }); }; // a narrow beam close to the face, grazing it up its height
+  fixture(z, AX + sx * (NW - .15), .03, Z0 + fz, 600, undefined, GOLD, { dir: [.02 * sx, 1, 0], cone: .22, p: 2 }); }; // a narrow beam close to the face, grazing it up its 12 m to the springing
 const Gl = M(null, 'opalPanel', { emit: [0xffc27a, 2.2] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
   A(Gl, new THREE.BoxGeometry(.03, .16, 1.2).translate(sx * (NW + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
@@ -114,10 +113,10 @@ for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 2.6, leaves: 9000 });
+    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 2.7, leaves: 9000, urn: 1.05 });
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1 });
-    B(Bl, sx * 9 - .22, 0, b - 1.22, sx * 9 + .22, .34, b - .78); B(Bl, sx * 9 - .25, .34, b - 1.25, sx * 9 + .25, .42, b - .75); // a dressed block, its cap proud
-    lantern(z, AX + sx * 9, .42, Z0 + b - 1, sx * .3, { power: i < 4 ? 4 : 0, size: 1.3, col: GOLD }); } }); // the nearer three bays' lanterns light the deck: the zone's last 6 of 24 fixtures (the farthest glow alone)
+    B(Bl, sx * 8.7 - .22, 0, b - 1.22, sx * 8.7 + .22, .34, b - .78); B(Bl, sx * 8.7 - .25, .34, b - 1.25, sx * 8.7 + .25, .42, b - .75); // a dressed block, its cap proud
+    lantern(z, AX + sx * 8.7, .42, Z0 + b - 1, sx * .3, { power: 4, size: 1.3, col: GOLD }); } }); // every lantern lights the deck round it: the zone's last 8 of 36 fixtures
 
 // ---------- the desert: dunes from the platform's foot to the horizon ----------
 // Heights in the place's own frame (x about the axis, z from the near wall). Soft asymmetric ridges at three sizes, rising with the
@@ -131,17 +130,20 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const RZ1 = -1.5, RZ2 = ZE + 1, CZ = (RZ1 + RZ2) / 2, HZ = (RZ2 - RZ1) / 2, SY = -.8; // the platform's rectangle; the sand at its foot
 const SUN = .0155; // the sun's line from the deck's eye: its dir [0, .0155, 1] in sky.js
 function dune(x, zz, s) { // s: distance from the platform
-  const w = 18 * (vn(x / 140, zz / 140) - .5), w2 = 60 * (vn(x / 500 + 7, zz / 500) - .5);
+  const w = 18 * (vn(x / 140, zz / 140) - .5) + 22 * (vn(x / 55 + 4, zz / 55 + 2) - .5), w2 = 60 * (vn(x / 500 + 7, zz / 500) - .5); // warped: no two crests alike
   // the long windward slopes face the sun (+z), so from the side openings they are lit and the short lee faces shaded; crests run on the diagonal, stacked to either side
-  let h0 = 3.2 * ridge((x * .68 - zz * .73 + .5 * w) / 26) * (.4 + vn(x / 40 + 6, zz / 40));
+  let h0 = 3.2 * ridge((x * .68 - zz * .73 + w) / 26) * (.25 + 1.1 * vn(x / 40 + 6, zz / 40));
   const h1 = 11 * ridge((x * .62 - zz * .78 + w) / 70) * (.5 + vn(x / 90 + 3, zz / 90)), h2 = 16 * ridge((x * .55 - zz * .83 + w2) / 260) * (.4 + .8 * vn(x / 400, zz / 400 + 5));
   const h3 = 55 * ridge((x * .95 + zz * .3 + 2 * w2) / 900) * (.5 + .7 * vn(x / 1400 + 9, zz / 1400));
   const h4 = 110 * ridge((x * .99 + zz * .15 + 3 * w2) / 1900 + .3) * (.4 + .8 * vn(x / 2600 + 2, zz / 2600 + 4)); // the great far ranges, overlapping along the skyline
   let h = SY + .25 * (vn(x / 9, zz / 9) - .5) + h1 * sm(20, 140, s) + 1.4 * h2 * sm(20, 200, s) + h3 * sm(200, 1300, s) + h4 * sm(900, 2800, s);
-  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.18, .55, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE)) * (1 + .9 * (vn(x / 70 + 1, dz / 300) - .5) * sm(.004, .03, Math.abs(x) / (dz + 30))); h = Math.min(h, h * (1 - c) + Math.min(h, cap) * c); h0 *= 1 - .6 * c; } // the valley toward the sun: under the sun's line, low swells in it
+  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.18, .55, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE) * (.55 + .45 * sm(40, 1600, dz))) * (1 + .9 * (vn(x / 70 + 1, dz / 300) - .5) * sm(.004, .03, Math.abs(x) / (dz + 30)));
+    const hv = .8 * cap * ridge((x * .3 - zz * .95 + w) / (30 + .1 * dz)) * (.45 + .55 * vn(x / 60 + 3, zz / (60 + .2 * dz))); // layered swells across the line of sight, larger with distance
+    const v = .3 * Math.max(h - SY, 0) + hv, k = .25 * cap, q = Math.min(1, Math.max(0, .5 + .5 * (cap - v) / k));
+    h = h * (1 - c) + (SY + cap + (v - cap) * q - k * q * (1 - q)) * c; h0 *= 1 - .6 * c; } // the valley toward the sun: its own swells under the sun's line, the near crests further under it than the far, so they stand in layers (a min() to the line made a plain)
   return h + h0 * sm(1.5, 9, s); }
 {
-  const NA = 512, rings = [0]; for (let s = .6; s < 3600; s = s * 1.065 + .6) rings.push(s);
+  const NA = 512, rings = [0]; for (let s = .6; s < 3600; s = s * 1.04 + .5) rings.push(s); // close enough that a swell of 30 m is not faceted into rays
   const corners = [[RX, HZ], [-RX, HZ], [-RX, -HZ], [RX, -HZ]].map(([x, y]) => Math.atan2(y, x));
   const angs = Array.from({ length: NA }, (_, i) => -PI + 2 * PI * i / NA).concat(corners).sort((a, b) => a - b);
   const n = angs.length, pos = new Float32Array(rings.length * n * 3), idx = [];
