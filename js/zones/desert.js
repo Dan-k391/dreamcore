@@ -20,7 +20,7 @@ const NF = 6, FZ = k => 2.45 + 6.46 * k, ZE = FZ(NF - 1) + PD; // the transverse
 const PW = 5.2, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.5 m from the lift's door), floor; the coping's width
 const VS = SP, VC = CR + 1.2; // the vault between the frames: springs from the bay walls' tops at the arches' springing, its crown over theirs
 const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.05 * WA; // the side openings, tall and narrow: half-width (3 m), sill, spring, crown just under the arches' springing
-defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: .8, fog: [.5, .32, .2, .00002], bloom: .05,
+defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: .92, fog: [.5, .32, .2, .00002], bloom: .05,
   shaft: 0 /* the shafts are a grey airlight: round the setting sun they washed the far sky pale */, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 18], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
@@ -96,7 +96,7 @@ S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 const AMBER = new THREE.Color(1, .55, .18); // the pier lights amber-gold (about 2400 K), warmer than the sky-lit stone
 // ---------- light: each pier's foot an uplight in the deck grazing the pilaster's face, its head a slot at the springing washing the arch up and over the walk ----------
 const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (NW - .1), SP - .3, Z0 + fz, 40, [0, 0, .6], AMBER, { dir: [-.7 * sx, 1, 0], cone: 1.4, p: 1.6 }); // a line as long as the slot, aimed up the arch's soffit
-  fixture(z, AX + sx * (NW - .4), .03, Z0 + fz, 60, undefined, AMBER, { dir: [.15 * sx, 1, 0], cone: 1.2, p: 3, back: 0 }); }; // a narrow beam 32 cm off the face, washing it in a tall fan most of the way to the springing (at 15 cm it only grazed the foot white)
+  fixture(z, AX + sx * (NW - .4), .03, Z0 + fz, 90, undefined, AMBER, { dir: [.12 * sx, 1, 0], cone: .8, p: 2.5, back: 0 }); }; // a narrow beam 32 cm off the face, washing it in a tall fan most of the way to the springing (at 15 cm it only grazed the foot white)
 const Gl = M(null, 'opalPanel', { emit: [0xffa24a, .45] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
   A(Gl, new THREE.BoxGeometry(.03, .16, 1.2).translate(sx * (NW + .012), SP - .3, FZ(k))); // the slot at the springing, let 3 cm into the pilaster's face
@@ -112,7 +112,7 @@ for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 3.4, leaves: 9000, urn: 1.05, spread: .74, leaf: 1.85, bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
+    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 3.4, leaves: 7000, urn: 1.05, spread: .74, leaf: 2.1, bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1, wood: 0xe2cfae }); // pale limed oak under the cream cushions
     const lx = sx * 8.25, lz = b - .7; // by the farther pier's side, toward the walk: its light reaches the side opening's reveal only edge-on (beside the jamb its 128-texel shadow drew a stepped streak down the wall)
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
