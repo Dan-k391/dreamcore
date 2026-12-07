@@ -1,15 +1,16 @@
 // The cathedral pool: a secluded pool under the ground, the lift's bottom stop (B). A broad still pool down the axis of a low hall whose
-// columns, arches and vault are one smooth skin of sand-coloured plaster, as if clay had been smoothed by hand: four pairs of columns, each
-// a thick trunk that narrows at its waist and flares into the vault with no capital; between each four flares the ceiling rises into a deep
-// ovoid dome, over each side arch into a scooped hollow, the hollows meeting in soft ridges; the side arches lead to aisles with dark
-// recesses; on the axis at the far end a tall pointed niche glows from a hidden strip over a stone bench. Lit only by alabaster half-bowl
-// sconces, concealed warm light in the niche and two domes, and the turquoise lamps under the water.
+// columns, arches and vault are one skin of pale lime plaster, as if clay had been smoothed by hand: four pairs of columns, each slender at
+// its waist (a third of its height) on a soft broad foot, flaring in a long concave sweep into the vault with no capital; where two hollows
+// meet, a crisp curved arris runs from the flares up and over like the ribs of a leaf; between each four flares a deep ovoid dome over a
+// clear rim, its cove's strips hidden on the ledge behind the rim; over each side arch a scooped hollow; the side arches (tall half-ovals)
+// lead to aisles with recesses; on the axis at the far end a tall pointed niche glows from a cove behind its stone bench. Lit only by amber
+// half-bowl sconces, the domes' and niche's coves, and the turquoise lamps under the water.
 // It stands at ground level far out (every pool lies on the one plane WY, so a pool room cannot stand 200 m down), fully enclosed: local
 // x across (-12.9..12.9), z along (-3.9 the lift's doorway .. 23.2 the niche's back), from X0, Z0.
-// The skin: the hall's air is a smooth union of ellipsoids (nave bays, side arches, aisle bays, recesses, domes, hollows; the nave's and
-// aisles' runs stretched along z) and a pointed niche, cut flat by the wall the lift's doorway stands in; the solid left between them is the
-// columns and vault. Meshed once at load by surface nets on a 17 cm grid, each vertex projected onto the surface and shaded by the field's
-// gradient (smooth, no facet on a silhouette), so the skin is closed by construction (no seams to hide).
+// The skin: the hall's air is a union of ellipsoids (nave bays, side arches, aisle bays, recesses, domes standing on their ledges, hollows;
+// the nave's and aisles' runs stretched along z) and a pointed niche, cut flat by the wall the lift's doorway stands in; the solid left
+// between them is the columns and vault. The union is soft low down and crisp in the vault. Meshed once at load by dual contouring on a 16 cm
+// grid (below), so the skin is closed by construction (no seams to hide) and holds its arrises as clean lines.
 // Collision is rasterised from the same field: boxes over what is solid at body height (10 x 20 cm), coarser above for the ambient bake.
 import * as THREE from 'three';
 import { dark, zones, defZone } from '../core.js';
@@ -33,7 +34,7 @@ const ell = (x, y, zc, a, b, c, h = 0, rim) => { E.push([x, y, zc, a, b, c, h, r
 const RZ = (WZ + 22.1) / 2, RH = (22.1 - WZ) / 2, YC = 1.7, RIM = 7.43; // every arch's hollow is widest at YC: the columns' waist, a third of their height; the domes' rims
 ell(0, YC, RZ, 6.85, 3.9, 1.2, RH - 1.2); ell(AX, YC, RZ, 1.85, 3.6, 1.2, RH - 1.2); // the nave's run, low (5.6 m): it shapes the columns' nave faces; above it the bays meet; each aisle's run (5.3 m)
 for (const b of BAYS) { ell(0, YC, b, 6.85, 7, 4.5); ell(0, RIM, b, 4.3, 2.7, 2.95, 0, RIM); ell(CX, .8, b, 2.3, 5.6, 2.7); ell(AX, .6, b, 1.9, 5, 2.8); ell(11.9, 0, b, 1, 3.2, 1.3); ell(5.8, 6.7, b, 2.1, 2.1, 2.4); } // each bay: the nave's vault (8.7 m; neighbours meet over the pairs in the transverse arches' arris, 6.8 m), its dome over a rim (10.1 m), the side arches (tall half-ovals from the floor, 6.4 m), the aisles' bays (5.6 m), their recesses, the hollows over the side arches (8.6 m)
-for (const [b, c] of [[-2.4, -3.5], [20, 20.2]]) { ell(0, YC, b, 6.85, 6.4, 3.3); ell(CX, .8, c, 2.3, 5.6, 1.9); ell(AX, .6, c, 1.9, 5, 1.9); ell(6.3, 6, c, 2, 2.1, 1.7); } // the end bays, the same smaller
+for (const [b, c] of [[-2.4, -3.5], [20, 20.2]]) { ell(0, YC, b, 6.85, 6.4, 2.2); ell(CX, .8, c, 2.3, 5.6, 1.9); ell(AX, .6, c, 1.9, 5, 1.9); ell(6.3, 6, c, 2, 2.1, 1.7); } // the end bays, the same smaller
 const NZ = 22, ND = 1.2, NY = 1.4, NR = 5, NDd = 3.4; // the niche: where it starts to close, its depth, a vesica's middle, radius, offset
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
 const blend = y => .55 - .41 * Math.min(Math.max((y - 2.4) / 2.6, 0), 1) ** 2 * (3 - 2 * Math.min(Math.max((y - 2.4) / 2.6, 0), 1)); // the union soft at the columns' feet and waists (.55), crisp in the vault (.14, about a cell: a narrow round ridge the mesh can hold): the arrises

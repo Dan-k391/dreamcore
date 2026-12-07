@@ -36,13 +36,16 @@ The same organic skin, sconces, niche and materials, on a broader plan:
 
 With bays this wide the vault can carry what the reference has and the first build lacked: deep ovoid domes between four flares, scooped hollows over the side arches, the ceiling's sculpture readable from the door. Fewer, larger columns: each a real trunk.
 
-## As built (2026-12-07, wide plan)
+## As built (2026-12-07, form and materials rebuilt; lighting systems not yet switched on)
 
-- A hall about 26 m wide (recess to recess) and 27 m long (lift wall to the niche's back); four column pairs 6.2 m apart along the pool, the rows 14.5 m apart (centres); pool 8.8 by 16.8 m, its near end rounded 2.2 m; clear deck 1.7 m at a column's foot, 2.2 m at its waist; aisles 3.3 m with three recesses a side; transverse arches 5.2 m, bay crowns and domes 7.8 m, hollows over the side arches 7.6 m; the niche 3.2 m wide and 5 m tall at z 22 (about 26 m from the lift's door, 23 m from the key view).
-- The skin is one smooth implicit surface (49 blended ellipsoids, the nave's and aisles' runs stretched along z, the near end cut flat by the lift's wall with its doorway carved in the same field), meshed at load on a 17 cm grid: 149k triangles, 0.5-0.63 s. Each bay is one tall ovoid over a lower nave run, so it reads as a deep dome between four flares; a scooped hollow over every side arch.
-- 24 fixtures: 8 sconces on the columns' nave faces (14), 6 on the aisles' outer walls (10), each a broad fan up the flare and a soft glow round and below the bowl (`bowlSconce`, art/lighting.md; power 11 and 8); 6 turquoise fixtures (4) before 8 lenses, a forward beam with most of it all round; the niche's strip (2); concealed in the two near domes (2: the sconces light the flares, not the crowns). Exposure .7 (was .64: the sconces no longer light the floor).
-- Stone benches in the six recesses and the niche, towels on two, two steel ladders. Dark polished plaster basin. Water: the shared indoor scatter, default caustics, the water's light on the walls as every pool.
-- Key view (1920x1080): 127 draw calls, 1.60 M triangles.
+- Plan unchanged: a hall about 26 m wide (recess to recess) and 27 m long; four column pairs 6.2 m apart, rows 14.5 m apart; pool 8.8 by 16.8 m, near end rounded 2.2 m; aisles 3.3 m with three recesses a side; the niche 3.2 m wide, 5 m tall at z 22. Clear deck at a column's foot about 1.4 m (the broad foot took 0.3 m), 2.2 m at its waist.
+- Form: every hollow is widest at 1.7 m, so each column is slender at its waist (about 0.8 m), on a soft broad foot, and flares in a long concave sweep. The nave's run is low (5.6 m); the bays (crown 8.7 m) meet over each pair in the transverse arris, crown 6.8 m, so the vault shows from the lift's door. Each bay's dome (10.1 m) stands on a 30 cm ledge at 7.43 m behind a clear rim (the cove); hollows over the side arches 8.6 m; side arches tall half-ovals from the floor, 6.4 m. The union is soft (.55) below 2.4 m, crisp (.14) above 5 m: arrises where hollows meet.
+- The skin: dual contouring on a 16 cm grid (a cell's vertex where the tangent planes at its crossings meet, projected onto the surface; quads split on the diagonal that keeps both halves facing out), half the cells mirrored: 191k triangles, 0.7-0.86 s (was 149k, 0.5-0.63 s, surface nets on 17 cm).
+- Materials: plaster 0xdccfba with a faint sheen; deck, kerb, benches (thick blocks, 4 cm eased edges) and basin (a little greyer) in `honed`, a new library set of pale cream limestone in 1.2 m square slabs with no bedding bands.
+- 38 fixtures: amber (about 2500 K, set at the fitting) half-bowl sconces on every column's nave face (8) and the aisles' outer walls (6); ten underwater lenses evenly down the long walls, each with its turquoise-white lamp (10); four strips on each dome's ledge (12); the niche's cove behind its bench (2). Strengths are placeholders for the lighting pass; the zone's tint, sat and exposure untouched.
+- Benches in the six recesses and the niche, towels on three; two steel ladders.
+- Key view (1920x1080): 127 draw calls, 1.97 M triangles (was 1.60 M).
+- Photos: `screenshots/elevator/cathedral-form/` (views.json, shots, clay set, sheets).
 
 ## Why it looks off (investigation, 2026-12-07)
 
@@ -96,17 +99,17 @@ In order; each measured on the key view and three more (far-back, across, vault)
 - **Materials.** Plaster pale warm grey-beige (about 0xdccfba), hand-trowelled; deck large pale polished stone slabs that carry the lamps; benches of the same stone, towels lit by the aisle sconces.
 - **No uniform fill.** Proven twice to make grey haze. Shade is filled only by light that left a lit surface.
 
-## Open defects (2026-12-07, after the investigation)
+## Open defects (2026-12-07, after the form rebuild)
 
-1. The room is one saturated yellow-olive from floor to vault (S .72 against .60, conc 89%); causes 1-3 above.
-2. Lit to shade 5 : 1 (reference about 1.7 : 1): bright flares round the sconces, black shade (7.3% of the frame).
-3. The near transverse arch hides the vault from the door; the domes, when seen, are unlit.
-4. The water is near black with small green dots (dark basin, weak underwater lamps).
-5. The deck reads dark and orange; its slabs like planks from low angles.
-6. Benches and towels sit dim in their recesses.
-7. Columns read as fat cones; no crisp arrises.
+1. Lighting is still main's chain, base colour and probe fill: the room is one amber-olive wash, shade too dark (items 1-3 of the plan; the lighting pass).
+2. The form against the reference in grey: the vault reads as separate ovals on a plain web, where the reference's domes and hollows crowd and intersect everywhere; the flares are narrower than the reference's; the hollows over the side arches read as round bulbs from across the pool.
+3. The niche's pointed outline barely reads from the door: the far end bay is a large plain hollow around it.
+4. Rims carry a faint beaded line close up in raking light; arrises are clean from the deck.
+5. The deck at a column's foot is 1.4 m clear (was 1.7).
+6. Benches and towels sit dim in their recesses (the lighting pass).
 
 ## Log
 
 - 2026-12-06: first build merged to `main` with the sunset arcade. Rated by the art director from the key picture: atmospheric, about halfway to the reference.
 - 2026-12-07: rebuilt on the wide plan (four pairs, 8.8 x 16.8 m pool, domes and hollows per bay); the tunnel is gone; vault light and shadow edges remain.
+- 2026-12-07: form rebuilt (waisted columns, arrises, transverse arris at 6.8 m, rimmed domes with coves, dual-contoured skin); pale plaster, honed slab deck and basin; 38 fixtures laid out. Lighting systems still to switch on.
