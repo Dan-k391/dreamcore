@@ -146,7 +146,7 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       n = normalize(n + rk * vec3(.94, 0., .34) * (sin(ph) + .35 * sin(2. * ph)));
       vec3 iv = 1. / (uSun + 1e-6), t0 = (uB0 - vW) * iv, t1 = (uB1 - vW) * iv, a = min(t0, t1), b = max(t0, t1);
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
-      float ndl = max(dot(n, uSun) * .8 + .2 * max(n.z * sign(uSun.z) + .1, 0.), 0.); // a soft wrap: the lit faces' glow carries round the crests
+      float ndl = max(dot(n, uSun), 0.) * 1.1 + .08 * max(n.z * sign(uSun.z) + .1, 0.); // a little wrap: the lit faces' glow carries round the crests, the lee faces in shade
       vec3 alb = vec3(.95, .76, .52) * (.92 + .16 * sin(vW.x * .013 + vW.z * .009) * sin(vW.z * .004 - vW.x * .007));
       vec3 amb = mix(uHor * vec3(.34, .28, .22), uHor * vec3(.3, .26, .24) + uZen * .35, .5 + .5 * n.y); // the sky's light on the sand: warm, the shade a warm brown
       vec3 c = alb * (uSunC * (ndl * .55 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * 1.05); // and a golden sheen on the sand looking into the sun
@@ -178,7 +178,7 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   lido: { dir: [.22, .5, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.04, .17, .95], [.55, .78, 1.15], [1.9, 1.7, 1.4], 0, [.5, .9999, .99996, 18]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
   courts: { dir: [-.86, -.2, -.5], light: 0, color: 0x8090c0, at: [1408, -1420], r: [36, 28], sky: [[.008, .04, .26], [.07, .1, .3], [2.4, .95, .3], .35, [0, .99955, .9998, 0]], show: [dome, ...skyOnly.courts] }, // the floodlit courts at blue hour: the sun just under the west horizon (no sunlight, its afterglow a band), deep blue overhead, the first stars
   lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, 1409.7], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
-  desert: { dir: [0, .0155, 1], light: 14, color: 0xffa860, at: [0, -2380], r: [9, 12], sky: [[.17, .12, .24], [1.25, .5, .09], [1.3, .5, .06], 0, [1, .99986, .9999, 11]], mid: [.8, .26, .1, .12], haze: [1.2, .46, .09, 1], clouds: streaks(), show: [dome, ...skyOnly.desert] }, // the sunset arcade (js/zones/desert.js): the sun on its nave's axis, half set on the dunes; gold to rose to violet-grey, a few long thin streaks lit from below
+  desert: { dir: [0, .0155, 1], light: 14, color: 0xffa860, at: [0, -2382], r: [11.8, 17], sky: [[.17, .12, .24], [1.25, .5, .09], [1.3, .5, .06], 0, [1, .99986, .9999, 11]], mid: [.8, .26, .1, .12], haze: [1.2, .46, .09, 1], clouds: streaks(), show: [dome, ...skyOnly.desert] }, // the sunset arcade (js/zones/desert.js): the sun on its nave's axis, half set on the dunes; gold to rose to violet-grey, a few long thin streaks lit from below
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
 };
 // Optional enclosed reference room: its own native sun/shadow volume and sky.
