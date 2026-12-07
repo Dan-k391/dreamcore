@@ -14,10 +14,10 @@
 import * as THREE from 'three';
 import { dark, zones, defZone } from '../core.js';
 import { M, poolMats } from '../mat.js';
-import { flats, pools, add, box, solid, stop, fixture } from '../build.js';
+import { flats, pools, add, box, solid, stop, fixture, put, solidAt, RoundedBoxGeometry } from '../build.js';
 import { liftDoor, poolLadder } from '../props/metalwork.js';
 import { poolLight, bowlSconce } from '../props/lights.js';
-import { stoneBench, towelRoll } from '../props/structure.js';
+import { towelRoll } from '../props/structure.js';
 
 const PI = Math.PI, X0 = -2000, Z0 = 2000;
 const PW = 4.4, PZ1 = 0, PZ2 = 16.8, PF = -1.42, RN = 2.2, RF = .12; // the pool: half width, near and far ends, floor (1.3 m of water), corner radii near and far
@@ -57,7 +57,7 @@ const near = zc => E.filter(e => Math.abs(zc - e[2]) < e[5] + e[6] + 1.3); // wh
 // Each cell that the surface crosses gets one vertex where the tangent planes at its edges' crossings meet (least squares, pulled a little
 // to their middle): on a smooth stretch that is on the surface, at an arris it is on the ridge itself, so a crease is a clean line, not the
 // saw-tooth a surface-net's averaged vertex gives. The field is symmetric across the axis: half the cells are worked out, then mirrored.
-const t0 = performance.now(), S = .14, nx = 193, ny = 78, nz = 202, ox = -S * (nx - 1) / 2, oy = -.3, oz = VZ - .5, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
+const t0 = performance.now(), S = .16, nx = 169, ny = 68, nz = 177, ox = -S * (nx - 1) / 2, oy = -.3, oz = VZ - .5, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
 for (let k = 0; k < nz; k++) { list = near(oz + k * S); for (let j = 0; j < ny; j++) for (let i = 0; i <= (nx - 1) / 2; i++) F[I(i, j, k)] = F[I(nx - 1 - i, j, k)] = air(ox + i * S, oy + j * S, oz + k * S); }
 const vid = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1), pos = [], nor = [], C = (i, j, k) => i + (nx - 1) * (j + (ny - 1) * k);
 const grad = (x, y, zc) => { const e = .005; return [air(x + e, y, zc) - air(x - e, y, zc), air(x, y + e, zc) - air(x, y - e, zc), air(x, y, zc + e) - air(x, y, zc - e)]; };
@@ -94,7 +94,7 @@ for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1
   if (i < nx - 1 && s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)], 0, s0 ? 1 : -1);
   if (j < ny - 1 && s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)], 1, s0 ? 1 : -1);
   if (k < nz - 1 && s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)], 2, s0 ? 1 : -1); }
-const Pl = M(z, 'stucco', { color: 0xe4caa4, tri: 1, macro: .3, grime: .1, dirt: .3, roughness: .82 }); // hand-trowelled sand plaster
+const Pl = M(z, 'stucco', { color: 0xdccfba, tri: 1, macro: .35, grime: .1, dirt: .3, roughness: .66 }); // pale warm grey-beige lime plaster, hand-trowelled: soft tonal clouds, a faint sheen where light grazes
 { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.length / 3 * 2, 2)); g.setIndex(idx);
   add(Pl, g.translate(X0, 0, Z0)); z.skin = { tris: idx.length / 3, ms: Math.round(performance.now() - t0) }; }
 
@@ -114,13 +114,13 @@ const outline = (p, d) => { // the pool's edge grown by d: its near end's corner
   p.moveTo(x1 + rn, z1); p.lineTo(x2 - rn, z1); p.absarc(x2 - rn, z1 + rn, rn, -PI / 2, 0, false); p.lineTo(x2, z2 - rf); p.absarc(x2 - rf, z2 - rf, rf, 0, PI / 2, false);
   p.lineTo(x1 + rf, z2); p.absarc(x1 + rf, z2 - rf, rf, PI / 2, PI, false); p.lineTo(x1, z1 + rn); p.absarc(x1 + rn, z1 + rn, rn, PI, 1.5 * PI, false); return p; };
 const slab = (sh, y, depth, o = {}) => new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 24, ...o }).rotateX(PI / 2).translate(X0, y, Z0); // a plan (x, z) extruded down from y
-const Dk = M(z, 'limestone', { color: 0xdcc6a4, roughness: .26, macro: .15, wear: .2 }), St = M(z, 'limestone', { color: 0xe4cfae, roughness: .3, wear: .35 }), Bn = M(z, 'stucco', { color: 0xe6d0ae, tri: 1, roughness: .55, macro: .1, grime: .05 }); // the deck's honed slabs, the coping
+const Dk = M(z, 'honed', { color: 0xf0e6d4, roughness: .2, macro: .12, wear: .2 }), St = M(z, 'honed', { color: 0xf0e6d4, tri: 1, roughness: .24, wear: .4 }), Bn = M(z, 'honed', { color: 0xf0e6d4, tri: 1, roughness: .26, wear: .45 }); // the deck's large pale honed slabs, the kerb and the benches of the same stone
 { const deck = new THREE.Shape().moveTo(-XE, VZ - 1.2).lineTo(XE, VZ - 1.2).lineTo(XE, ZE).lineTo(-XE, ZE).closePath(); deck.holes.push(outline(new THREE.Path(), .35));
-  const g = slab(deck, 0, .3), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3); add(Dk, g, true); // honed slabs 1.2 x .9 m
+  const g = slab(deck, 0, .3), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 2.4 + .25, uv.getY(i) / 2.4); add(Dk, g, true); // honed slabs 1.2 m square, one centred on the axis
   const cop = outline(new THREE.Shape(), .35); cop.holes.push(outline(new THREE.Path(), 0));
   add(St, slab(cop, -.005, .1, { bevelEnabled: true, bevelThickness: .028, bevelSize: .028, bevelSegments: 4 })); // the coping: a rounded stone kerb 2.3 cm proud, its nose over the water
   const bas = new THREE.Shape().moveTo(-PW - .8, PZ1 - .8).lineTo(PW + .8, PZ1 - .8).lineTo(PW + .8, PZ2 + .8).lineTo(-PW - .8, PZ2 + .8).closePath(); bas.holes.push(outline(new THREE.Path(), 0));
-  const Bs = M(z, 'plaster', { color: 0x16201e, roughness: .22, macro: .2, grime: 0, dirt: 0 }); add(Bs, slab(bas, -.1, 1.4)); box(Bs, X0 - PW - .1, -1.6, Z0 + PZ1 - .1, X0 + PW + .1, PF, Z0 + PZ2 + .1); } // the basin's walls and floor: dark polished lime plaster, no tile grid to break the mirror
+  const Bs = M(z, 'honed', { color: 0xd4d4cc, tri: 1, roughness: .3, macro: .1, grime: 0, dirt: 0 }); add(Bs, slab(bas, -.1, 1.4)); box(Bs, X0 - PW - .1, -1.6, Z0 + PZ1 - .1, X0 + PW + .1, PF, Z0 + PZ2 + .1); } // the basin lined in the same pale honed stone, a little greyer: the turquoise comes from clear water over a pale lit floor
 const inPool = (x, zc) => { const dx = Math.abs(x) - (PW - RN), dz = PZ1 + RN - zc; return Math.abs(x) < PW && zc > PZ1 && zc < PZ2 && (dx <= 0 || dz <= 0 || Math.hypot(dx, dz) < RN); };
 flats.push([X0 - PW, Z0 + PZ1, X0 + PW, Z0 + PZ2, (x, zc) => inPool(x - X0, zc - Z0) ? PF : 0]);
 pools.push([X0 - PW, Z0 + PZ1, X0 + PW, Z0 + PZ2, PF, 'cP', ['cP'], [.06, .17, .17]]);
@@ -135,15 +135,20 @@ stop('B', 'cP', liftDoor(z, X0, 0, Z0 + VZ, 0));
 
 // ---------- light ----------
 const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, y, zc) < 0 && Math.abs(x) < XE) x += dir * .01; return x; }; // the skin's face, going out from x0
-for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 11 }); } // on each column's nave face
-for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 8 }); } // on the aisles' outer walls, between the recesses
-const teal = new THREE.Color(.22, .95, 1.1);
-for (const [i, c] of [4.6, 8.1, 11.6, 15.1].entries()) { for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x52e0d4, 3] }); if (i < 2 || s === (i % 2 ? 1 : -1)) fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 4, undefined, teal, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water: a fixture in front of each near lens, then every other one (the fixtures' budget), each lens glowing
-fixture(z, X0, .5, Z0 + NZ + .1, 12, [.6, 0, 0], new THREE.Color(1, .82, .6)); fixture(z, X0, 2.4, Z0 + NZ - .2, 4, undefined, new THREE.Color(1, .84, .62)); // the niche's hidden strip, behind its bench
-for (const c of BAYS.slice(0, 2)) fixture(z, X0, 6.4, Z0 + c, 16, undefined, new THREE.Color(1, .84, .62)); // concealed in two of the domes (the sconces light the flares, not the crowns)
+const amber = new THREE.Color(1, .6, .3); // the sconces' lamps: amber incandescent, about 2500 K, set at the fitting
+for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 11, col: amber }); } // on every column's nave face
+for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 8, col: amber }); } // on the aisles' outer walls, between the recesses
+const aqua = new THREE.Color(.45, 1, 1.05); // turquoise-white
+for (let i = 0; i < 5; i++) { const c = 4.4 + i * 2.9; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x6ae8dc, 4] }); fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 5, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten lenses evenly down the long walls, each with its lamp: a forward beam, most of it the glow scattered round the lens
+fixture(z, X0, .5, Z0 + NZ + .1, 12, [.6, 0, 0], new THREE.Color(1, .74, .46)); fixture(z, X0, 2.4, Z0 + NZ - .2, 4, undefined, new THREE.Color(1, .74, .46)); // the niche's cove: a strip hidden behind its bench, and its glow up the niche
+const cove = new THREE.Color(1, .72, .44), RA = 4.12, RB = 2.77; // each dome's cove: four strips on the ledge behind its rim (the ledge's middle, a .3 m shelf the rim hides from below), on the diagonals, washing the dome
+for (const b of BAYS) for (const q of [PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4]) { const tx = -RA * Math.sin(q), tz = RB * Math.cos(q), l = .7 / Math.hypot(tx, tz);
+  fixture(z, X0 + RA * Math.cos(q), RIM + .06, Z0 + b + RB * Math.sin(q), 6, [tx * l, 0, tz * l], cove, { dir: [0, 1, 0], cone: 1.6, p: .8, back: .2 }); }
 
 // ---------- the things in it ----------
 for (const s of [-1, 1]) poolLadder(z, X0 + s * PW, 0, Z0 + PZ1 + RN + .7, -s * PI / 2); // the grab rails at the near end
-stoneBench(z, X0, 0, Z0 + NZ - .45, PI, { length: 2.4, mat: Bn }); towelRoll(z, X0 - .95, .44, Z0 + NZ - .43, .05); towelRoll(z, X0 + .95, .44, Z0 + NZ - .43, -.04); // under the niche
-for (const b of BAYS) for (const s of [-1, 1]) stoneBench(z, X0 + s * 12, 0, Z0 + b, -s * PI / 2, { length: 1.6, mat: Bn }); // one in each aisle recess
-towelRoll(z, X0 - 12.06, .44, Z0 + 8.4, PI / 2); towelRoll(z, X0 - 11.94, .44, Z0 + 8.42, PI / 2 + .03); towelRoll(z, X0 - 12, .44 + .1, Z0 + 8.4, PI / 2 - .02); // a stack of three in the west aisle
+const bench = (x, zc, ry, L) => { add(Bn, put(new RoundedBoxGeometry(L, .45, .52, 4, .04).translate(0, .225, 0), x, 0, zc, ry)); solidAt(x, 0, zc, ry, 0, .225, 0, L, .45, .52); }; // a thick block of the deck's stone, its edges eased 4 cm
+bench(X0, Z0 + NZ - .45, PI, 2.4); towelRoll(z, X0 - .95, .45, Z0 + NZ - .43, .05); towelRoll(z, X0 + .95, .45, Z0 + NZ - .43, -.04); // under the niche
+for (const b of BAYS) for (const s of [-1, 1]) bench(X0 + s * 12, Z0 + b, -s * PI / 2, 1.6); // one in each aisle recess
+towelRoll(z, X0 - 12.06, .45, Z0 + 8.4, PI / 2); towelRoll(z, X0 - 11.94, .45, Z0 + 8.42, PI / 2 + .03); towelRoll(z, X0 - 12, .45 + .1, Z0 + 8.4, PI / 2 - .02);
+towelRoll(z, X0 + 12.06, .45, Z0 + 14.7, -PI / 2); towelRoll(z, X0 + 11.94, .45, Z0 + 14.68, -PI / 2 - .04); // and two in the east // a stack of three in the west aisle
