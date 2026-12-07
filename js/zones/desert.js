@@ -1,10 +1,10 @@
-// The sunset arcade: a broad still pool down the axis of a sandstone arcade, open at its far end onto an endless desert at sunset. Five
-// round-shouldered, softly pointed transverse arches on massive square piers, each a deep flat soffit, 5.5 m apart, one behind another, a
-// low vault recessed between them, a tall lancet onto the dunes in each bay's side wall; the far arch frames the sun, half set on the dunes,
-// on the nave's axis. Pale stone decks each side, the water flush to a vanishing edge at the far opening. The lift (js/zones/lift.js, stop T)
-// opens on the axis in a deep pointed recess in the near end wall. It stands at ground level far out at x 0, z -2400 (local x -10.7..10.7
-// about the axis, z -1.5..33 from the near wall's face), under its own sky ('desert'): every pool lies on the one plane WY. The dunes are one
-// mesh to the horizon (skyOnly, lit in sky.js dunes()).
+// The sunset arcade: a broad still pool down the axis of a row of free-standing sandstone arches open to the sky, ending in an endless desert at
+// sunset. Eight round-shouldered, pointed rings on massive square piers, 5.5 m apart, one behind another, tied lengthwise by a lower side
+// arcade from pier to pier; no vault or roof: the sky lights it all. The far ring frames the sun, half set on the dunes, on the nave's axis.
+// Pale stone decks each side, the water flush to a vanishing edge at the far opening. The lift (js/zones/lift.js, stop T) opens on the axis
+// in a deep pointed recess in a free-standing gate. It stands at ground level far out at x 0, z -2400 (local x -10.7..10.7 about the axis,
+// z -1.5..45 from the gate's face), under its own sky ('desert'): every pool lies on the one plane WY. The dunes are one mesh to the
+// horizon (skyOnly, lit in sky.js dunes()).
 import * as THREE from 'three';
 import { WY, zones, defZone, scene } from '../core.js';
 import { M, poolMats, tileFX } from '../mat.js';
@@ -14,9 +14,8 @@ import { oliveUrn, daybed } from '../props/garden.js';
 import { lantern } from '../props/lights.js';
 
 const PI = Math.PI, AX = 0, Z0 = -2400; // the nave's axis (x) and the near wall's face (z); the nave runs toward +z, the sun ahead
-// The proportions are the reference's drawing, measured (art/scenes/sunset-arcade.md, "Proportion record") and refitted for the game's eye
-// (1.62 m, 72 degree field) at the lift's door: each ring's springing .6 and crown 1.6 of the nave's half-width above the eye, rings
-// stepping down at 5.5 m bays (the drawing's 4.4 m is under the owner's floor), the far opening 31 m off, the pool most of the nave.
+// The proportions: the 14 m nave of the fifth pass (the reference's drawing measured, art/scenes/sunset-arcade.md), the rings taller and more
+// of them (a blind critic: the repetition of tall arches is what the reference shows), judged at the level first sight from the lift's door.
 const HW = 7, OW = 9.2, BW = 8.6, WT = OW - BW, RX = 10.7, PD = .8; // half-widths: the piers' faces (14 m of nave), their outer faces (2.2 m piers), the side arcades' inner faces (60 cm walls flush with the piers' backs), the ledge outside; the rings' half-depth (1.6 m: sky between them from the door)
 const SP = 8.5, CR = SP + 1.25 * HW, XT = 1.3; // the rings spring at 8.5 m and rise 1.25 their half-span to 17.25 m: round shoulders, a clear point; the ring's depth over its crown (2.2 m at the springing, the pier's width)
 const NF = 8, FZ = k => 5 + 5.5 * k, ZE = FZ(NF - 1) + PD; // eight free-standing rings 5.5 m apart, the first 5 m off the end wall; the far face (44.3)
@@ -112,7 +111,7 @@ for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k)
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { const m = a + 2.15, u = a + .65, lz = b - .35;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 7.75, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: 9000, urn: 1.1, girth: 1.2, trunk: 1.8, spread: .82, leaf: 3, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a dense rounded silver-green crown on a sturdy trunk, in a big round pale stone urn
+    oliveUrn(z, AX + sx * 7.75, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: 7000, urn: 1.1, girth: 1.2, trunk: 1.8, spread: .72, leaf: 2.8, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a dense rounded silver-green crown on a sturdy trunk, in a big round pale stone urn
     daybed(z, AX + sx * 7.75, 0, Z0 + m, 0, { throw: true, wood: 0xe2cfae }); // pale limed oak under the cream cushions
     const lx = sx * 6.95; // at the daybed's foot by the farther pier's corner
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud

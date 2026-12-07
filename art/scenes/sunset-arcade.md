@@ -1,6 +1,6 @@
 # The sunset arcade (lift floor T)
 
-Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **seven art passes, not yet at standard.**
+Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **open to the sky (sixth pass), not yet blind-reviewed.**
 
 ## The idea
 
@@ -207,6 +207,43 @@ so at the door the whole drawing sits .036 of the frame lower.
    bright streaks like cloud.
 6. **One ring fewer** than the drawing (the 5.5 m floor); the pool's far edge .016 of the frame higher than the reference's.
 
+## Open to the sky (2026-12-08)
+
+The owner: "You know what, if the lighting just couldn't match, make the top hollow and only have the arches." Five lighting passes under a
+closed vault were each rated halfway: lit only by lamps and a little bounce the interior went one dull orange. Taking the roof off lets the
+sky light every face. A blind critic then preferred the fourth pass's many tall arches to the fifth's few squat ones (65 to 35): "the
+repetition is the main thing the reference shows". So the open arcade has more, taller rings, judged at the player's level first sight.
+
+## As built (2026-12-08, open arcade: `feat/arcade-open`)
+
+- Form: eight free-standing rings 5.5 m apart (the first 5 m off the gate), a 14 m nave, springing 8.5 m, crown 17.25 m (rise 1.25 the
+  half-span). Each ring 1.6 m deep: a voussoir band (own UVs: joints radiate on its faces, courses run along soffit and back) 2.2 m thick at
+  the haunch and 1.3 m at the crown, a weathered coping 10-16 cm over it; piers 2.2 m with a plinth course and an impost wrapping face and
+  back. Between the piers a side arcade 60 cm thick flush with the piers' backs: parapet and honed sill at .45 m, a pointed arch pier to pier
+  springing at 5.2 m, its spandrel coped just under the rings' imposts: the row tied lengthwise, the desert framed from the decks. A side
+  arcade was chosen over bare piers: free piers 8.5 m tall carrying only cross arches read unbraced and left the decks without a frame.
+- The near end: a free-standing gate 11.4 m high with plinth and coping, the lift's recess and archivolt as before.
+- Sealing: unseen walls in the middle of both side arcades and across the far opening, from under the water to 40 m; the gate's solids to
+  40 m. 65 running jumps (every bay each side, the far edge from deck and water, the gate's corners) stay in.
+- Light: the bounce bake takes the open sky on every face. Exposure 1.08. Sky horizon (.53, .176, .018), glow (.176, .07, .0035), middle
+  a rose-peach (.46, .176, .115) at .5, zenith violet (.09, .085, .22): the sky between the rings rose and violet, never white. Sun 0xffad55
+  at 2.6, its map over the whole platform (at z -2378, half-sizes 11 x 21). Lamps warm gold (1, .6, .25): pier uplights 32, 80 cm off the
+  face tilted into it; springing lines 20; the nearer four bays' lanterns 6, the farther four glow only (40 fixtures).
+- Olives 7000 leaves at 2.8 times size, spread .72: rounded heads. Sixteen groups.
+- First sight (`arc-key`, 1280x720, `reports/regions.json`): frame Y 79 (91), S .67 (.68), conc 99 % (88); stone-lit 60 / .75 (92 / .75),
+  overhead 101, far sky 182 / .58 (173 / .71), deck 116 (110). GPU at 1920x1080 9.25 ms, 0.67 M triangles in the main pass, against the
+  closed fifth pass's 7.84 ms and 0.45 M on the same GPU (six more groups of olive, daybed and lantern, two more rings).
+
+## Open defects (2026-12-08)
+
+1. One hue: 99 % of lit pixels within 20 degrees; the stone in the first sight darker than the reference's (60 against 92). The sky's violet
+   reaches the copings and the zenith, little of it the pier faces.
+2. The low sun (0.9 degrees) lights the gate and the piers' sunward faces but throws no visible shadows across the decks: at that height its
+   light on a level floor is under 2 %.
+3. The gate facing the sun reads a flat pale salmon from the far end.
+4. Dunes seen from the side arcades smooth and pale, little form close by.
+5. Stone close up: the shared `limestone` set still.
+
 ## Keep
 
 Strict symmetry; the receding arches with the sun in the far opening; the water filling the first sight; the arch mirrored in the pool; the rhythm of urn, tree and daybed; the glowing lift doorway seen from the far end; the sealing.
@@ -222,3 +259,4 @@ Strict symmetry; the receding arches with the sun in the far opening; the water 
 - 2026-12-07: third lighting pass (`feat/arcade-light3`): a strong gold sun, the sky's clouds redrawn on real planes on the GPU, the violet taken out of the fill, honey sandstone, six softly pointed arches, a blue plaster basin, honed decks, soft amber uplights. Not blind-reviewed.
 - 2026-12-07: fourth pass (`feat/arcade-light4`): the sky's colour range back (red-orange to peach-pink to blue-violet, pink-lit clouds), an orange sun, rolling hazed far dunes, eight arches over a 47 m nave, hidden springing washes, softer uplights, a turquoise slab basin, the pier ghosting (lantern lattice shadows) gone, lancet side openings, honed sills, an archivolt at the lift, stone urns. Not blind-reviewed.
 - 2026-12-07: fifth pass (`feat/arcade-light5`): the form measured from the reference's drawing and overlaid (a 14 m nave, five rings 5.5 m apart springing at 6 m to a 13.6 m crown, deep flat soffits, a recessed low vault, lancets in thin bay walls), soft pier washes and springing glows in warm gold, a warm horizon all round, a 3.3 degree orange sun between dunes, smoother stone, a brighter deck, sturdier olives. Not blind-reviewed.
+- 2026-12-08: open arcade (`feat/arcade-open`): vault and roof removed, eight taller free-standing rings with voussoir bands and copings, side arcades pier to pier, a free-standing gate, lit by the open sky; lamps as accents, fuller olives. Not blind-reviewed.
