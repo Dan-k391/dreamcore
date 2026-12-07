@@ -16,12 +16,12 @@ import { lantern } from '../props/lights.js';
 const PI = Math.PI, AX = 0, Z0 = -2400; // the nave's axis (x) and the near wall's face (z); the nave runs toward +z, the sun ahead
 const NW = 8.5, HW = 8.9, OW = 10.6, BW = 9.6, RX = 12.1, PD = .95; // half-widths: the pilasters' faces (17 m of nave), the piers' faces, their outer faces (2.1 m piers with their pilasters, 1.9 deep; the bay walls 1 m thick), the bay walls' inner faces, the ledge outside; the piers' half-depth
 const CR = 22, SP = CR - 1.15 * HW, TOP = 25.2; // the outer arch's crown (1.24 its span) and spring at 11.8 m (its rise 1.15 its half-span: broad shoulders and a soft point, between round and Gothic; 1.05 read round, 1.2 Gothic), the masonry's top
-const NF = 6, FZ = k => 2.45 + 6.46 * k, ZE = FZ(NF - 1) + PD; // the transverse frames' middles, 6.46 m apart (five bays: more rings receding in the first sight, each bay still broad); the far face (35.7)
+const NF = 8, FZ = k => 2.45 + 6.2 * k, ZE = FZ(NF - 1) + PD; // the transverse frames' middles, 6.2 m apart (seven bays: eight rings nest down to a small far arch in the first sight, each bay still broad); the far face (46.8)
 const PW = 5.2, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10.4 m of water), near end (2.5 m from the lift's door), floor; the coping's width
 const VS = SP, VC = CR + 1.2; // the vault between the frames: springs from the bay walls' tops at the arches' springing, its crown over theirs
 const WA = 1.5, WS = .45, WC = SP - .55, WP = WC - 1.05 * WA; // the side openings, tall and narrow: half-width (3 m), sill, spring, crown just under the arches' springing
 defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: .92, fog: [.5, .32, .2, .00002], bloom: .05,
-  shaft: 0 /* the shafts are a grey airlight: round the setting sun they washed the far sky pale */, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 18], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
+  shaft: 0 /* the shafts are a grey airlight: round the setting sun they washed the far sky pale */, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 23], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
 poolMats(z); const Bs = tileFX(M(z, 'plaster', { color: 0x3d7a9c, roughness: .45, macro: .12, grime: 0 }), z); // the basin: a seamless blue pool plaster, as a builder would finish a still reflecting pool (a pale tile grid under clear water showed through the mirror)
@@ -116,7 +116,7 @@ bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: i % 2 === 1, wood: 0xe2cfae }); // pale limed oak under the cream cushions
     const lx = sx * 8.25, lz = b - .7; // by the farther pier's side, toward the walk: its light reaches the side opening's reveal only edge-on (beside the jamb its 128-texel shadow drew a stepped streak down the wall)
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
-    lantern(z, AX + lx, .42, Z0 + lz, sx * .3, { power: 6, size: 1.5 }); } }); // every lantern lights the deck round it: the zone's last 10 of 34 fixtures
+    lantern(z, AX + lx, .42, Z0 + lz, sx * .3, { power: i < 5 ? 6 : 0, size: 1.5 }); } }); // the lanterns of the first four bays light the deck round them (the zone's last 8 of 40 fixtures); the farther ones glow unseen as lamps
 
 // ---------- the desert: dunes from the platform's foot to the horizon ----------
 // Heights in the place's own frame (x about the axis, z from the near wall). Soft asymmetric ridges at three sizes, rising with the
@@ -137,7 +137,7 @@ function dune(x, zz, s) { // s: distance from the platform
   const h3 = 30 * ridge((x * .95 + zz * .3 + 2 * w2) / 900) * (.5 + .7 * vn(x / 1400 + 9, zz / 1400));
   const h4 = 45 * ridge((x * .99 + zz * .15 + 3 * w2) / 1900 + .3) * (.4 + .8 * vn(x / 2600 + 2, zz / 2600 + 4)); // the great far ranges, overlapping along the skyline
   let h = SY + .25 * (vn(x / 9, zz / 9) - .5) + h1 * sm(20, 140, s) + 1.4 * h2 * sm(20, 200, s) + h3 * sm(200, 1300, s) + h4 * sm(900, 2800, s);
-  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.25, .7, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE) * (.55 + .45 * sm(40, 1600, dz))) * (1 + 1.3 * (vn(x / (40 + dz * .12) + 1, dz / 90) - .5) * sm(.006, .03, Math.abs(x) / (dz + 30))); // the skyline rolls: crests rise and dip across the opening, held under the sun's line only on the axis where it sets
+  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.25, .7, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE) * (.55 + .45 * sm(40, 1600, dz))) * (1 - .75 * vn(x / (40 + dz * .12) + 1, dz / 90) * sm(.006, .03, Math.abs(x) / (dz + 30))); // the skyline rolls: crests dip across the opening (never over the sun's line, seen from either end), full height only on the axis where the sun sets
     const hv = 1.05 * cap * ridge((x * .3 + w) / 40 - 4 * Math.log(1 + dz / 120)) * (.45 + .55 * vn(x / 70 + 3, zz / 70)); // layered swells across the line of sight, their period growing with distance (30 m near, 4 times that 360 m out) as a phase in z alone: divided by the distance it turned angular, rays toward the sun
     const v = .3 * Math.max(h - SY, 0) + hv, k = .25 * cap, q = Math.min(1, Math.max(0, .5 + .5 * (cap - v) / k));
     h = h * (1 - c) + (SY + cap + (v - cap) * q - k * q * (1 - q)) * c; h0 *= 1 - .6 * c; } // the valley toward the sun: its own swells under the sun's line, the near crests further under it than the far, so they stand in layers (a min() to the line made a plain)
