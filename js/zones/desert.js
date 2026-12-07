@@ -91,7 +91,7 @@ A(As, ext(portalWall(OW, -.2, TOP, rec), 1.2).translate(0, 0, -1.2));
 A(As, ext(portalWall(1.32, -.2, 4.5, [[-.55, 2.25], [.55, 2.25]]), .3).translate(0, 0, -1.5));
 S(-OW, -.2, -1.5, -1.3, TOP, 0); S(1.3, -.2, -1.5, OW, TOP, 0); S(-1.3, 2.9, -1.5, 1.3, TOP, 0); S(-1.3, -.2, -1.5, -.55, 2.9, -1.2); S(.55, -.2, -1.5, 1.3, 2.9, -1.2);
 // a pointed archivolt round the recess, 25 cm proud of the wall: the doorway framed in depth, a second order as the nave's arches have
-A(As, ext(shape([[-2.5, -.2], [-1.3, -.2], ...rec, [1.3, -.2], [2.5, -.2], ...arch(2.5, 3.2, 6.6).reverse()]), .4)); S(-2.5, -.2, 0, -1.3, 6.6, .4); S(1.3, -.2, 0, 2.5, 6.6, .4);
+{ const o = arch(1.75, 3.2, 5.1); A(As, ext(shape([[-2.6, -.2], [-1.75, -.2], ...o, [1.75, -.2], [2.6, -.2], ...arch(2.6, 3.4, 6.8).reverse()]), .3)); S(-2.6, -.2, 0, -1.75, 6.8, .3); S(1.75, -.2, 0, 2.6, 6.8, .3); } // its opening stepped back 45 cm from the recess's, clear of the first sight from the door
 stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
 
 // ---------- keeping you in: an unseen pane across the far opening, from under the water to the arch ----------
