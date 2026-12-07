@@ -16,7 +16,7 @@ const AREAS = { // area: [check count (a full run warns when it differs), runs a
   seen: [1, 0, 'js/seen.js covers what each zone can see (tools/pvs.mjs --check, the longest single check)'],
   move: [58, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
   load: [12, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
-  water: [11, 0, 'pool pictures, optics, mirror occlusion, skipped pool pictures, sky visibility'],
+  water: [12, 0, 'pool pictures, still-water reflectance, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
   light: [3, 0, 'shadow maps: every caster, the loose-things cache, none drawn by the bounce\'s sky'],
   look: [14, 0, 'zone culling, mood at openings, settings panel, grass viewport, look layer, tuning workspace, temporal supersampling and its ghosts'],
@@ -228,7 +228,9 @@ check('the first sign is drawn in under 0.5 s and the openings are found in unde
 // pool view submits the underwater scene twice more, for about .6 ms of CPU against 0.7-1.3 ms of GPU saved; its ceiling moved from 500 / 2.5 M.
 // Since the light is traced forward through the pools' surface (water.js, light()) each visible sheet draws its grid every wave step: about
 // .6 M plain triangles more here (gallery 3.4 M, corridor 4.7 M), measured at .04-.22 ms of GPU; the ceilings moved from 3.2 / 4.2 M.
-if (on('load')) for (const [name, hash, calls, tris] of [['gallery-pool', '23.2,14.2,3.14159,-0.08', 600, 3.8e6], ['corridor', '10.5,10.8,-1.5708,0', 900, 5e6]]) {
+// Since the mirror is as sharp as the screen it has a depth pre-pass too: gallery about 603 / 3.44 M, corridor 848 / 5.05 M, for its mirror's GPU 1.8-2.8 ms down to .85-1;
+// the ceilings moved from 600 / 3.8 M and 900 / 5 M.
+if (on('load')) for (const [name, hash, calls, tris] of [['gallery-pool', '23.2,14.2,3.14159,-0.08', 660, 3.8e6], ['corridor', '10.5,10.8,-1.5708,0', 950, 5.5e6]]) {
   const f = run(base + '?dev&bare#' + hash, `(() => { dev.hold = true; dev.step(60); const n = dev.info(); return { calls: n.calls, tris: n.triangles }; })()`);
   check(`${name} draws under ${calls} calls and ${tris / 1e6} M triangles a frame`, f.result?.calls < calls && f.result?.tris < tris, JSON.stringify(f.result));
 }
@@ -248,6 +250,10 @@ if (on('water')) { const f = run(base + '?dev&bare#10.5,-12,-1.5708,-0.05', `(as
 if (on('water')) { const f = run(base + '?dev&bare', `({ steps: dev.waterCheck(0.5, -5.3, 0, -0.95), column: dev.waterCheck(28, -4.5, 0, -0.7) })`);
   const s = f.result?.steps, c = f.result?.column;
   check('the pools\' lens and mirror pictures match direct renders (no seam, nothing piercing the water lost)', s && c && s.lens.seam < 4 && c.lens.mean < 5.3 && s.mirror.mean < 6 && c.mirror.mean < 6, JSON.stringify({ s, c })); }
+// Still water's reflection against physics (dev.mirrorCheck): the reflected share over the direct mirrored render matches the exact Fresnel at a grazing
+// 80-85 degrees from vertical, and the picture is as sharp as that render. The mirror once was a 1280 square: sharp .68 at the pool hall's far end.
+if (on('water')) { const f = run(base + '?dev&bare', `dev.mirrorCheck(0.5, -20.6, 3.14159, -0.25)`), b = f.result?.bins?.[80];
+  check('still water mirrors as physics says at a grazing angle, sharply', b && Math.abs(b.eff / b.fres - 1) < .05 && b.pic > .95 && f.result.sharp > .9, JSON.stringify(f.result?.bins?.[80] ? { b, sharp: f.result.sharp } : f)); }
 // Coplanar pools share only the mirror/lens pair of the current scene render. Compare the actual final pixels with
 // the original per-pool captures, at all quality levels and changing views without advancing the shader clock.
 if (on('water')) { const f = run(base + '?dev&bare', `(async () => {
@@ -282,7 +288,7 @@ if (on('water')) { const f = run(base + '?dev&bare', `(async () => {
     return { count, maxCaptures, maxDepthCaptures, maxMean, maxDelta };
   })()`);
   check('shared pool pictures match per-pool captures across qualities and same-clock camera changes', f.result?.count === 27 && f.result.maxMean < .05 && f.result.maxDelta <= 8 && !f.errors.length, JSON.stringify(f));
-  check('at most one set of pool pictures (mirror, lens, deep) is rendered per main scene render', f.result?.maxCaptures === 3 && f.result.maxDepthCaptures <= 2 && !f.errors.length, JSON.stringify(f.result)); }
+  check('at most one set of pool pictures (mirror, lens, deep) is rendered per main scene render', f.result?.maxCaptures === 3 && f.result.maxDepthCaptures <= 3 && !f.errors.length, JSON.stringify(f.result)); }
 
 if (on('water')) { const f = run(base + '?dev&bare', `(async () => (await import('/tools/water-optics.js')).waterOptics(dev))()`);
   check('the light traced through the pool surface is flat and untraced while still; after a landing bounded, balanced, visible lines, smoothly animated, still clear 8 s on, and eased flat before tracing stops', f.result && Object.values(f.result.field).every(Boolean) && !f.errors.length, JSON.stringify(f.result || f));

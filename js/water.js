@@ -75,16 +75,16 @@ scene.onBeforeRender = function (r, s, c, ...args) {
 // One mirror/lens pair for every pool: they share a plane, so a capture made for one is right for all (below the plane each pool
 // captures into it again just before it draws). Only the part the water on screen can sample is drawn (scissors: clipped to the eye and the picture, and for
 // the two under-water pictures to where a refracted ray from the water on screen can go, reach), and the deep picture only where the lens cannot answer.
-// The mirror is a 1280 square: it is read with four taps .0007 of its width apart (a real surface is never a perfect mirror), a blur fixed in
-// the picture, not on the screen, which a texel the size of a tap's step resolves; more pixels would only cost (tried at 1440p: 1.45x its pixels looked the same).
-// The underwater picture is shown unblurred: it spans OVER times the screen each way, so it is OVER times the drawing buffer's size (fit), a
-// texel a screen pixel, and what is seen through still water is as sharp as it is in air at any screen size (a 1280 square was 1.5x too coarse at 720p, 3x at 1440p).
-const size = { textureWidth: 1280, textureHeight: 1280, multisample: 0 };
-const mirror = new Reflector(new THREE.PlaneGeometry(), { ...size, multisample: 4 }), lens = new Refractor(new THREE.PlaneGeometry(), size), under = lens.getRenderTarget(), mirrorRT = mirror.getRenderTarget();
+// Both pictures span OVER times the screen each way, so both are OVER times the drawing buffer's size (fit): a texel a screen pixel, and what still
+// water mirrors or shows under it is as sharp as it is in air at any screen size. The mirror was a 1280 square, 4x multisampled: across a 16:9
+// screen .69 of the needed texels at 720p, .46 at 1080p (dev.mirrorCheck sharp: its edges .68-.72 of the direct render's in the arcade, gallery
+// and pool hall); its four taps, then .0007 of the width apart (about a texel), are now half a texel (a 2 x 2 box: no blur of its own).
+const size = { textureWidth: 1, textureHeight: 1, multisample: 0 };
+const mirror = new Reflector(new THREE.PlaneGeometry(), size), lens = new Refractor(new THREE.PlaneGeometry(), size), under = lens.getRenderTarget(), mirrorRT = mirror.getRenderTarget();
 under.setSize(1, 1); under.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType); // kept, so rays can be traced through what is under the water
 mirrorRT.depthTexture = new THREE.DepthTexture(mirrorRT.width, mirrorRT.height, THREE.FloatType);
 const uMirrorW = { value: new THREE.Vector4() };
-// Not multisampled: 4x would clean up fine geometry (a drain's 6 mm bars) for .3 ms at 1440p, but at OVER squared the screen's area its sample buffers take 370 MB there
+// Neither multisampled: 4x would clean up fine geometry (a drain's 6 mm bars) for .3 ms at 1440p, but at OVER squared the screen's area its sample buffers take 370 MB there
 mirror.matrixAutoUpdate = lens.matrixAutoUpdate = false;
 // The deep picture: the same eye, the same lighting, but the world under the surface squashed toward it (depth x SQUASH), in the projection only, so
 // shading still sees the real geometry. A refracted ray goes down steeper than the line of sight, so just past a step's nosing it reaches a strip of the
@@ -177,7 +177,7 @@ const depthOnly = draw => { // depth-only override material, see-through and cus
   try { draw(); } finally { scene.overrideMaterial = prev; for (let i = 0; i < n; i++) { const m = mats[i]; m.colorWrite = !!wasCW[i]; m.visible = !!wasVis[i]; } }
 };
 const CROP = new THREE.Matrix4(), cut = new THREE.Frustum(), hide = [];
-const captureUnder = capture => { // the three pictures drawn with what lies wholly outside the target's cut (scissors) left out, and the lens after a depth pre-pass
+const captureUnder = capture => { // the three pictures drawn with what lies wholly outside the target's cut (scissors) left out, and the lens and mirror after a depth pre-pass
   const draw = renderer.render; // (fewer shaded pixels where things overlap)
   renderer.render = function (world, view) {
     if (world !== scene || (world.overrideMaterial && world.overrideMaterial !== depthOnlyMat) || (view !== lens.camera && view !== mirror.camera && view !== deepCam)) return draw.call(this, world, view);
@@ -189,7 +189,7 @@ const captureUnder = capture => { // the three pictures drawn with what lies who
       for (let i = 0; i < hide.length; i++) hide[i].visible = false;
     }
     try {
-      if (view !== lens.camera || !waterViews.depth || world.overrideMaterial) return draw.call(this, world, view);
+      if ((view !== lens.camera && view !== mirror.camera) || !waterViews.depth || world.overrideMaterial) return draw.call(this, world, view); // the mirror too: at the screen's sharpness its overdraw costs
       depthOnly(() => draw.call(this, world, view));
       const autoClear = this.autoClear; this.autoClear = false;
       try { return draw.call(this, world, view); } finally { this.autoClear = autoClear; }
@@ -217,7 +217,7 @@ const drawDeep = c => { // c: the wide camera. Its projection times the squash (
 const BUF = new THREE.Vector2(), fit = (on = true) => { // follow the drawing buffer (resize, pixel ratio, render scale): three resizes the depth texture with the target; off: 1 x 1
   renderer.getDrawingBufferSize(BUF); const w = on ? Math.ceil(BUF.x * OVER) : 1, h = on ? Math.ceil(BUF.y * OVER) : 1;
   if (under.width !== w || under.height !== h) {
-    under.setSize(w, h); deep.setSize(w, h);
+    under.setSize(w, h); deep.setSize(w, h); mirrorRT.setSize(w, h);
     deepZ.dispose(); deepZ = depthOnlyTarget(w, h); maskMat.uniforms.tDeepZ.value = deepZ.depthTexture;
     renderer.initRenderTarget(deep); const t = renderer.getRenderTarget(); renderer.initRenderTarget(under); renderer.setRenderTarget(t); // init leaves no framebuffer bound, and this runs inside the frame's render
   }
@@ -289,8 +289,8 @@ const project = (lo, hi, c, r, cut = 0, xz) => { // widen r (u0, v0, u1, v1 in t
   }
   return true;
 };
-const scissor = (rt, r, flip) => { // past the bound by the mirror's four taps (.0007 of the width) and bilinear filtering, plus one
-  const W = rt.width, H = rt.height, m = Math.ceil(.0007 * W) + 2, c = v => Math.min(1, Math.max(0, v)), x0 = Math.max(0, Math.floor(c(flip ? 1 - r[2] : r[0]) * W) - m), x1 = Math.min(W, Math.ceil(c(flip ? 1 - r[0] : r[2]) * W) + m);
+const scissor = (rt, r, flip) => { // past the bound by the mirror's four taps (half a texel) and bilinear filtering, plus one
+  const W = rt.width, H = rt.height, m = 2, c = v => Math.min(1, Math.max(0, v)), x0 = Math.max(0, Math.floor(c(flip ? 1 - r[2] : r[0]) * W) - m), x1 = Math.min(W, Math.ceil(c(flip ? 1 - r[0] : r[2]) * W) + m);
   const y0 = Math.max(0, Math.floor(c(r[1]) * H) - m), y1 = Math.min(H, Math.ceil(c(r[3]) * H) + m);
   rt.scissor.set(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)); rt.scissorTest = true;
 };
@@ -351,7 +351,7 @@ const reach = (o, c, floor, squash, r) => { // widen r by every point a ray from
 const scissors = (users, c) => { // the pictures cut to what these pools' pixels can sample (waterFS). The lens is read along the bent ray, from a bit of surface on
   // screen to its end (reach); the deep picture along the same ray squashed. Only from above: below the plane the pictures are whole. The mirror at a point
   // 9 m along the mirrored ray (below the surface, further from the eye than the surface), eased toward the picture's edge one axis at a time, never past it:
-  // so there the whole box in front of the eye counts, unclipped by the picture's sides
+  // so there the whole box in front of the eye counts, unclipped by the picture's sides. On still water only the surface's own place (its sheet's stir 0)
   _scM[0] = _scM[1] = _scL[0] = _scL[1] = _scD[0] = _scD[1] = 1; _scM[2] = _scM[3] = _scL[2] = _scL[3] = _scD[2] = _scD[3] = 0;
   const above = c.matrixWorld.elements[13] > WY + .001;
   for (let i = 0; i < users.length; i++) {
@@ -360,7 +360,8 @@ const scissors = (users, c) => { // the pictures cut to what these pools' pixels
       project(LO.set(rect.x, floor - .1, rect.y), HI.set(rect.z, WY, rect.w), c, _scL, WIDE);
       project(LO.set(rect.x, WY - SQUASH * (WY - floor + .1), rect.y), HI.set(rect.z, WY, rect.w), c, _scD, WIDE);
     }
-    project(LO.set(o.x - 9, WY - 9, o.y - 9), HI.set(o.z + 9, WY, o.w + 9), c, _scM, NEAR);
+    const m = users[i].sheet.stir ? 9 : 0; // still water: the mirrored ray runs on along the line of sight, so the mirror is read where the surface itself lies (and a hair under it, where a grazing ray is held, R.y)
+    project(LO.set(o.x - m, WY - Math.max(m, .3), o.y - m), HI.set(o.z + m, WY, o.w + m), c, _scM, NEAR);
   }
   if (!above) { _scL[0] = _scL[1] = _scD[0] = _scD[1] = 0; _scL[2] = _scL[3] = _scD[2] = _scD[3] = 1; }
   scissor(mirrorRT, _scM, true); scissor(under, _scL, false); scissor(deep, _scD, false);
@@ -368,7 +369,7 @@ const scissors = (users, c) => { // the pictures cut to what these pools' pixels
   if (waterViews.cull) uLensCut.value.copy(uMaskCut.value); else { uLensCut.value.set(0, 0, 1, 1); mirrorRT.scissorTest = under.scissorTest = deep.scissorTest = false; }
 };
 const proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, side: THREE.DoubleSide });
-const uTest = { value: 0 }; // ?dev measurement (dev.waterCheck): 1 the lens picture alone, 2 the mirror alone, both with the surface flat; 3 a mask
+const uTest = { value: 0 }; // ?dev measurement (dev.waterCheck): 1 the lens picture alone, 2 the mirror alone, both with the surface flat; 3 a mask; 4 the reflected share alone (dev.mirrorCheck)
 const DAMP = .995; // what a wave keeps of its speed each step (here and in the CPU's copy): a splash's ripples move for some 15 s
 // Still water costs nothing: S.stir bounds how much the sheet still moves (the disturbances put in, dying away as its waves do). From 10 QUIET
 // down to QUIET the traced light eases to flat (gained, the last faint ripples still focus), and there the waves are zeroed, the light traced
@@ -558,7 +559,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       vec3 n = normalize(vec3(hx * 10. * body * uLook.z, 1., hz * 10. * body * uLook.z)), V = normalize(cameraPosition - vW);
       if (uTest > 0.) n = vec3(0., 1., 0.); // ?dev measurement: flat
       vec3 R = reflect(-V, n); R.y = -max(R.y, .03); // mirrored: the mirror picture shows the room upside-down below the surface
-      vec2 ru = reflectionUV(R, here, c0), o = vec2(.0007, 0.); // four taps: a real surface is never a perfect mirror
+      vec2 ru = reflectionUV(R, here, c0), o = vec2(.5 / float(textureSize(tMirror, 0).x), 0.); // four taps half a texel apart: a 2 x 2 box, the picture's own sharpness
       vec3 refl = (texture2D(tMirror, ru + o.xy).rgb + texture2D(tMirror, ru - o.xy).rgb + texture2D(tMirror, ru + o.yx).rgb + texture2D(tMirror, ru - o.yx).rgb) * .25;
       vec3 T = refract(-V, n, uTest == 1. ? 1. : .75); // air to water (?dev measurement: straight through)
       if (uTest != 1.) { vec2 ra = vW.xz - cameraPosition.xz; float rl = length(ra), y = max(-T.y, .001); ra = rl > 1e-4 ? ra / rl : vec2(1., 0.); vec2 si = vec2(-ra.y, ra.x); // held to where reach() looks for it:
@@ -597,9 +598,14 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       still *= 1. + plan4.a * cz * causStrength(); // on the directly lit share only (the plan's alpha), as on the tiles: none in shade
       if (uTest == 1.) { gl_FragColor = vec4(mix(texture2D(tUnder, here).rgb, mix(mix(still, dc, dl), eye, live), body), 1.); return; } // ?dev: the lens picture alone
       if (uTest == 2.) { gl_FragColor = vec4(texture2D(tMirror, ru).rgb, 1.); return; } // ?dev: the mirror picture alone
-      vec3 refr = mix(mix(still, dc, dl), eye, live) * exp(-vec3(.42, .085, .06) * t * uLook.x); // red is absorbed first
-      refr += uScatter * (1. - exp(-.3 * t)); // and the water itself scatters the room's light back, giving deep water a pale body
-      vec3 col = mix(refr, refl, (.02 + .98 * pow(1. - max(dot(V, n), 0.), 5.)) * uLook.y);
+      vec3 base = mix(mix(still, dc, dl), eye, live), k = vec3(.42, .085, .06) * uLook.x, e = exp(-(k + uScatter) * t); // red is absorbed first
+      // and the water scatters back some of the light inside it (uScatter: its backscatter per metre), up to bb / (a + bb) of it in deep water. That light
+      // is the light the basin gets: its lit radiance over its albedo (taken as .5). Lit by nothing, the water adds nothing: no glow of its own.
+      vec3 refr = base * e + uScatter / (k + uScatter) * (2. * dot(base, vec3(.2126, .7152, .0722))) * (1. - e);
+      float ci = max(dot(V, n), 0.), ct = sqrt(1. - (1. - ci * ci) * .5628), rs = (ci - 1.333 * ct) / (ci + 1.333 * ct), rp = (1.333 * ci - ct) / (1.333 * ci + ct); // still water's Fresnel, exactly (n 1.333):
+      float F = .5 * (rs * rs + rp * rp) * uLook.y; // 2% looking straight down, 9% at 65 degrees from vertical, 35% at 80, 61% at 85
+      if (uTest == 4.) { gl_FragColor = vec4(refl * F, 1.); return; } // ?dev: the reflected share alone (dev.mirrorCheck)
+      vec3 col = mix(refr, refl, F);
       if (body < 1.) col = mix(texture2D(tUnder, here).rgb, col, body); // thin water shows what is under it, unbent and untinted
       col += refl * .3 * smoothstep(0., .015, gap) * (1. - smoothstep(.015, .06, gap)); // a wet glint along the contact line
       gl_FragColor = vec4(col, 1.);
@@ -650,14 +656,14 @@ for (const zid of new Set(pools.map(p => p[5]))) { // the zone-wide light pictur
   for (const S of ss) { S.out = { rt, rect, at: [Math.round((S.rect.x - x1) / lp), Math.round((S.rect.y - z1) / lp)] }; S.light.texture.generateMipmaps = false; S.light.texture.minFilter = THREE.LinearFilter; }
 }
 const occMat = new THREE.ShaderMaterial({ vertexShader: waterVS, fragmentShader: 'void main() { gl_FragColor = vec4(0.); }', colorWrite: false }); // waterVS: the same depth as the water's, to the bit
-const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen, scatter]) => {
+const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen]) => { // a pool's eighth entry, its own scatter colour, is no longer read: one water everywhere
   const S = sheets.find(q => q.rects.some(r => r[0] === x1 && r[1] === z1 && r[2] === x2 && r[3] === z2)), { sim, px, planRT } = S;
   const g = new THREE.PlaneGeometry(x2 - x1, z2 - z1), rect = new THREE.Vector4(x1, z1, x2, z2);
   const planCam = new THREE.OrthographicCamera((x1 - x2) / 2, (x2 - x1) / 2, (z2 - z1) / 2, (z1 - z2) / 2, .001, Math.max(1.6, WY - floor + .5)); // looking straight down from the surface, to below its deepest floor
   planCam.position.set((x1 + x2) / 2, WY, (z1 + z2) / 2); planCam.up.set(0, 0, -1); planCam.lookAt((x1 + x2) / 2, WY - 1, (z1 + z2) / 2);
   const U = { uCaus: zones[zid].tileU.uCaus, uCausDir: zones[zid].tileU.uCausDir, tMirror: { value: mirrorRT.texture }, tPlan: { value: planRT.texture }, tGround: { value: S.ground }, tUnder: { value: under.texture }, tUnderZ: { value: under.depthTexture }, tDeep: { value: deep.texture }, tDeepZ: { value: deep.depthTexture }, uDeep, uDeepW, uLensCut, uLens: { value: lens.camera.projectionMatrix },
               tMirrorZ: { value: mirrorRT.depthTexture }, uMirrorW,
-              tSim: { value: sim[0].texture }, tLight: { value: S.light.texture }, uPond: { value: S.rect }, uPx: { value: px }, uFloor: { value: S.floor }, uScatter: { value: V(...scatter) }, uLook: { value: new THREE.Vector4(1, 1, 1, 1) }, uMain: { value: 0 }, uTest, uTime }; // uPond, uFloor: the sheet's box and deepest floor, which its field, height map and plan span
+              tSim: { value: sim[0].texture }, tLight: { value: S.light.texture }, uPond: { value: S.rect }, uPx: { value: px }, uFloor: { value: S.floor }, uScatter: { value: V(.003, .004, .005) }, uLook: { value: new THREE.Vector4(1, 1, 1, 1) }, uMain: { value: 0 }, uTest, uTime }; // uPond, uFloor: the sheet's box and deepest floor, which its field, height map and plan span
   const w = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, vertexShader: waterVS, fragmentShader: waterFS, transparent: true }));
   Object.assign(w, { lens, mirror, deep, seen, rect, floor, q: { pending: [], last: null }, sheet: S, tileU: zones[zid].tileU, zone: zones[zid], twin: S.twin });
   S.ponds.push(w);

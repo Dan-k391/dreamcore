@@ -28,7 +28,7 @@ Two kinds of per-zone parameters:
 
 | id | kind | range | per zone | drives |
 |---|---|---|---|---|
-| `light.strength` | mul | 0.3 – 2 | surface | the zone's lamps (spot intensity), its fixtures (`uLampCol`), its materials' `envMapIntensity` (ambient and reflections), its pools' plan picture and scatter |
+| `light.strength` | mul | 0.3 – 2 | surface | the zone's lamps (spot intensity), its fixtures (`uLampCol`), its materials' `envMapIntensity` (ambient and reflections), its pools' plan picture (and so their scatter, which is lit by the basin's light) |
 | `light.warmth` | add | -0.5 – 1 | surface | lamp and fixture colour: + amber, - paler (still warm at -0.5); the baked ambient keeps its colour |
 | `light.ambient` | mul | 0 – 2 | surface | `envMapIntensity` alone: shadow depth / fill |
 | `light.bounce` | mul | 0 – 2 | surface | the zone's ambient grid's share (`uAGk`, mat.js agLight): 0 the room's capture alone (flat fill, no corners, no colour from nearby surfaces), 1 as baked, 2 its deviations doubled. In a `bounce: true` zone the grid is the indirect light itself: this, `light.strength` and `light.ambient` scale it |
@@ -36,7 +36,7 @@ Two kinds of per-zone parameters:
 | `exposure` | add (stops) | -1.5 – 1.5 | view | the zone's `exp` |
 | `mat.rough` | mul | 0.3 – 2 | surface | every zone material's `roughness` |
 | `mat.wet` | add | 0 – 1 | surface | roughness x (1 - 0.7 w), albedo x (1 - 0.3 w) |
-| `water.scatter` | mul | 0 – 3 | surface (pool's zone) | the pool's `uScatter` |
+| `water.scatter` | mul | 0 – 3 | surface (pool's zone) | the shared water's backscatter (`uScatter`, per metre) |
 | `water.clarity` | mul | 0.25 – 4 | surface | absorption divided by it (`uLook.x`) |
 | `water.reflect` | mul | 0 – 2.5 | surface | Fresnel mirror weight (`uLook.y`) |
 | `water.waves` | mul | 0 – 3 | surface | the surface normal's tilt in the shader (`uLook.z`); the simulated waves and what floats are untouched |
