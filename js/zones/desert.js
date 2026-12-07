@@ -22,7 +22,7 @@ const SP = 8.5, CR = SP + 1.25 * HW, XT = 1.3; // the rings spring at 8.5 m and 
 const NF = 8, FZ = k => 5 + 5.5 * k, ZE = FZ(NF - 1) + PD; // eight free-standing rings 5.5 m apart, the first 5 m off the end wall; the far face (44.3)
 const PW = 5, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10 m of water), near end (2.5 m from the lift's door), floor; the coping's width
 const WS = .45, SS = 5.2, SWT = SP - .36; // the side arcades between the piers: a parapet to the sill, a pointed arch springing at 5.2 m pier to pier, the wall's top under the rings' impost
-defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: 1.06, fog: [.5, .32, .2, .00002], bloom: .05,
+defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: 1.08, fog: [.5, .32, .2, .00002], bloom: .05,
   shaft: 0 /* the shafts are a grey airlight: round the setting sun they washed the far sky pale */, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + ZE / 2], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, CR + XT, Z0 + ZE]] });
 const z = zones.dA;
@@ -101,18 +101,18 @@ stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
 
 const GOLD = new THREE.Color(1, .6, .25); // the pier lights a warm gold (about 2700 K): honey on the stone, not orange
 // ---------- light: each pier's foot an uplight in the deck washing its face up from the deck, its head a line on the impost's top lighting the ring's soffit from its springing (32 fixtures) ----------
-const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (HW - .24), SP - .05, Z0 + fz, 16, [0, 0, PD - .15], GOLD, { dir: [-.7 * sx, 1, 0], cone: 1.5, p: 1.3 }); // a line along the impost's top, aimed up the soffit and in over the nave: the springing glows, the soffit bright near it and darker toward the crown
-  fixture(z, AX + sx * (HW - .5), .03, Z0 + fz, 45, undefined, GOLD, { dir: [0, 1, 0], cone: 1.5, p: 3, back: 0 }); }; // a broad soft beam half a metre off the face: no cone's edge on the stone, a warm wash brightest low that climbs the pier and fades
+const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (HW - .24), SP - .05, Z0 + fz, 20, [0, 0, PD - .15], GOLD, { dir: [-.7 * sx, 1, 0], cone: 1.5, p: 1.3 }); // a line along the impost's top, aimed up the soffit and in over the nave: the springing glows, the soffit bright near it and darker toward the crown
+  fixture(z, AX + sx * (HW - .8), .03, Z0 + fz, 32, undefined, GOLD, { dir: [.12 * sx, 1, 0], cone: 1.5, p: 3, back: 0 }); }; // a broad soft beam half a metre off the face: no cone's edge on the stone, a warm wash brightest low that climbs the pier and fades
 const Gl = M(null, 'opalPanel', { emit: [0xffa24a, .45] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
-  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (HW - .5), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (HW - .5), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
+  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (HW - .8), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (HW - .8), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
 
 // ---------- on the decks, in symmetry, one group in each bay against its side arcade, the walk along the water clear: an olive in a
 // stone urn by the nearer pier, a daybed before the opening (its head toward the lift), a pierced lantern on a stone block at its foot ----------
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { const m = a + 2.15, u = a + .65, lz = b - .35;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 7.75, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: 6000, urn: 1.1, girth: 1.2, trunk: 1.8, spread: .62, leaf: 2.6, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a dense rounded silver-green crown on a sturdy trunk, in a big round pale stone urn
+    oliveUrn(z, AX + sx * 7.75, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: 9000, urn: 1.1, girth: 1.2, trunk: 1.8, spread: .82, leaf: 3, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a dense rounded silver-green crown on a sturdy trunk, in a big round pale stone urn
     daybed(z, AX + sx * 7.75, 0, Z0 + m, 0, { throw: true, wood: 0xe2cfae }); // pale limed oak under the cream cushions
     const lx = sx * 6.95; // at the daybed's foot by the farther pier's corner
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
