@@ -22,7 +22,7 @@ import { stoneBench, towelRoll } from '../props/structure.js';
 const PI = Math.PI, X0 = -2000, Z0 = 2000;
 const PW = 4.4, PZ1 = 0, PZ2 = 16.8, PF = -1.42, RN = 2.2, RF = .12; // the pool: half width, near and far ends, floor (1.3 m of water), corner radii near and far
 const CX = 7.25, AX = 9.5, COLS = [-.8, 5.4, 11.6, 17.8], BAYS = [2.3, 8.5, 14.7], VZ = -3.9, WZ = VZ + .3, XE = 13.3, ZE = 23.7; // the column rows (x), the aisles' middles, the column pairs (z), the bays between them, the lift doorway's plane, the wall it stands in, the field's reach
-defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, exp: .58, tint: [1.03, 1, .93], bloom: .12, sat: .92, wet: .7, water: .3, band: -9, shimmer: .25,
+defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, exp: .64, tint: [1.03, 1, .93], bloom: .12, sat: .92, wet: .7, water: .3, band: -9, shimmer: .25,
   fog: [.03, .021, .013, .005], box: [X0 - XE, Z0 + VZ, X0 + XE, Z0 + ZE], probe: [X0, 2, Z0 + 9], env: [[X0 - XE, PF, Z0 + VZ], [X0 + XE, 8.3, Z0 + ZE]] });
 const z = zones.cP;
 poolMats(z);
@@ -34,10 +34,10 @@ const RZ = (WZ + 22.1) / 2, RH = (22.1 - WZ) / 2;
 ell(0, 1.4, RZ, 6.6, 3.8, 1.6, RH - 1.6); ell(AX, .8, RZ, 1.65, 3.6, 1.5, RH - 1.2); // the nave's run (its crown the transverse arches between the pairs) and each aisle's
 for (const b of BAYS) { ell(0, 1, b, 6.9, 6.8, 3.2); ell(0, 4.6, b, 3.4, 3.2, 2.5); ell(CX, 2, b, 2.4, 4, 2.55); ell(AX, 1.5, b, 1.9, 3.9, 2.7); ell(11.9, 1.3, b, 1, 2.4, 1.3); ell(6.4, 5, b, 2.6, 2.6, 2.4); } // each bay: the nave's, its dome, the side arches, the aisles' bays, their recesses, the hollows over the side arches
 for (const [b, c] of [[-2.4, -3.5], [20, 20.2]]) { ell(0, 1, b, 6.9, 6.2, 2.2); ell(0, 4.2, b, 3, 3, 1.7); ell(CX, 2, c, 2.4, 4, 1.9); ell(AX, 1.5, c, 1.9, 3.9, 1.9); ell(6.7, 4.8, c, 1.8, 2, 1.6); } // the end bays, the same smaller
-const K = .6, NZ = 22, ND = 1.2, NY = 1.3, NR = 4.4, NDd = 3.1; // blend; the niche: where it starts to close, its depth, a vesica's middle, radius, offset
+const K = .6, NZ = 22, ND = 1.2, NY = 1.4, NR = 5, NDd = 3.4; // blend; the niche: where it starts to close, its depth, a vesica's middle, radius, offset
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
 const niche = (x, y, zc) => { const px = Math.abs(x), py = y - NY, lens = -smin(NR - Math.hypot(px + NDd, py), NR - Math.hypot(px - NDd, py), .3); // the pointed outline, its crease softened
-  const dx = x / 1.5, dy = (y - NY - .2) / 3.7, dz = (zc - NZ + .6) / (ND + .6), k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 1.5, dy / 3.7, dz / (ND + .6)); // an ovoid back
+  const dx = x / 1.8, dy = (y - NY - .2) / 4.1, dz = (zc - NZ + .6) / (ND + .6), k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 1.8, dy / 4.1, dz / (ND + .6)); // an ovoid back
   return Math.max(-smin(-lens, -back, .25), NZ - 2 - zc); }; // the two intersected smoothly
 let list = E;
 const air = (x, y, zc) => {
@@ -77,7 +77,7 @@ for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1
   if (i < nx - 1 && s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
   if (j < ny - 1 && s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
   if (k < nz - 1 && s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); }
-const Pl = M(z, 'stucco', { color: 0xe4caa4, tri: 1, macro: .22, grime: .12, dirt: .3, roughness: .82 }); // hand-trowelled sand plaster
+const Pl = M(z, 'stucco', { color: 0xe4caa4, tri: 1, macro: .3, grime: .1, dirt: .3, roughness: .82 }); // hand-trowelled sand plaster
 { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.length / 3 * 2, 2)); g.setIndex(idx);
   add(Pl, g.translate(X0, 0, Z0)); z.skin = { tris: idx.length / 3, ms: Math.round(performance.now() - t0) }; }
 

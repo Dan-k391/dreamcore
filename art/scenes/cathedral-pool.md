@@ -1,6 +1,6 @@
 # The cathedral pool (lift floor B)
 
-Reference: [../references/cathedral-pool.jpg](../references/cathedral-pool.jpg). Zone `cP`, `js/zones/cathedral.js`, at x -2000, z 2000. State: **first build, not yet at standard.**
+Reference: [../references/cathedral-pool.jpg](../references/cathedral-pool.jpg). Zone `cP`, `js/zones/cathedral.js`, at x -2000, z 2000. State: **second build (wide plan), not yet at standard.**
 
 ## The idea
 
@@ -36,23 +36,23 @@ The same organic skin, sconces, niche and materials, on a broader plan:
 
 With bays this wide the vault can carry what the reference has and the first build lacked: deep ovoid domes between four flares, scooped hollows over the side arches, the ceiling's sculpture readable from the door. Fewer, larger columns: each a real trunk.
 
-## As built
+## As built (2026-12-07, wide plan)
 
-- A hall 17.4 m wide and 32 m long; six column pairs 4 m apart; pool 5 by 20 m with a rounded near end; the niche about 28 m from the lift.
-- The skin is one smooth implicit surface (49 blended ellipsoids), meshed at load: 128k triangles, about 0.5 s.
-- 12 sconces on the columns and 4 in the aisles, 4 turquoise fixtures under the water, concealed strips in the niche and two domes: all 24 of the zone's fixtures.
-- Three stone benches, rolled towels, two steel ladders. A dark polished plaster basin.
-- Key view: 125 draw calls, 1.43 M triangles.
+- A hall about 26 m wide (recess to recess) and 27 m long (lift wall to the niche's back); four column pairs 6.2 m apart along the pool, the rows 14.5 m apart (centres); pool 8.8 by 16.8 m, its near end rounded 2.2 m; clear deck 1.7 m at a column's foot, 2.2 m at its waist; aisles 3.3 m with three recesses a side; transverse arches 5.2 m, bay crowns and domes 7.8 m, hollows over the side arches 7.6 m; the niche 3.2 m wide and 5 m tall at z 22 (about 26 m from the lift's door, 23 m from the key view).
+- The skin is one smooth implicit surface (49 blended ellipsoids, the nave's and aisles' runs stretched along z, the near end cut flat by the lift's wall with its doorway carved in the same field), meshed at load on a 17 cm grid: 149k triangles, 0.5-0.63 s. Each bay is one tall ovoid over a lower nave run, so it reads as a deep dome between four flares; a scooped hollow over every side arch.
+- 24 fixtures: 8 sconces on the columns' nave faces, 6 on the aisles' outer walls, 6 turquoise fixtures before 8 lenses, the niche's strip (2), concealed in the two near domes (2).
+- Stone benches in the six recesses and the niche, towels on two, two steel ladders. Dark polished plaster basin. Water: the shared indoor scatter, default caustics, the water's light on the walls as every pool.
+- Key view (1920x1080): 127 draw calls, 1.60 M triangles.
 
-## Open defects (art director's reading of the key picture, 2026-12-06; no blind critic yet)
+## Open defects (art director's reading, 2026-12-07; no blind critic yet)
 
-1. **Too long and too narrow in feel**: a tunnel of repeating arches. The reference is a broad low hall of about four bays; ours has six and the niche is a small far-off shape. Shorten, widen the nave against the pool, bring the niche near.
-2. **The vault is a web of transverse ridges**, not the reference's intersecting ovoid hollows and domes: the ceiling's sculpture is the scene's identity and is too tame.
-3. **Lighting**: the room is one olive-amber wash; the sconces light the wall evenly above and below their bowls instead of mainly upward; the vault is lit by nothing identifiable; recesses go flat. Waits on the lighting system work ([../lighting.md](../lighting.md)).
-4. **The plaster is darker and greener than sand-beige** and shows little trowel variation.
-5. **Benches and towels sit unlit in their recesses.**
-6. **Water**: remove any per-pool water setting; the basin's finish stays. The mirror will follow from a brighter, better-lit vault.
+1. **Ragged saw-tooth shadow edges on the flares** in nearly every view: the fixtures' 128-texel distance maps grazing the convex flares (the old build had them too). Shared system: wants a softer fixture-shadow filter, not a change here.
+2. **The vault is soft and dim against the reference**: the domes and hollows exist but read by little light; the reference's crisp lit rims and X-shaped ridges where four flares meet are missing. Fixtures shine all round, so the sconces cannot throw light up into the hollows. Waits on the lighting work; the field could also carry sharper ridges (a lower blend between dome and hollow).
+3. **Colour**: the plaster reads orange-olive, not the reference's pale sand-beige; the zone tint and one-probe ambient (lighting system) carry much of it. Trowel variation is now visible (macro .3).
+4. **Benches and towels sit dim in their recesses**; the aisle sconces light the walls between them.
+5. The deck's honed slabs read a little like planks from low angles.
 
 ## Log
 
 - 2026-12-06: first build merged to `main` with the sunset arcade. Rated by the art director from the key picture: atmospheric, about halfway to the reference.
+- 2026-12-07: rebuilt on the wide plan (four pairs, 8.8 x 16.8 m pool, domes and hollows per bay); the tunnel is gone; vault light and shadow edges remain.
