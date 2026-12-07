@@ -12,7 +12,7 @@ Everything is generated; nothing is downloaded. Textures are GPU-baked once at l
 
 | Family file | Materials (texture set, where it is not the material's own name) |
 | --- | --- |
-| `ceramicStone.js` | poolTile, poolMosaic, marble, terrazzo, limestone, travertine (`limestone`, tinted), stoneWall |
+| `ceramicStone.js` | poolTile, poolMosaic, marble, terrazzo, limestone, travertine (`limestone`, tinted), honed (large honed paving slabs), stoneWall |
 | `mineral.js` | plaster, stucco (float-finished render: sand grain, soft undulation), concreteWall, concreteFloor, asphalt, roadPaint, courtAcrylic (tint it) |
 | `ground.js` | sand, mulch, rubberCrumb, grassGround |
 | `textile.js` | wallpaper, damask, loopCarpet, blackoutCarpet (`loopCarpet`, tinted), hotelCarpet, velvet, vinylFoam, ceilingTile |

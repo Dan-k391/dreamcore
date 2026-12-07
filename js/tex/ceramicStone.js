@@ -131,6 +131,20 @@ set('travertine', 1.2, 1024, 1024, .5, .3, `
   h = mix(-1.5, .25 * (fbm(uv * 30. + C.r.xy * 9., vec2(30), 4, 23) - .5) + cellTilt(C, .2) - 3. * open - .05 * filled, sh);
   r = mix(.9, cellGloss(.5, C.r, .1) + .06 * (fbm(uv * 12., vec2(12), 3, 25) - .5) - .22 * filled + .35 * ss(0., .3, open), face); t = face;`);
 
+// Honed limestone paving in large square slabs, 1.2 m, close-jointed (2.5 mm of fine grout): a pale cream stone with soft clouding and
+// no bedding (long bands read as planks from a low eye), a greyer cloud here and there, sparse fine pores; honed to a soft even gloss.
+set('honed', 2.4, 1024, 1024, .28, .3, `
+  Cell C = tiles(uv, vec2(2., 2.), 0., 41);
+  float sh = jointH(C.e, 2.5, 2.), face = jointMask(C.e, 2.5);
+  vec2 w = uv + .04 * vec2(fbm(uv * 4., vec2(4), 4, 43) - .5, fbm(uv * 4. + 7., vec2(4), 4, 44) - .5);
+  float cl = fbm(w * 6. + C.r.xy * 5., vec2(6), 5, 45), fl = fbm(w * 24., vec2(24), 3, 47);
+  vec3 stone = cellCol(vec3(.74, .69, .6), C.r, .035) * (.92 + .14 * st(cl, 1.6)) * (1. + .035 * multi(uv, 49));
+  stone = mix(stone, stone * vec3(.93, .94, .97), ss(.58, .7, fl) * .4);
+  float sp = pits(uv, 40., 1.4, .12, 51); stone *= 1. - .25 * sp;
+  h = mix(-1.2, .25 * (fl - .5) - .4 * sp, sh);
+  c = mix(vec3(.6, .57, .5), stone, face);
+  r = mix(.8, cellGloss(.3, C.r, .04) + .05 * fl + .2 * sp, face); t = face;`);
+
 // Rock-faced ashlar in courses of 333 mm, blocks of 1-4 units: pillowed faces, recessed sandy mortar, each block its own tone
 // and gloss, mineral grain, iron stains on some, rain streaks washed down from the joint above.
 set('stoneWall', 2, 1024, 1024, .87, .25, `
@@ -159,4 +173,5 @@ mat('marble', 'marble', { detail: .08, macro: .03, dirt: .3, wear: .2, edgeCol: 
 mat('terrazzo', 'terrazzo', { detail: .1, macro: .04, dirt: .4, fine: .002 });
 mat('limestone', 'limestone', { detail: .4, macro: .08, dirt: .6, dirtCol: [.62, .6, .52], wear: .5, edgeCol: [.88, .84, .76], fine: .002 });
 mat('travertine', 'travertine', { detail: .3, macro: .08, dirt: .6, dirtCol: [.62, .6, .52], wear: .5, edgeCol: [.9, .84, .74], fine: .002 });
+mat('honed', 'honed', { detail: .1, macro: .05, dirt: .3, dirtCol: [.62, .6, .52], wear: .3, edgeCol: [.9, .86, .78], fine: .002, grid: 1.2 });
 mat('stoneWall', 'stoneWall', { detail: .4, macro: .08, dirt: .6, dirtCol: [.62, .6, .52], fine: .003 });
