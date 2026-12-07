@@ -157,13 +157,13 @@ box(Pl, X0 - 2, 0, Z0 + VZ - 1.5, X0 + 2, 4, Z0 + VZ - .04);
 stop('B', 'cP', liftDoor(z, X0, 0, Z0 + VZ, 0));
 
 // ---------- light ----------
-const AMB = new THREE.Color(1, .6, .28), COVE = new THREE.Color(1, .62, .3); // the sconces' lamps and the coves' strips amber, about 2400 K under the zone's neutral base: amber light on a near-neutral plaster reads cream, not sepia
+const AMB = new THREE.Color(1, .55, .22), COVE = new THREE.Color(1, .58, .25); // the sconces' lamps and the coves' strips amber, about 2400 K under the zone's neutral base: amber light on a near-neutral plaster reads cream, not sepia
 const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, y, zc) < 0 && Math.abs(x) < XE) x += dir * .01; return x; }; // the skin's face, going out from x0
 const FAN = { off: .3, shape: { cone: 1.2, p: 1.3, back: .14 } }; // the lamp low in the bowl close to the wall, its fan tight: bright at the cup, gone within a metre or so, a faint glow below
 for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 60, col: AMB, ...FAN }); } // on every column's nave face
 for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 32, col: AMB, ...FAN }); } // on the aisles' outer walls, between the recesses
 const aqua = new THREE.Color(.06, 1, .72); // turquoise LED lamps
-for (let i = 0; i < 5; i++) { const c = 2 + i * 3.5; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 6], d: .16 }); fixture(z, X0 + s * (PW - .2), -.62, Z0 + c, 5, undefined, aqua, { dir: [-s, 0, 0], cone: 1.2, p: 1.4, back: .4 }); } } // under the water, ten small lenses evenly down the long walls, each a bright point with a soft spill round it on the dark basin
+for (let i = 0; i < 4; i++) { const c = 1.6 + i * 4.6; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 6], d: .16 }); fixture(z, X0 + s * (PW - .2), -.62, Z0 + c, 9, undefined, aqua, { dir: [-s, 0, 0], cone: 1.2, p: 1.4, back: .5 }); } } // under the water, ten small lenses evenly down the long walls, each a bright point with a soft spill round it on the dark basin
 for (const zc of [COLS[0], COLS[1], COLS[2]]) fixture(z, X0, 7.4, Z0 + zc + 1.2, 9, [.5, 0, 0], COVE, { dir: [0, .45, 1], cone: 1.3, p: 1, back: 0 }); // a strip hidden on top of each junction where the transverse ribs meet over the axis, washing the dome behind it: the warm glow over the junction
 fixture(z, X0, .38, Z0 + 23.36, 46, [1, 0, 0], COVE, { dir: [0, 1, .3], cone: 1, p: 1, back: 0 }); // the niche's cove: a strip hidden low behind its bench, washing up the back: brightest at the foot, fading up the curve
 
