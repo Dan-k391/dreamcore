@@ -35,6 +35,7 @@ Only what would change how the next scene is directed or built. Newest at the bo
 
 - A lit sliver a millimetre or two deep (a ledge under a bead, an apron's top under a cushion's edge, a door's bottom rail) draws as a dashed bright line from across a room. Do not model lit faces that thin; let a part run into its neighbour instead of ending just short of it.
 - The whole-picture answer is the temporal anti-aliasing pass (`js/taa.js`), on in the plain game. It turns dashes into even thin lines; it does not excuse modelling slivers.
+- A temporal pass that knows only the camera's motion blurs whatever moves on its own (a swinging door, waves, swaying grass) into its own past. It shipped on 8-frame strips that "showed no trails"; judge such a pass in motion and measure it (`tools/ghost.mjs`), not from strips.
 - A regular grid (tiles, joints) seen along its diagonal at a low angle beats against the pixels; the material library's `grid` fade handles it.
 - Stone coursing drawn as long thin horizontal bands reads as planks from a distance.
 

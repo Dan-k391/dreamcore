@@ -19,7 +19,7 @@ const AREAS = { // area: [check count (a full run warns when it differs), runs a
   water: [11, 0, 'pool pictures, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
   light: [2, 0, 'shadow maps: every caster, the loose-things cache'],
-  look: [13, 0, 'zone culling, mood at openings, settings panel, grass viewport, look layer, tuning workspace, temporal supersampling'],
+  look: [14, 0, 'zone culling, mood at openings, settings panel, grass viewport, look layer, tuning workspace, temporal supersampling and its ghosts'],
   loose: [14, 0, 'balls, rings, the pit and what they do'],
   sound: [1, 0, 'music'],
 };
@@ -305,6 +305,18 @@ if (on('look')) { const f = run(base + '?dev&bare', `(() => { const r = dev.rend
     dev.reset(...V); dev.step(32); const c = grab(); let same = 0; for (let i = 0; i < b.length; i++) same += b[i] !== c[i];
     dev.taa = false; dev.look.set({}); return { settle: +diff(a, b).toFixed(3), same, flick }; })()`);
   check('temporal supersampling settles held still, repeats exactly and keeps a thin edge steady', f.result && f.result.settle < .25 && f.result.same === 0 && f.result.flick < 10 && !f.errors.length, JSON.stringify(f.result || f)); }
+// ... and a hallway door swung open neither smears nor leaves a ghost: with the pass against without, the mean difference where the picture moves
+// under 4.5 levels (6.0 before moving things were marked, js/taa.js; 3.05 after) and where the leaf has just been under 2.85 (3.16; 2.52)
+if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const r = dev.renderer, gl = r.getContext(), w = gl.drawingBufferWidth, n = w * gl.drawingBufferHeight, px = new Uint8Array(n * 4), { doors } = await import('/js/build.js');
+    const grab = () => { r.setRenderTarget(null); gl.readPixels(0, 0, w, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px); const g = new Uint8Array(n); for (let i = 0; i < n; i++) g[i] = (54 * px[4 * i] + 183 * px[4 * i + 1] + 19 * px[4 * i + 2]) >> 8; return g; };
+    const d = doors.find(q => !q.of && Math.hypot(q.at[0] - 5.1, q.at[1] - 27.6) < .2), off = [], last = new Int16Array(n).fill(-99); let s = 0, m = 0, es = 0, em = 0;
+    dev.look.set({ all: { 'grade.grain': 0 } });
+    for (const taa of [false, true]) { dev.hold = true; dev.taa = false; dev.reset(3.1, 27.6, -1.5708, -.05); d.set(0, 1); d.u = d.to = 0; dev.taa = taa; dev.step(40); d.to = 1;
+      for (let k = 0; k < 50; k++) { dev.step(1); const g = grab(); if (!taa) { off.push(g); continue; } if (!k) continue;
+        for (let i = 0; i < n; i++) { const e = Math.abs(off[k][i] - off[k - 1][i]); if (e > 3) { last[i] = k; es += Math.abs(g[i] - off[k][i]); em++; } else if (e <= 1 && k - last[i] <= 4) { s += Math.abs(g[i] - off[k][i]); m++; } } }
+      d.set(0); d.u = d.to = 0; }
+    dev.taa = false; dev.look.set({}); return { trail: +(s / m).toFixed(2), px: m, err: +(es / em).toFixed(2) }; })()`);
+  check('temporal supersampling leaves no ghost where a swinging door has just been', f.result && f.result.px > 1000 && f.result.err < 4.5 && f.result.trail < 2.85 && !f.errors.length, JSON.stringify(f.result || f)); }
 // The tuning workspace (tune.html, docs/look.md): two tiles load, and a change on "All rooms" reaches both pictures (and the look of both games)
 if (on('look')) { const f = run(base + 'tune.html?tiles=2', `(() => { const W = dev.tune, a = [0, 1].map(W.grab); W.target('all'); W.set('exposure', .8);
     const b = [0, 1].map(W.grab), r = { states: W.T.slice(0, 2).map(t => t.state), diff: a.map((x, i) => W.diff(x, b[i])), looks: W.T.slice(0, 2).map(t => t.d.look.get().all.exposure) }; W.setLook({}); return r; })()`, '--wait', '240000');

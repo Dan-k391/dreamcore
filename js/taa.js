@@ -10,7 +10,7 @@
 // where it is not (a ring, a ball, a door leaf moving, or just uncovered) the box is tight, so nothing trails.
 // What moves or changes on its own (no motion vectors here) is marked, per pixel, in the alpha of the AO's normal picture (post.js; 1 there
 // otherwise): a door leaf, the lift's doors and dials, a loose ball or ring on a frame its pose changed (`movers`), the water and every tile
-// its light falls on while its waves live (`changing`, water.js). Under the mark the box is tight and the frame counts for half: what
+// its light falls on while its waves live (`changing`, water.js). Under the mark the box is tight and the frame weighs 3/4 (a full fresh frame alone only adds the jitter's crawl): what
 // moves stays as sharp as drawn, its texture does not slide through its own past, and nothing trails. A new moving thing adds its meshes
 // to `movers` (once; marked only on frames its matrix, instances, visibility or material change) or a function to `changing`.
 // Resets: with js/ao.js's (teleport, dev.reset, a resize or quality change, a 2 m jump), re-based on a portal crossing as it is.
@@ -80,12 +80,12 @@ const copy = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, ble
   fragmentShader: 'uniform sampler2D t; void main() { gl_FragColor = vec4(texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }' });
 const quad = new FullScreenQuad(resolve), hist = [rt(), rt()];
 const movers = new Set(), changing = [], poses = new WeakMap(); // see the top
-const markMat = new THREE.MeshNormalMaterial({ opacity: 0, blending: THREE.NoBlending, depthWrite: false, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); // not opaque (NoBlending): alpha 0 is written
+const markMats = new Map(), markMat = k => markMats.get(k) || markMats.set(k, new THREE.MeshNormalMaterial({ opacity: 1 - k, blending: THREE.NoBlending, depthWrite: false, depthFunc: THREE.LessEqualDepth, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })).get(k); // not opaque (NoBlending): 1 - the mark is written; a mesh's userData.mark (default 1) is its strength
 const pose = o => [o.visible, o.count, o.material, o.instanceMatrix?.version, ...o.matrixWorld.elements];
 const shown = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
 function mark(r, cam) { // into the bound normal picture, its depth drawn: the movers that moved since last frame and what changes now
   const ac = r.autoClear; r.autoClear = false;
-  const draw = o => { if (!shown(o)) return; const m = o.material; o.material = markMat; try { r.render(o, cam); } finally { o.material = m; } };
+  const draw = o => { if (!shown(o)) return; const m = o.material; o.material = markMat(o.userData.mark ?? 1); try { r.render(o, cam); } finally { o.material = m; } };
   try {
     for (const o of movers) { const p = pose(o), q = poses.get(o); poses.set(o, p); if (q && !p.some((v, i) => v !== q[i])) continue; draw(o); }
     for (const f of changing) for (const o of f()) draw(o);

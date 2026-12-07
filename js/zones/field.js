@@ -34,7 +34,7 @@ let updateGrass;
   const g = new THREE.PlaneGeometry(180, 180, 240, 240).rotateX(-Math.PI / 2).translate(4, 0, 712), q = g.attributes.position;
   for (let i = 0; i < q.count; i++) { const x = q.getX(i), zz = q.getZ(i); q.setY(i, zz < 665.2 && Math.abs(x - 3.8) < 3 ? -5 : hill(x, zz)); g.attributes.uv.setXY(i, x, zz); } // sunk behind the end wall's doorway, where the hotel is seen (the portal below)
   g.computeVertexNormals(); const land = new THREE.Mesh(g, G); land.castShadow = land.receiveShadow = true; scene.add(land);
-  changing.push(() => [land]); // the grass sways in the wind always and is not in the AO's depth: the ground under it marked moving for the temporal pass (js/taa.js)
+  land.userData.mark = .5; changing.push(() => [land]); // the grass sways in the wind always and is not in the AO's depth: the ground under it marked for the temporal pass (js/taa.js), at half: its slow sway wants a few frames, its blades still the averaging (all of it was 6x the dashed lines on thin.mjs)
   flats.push([-60, 665.6, 70, 790, hill]); colliders.push([-46, 665, -44, 760], [52, 665, 54, 760], [-46, 757, 54, 759], [-90, 665.2, 2.8, 665.65], [4.8, 665.2, 98, 665.65]); // the hills climb higher than the end wall either side of the door: it stops you at any height
   box(W, -90, -3, 665.2, 2.8, 9, 665.65); box(W, 4.8, -3, 665.2, 98, 9, 665.65); box(W, 2.8, 2.4, 665.2, 4.8, 9, 665.65); // one long white wall across the hills, and its doorway onto the hotel
   block(stone, 2.8, -.2, 665.2, 4.8, .03, 665.65); block(stone, 2, -.2, 665.65, 5.6, .03, 668.6); // the hardstanding runs back through the doorway as its threshold
