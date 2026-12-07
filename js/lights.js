@@ -258,14 +258,17 @@ function ambientGrid() {
   // what each solid face is made of: the drawn triangles of every lit or glowing material sampled about every 20 cm (a mesh's first 20000
   // triangles' worth, spread over all of them), each sample marking the face of the cell just behind it that faces its normal; the
   // biggest triangle there wins (a wall over the screw heads on it). Glow adds up by area, as a share of a cell face.
-  const t1 = performance.now(), boxes = grids.map(g => [g.lo, g.lo.map((v, i) => v + (g.n[i] - 1) * AG_H)]), bb = new THREE.Box3(), A3 = new Float32Array(9);
+  // the boxes of the zones that opted out to bounce: true sampled too, unwritten, so the one random stream runs as it would with them here
+  // (without them the meshes after theirs drew other samples: every legacy grid shifted a little, the arcade by a level)
+  const gbox = z => { const lo = z.env[0].map(v => Math.floor((v - 1) / AG_H) * AG_H); return [lo, lo.map((v, i) => v + Math.ceil((z.env[1][i] + 1 - v) / AG_H) * AG_H)]; };
+  const t1 = performance.now(), boxes = [...agZ, ...Object.values(zones).filter(z => z.env && z.mats.length && z.bounce)].map(gbox), bb = new THREE.Box3(), A3 = new Float32Array(9);
   let seed = 1; const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   const skip = new Set([...ponds, ...seeThrough, ...loose.map(l => l.mesh), ...rings, sky, dome]);
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry || skip.has(o)) return; const g = o.geometry, pos = g.attributes.position, idx = g.index?.array, cnt = (idx ? idx.length : pos.count) / 3;
     if (!g.boundingBox) g.computeBoundingBox(); bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
-    const mine = boxes.map((b, gi) => bb.max.x > b[0][0] - .5 && bb.min.x < b[1][0] + .5 && bb.max.y > b[0][1] - .5 && bb.min.y < b[1][1] + .5 && bb.max.z > b[0][2] - .5 && bb.min.z < b[1][2] + .5 ? gi : -1).filter(gi => gi >= 0);
-    if (!mine.length) return;
+    let mine = boxes.map((b, gi) => bb.max.x > b[0][0] - .5 && bb.min.x < b[1][0] + .5 && bb.max.y > b[0][1] - .5 && bb.min.y < b[1][1] + .5 && bb.max.z > b[0][2] - .5 && bb.min.z < b[1][2] + .5 ? gi : -1).filter(gi => gi >= 0);
+    if (!mine.length) return; mine = mine.filter(gi => gi < grids.length);
     const pa = pos.isInterleavedBufferAttribute ? null : pos.array, me = o.matrixWorld.elements;
     const W3 = (v, k) => { const x = pa ? pa[3 * v] : pos.getX(v), y = pa ? pa[3 * v + 1] : pos.getY(v), z = pa ? pa[3 * v + 2] : pos.getZ(v);
       A3[k] = me[0] * x + me[4] * y + me[8] * z + me[12]; A3[k + 1] = me[1] * x + me[5] * y + me[9] * z + me[13]; A3[k + 2] = me[2] * x + me[6] * y + me[10] * z + me[14]; };
@@ -576,7 +579,9 @@ function agSky(keys) {
   const out = {}; bakingU.value = 1;
   for (const k of keys) { const s = skies[k], at = Object.values(zones).find(z => (z.sky || 'day') === k)?.probe || V(0, 2, 0); setSky(k, at);
     const keep = new Set([dome, sky, ...s.show]), hid = []; scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible && !keep.has(o)) { hid.push(o); o.visible = false; } });
-    cam.position.copy(at); cam.update(renderer, scene); for (const o of hid) o.visible = true;
+    // no shadow map drawn here: with everything else hidden the sun's and the lamps' maps came out empty and stayed so (cached) for every later bake and frame
+    const sm = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false;
+    cam.position.copy(at); cam.update(renderer, scene); for (const o of hid) o.visible = true; renderer.shadowMap.needsUpdate = sm;
     renderer.setRenderTarget(rt); renderer.render(sc, oc); const px = new Float32Array(32 * 16 * 4); renderer.readRenderTargetPixels(rt, 0, 0, 32, 16, px); renderer.setRenderTarget(null);
     const c = new THREE.Color(s.color).multiplyScalar(s.light), d = V(...s.dir).normalize(); out[k] = { tab: px, sun: [d.x, d.y, d.z, c.r, c.g, c.b] }; }
   bakingU.value = b; cube.dispose(); rt.dispose(); q.material.dispose(); q.geometry.dispose();
@@ -860,4 +865,4 @@ bakingU.value = 0; env0.dispose(); disposeBakeRT(); performance.mark('load: zone
 const zone0 = Object.values(zones).find(z => inR(camera.position.x, camera.position.z, ...z.box)) || zones.bA;
 setSky(zone0.sky || 'day'); relight(camera.position, zone0, 1); relight(camera.position, zone0, 1); // the zone you start in
 
-export { lights, relight, bake, zone0, openings, weights, view, agJob, bnJob };
+export { lights, relight, bake, zone0, openings, weights, view, agJob, bnJob, agSky };
