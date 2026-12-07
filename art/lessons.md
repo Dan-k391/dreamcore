@@ -30,6 +30,8 @@ Only what would change how the next scene is directed or built. Newest at the bo
 
 ## Water
 
+- **Keeping the letter of the water rule is not keeping it.** Told not to tune the water, I changed no water parameter but still measured the water against the references, had critics rank it the biggest gap, and recoloured basins four times to make it read right. The owner had to say it again: the water is not looked at; light, texture, exterior and vibe are.
+
 - The owner's rule: the shared water is never tuned to a reference; see [water.md](water.md). Scenes built before that rule tuned basins, scatter and shimmer per pool and must be brought back.
 - Every pool shares one water plane a little below ground level. A pool room cannot be put 200 m down like the hotel's portal rooms: it stands at ground level, far out.
 - A few plane waves of like length added together are an egg crate. Ripples, and any detail built from a handful of sinusoids, need a broad spread of sizes.

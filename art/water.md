@@ -4,8 +4,8 @@
 
 - Every pool uses the game's shared transparent water (`js/water.js`): the same refraction, reflection, absorption and scatter everywhere.
 - Do not set a pool's colour, opacity, scatter, absorption or reflection strength to match a reference. No per-scene water parameters for looks.
-- Build what surrounds the water well: the architecture it mirrors, the basin's real finish and depth, the light that falls on it and in it, the sky over it. The water's appearance must come out of those conditions. A deep still pool under a low orange sky mirrors orange because the sky is orange.
-- A basin's finish is architecture, not a water setting: choose it as a builder would (stone, plaster, tile), for the place, not to dye the water.
+- **The water is never a target and never judged.** The owner (2026-12-08): "you dont check if water color matches, water is whatever it is after the scene is well designed and tuned. so you focus on lighting, texture, exterior and the vibe, the water just simply leave it as is." No brief sets a goal for how the water looks, no measurement table has a water row, no review or blind critic judges the water's colour, brightness or reflection against a reference, and nothing in a scene is changed for the sake of how the water looks.
+- A pool's basin is architecture: pick the finish that looks good as a material in that room, and leave it. Never choose or change it for what it does to the water (the owner: "you also changed the color of the pool bottom which is not needed, just use wherever you think looks good"). Underwater lamps are fittings like any other: a believable number, size and strength, not tuned against a reference's water.
 - If water looks wrong in a well-built scene, that is a fault of the shared system. Fix it there, as a general improvement on its own, measured across every pool. Never work round it in one scene.
 
 ## The shared system today
