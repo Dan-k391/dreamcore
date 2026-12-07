@@ -25,7 +25,7 @@ import { towelRoll } from '../props/structure.js';
 const PI = Math.PI, X0 = -2000, Z0 = 2000;
 const PW = 4.4, PZ1 = -1.3, PZ2 = 16.8, PF = -1.42, RN = 2.2, RF = .12; // the pool: half width, near and far ends, floor (1.3 m of water), corner radii near and far
 const CX = 7.25, AX = 9.5, COLS = [-.8, 5.4, 11.6, 17.8], BAYS = [2.3, 8.5, 14.7], VZ = -3.9, WZ = VZ + .3, XE = 13.3, ZE = 23.7; // the column rows (x), the aisles' middles, the column pairs (z), the bays between them, the lift doorway's plane, the wall it stands in, the field's reach
-defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, curve: 'neutral', lampBase: 'neutral', bounce: true, exp: .5, bloom: .12, wet: .7, water: .3, band: -9, shimmer: .25,
+defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, curve: 'neutral', lampBase: 'neutral', bounce: true, exp: .44, bloom: .12, wet: .7, water: .3, band: -9, shimmer: .25,
   fog: [.03, .021, .013, .002], box: [X0 - XE, Z0 + VZ, X0 + XE, Z0 + ZE], probe: [X0, 2, Z0 + 9], env: [[X0 - XE, PF, Z0 + VZ], [X0 + XE, 10.4, Z0 + ZE]] });
 const z = zones.cP;
 poolMats(z);
@@ -44,7 +44,7 @@ const NZ = 22, ND = 1.2, NY = 1.4, NR = 5.8, NDd = 3.7; // the niche: where it s
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
 const blend = y => { const t = Math.min(Math.max((y - 1.8) / 2, 0), 1); return .55 - .33 * t * t * (3 - 2 * t); }; // the union soft at the columns' feet and waists (.55), crisp from 3.8 m up (.22, about a cell and a half: a narrow round ridge the mesh holds without fraying): the arrises
 const niche = (x, y, zc) => { const px = Math.abs(x), py = y - NY, lens = -smin(NR - Math.hypot(px + NDd, py), NR - Math.hypot(px - NDd, py), .3); // the pointed outline, its crease softened
-  const dx = x / 2.2, dy = (y - NY - .2) / 4.7, dz = (zc - NZ + .6) / (ND + .6), k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 2.2, dy / 4.7, dz / (ND + .6)); // an ovoid back
+  const dx = x / 3, dy = (y - NY - .2) / 6, dz = (zc - NZ - .2) / 1.3, k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 3, dy / 6, dz / 1.3); // an ovoid back, 1.4 m deep at the floor, still .5 m at the rim's sides: a real recess
   return Math.max(-smin(-lens, -back, .25), NZ - 2 - zc); }; // the two intersected smoothly
 let list = E;
 const air = (x, y, zc) => {
@@ -144,18 +144,18 @@ const AMB = new THREE.Color(1, .47, .16), COVE = new THREE.Color(1, .52, .21); /
 const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, y, zc) < 0 && Math.abs(x) < XE) x += dir * .01; return x; }; // the skin's face, going out from x0
 for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 55, col: AMB }); } // on every column's nave face
 for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 40, col: AMB }); } // on the aisles' outer walls, between the recesses
-const aqua = new THREE.Color(.12, .95, .8); // turquoise LED lamps
-for (let i = 0; i < 5; i++) { const c = 2 + i * 3.5, lamp = true; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 6] }); if (lamp) fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 9, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten lenses evenly down the long walls, each with its lamp: a forward beam, most of it the glow scattered round the lens
-fixture(z, X0, .5, Z0 + NZ + .1, 14, [.6, 0, 0], COVE); fixture(z, X0, 2.4, Z0 + NZ - .2, 3, undefined, COVE); // the niche's cove: a strip hidden behind its bench, and its glow up the niche
+const aqua = new THREE.Color(.06, 1, .72); // turquoise LED lamps
+for (let i = 0; i < 5; i++) { const c = 2 + i * 3.5, lamp = true; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 6] }); if (lamp) fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 14, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten lenses evenly down the long walls, each with its lamp: a forward beam, most of it the glow scattered round the lens
+fixture(z, X0, .4, Z0 + 23.36, 70, [.8, 0, 0], COVE, { dir: [0, 1, .4], cone: 1.5, p: .8, back: .1 }); // the niche's cove: a strip hidden low behind its bench, washing up the back: brightest at the foot, fading up the curve
 const cove = COVE, RA = 3.4, RB = 2.55; // each dome's cove: four strips on the ledge behind its rim (the ledge's middle, a .3 m shelf the rim hides from below), on the diagonals, washing the dome
 for (const b of [DOME[0]]) for (const q of [PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4]) { const tx = -RA * Math.sin(q), tz = RB * Math.cos(q), l = .7 / Math.hypot(tx, tz);
-  fixture(z, X0 + RA * Math.cos(q), RIM + .06, Z0 + b + RB * Math.sin(q), 10, [tx * l, 0, tz * l], cove, { dir: [0, 1, 0], cone: 1.2, p: .8, back: .2 }); }
+  fixture(z, X0 + RA * Math.cos(q), RIM + .06, Z0 + b + RB * Math.sin(q), 10, [tx * l, 0, tz * l], cove, { dir: [0, 1, 0], cone: 1.2, p: .8, back: 0 }); }
 
 
 // ---------- the things in it ----------
 for (const s of [-1, 1]) poolLadder(z, X0 + s * PW, 0, Z0 + PZ1 + RN + .7, -s * PI / 2); // the grab rails at the near end
-const bench = (x, zc, ry, L) => { add(Bn, put(new RoundedBoxGeometry(L, .45, .52, 4, .04).translate(0, .225, 0), x, 0, zc, ry)); solidAt(x, 0, zc, ry, 0, .225, 0, L, .45, .52); }; // a thick block of the deck's stone, its edges eased 4 cm
-bench(X0, Z0 + NZ - .45, PI, 2.4); towelRoll(z, X0 - .95, .45, Z0 + NZ - .43, .05); towelRoll(z, X0 + .95, .45, Z0 + NZ - .43, -.04); // under the niche
-for (const b of BAYS) for (const s of [-1, 1]) bench(X0 + s * 12, Z0 + b, -s * PI / 2, 1.6); // one in each aisle recess
-towelRoll(z, X0 - 12.06, .45, Z0 + 8.4, PI / 2); towelRoll(z, X0 - 11.94, .45, Z0 + 8.42, PI / 2 + .03); towelRoll(z, X0 - 12, .45 + .1, Z0 + 8.4, PI / 2 - .02);
-towelRoll(z, X0 + 12.06, .45, Z0 + 14.7, -PI / 2); towelRoll(z, X0 + 11.94, .45, Z0 + 14.68, -PI / 2 - .04); // and two in the east // a stack of three in the west aisle
+const bench = (x, zc, ry, L) => { add(Bn, put(new RoundedBoxGeometry(L, .13, .52, 4, .03).translate(0, .385, 0), x, 0, zc, ry)); add(Bn, put(new RoundedBoxGeometry(L - .16, .34, .4, 3, .02).translate(0, .17, -.05), x, 0, zc, ry)); solidAt(x, 0, zc, ry, 0, .225, 0, L, .45, .52); }; // a thick top of the deck's stone, edges eased 3 cm, on a plinth set 11 cm back: a shadow under its front edge
+bench(X0, Z0 + 23, PI, 2.4); towelRoll(z, X0 - .95, .45, Z0 + 23, .05); towelRoll(z, X0 + .95, .45, Z0 + 23, -.04); // in the niche, against its back
+for (const b of BAYS) for (const s of [-1, 1]) { const x = s * 12.25, t = b - s * .45; bench(X0 + x, Z0 + b, -s * PI / 2, 1.6); // one in each aisle recess, against its back, a stack of towels at one end, a sconce over it
+  towelRoll(z, X0 + x - .06, .45, Z0 + t, s * PI / 2); towelRoll(z, X0 + x + .06, .45, Z0 + t + .02, s * PI / 2 + .03); if (b === 8.5) towelRoll(z, X0 + x, .55, Z0 + t, s * PI / 2 - .02);
+  const w = faceAt(s * 12, 1.75, b, s); bowlSconce(z, X0 + w + s * .012, 1.75, Z0 + b, -s * PI / 2, { power: 16, col: AMB }); }
