@@ -116,7 +116,7 @@ for (const [a, b] of bays.slice(1)) for (const sx of [-1, 1]) { const x0 = sx > 
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { if (!i) return; const m = (a + b) / 2;
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 3.4, leaves: 10000, urn: 1.05, spread: .85, leaf: 2.2, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
+    oliveUrn(z, AX + sx * 8.75, 0, Z0 + a + .75, sx * 1.1, { height: 3.4, leaves: 4500, urn: 1.05, spread: .82, leaf: 3, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
     daybed(z, AX + sx * 8.55, 0, Z0 + m + .15, 0, { throw: true, wood: 0xe2cfae }); // pale limed oak under the cream cushions
     const lx = sx * 8.1, lz = b - 1.5; // by the farther pier's side, toward the walk: its light reaches the side opening's reveal only edge-on (beside the jamb its 128-texel shadow drew a stepped streak down the wall)
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
