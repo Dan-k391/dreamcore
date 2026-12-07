@@ -1,13 +1,15 @@
-// The cathedral pool: a secluded pool under the ground, the lift's bottom stop (B). A long still pool down the axis of a low hall whose
-// columns, arches and vault are one smooth skin of sand-coloured plaster, as if clay had been smoothed by hand: each column rises from the
-// deck as a thick trunk, narrows at its waist and flares into the vault with no capital; between the flares the ceiling opens into ovoid
-// domes; soft arches lead off to side aisles with dark recesses; on the axis at the far end a tall pointed niche glows from a hidden strip
-// over a stone bench. Lit only by alabaster half-bowl sconces, a few concealed warm lights in the hollows and the turquoise lamps under the water.
+// The cathedral pool: a secluded pool under the ground, the lift's bottom stop (B). A broad still pool down the axis of a low hall whose
+// columns, arches and vault are one smooth skin of sand-coloured plaster, as if clay had been smoothed by hand: four pairs of columns, each
+// a thick trunk that narrows at its waist and flares into the vault with no capital; between each four flares the ceiling rises into a deep
+// ovoid dome, over each side arch into a scooped hollow, the hollows meeting in soft ridges; the side arches lead to aisles with dark
+// recesses; on the axis at the far end a tall pointed niche glows from a hidden strip over a stone bench. Lit only by alabaster half-bowl
+// sconces, concealed warm light in the niche and two domes, and the turquoise lamps under the water.
 // It stands at ground level far out (every pool lies on the one plane WY, so a pool room cannot stand 200 m down), fully enclosed: local
-// x across (-8.7..8.7), z along (-3.9 the lift's doorway .. 28.4 the niche's back), from X0, Z0.
-// The skin: the hall's air is a smooth union of ellipsoids (nave bays, aisle bays, recesses, domes, scoops, the vestibule) and a pointed niche;
-// the solid left between them is the columns and vault. Meshed once at load by surface nets on a 15 cm grid, each vertex projected onto the
-// surface and shaded by the field's gradient (smooth, no facet on a silhouette), so the skin is closed by construction (no seams to hide).
+// x across (-12.9..12.9), z along (-3.9 the lift's doorway .. 23.2 the niche's back), from X0, Z0.
+// The skin: the hall's air is a smooth union of ellipsoids (nave bays, side arches, aisle bays, recesses, domes, hollows; the nave's and
+// aisles' runs stretched along z) and a pointed niche, cut flat by the wall the lift's doorway stands in; the solid left between them is the
+// columns and vault. Meshed once at load by surface nets on a 17 cm grid, each vertex projected onto the surface and shaded by the field's
+// gradient (smooth, no facet on a silhouette), so the skin is closed by construction (no seams to hide).
 // Collision is rasterised from the same field: boxes over what is solid at body height (10 x 20 cm), coarser above for the ambient bake.
 import * as THREE from 'three';
 import { dark, zones, defZone } from '../core.js';
@@ -18,37 +20,39 @@ import { poolLight, bowlSconce } from '../props/lights.js';
 import { stoneBench, towelRoll } from '../props/structure.js';
 
 const PI = Math.PI, X0 = -2000, Z0 = 2000;
-const PW = 2.5, PZ1 = 1, PZ2 = 21, PF = -1.42, RN = 1.6, RF = .12; // the pool: half width, near and far ends, floor (1.3 m of water), corner radii near and far
-const COLS = [3, 7, 11, 15, 19, 23], BAYS = [1, 5, 9, 13, 17, 21, 25], VZ = -3.9; // the columns' rows (z), the bays between them, the lift doorway's plane
-defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, exp: .48, tint: [1.03, 1, .93], bloom: .12, sat: .92, wet: .7, water: .3, band: -9, shimmer: 0, caus: .2,
-  fog: [.03, .021, .013, .005], box: [X0 - 8.6, Z0 + VZ, X0 + 8.6, Z0 + 28.6], probe: [X0, 2, Z0 + 12], env: [[X0 - 8.6, PF, Z0 + VZ], [X0 + 8.6, 6.3, Z0 + 28.9]] });
+const PW = 4.4, PZ1 = 0, PZ2 = 16.8, PF = -1.42, RN = 2.2, RF = .12; // the pool: half width, near and far ends, floor (1.3 m of water), corner radii near and far
+const CX = 7.25, AX = 9.5, COLS = [-.8, 5.4, 11.6, 17.8], BAYS = [2.3, 8.5, 14.7], VZ = -3.9, WZ = VZ + .3, XE = 13.3, ZE = 23.7; // the column rows (x), the aisles' middles, the column pairs (z), the bays between them, the lift doorway's plane, the wall it stands in, the field's reach
+defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, exp: .58, tint: [1.03, 1, .93], bloom: .12, sat: .92, wet: .7, water: .3, band: -9, shimmer: .25,
+  fog: [.03, .021, .013, .005], box: [X0 - XE, Z0 + VZ, X0 + XE, Z0 + ZE], probe: [X0, 2, Z0 + 9], env: [[X0 - XE, PF, Z0 + VZ], [X0 + XE, 8.3, Z0 + ZE]] });
 const z = zones.cP;
 poolMats(z);
 
 // ---------- the field: negative in the hall's air ----------
-const E = []; // ellipsoids [x, y, z, rx, ry, rz], mirrored across the axis
-const ell = (x, y, zc, a, b, c) => { E.push([x, y, zc, a, b, c]); if (x) E.push([-x, y, zc, a, b, c]); };
-for (const b of BAYS) { ell(0, 1.3, b, 4.7, 4.4, 2.8); ell(5.5, 1, b, 1.7, 2.9, 2.6); } // the nave's bays and the aisles' (where the two meet between columns: the side arches)
-ell(5.5, .6, 13, 1.1, 2.2, 13.6); ell(0, 1.3, 13, 3, 4, 13.4); // each aisle's run, and the nave's: its barrel under the domes turns the bays' ridges into a web from column to column, so it walks through behind the columns
-for (const b of BAYS.slice(1, -1)) { ell(7.2, .9, b, 1, 2.2, 1.1); ell(0, 4.9, b, 1.9, 1.3, 1.5); ell(4.3, 3.6, b, .9, 1, 1.3); } // the recesses, the domes over each bay, the scoops over the side arches
-ell(0, .9, -2.5, 1.4, 2.6, 2.2); // the vestibule from the lift
-const K = .55, NZ = 27.7, ND = 1.05, NY = 1.1, NR = 3.6, NDd = 2.5, NB = Math.sqrt(NR * NR - NDd * NDd); // blend; the niche: where it starts to close, its depth, a vesica's middle, radius, offset
+const E = []; // ellipsoids [x, y, z, rx, ry, rz, h]: h stretches one along z (a run); mirrored across the axis
+const ell = (x, y, zc, a, b, c, h = 0) => { E.push([x, y, zc, a, b, c, h]); if (x) E.push([-x, y, zc, a, b, c, h]); };
+const RZ = (WZ + 22.1) / 2, RH = (22.1 - WZ) / 2;
+ell(0, 1.4, RZ, 6.6, 3.8, 1.6, RH - 1.6); ell(AX, .8, RZ, 1.65, 3.6, 1.5, RH - 1.2); // the nave's run (its crown the transverse arches between the pairs) and each aisle's
+for (const b of BAYS) { ell(0, 1, b, 6.9, 6.8, 3.2); ell(0, 4.6, b, 3.4, 3.2, 2.5); ell(CX, 2, b, 2.4, 4, 2.55); ell(AX, 1.5, b, 1.9, 3.9, 2.7); ell(11.9, 1.3, b, 1, 2.4, 1.3); ell(6.4, 5, b, 2.6, 2.6, 2.4); } // each bay: the nave's, its dome, the side arches, the aisles' bays, their recesses, the hollows over the side arches
+for (const [b, c] of [[-2.4, -3.5], [20, 20.2]]) { ell(0, 1, b, 6.9, 6.2, 2.2); ell(0, 4.2, b, 3, 3, 1.7); ell(CX, 2, c, 2.4, 4, 1.9); ell(AX, 1.5, c, 1.9, 3.9, 1.9); ell(6.7, 4.8, c, 1.8, 2, 1.6); } // the end bays, the same smaller
+const K = .6, NZ = 22, ND = 1.2, NY = 1.3, NR = 4.4, NDd = 3.1; // blend; the niche: where it starts to close, its depth, a vesica's middle, radius, offset
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
 const niche = (x, y, zc) => { const px = Math.abs(x), py = y - NY, lens = -smin(NR - Math.hypot(px + NDd, py), NR - Math.hypot(px - NDd, py), .3); // the pointed outline, its crease softened
-  const dx = x / 1.25, dy = (y - NY - .2) / 3.1, dz = (zc - NZ + .6) / (ND + .6), k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 1.25, dy / 3.1, dz / (ND + .6)); // an ovoid back
+  const dx = x / 1.5, dy = (y - NY - .2) / 3.7, dz = (zc - NZ + .6) / (ND + .6), k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 1.5, dy / 3.7, dz / (ND + .6)); // an ovoid back
   return Math.max(-smin(-lens, -back, .25), NZ - 2 - zc); }; // the two intersected smoothly
 let list = E;
 const air = (x, y, zc) => {
   y = Math.max(y, 0); let d = 1e9; // under the deck the walls run straight down
-  for (let i = 0; i < list.length; i++) { const e = list[i], dx = (x - e[0]) / e[3], dy = (y - e[1]) / e[4], dz = (zc - e[2]) / e[5];
+  for (let i = 0; i < list.length; i++) { const e = list[i], dx = (x - e[0]) / e[3], dy = (y - e[1]) / e[4], dz = Math.max(Math.abs(zc - e[2]) - e[6], 0) / e[5];
     const k0 = Math.sqrt(dx * dx + dy * dy + dz * dz), k1 = Math.sqrt((dx / e[3]) ** 2 + (dy / e[4]) ** 2 + (dz / e[5]) ** 2);
     d = smin(d, k1 > 1e-9 ? k0 * (k0 - 1) / k1 : -1, K); }
+  d = -smin(-d, zc - WZ, .5); // cut flat by the wall the lift's doorway stands in
+  d = smin(d, Math.max(Math.abs(x) - .55, y - 2.25, VZ - .2 - zc, zc - WZ - .3), .12); // and the doorway through it
   return zc > NZ - 2.5 ? smin(d, niche(x, y, zc), .14) : d; };
-const near = zc => E.filter(e => Math.abs(zc - e[2]) < e[5] + .9); // what can touch a slice (a farther ellipsoid is more than the blend away)
+const near = zc => E.filter(e => Math.abs(zc - e[2]) < e[5] + e[6] + 1.3); // what can touch a slice (a farther ellipsoid is more than the blend away)
 
 // ---------- the skin: surface nets ----------
-const t0 = performance.now(), S = .15, ox = -8.7, oy = -.3, oz = -5.1, nx = 117, ny = 48, nz = 230, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
-for (let k = 0; k < nz; k++) { list = near(oz + k * S); for (let j = 0; j < ny; j++) for (let i = 0; i <= 58; i++) F[I(i, j, k)] = F[I(nx - 1 - i, j, k)] = air(ox + i * S, oy + j * S, oz + k * S); }
+const t0 = performance.now(), S = .17, nx = 157, ny = 52, nz = 166, ox = -S * (nx - 1) / 2, oy = -.3, oz = VZ - .5, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
+for (let k = 0; k < nz; k++) { list = near(oz + k * S); for (let j = 0; j < ny; j++) for (let i = 0; i <= (nx - 1) / 2; i++) F[I(i, j, k)] = F[I(nx - 1 - i, j, k)] = air(ox + i * S, oy + j * S, oz + k * S); }
 const vid = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1), pos = [], nor = [], C = (i, j, k) => i + (nx - 1) * (j + (ny - 1) * k);
 const grad = (x, y, zc) => { const e = .01; return [air(x + e, y, zc) - air(x - e, y, zc), air(x, y + e, zc) - air(x, y - e, zc), air(x, y, zc + e) - air(x, y, zc - e)].map(v => v / (2 * e)); };
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
@@ -84,8 +88,8 @@ const Pl = M(z, 'stucco', { color: 0xe4caa4, tri: 1, macro: .22, grime: .12, dir
     for (let zc = z1; zc < z2 - 1e-6; zc += dz) { list = near(zc + dz / 2); const r = run([zc + .01, zc + dz / 2, zc + dz - .01], ys, dx), key = JSON.stringify(r);
       if (key !== JSON.stringify(prev)) { flush(zc); prev = r; from = zc; } }
     flush(z2); };
-  layer(VZ, 29, .2, .1, [.4, .9, 1.4, 1.9], 0, 2.3); // body height
-  for (let y = 2.3; y < 6.3; y += .7) layer(VZ, 29, .5, .25, [y + .05, y + .35, y + .65], y, y + .7); } // above: for the bounce light and a jump's head
+  layer(VZ, ZE, .2, .1, [.4, .9, 1.4, 1.9], 0, 2.3); // body height
+  for (let y = 2.3; y < 8.2; y += .7) layer(VZ, ZE, .5, .25, [y + .05, y + .35, y + .65], y, y + .7); } // above: for the bounce light and a jump's head
 
 // ---------- the floor, the pool ----------
 const outline = (p, d) => { // the pool's edge grown by d: its near end's corners rounded RN, the far end's RF
@@ -94,36 +98,35 @@ const outline = (p, d) => { // the pool's edge grown by d: its near end's corner
   p.lineTo(x1 + rf, z2); p.absarc(x1 + rf, z2 - rf, rf, PI / 2, PI, false); p.lineTo(x1, z1 + rn); p.absarc(x1 + rn, z1 + rn, rn, PI, 1.5 * PI, false); return p; };
 const slab = (sh, y, depth, o = {}) => new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 24, ...o }).rotateX(PI / 2).translate(X0, y, Z0); // a plan (x, z) extruded down from y
 const Dk = M(z, 'limestone', { color: 0xdcc6a4, roughness: .26, macro: .15, wear: .2 }), St = M(z, 'limestone', { color: 0xe4cfae, roughness: .3, wear: .35 }), Bn = M(z, 'stucco', { color: 0xe6d0ae, tri: 1, roughness: .55, macro: .1, grime: .05 }); // the deck's honed slabs, the coping
-{ const deck = new THREE.Shape().moveTo(-8.8, VZ - 1.2).lineTo(8.8, VZ - 1.2).lineTo(8.8, 29).lineTo(-8.8, 29).closePath(); deck.holes.push(outline(new THREE.Path(), .35));
+{ const deck = new THREE.Shape().moveTo(-XE, VZ - 1.2).lineTo(XE, VZ - 1.2).lineTo(XE, ZE).lineTo(-XE, ZE).closePath(); deck.holes.push(outline(new THREE.Path(), .35));
   const g = slab(deck, 0, .3), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 3, uv.getY(i) / 3); add(Dk, g, true); // honed slabs 1.2 x .9 m
   const cop = outline(new THREE.Shape(), .35); cop.holes.push(outline(new THREE.Path(), 0));
   add(St, slab(cop, -.005, .1, { bevelEnabled: true, bevelThickness: .028, bevelSize: .028, bevelSegments: 4 })); // the coping: a rounded stone kerb 2.3 cm proud, its nose over the water
-  const bas = new THREE.Shape().moveTo(-3.3, .2).lineTo(3.3, .2).lineTo(3.3, 21.8).lineTo(-3.3, 21.8).closePath(); bas.holes.push(outline(new THREE.Path(), 0));
+  const bas = new THREE.Shape().moveTo(-PW - .8, PZ1 - .8).lineTo(PW + .8, PZ1 - .8).lineTo(PW + .8, PZ2 + .8).lineTo(-PW - .8, PZ2 + .8).closePath(); bas.holes.push(outline(new THREE.Path(), 0));
   const Bs = M(z, 'plaster', { color: 0x16201e, roughness: .22, macro: .2, grime: 0, dirt: 0 }); add(Bs, slab(bas, -.1, 1.4)); box(Bs, X0 - PW - .1, -1.6, Z0 + PZ1 - .1, X0 + PW + .1, PF, Z0 + PZ2 + .1); } // the basin's walls and floor: dark polished lime plaster, no tile grid to break the mirror
 const inPool = (x, zc) => { const dx = Math.abs(x) - (PW - RN), dz = PZ1 + RN - zc; return Math.abs(x) < PW && zc > PZ1 && zc < PZ2 && (dx <= 0 || dz <= 0 || Math.hypot(dx, dz) < RN); };
 flats.push([X0 - PW, Z0 + PZ1, X0 + PW, Z0 + PZ2, (x, zc) => inPool(x - X0, zc - Z0) ? PF : 0]);
-pools.push([X0 - PW, Z0 + PZ1, X0 + PW, Z0 + PZ2, PF, 'cP', ['cP'], [.004, .02, .018]]);
-solid(X0 - 8.8, -1.7, Z0 + VZ, X0 + 8.8, 0, Z0 + PZ1); solid(X0 - 8.8, -1.7, Z0 + PZ2, X0 + 8.8, 0, Z0 + 29); // the deck round the basin
-solid(X0 - 8.8, -1.7, Z0 + PZ1, X0 - PW, 0, Z0 + PZ2); solid(X0 + PW, -1.7, Z0 + PZ1, X0 + 8.8, 0, Z0 + PZ2);
+pools.push([X0 - PW, Z0 + PZ1, X0 + PW, Z0 + PZ2, PF, 'cP', ['cP'], [.06, .17, .17]]);
+solid(X0 - XE, -1.7, Z0 + VZ, X0 + XE, 0, Z0 + PZ1); solid(X0 - XE, -1.7, Z0 + PZ2, X0 + XE, 0, Z0 + ZE); // the deck round the basin
+solid(X0 - XE, -1.7, Z0 + PZ1, X0 - PW, 0, Z0 + PZ2); solid(X0 + PW, -1.7, Z0 + PZ1, X0 + XE, 0, Z0 + PZ2);
 for (let zc = PZ1; zc < PZ1 + RN - 1e-6; zc += .1) { const dz = PZ1 + RN - (zc + .05), h = PW - RN + Math.sqrt(Math.max(RN * RN - dz * dz, 0)); // the rounded corners, in 10 cm strips
   solid(X0 - PW, -1.7, Z0 + zc, X0 - h, 0, Z0 + zc + .1); solid(X0 + h, -1.7, Z0 + zc, X0 + PW, 0, Z0 + zc + .1); }
 
-// ---------- the lift's doorway: a plaster wall across the vestibule's end ----------
-box(Pl, X0 - 1.9, 0, Z0 + VZ, X0 - .55, 3.6, Z0 + VZ + .3); box(Pl, X0 + .55, 0, Z0 + VZ, X0 + 1.9, 3.6, Z0 + VZ + .3); box(Pl, X0 - .55, 2.25, Z0 + VZ, X0 + .55, 3.6, Z0 + VZ + .3);
-box(Pl, X0 - 2, 0, Z0 + VZ - 1.5, X0 + 2, 4, Z0 + VZ - .04); // behind the doorway's plane (never drawn through it): solid, so no eye stands in the vestibule's closed end
+// ---------- the lift's doorway: cut through the skin's end wall; behind its plane solid, so no eye stands in the closed end ----------
+box(Pl, X0 - 2, 0, Z0 + VZ - 1.5, X0 + 2, 4, Z0 + VZ - .04);
 stop('B', 'cP', liftDoor(z, X0, 0, Z0 + VZ, 0));
 
 // ---------- light ----------
-const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, y, zc) < 0 && Math.abs(x) < 8.7) x += dir * .01; return x; }; // the skin's face, going out from x0
-for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 2.6, 1.95, c, s); bowlSconce(z, X0 + x + s * .012, 1.95, Z0 + c, -s * PI / 2, { power: 12 }); } // on each column's nave face
-for (const c of [7, 19]) for (const s of [-1, 1]) { const x = faceAt(s * 5.5, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 8 }); } // in the aisles, between recesses
+const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, y, zc) < 0 && Math.abs(x) < XE) x += dir * .01; return x; }; // the skin's face, going out from x0
+for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 14 }); } // on each column's nave face
+for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 8 }); } // on the aisles' outer walls, between the recesses
 const teal = new THREE.Color(.22, .95, 1.1);
-for (const [i, c] of [5, 9, 13, 17].entries()) { fixture(z, X0 + (i % 2 ? 1 : -1) * (PW - .4), -.62, Z0 + c, 4, undefined, teal); for (const s of [-1, 1]) poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x52e0d4, 3] }); } // under the water: a fixture in front of every other lens, sides alternating (the fixtures' budget), each lens glowing
-fixture(z, X0, .5, Z0 + 27.8, 10, [.5, 0, 0], new THREE.Color(1, .82, .6)); fixture(z, X0, 2, Z0 + 27.5, 3, undefined, new THREE.Color(1, .84, .62)); // the niche's hidden strip, behind its bench
-for (const c of [9, 17]) fixture(z, X0, 5.5, Z0 + c, 10, undefined, new THREE.Color(1, .84, .62)); // concealed in two of the domes
+for (const [i, c] of [4.6, 8.1, 11.6, 15.1].entries()) { for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x52e0d4, 3] }); if (i < 2 || s === (i % 2 ? 1 : -1)) fixture(z, X0 + s * (PW - .4), -.62, Z0 + c, 2.5, undefined, teal); } } // under the water: a fixture in front of each near lens, then every other one (the fixtures' budget), each lens glowing
+fixture(z, X0, .5, Z0 + NZ + .1, 12, [.6, 0, 0], new THREE.Color(1, .82, .6)); fixture(z, X0, 2.4, Z0 + NZ - .2, 4, undefined, new THREE.Color(1, .84, .62)); // the niche's hidden strip, behind its bench
+for (const c of BAYS.slice(0, 2)) fixture(z, X0, 6.4, Z0 + c, 16, undefined, new THREE.Color(1, .84, .62)); // concealed in two of the domes
 
 // ---------- the things in it ----------
-for (const s of [-1, 1]) poolLadder(z, X0 + s * PW, 0, Z0 + 3.2, -s * PI / 2); // the grab rails at the near end
-stoneBench(z, X0, 0, Z0 + 27.25, PI, { length: 1.9, mat: Bn }); towelRoll(z, X0 - .72, .44, Z0 + 27.27, .05); towelRoll(z, X0 + .72, .44, Z0 + 27.27, -.04); // under the niche
-for (const s of [-1, 1]) stoneBench(z, X0 + s * 7.25, 0, Z0 + 9, -s * PI / 2, { length: 1.5, mat: Bn });
-towelRoll(z, X0 - 7.36, .44, Z0 + 8.9, PI / 2); towelRoll(z, X0 - 7.243, .44, Z0 + 8.92, PI / 2 + .03); towelRoll(z, X0 - 7.3, .44 + .1, Z0 + 8.9, PI / 2 - .02); // a stack of three in the west aisle
+for (const s of [-1, 1]) poolLadder(z, X0 + s * PW, 0, Z0 + PZ1 + RN + .7, -s * PI / 2); // the grab rails at the near end
+stoneBench(z, X0, 0, Z0 + NZ - .45, PI, { length: 2.4, mat: Bn }); towelRoll(z, X0 - .95, .44, Z0 + NZ - .43, .05); towelRoll(z, X0 + .95, .44, Z0 + NZ - .43, -.04); // under the niche
+for (const b of BAYS) for (const s of [-1, 1]) stoneBench(z, X0 + s * 12, 0, Z0 + b, -s * PI / 2, { length: 1.6, mat: Bn }); // one in each aisle recess
+towelRoll(z, X0 - 12.06, .44, Z0 + 8.4, PI / 2); towelRoll(z, X0 - 11.94, .44, Z0 + 8.42, PI / 2 + .03); towelRoll(z, X0 - 12, .44 + .1, Z0 + 8.4, PI / 2 - .02); // a stack of three in the west aisle
