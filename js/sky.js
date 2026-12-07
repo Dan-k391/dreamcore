@@ -141,11 +141,11 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
   fragmentShader: `varying vec3 vW, vN; uniform vec3 uSunC, uB0, uB1; ${SKY}
     void main() { vec3 n = normalize(vN), v = vW - cameraPosition; float dist = length(v); v /= dist;
       float pat = smoothstep(.2, .8, .5 + .5 * sin(vW.x * .23 + 1.7 * sin(vW.z * .11)) * sin(vW.z * .19 - 1.3 * sin(vW.x * .07))); // ripples lie in patches
-      float ph = dot(vW.xz, vec2(.94, .34)) * 24. + 9. * sin(vW.x * .13 + vW.z * .21) + 5. * sin(vW.x * .31 + vW.z * .17) + 2.5 * sin(vW.z * .53 - vW.x * .21) + 3. * sin(vW.x * .9 - vW.z * .6) * pat; // wind ripples, about 25 cm, wandering
-      float rk = .045 * pat * (1. - smoothstep(.1, .3, fwidth(ph) / 3.1416)) * (1. - smoothstep(3., 10., dist)) * (1. - smoothstep(.15, .5, abs(n.x * .94 + n.z * .34))); // only close by, where resolved, on the gentler slopes
-      n = normalize(n + rk * vec3(.94, 0., .34) * (sin(ph) + .35 * sin(2. * ph)));
-      float ph2 = dot(vW.xz, vec2(.9, .43)) * 4.1 + 4. * sin(vW.x * .05 + vW.z * .07) + 2. * sin(vW.z * .13 - vW.x * .09), fw2 = 1. - smoothstep(.04, .12, fwidth(ph2) / 3.1416); // larger ripples, about 1.5 m, out to where they stop resolving
-      n = normalize(n + .06 * fw2 * (1. - smoothstep(.15, .5, abs(n.x * .9 + n.z * .43))) * vec3(.9, 0., .43) * sin(ph2));
+      float ph = dot(vW.xz, vec2(.34, .94)) * 24. + 9. * sin(vW.x * .13 + vW.z * .21) + 5. * sin(vW.x * .31 + vW.z * .17) + 2.5 * sin(vW.z * .53 - vW.x * .21) + 3. * sin(vW.x * .9 - vW.z * .6) * pat; // wind ripples, about 25 cm, wandering
+      float rk = .045 * pat * (1. - smoothstep(.04, .12, fwidth(ph) / 3.1416)) * (1. - smoothstep(2., 6., dist)) * (1. - smoothstep(.15, .5, abs(n.x * .34 + n.z * .94))); // only close by, where resolved, on the gentler slopes
+      n = normalize(n + rk * vec3(.34, 0., .94) * (sin(ph) + .35 * sin(2. * ph)));
+      float ph2 = dot(vW.xz, vec2(.43, .9)) * 4.1 + 4. * sin(vW.x * .05 + vW.z * .07) + 2. * sin(vW.z * .13 - vW.x * .09), fw2 = 1. - smoothstep(.04, .12, fwidth(ph2) / 3.1416); // larger ripples, about 1.5 m, out to where they stop resolving
+      n = normalize(n + .06 * fw2 * (1. - smoothstep(6., 20., dist)) * (1. - smoothstep(.15, .5, abs(n.x * .9 + n.z * .43))) * vec3(.9, 0., .43) * sin(ph2));
       vec3 iv = 1. / (uSun + 1e-6), t0 = (uB0 - vW) * iv, t1 = (uB1 - vW) * iv, a = min(t0, t1), b = max(t0, t1);
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
       float ndl = max(dot(n, uSun), 0.) * 1.1 + .08 * max(n.z * sign(uSun.z) + .1, 0.); // a little wrap: the lit faces' glow carries round the crests, the lee faces in shade
@@ -169,7 +169,7 @@ const streaks = () => { const W = 2048, H = 1024, a = new Float32Array(W * H * 4
     for (let x = 0; x < W; x++) { const u = (x + .5) / W, cz = Math.cos(TAU * u), sw = Math.max(cz, 0) ** 2, k = 1.15 - e0 / 45;
       const e = e0 + .25 * (1 + e0 / 20) * per(u, 2, s + 9), w = th * (.45 + .55 * Math.max(0, per(u, 4, s + 3) * .6 + .5)), p = Math.min(1, Math.max(0, (per(u, 5, s) * .5 + .12) * 2.4));
       if (p <= 0) continue;
-      const lit = [(.6 + .9 * sw) * k, (.2 + .45 * sw) * k, (.05 - .02 * sw) * k], dark = [.32 - .15 * sw, .13 - .06 * sw, .1 - .065 * sw], fib = .8 + .2 * per(u, 4, s + 21, 23);
+      const lit = [(.6 + .9 * sw) * k, (.2 + .45 * sw) * k, (.05 - .02 * sw) * k], dark = [.45 - .28 * sw, .17 - .1 * sw, .11 - .075 * sw], fib = .8 + .2 * per(u, 4, s + 21, 23);
       for (let y = Math.max(0, Math.floor((e - 2.6 * w) / 90 * H)); y < Math.min(H, Math.ceil((e + 2.6 * w) / 90 * H)); y++) {
         const t = ((y + .5) / H * 90 - e) / w, l = Math.min(1, .05 + 1.25 * Math.exp(-(((t + .6) / .4) ** 2)));
         over((y * W + x) * 4, [0, 1, 2].map(c => dark[c] + (lit[c] - dark[c]) * l), al * p * fib * Math.exp(-t * t) * (.75 + .25 * l)); } } }
