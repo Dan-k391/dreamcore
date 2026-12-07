@@ -5,7 +5,7 @@ Only what would change how the next scene is directed or built. Newest at the bo
 ## Directing
 
 - **A builder's report is not the scene.** Reports called rooms finished that a blind critic then rated "halfway". Judge the pictures.
-- **A blind critic finds what the director has stopped seeing.** Given only the look bar, the reference and the photos, it named the broken window sky, the dark band at the walls' feet and the single-hue room in the moon pool; the director had the same pictures.
+- **A blind critic finds what the director has stopped seeing.** Given only the look bar, the reference and the photos, it named faults in a room (a broken window sky, a dark band at the walls' feet, a single-hue wash) that the director had looked at in the same pictures and passed.
 - **First passes land at "halfway".** Plan for at least two art passes per scene, the second driven by a numbered defect list with a "keep" list.
 - **The eye's position was the biggest single miss in the sunset arcade.** The room was right and the picture wrong because the arrival stood far from the pool and high above it. Fix the camera's relation to the subject before materials or light.
 - **Say what to keep.** Second passes that were not told what worked undid some of it.

@@ -11,7 +11,7 @@
 ## The shared system today
 
 - `main` has still water: a mirror unless something disturbs it.
-- The branch `feat/photoreal-water` holds a general upgrade that is not on `main`: permanent multiscale ripples, a traced caustic net at rest, depth-dependent absorption. It was judged against [references/sunlit-water-1.jpg](references/sunlit-water-1.jpg) and [sunlit-water-2.jpg](references/sunlit-water-2.jpg). It predates the lift, the two lift floors and the temporal anti-aliasing, and must be brought up to `main` before it can land.
+- The branch `feat/photoreal-water` holds a general upgrade that is not on `main`: permanent multiscale ripples, a traced caustic net at rest, depth-dependent absorption. It predates the lift, the two lift floors and the temporal anti-aliasing, and must be brought up to `main` before it can land.
 
 ## Known scene-specific water settings to remove
 
