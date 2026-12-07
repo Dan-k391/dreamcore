@@ -1,9 +1,9 @@
-// The sunset arcade: a broad still pool down the axis of a monumental sandstone arcade, open at its far end onto an endless desert at
-// sunset. Eight softly pointed transverse arches on massive square piers, 6.2 m apart, one behind another, a plain ashlar vault between
-// them, a broad arched opening onto the dunes in each bay's side wall; the far arch frames the sun, half set on the dunes, on the nave's
-// axis. Pale stone decks each side, the water flush to a vanishing edge at the far opening. The lift (js/zones/lift.js, stop T) opens on
-// the axis in a deep pointed recess in the near end wall. It stands at ground level far out at x 0, z -2400 (local x -12.6..12.6 about
-// the axis, z -1.5..47.8 from the near wall's face), under its own sky ('desert'): every pool lies on the one plane WY. The dunes are one
+// The sunset arcade: a broad still pool down the axis of a sandstone arcade, open at its far end onto an endless desert at sunset. Five
+// round-shouldered, softly pointed transverse arches on massive square piers, each a deep flat soffit, 5.5 m apart, one behind another, a
+// low vault recessed between them, a tall lancet onto the dunes in each bay's side wall; the far arch frames the sun, half set on the dunes,
+// on the nave's axis. Pale stone decks each side, the water flush to a vanishing edge at the far opening. The lift (js/zones/lift.js, stop T)
+// opens on the axis in a deep pointed recess in the near end wall. It stands at ground level far out at x 0, z -2400 (local x -10.7..10.7
+// about the axis, z -1.5..33 from the near wall's face), under its own sky ('desert'): every pool lies on the one plane WY. The dunes are one
 // mesh to the horizon (skyOnly, lit in sky.js dunes()).
 import * as THREE from 'three';
 import { WY, zones, defZone, scene } from '../core.js';
@@ -23,13 +23,13 @@ const NF = 5, FZ = k => k ? 8.95 + 5.5 * k : 7.9, ZE = FZ(NF - 1) + PD; // the t
 const PW = 5, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10 m of water), near end (2.5 m from the lift's door), floor; the coping's width
 const VS = 10.6, VC = 15.2; // the vault over each bay: a recessed strip springing from the bay walls' tops over the side openings, its crown 1.6 m over the rings'
 const WA = 1, WS = .45, WC = 10.1, WP = WC - 1.45 * WA; // the side openings, tall slender lancets: half-width (2 m), sill, crown just under the vault
-defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: 1.1, fog: [.5, .32, .2, .00002], bloom: .05,
+defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: 1.06, fog: [.5, .32, .2, .00002], bloom: .05,
   shaft: 0 /* the shafts are a grey airlight: round the setting sun they washed the far sky pale */, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + 23], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   env: [[AX - BW, PF - .2, Z0], [AX + BW, VC, Z0 + ZE]] });
 const z = zones.dA;
 poolMats(z); const Bs = tileFX(M(z, 'honed', { color: 0xa2dcdc, roughness: .45, macro: .1, grime: 0 }), z); // the basin: large honed slabs in a pale turquoise finish, as such a reflecting pool is lined: the near water reads turquoise, the slabs' joints visible but quiet (a small tile grid showed through the mirror as a contrasting net)
-const As = M(z, 'limestone', { uv: [.3, .45], wear: .3, dirt: .08, macro: .25, detail: .5, grime: 0 }); As.color.setRGB(1.34, 1.08, .7); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
-const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .55, dirt: .06, wear: 0, macro: .08, grime: 0 }); Dk.color.setRGB(1.55, 1.38, 1.12); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
+const As = M(z, 'limestone', { uv: [.3, .45], wear: .12, dirt: .05, macro: .1, detail: .35, grime: 0 }); As.color.setRGB(1.38, 1.06, .62); // pale cream ashlar: great smooth blocks 1.33 x .67 m, fine pits, faint eased joints, each block its own tone (the travertine set's bands and voids read as wood grain on the walls)
+const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .42, dirt: .04, wear: 0, macro: .06, grime: 0 }); Dk.color.setRGB(1.75, 1.55, 1.24); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
 const Kb = M(z, 'travertine', { uv: [.5, .75], roughness: .4, dirt: .05, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.15); // the coping: pale honed travertine, flush with the deck
 const Hs = M(z, 'honed', { color: 0xf0d6a8, roughness: .5, macro: .1, grime: 0 }); // the side openings' sills: one large honed slab each (the travertine's bands read as planks there)
 const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
@@ -95,9 +95,9 @@ stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
 // ---------- keeping you in: an unseen pane across the far opening, from under the water to the arch ----------
 S(-HW, PF - .2, ZE - .05, HW, CR, ZE);
 
-const GOLD = new THREE.Color(1, .64, .3); // the pier lights a warm gold (about 2700 K): honey on the stone, not orange
+const GOLD = new THREE.Color(1, .6, .25); // the pier lights a warm gold (about 2700 K): honey on the stone, not orange
 // ---------- light: each pier's foot an uplight in the deck washing its face up from the deck, its head a line on the impost's top lighting the arch's soffit from its springing ----------
-const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (HW - .2), SP - .05, Z0 + fz, 14, [0, 0, PD - .15], GOLD, { dir: [-.5 * sx, 1, 0], cone: 1.5, p: 1.2 }); // a line along the impost's top, aimed up the soffit and in over the nave: the springing glows, the soffit bright near it and darker toward the crown
+const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (HW - .24), SP - .05, Z0 + fz, 16, [0, 0, PD - .15], GOLD, { dir: [-.7 * sx, 1, 0], cone: 1.5, p: 1.3 }); // a line along the impost's top, aimed up the soffit and in over the nave: the springing glows, the soffit bright near it and darker toward the crown
   fixture(z, AX + sx * (HW - .5), .03, Z0 + fz, 45, undefined, GOLD, { dir: [0, 1, 0], cone: 1.5, p: 3, back: 0 }); }; // a broad soft beam half a metre off the face: no cone's edge on the stone, a warm wash brightest low that climbs the pier and fades
 const Gl = M(null, 'opalPanel', { emit: [0xffa24a, .45] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
@@ -112,11 +112,11 @@ for (const [a, b] of bays) for (const sx of [-1, 1]) { const x0 = sx > 0 ? BW - 
 // ---------- on the decks, in symmetry, one group in each bay's recess against its side wall, the walk along the water clear: an olive in a
 // stone urn by the nearer pier, a daybed before the opening (its head toward the lift), a pierced lantern on a stone block at its foot ----------
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
-bays.forEach(([a, b], i) => { const m = i ? a + 2.15 : 4, u = i ? a + .55 : b - .6, lz = i ? b - .35 : 2.2;
+bays.forEach(([a, b], i) => { const m = i ? a + 2.15 : 3.9, u = i ? a + .6 : 1.3, lz = i ? b - .35 : 6.1; // the long first bay's olive by the lift, out of the first sight (at the frame's edge its crown was cut)
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * (i ? 7.7 : 7.3), 0, Z0 + u, sx * 1.1, { height: 3.4, leaves: 4500, urn: 1.05, spread: .82, leaf: 3, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a full rounded silver-green crown that reads from the door, in a pale rough stone urn
+    oliveUrn(z, AX + sx * 7.7, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: 6000, urn: 1.1, girth: 1.2, trunk: 1.8, spread: .62, leaf: 2.6, urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2 }); // a dense rounded silver-green crown on a sturdy trunk, in a big round pale stone urn
     daybed(z, AX + sx * 7.7, 0, Z0 + m, 0, { throw: true, wood: 0xe2cfae }); // pale limed oak under the cream cushions
-    const lx = sx * (i ? 6.95 : 7.7); // at the daybed's foot by the farther pier's corner (the long first bay: against its wall before the bed's head)
+    const lx = sx * (i ? 6.95 : 7.7); // at the daybed's foot by the farther pier's corner (the long first bay: against its wall past the bed's foot)
     B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
     lantern(z, AX + lx, .42, Z0 + lz, sx * .3, { power: 6, size: 1.5 }); } }); // every lantern lights the deck round it (the zone's last 10 of 30 fixtures)
 

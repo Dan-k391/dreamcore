@@ -310,21 +310,21 @@ function fence(z, pts, o = {}) {
 
 // ---- olive tree in a stone urn: a rough-hewn ovoid urn with a rolled lip, soil, and a small olive: a gnarled twisting trunk that splits
 // into a few limbs and many fine twigs, an airy crown of narrow leaves, grey-green above and silvery below (each leaf its own mix).
-// About 1 m of urn and 2.1 m of tree; the crown is ~2600 leaves of 2 triangles (o: height, leaves, urnColor, urnStone (its set, default travertine), dirt: the urn's, spread: each twig's leaf cloud, leaf: the leaves' size, bark).
+// About 1 m of urn and 2.1 m of tree; the crown is ~2600 leaves of 2 triangles (o: height, leaves, urnColor, urnStone (its set, default travertine), dirt: the urn's, spread: each twig's leaf cloud, leaf: the leaves' size, bark, girth: the urn's width, trunk: the stems' and limbs' thickness).
 function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const R = rng(seed(x, zc) + 11), P = g => put(g, x, y, zc, ry), uh = o.urn ?? .95;
   const St = M(z, o.urnStone ?? 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: o.dirt ?? .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: o.bark ?? 0x8c877c, roughness: .85 });
   const Lf = [M(z, 'palmLeaf', { color: 0xc4cba6, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe8ecdc, roughness: .5 })]; // silver-green tops, silvery undersides: a light crown that the low sun lights through
   // the urn: an egg on a short foot, chiselled (each vertex pushed in by a few mm of tool marks and broad dents)
-  const prof = [[.17, 0], [.2, .015], [.21, .05], [.3, .14], [.39, .3], [.42, .46], [.4, .62], [.35, .76], [.29, .85], [.27, uh - .07], [.3, uh - .03], [.315, uh], [.3, uh + .02], [.26, uh + .015], [.25, uh - .05]];
+  const gi = o.girth ?? 1, prof = [[.17, 0], [.2, .015], [.21, .05], [.3, .14], [.39, .3], [.42, .46], [.4, .62], [.35, .76], [.29, .85], [.27, uh - .07], [.3, uh - .03], [.315, uh], [.3, uh + .02], [.26, uh + .015], [.25, uh - .05]].map(([r, y]) => [r * gi, y]);
   const g = lathe(prof, 96), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const px = p.getX(i), py = p.getY(i), pz = p.getZ(i), a = Math.atan2(pz, px), r = Math.hypot(px, pz); if (r < .01) continue;
     const k = 1 - .022 * (Math.sin(a * 7 + py * 9) * Math.sin(a * 3 - py * 23) * .5 + .5) - .012 * Math.sin(a * 23 + py * 41) * Math.sin(py * 57 + a * 5) * ss(.04, .2, py) * (1 - ss(uh - .1, uh, py));
     p.setX(i, px * k); p.setZ(i, pz * k); }
   g.computeVertexNormals(); add(St, P(g));
-  add(So, P(lathe([[.26, uh - .06], [.12, uh - .045], [0, uh - .04]], 32)));
+  add(So, P(lathe([[.26 * gi, uh - .06], [.12 * gi, uh - .045], [0, uh - .04]], 32)));
   // the tree: a trunk of two twisting stems fused, then limbs, then twigs; each a swept tube
-  const H = o.height ?? 2.1, lean = R() * 6.28, tips = [], tube = (pts, r0, r1, sides = 9) => { const n = pts.length - 1;
+  const H = o.height ?? 2.1, tk = o.trunk ?? 1, lean = R() * 6.28, tips = [], tube = (pts, r0, r1, sides = 9) => { const n = pts.length - 1; r0 *= tk; r1 *= tk;
     add(Bk, P(sweep(pts, i => { const t = i / n, r = lerp(r0, r1, t); return ellipse(r * (1 + .12 * Math.sin(i * 1.3)), r * (1 - .1 * Math.sin(i * 1.3)), sides); }, V(1, 0, 0).applyAxisAngle(UP, R() * 3), { uvf: (i, L, f) => [f * .3, L] })), true); };
   const grow = (a, dir, len, r0, depth) => { const pts = [a.clone()], n = depth >= 3 ? 3 : 6, d = dir.clone(); // the fine twigs, hidden in the leaves, cheaper
     for (let i = 1; i <= n; i++) { d.add(V(R() - .5, R() * .3 - .1, R() - .5).multiplyScalar(.35)).normalize(); pts.push(pts[i - 1].clone().addScaledVector(d, len / n)); }
@@ -351,7 +351,7 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
     const n = fn.multiplyScalar(.4).addScaledVector(on, .6).normalize(); // each leaf lit partly as its own plane, mostly as part of the crown's rounded mass (a face normal alone left a crown of random dark facets)
     for (const q of [a, m1, b, a, b, m2]) { pos[s].push(q.x, q.y, q.z); uvs[s].push(u + .02 * (q === b ? 1 : 0), v); nrm[s].push(n.x, n.y, n.z); } }
   for (const s of [0, 1]) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos[s], 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs[s], 2)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm[s], 3)); add(Lf[s], P(lg), true); }
-  round(x, zc, .42, y, y + uh); round(x, zc, .09, y + uh, y + uh + H * .4);
+  round(x, zc, .42 * gi, y, y + uh); round(x, zc, .09, y + uh, y + uh + H * .4);
 }
 
 // ---- daybed: a low teak frame on block feet, a thick cream mattress cushion, a raked back cushion against a low back rail at the

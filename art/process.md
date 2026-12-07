@@ -17,6 +17,9 @@ The builder's brief is written from that file.
 
 ## 2. Build, then render
 
+Proportions are set by measuring the reference's drawing (each element's place as a fraction of the frame, against the vanishing point) and refitting it for the game's eye and lens, never by adjectives ("taller", "more open"): adjectives swung the sunset arcade's form four passes running.
+The clay first sight is then overlaid on the reference at 50% and with the measured lines drawn on both, and the form is iterated until rings, openings and horizon coincide within a few percent of the frame.
+
 The builder builds and photographs. The standard set of views for a scene:
 
 - the arrival picture (the first sight) and the key picture (the reference's own angle);
