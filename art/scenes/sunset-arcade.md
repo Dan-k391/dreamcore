@@ -59,14 +59,60 @@ The first sight keeps its picture: the water filling the bottom of the frame fro
 - Dunes: long slopes toward the sun, low swells close by (also in the valley under the sun's line), big dunes from about 20 m out.
 - Key view: 181 draw calls, 2.74 M triangles (was 183, 2.16 M; the fuller olives and their mirror).
 
-## Open defects (2026-12-07, after the rebuild; not yet seen by a blind critic)
+## Why it looks off (investigation, 2026-12-07)
 
-1. **One orange wash.** Unchanged: the stone, vault and deck differ in brightness, little in colour, and the sky in the far opening is dull brown-orange beside the reference's bright banded gold. Waits on the lighting system and the sky.
-2. **The sunlit near wall** (seen from the far end and across the nave) reads as a pale flat glow: the low sun on the axis strikes it square.
-3. **Dunes**: from the side openings now layered ridges, but smooth and untextured beyond 10 m; the valley ahead from the far edge is still a near-flat plain to a flat far ridge.
-4. **Water** reads near-black near the steps; the reference's blue body and orange mirror want the brighter sky.
-5. **Raking sun on the deck joints** draws bright lines along every joint seen close and low.
-6. The key view keeps its picture, but with five arches the receding rhythm is shorter than the reference's; the near piers and their groups fall outside the frame.
+Controlled experiments on `main` (e6b64f3), key view `0,-2400.9,3.1416,0.02` at 1280x720, one change at a time; luma 0-255, share near black, HSV saturation of lit pixels (S), dominant hue (H) and share within 20 degrees of it (conc). Reference: **Y 91, S .68, H 25, conc 88%**; lit pier 92 / S .75, vault 74, sky in the far arch 173 / S .71, side openings 167 / S .49, deck 110 / S .53, water 77 (orange mirror over a blue body). Game: **Y 68, S .88, H 24, conc 99%**; lit pier 100 / S .84, vault 85, far sky 134 / S .78, side openings 74 / S .86, deck 68 / S .93, water 36. The hue is the reference's; the gap is saturation everywhere, a darker deck and water, a dull sky and dark side openings, and no second colour anywhere (99% of lit pixels in one hue; the reference has blue water and violet sky).
+
+Ranked by how much of the gap each explains:
+
+**Lighting**
+
+1. **The interior is lit by one orange ambient colour.** The sun is on the nave's axis 0.9 degrees up: the pilaster faces are parallel to it and the deck grazed, so in the key view it lights almost nothing (sun at 4000 K or x1.5 strength: under 2 levels anywhere). Ambient off: Y 68 to 28, deck 68 to 10: the probe's capture (an orange room under an orange sky) times `k` 1.5 is about 60% of the picture and all of its colour. A neutral ambient of the same order (`ambGrey.3`): S .88 to .57. One capture pass instead of two: level -15%, saturation unchanged (the second pass is not the amplifier).
+2. **The display chain**: hue-preserving curve, grade neutral: S .88 to .66 (the reference's .68), Y 68 to 78. Main's chain with the grade neutral alone: S .80.
+3. **The sky's radiance** (exterior, below) feeds the ambient: brighter gold-pink-violet sky with the probe rebaked: Y 68 to 84, S .88 to .80, lit pier 100 to 114.
+4. **Lamp colour**: the slot and uplight colour GOLD over the shared base is linear (1, .52, .17), about 1800-1900 K, candle light; a warm white (1, .8, .55): S -.06 at the pier. A small share, but it is what makes the uplit faces orange rather than honey.
+5. **Exposure**: x1.5 reaches the reference's mean (Y 91) with S still .79; it is not the cause; once the light was fixed the composite wanted 0.15 stops less, not more.
+
+**Texture**
+
+6. The stone's and deck's albedo are not the cause: nearer neutral, S changes under .01. Their tone comes from the light. The ashlar's blocks (.73 x .5 m) read as brick courses against the reference's large smooth travertine blocks with faint joints; the deck's slabs as planks in the back view; a dark vertical streak down the side opening's jamb in the window view (the tall openings made it obvious).
+
+**Water**
+
+7. **The basin**: deep blue-green tile 0x2c6a6c under a dull sky gives near-black water. Pale aqua tile (0xa0cbcb): water 36 to 53; pale stone 55; with the bright sky in the composite 71-75, H 64-70 (the reference's 77, H 63). The water was not touched.
+
+**Exterior**
+
+8. **The sky**: horizon (1.25, .5, .09) and glow (1.3, .5, .06) give a dull brown-orange. Horizon (3, 1.35-1.5, .22-.3), glow (4, 1.9-2, .35-.45), a pink middle (1.5, .55, .4 at .15) and a violet zenith (.3, .26, .5): far sky 134 to 178-200 (reference 173), the side openings 74 to 109-130. Too bright a horizon washes the far arch to white; the cloud streaks (baked once from the sky) do not read as the reference's lit bands; the sun disc (about 0.95 degree) wants to be about twice as large with a broad glow.
+9. **The sun's colour** 0xffa860 (linear 1, .39, .12, about 1900 K) turns the dunes red-brown and the near wall orange from the far end; 0xffc490 (about 3300 K) makes them pale peach-gold as in the reference. No effect inside in the key view.
+10. **Side openings**: low arches (4.2 x 6 m under a 5.4 m spring) show a dark dune; tall narrow ones (2.6 m wide, sill .45, crown 9 m) change the key view's numbers by 1 level until the sky is bright, then they become the bright slots of the reference.
+
+**Geometry** (by ratio from the key view): the reference's arches are taller than wide (the far opening about 1.5 : 1, the nave narrow against its height, about nine arches receding); ours 15 m crown over a 17.8 m span (0.85 : 1), five arches. The widened plan made the nave broad and low against the reference: the biggest difference in the picture's shape. Piers about .28 of a bay in both. Fog, bloom and grain change nothing here; vignette off +8.
+
+**Composite** (uncommitted: hue-preserving chain with neutral grade, neutral fixture base, GOLD (1, .66, .34), bright sky with sun 0xffc490 and a larger disc, tall narrow side openings, pale aqua basin, exposure -0.15 stops): **Y 95 (91), S .52 (.68), H 34 (25), conc 80% (88)**; deck 93, water 71-75. The palette and brightness are near the reference's (cream stone, gold-pink sky through every opening, blue-green water carrying the sky); it overshoots into pale and slightly yellow. What only rebuilding gives: the proportions (taller, narrower, more arches), lit cloud bands and a big sun with glow, smooth large travertine blocks, paler hazy dunes with form, full silver-green olives, the near wall's flat glow. Patch and settings: `reports/study/composite.patch`, `reports/study/composite-settings.txt` (local, not in git).
+
+## The plan
+
+In order; each measured on the key view and across, window, back at 1280x720.
+
+1. SYSTEM, the display chain and the fixtures' neutral base, as in `cathedral-pool.md` items 1-2 (every place changes; blind A/B). Target here: frame S about .65-.7.
+2. SYSTEM, indirect light from the sky and lit surfaces (bounce bake, `feat/light-bake`) instead of one probe colour times 1.5; the sky must be final before it is baked (lessons). Target: shaded stone S about .6, deck Y about 100-110 at S about .55, vault Y about 75 at S about .8 (the reference's vault is the most saturated stone: lit by the orange arch light).
+3. SCENE, sky (`js/sky.js desert`): horizon about 2.5x brighter gold, a pink middle, violet zenith, a sun disc about 2 degrees with a broad glow, the streaks lit gold from below as bands. Target: far sky Y about 170-180 at S about .7, never white.
+4. SCENE, sun colour about 0xffc490 (3300 K at about 14): pale gold dunes and near wall.
+5. SCENE, geometry: arches taller than wide (raise the crown toward 19-20 m or narrow the nave toward 13-14 m), more arches (about 6 m apart), side openings tall and narrow (about 2.6 m wide to about 9 m). This reverses part of the broader plan's proportions; the director decides.
+6. SCENE, materials: large smooth travertine blocks (about 1.2 x .6 m and more, faint joints), pale honed deck in large slabs; the basin pale aqua tile (about 0xa0cbcb). Target water: Y about 75, the sky's orange in the middle, blue-green at the sides.
+7. SCENE, lamps: slots and uplights a warm white-gold (about linear 1, .7, .4 on a neutral base), strong enough to graze each pier's full height; lanterns glowing.
+8. SCENE: dunes paler with haze; olives fuller and silver-green; the near wall's flat glow.
+
+## Open defects (2026-12-07, after the investigation)
+
+1. **One orange wash** (S .88, 99% of lit pixels in one hue): causes 1-4 above.
+2. **Dull sky**, dark side openings, a small sun; cloud bands do not read.
+3. **Water near black** (dark basin, dull sky).
+4. **Proportions**: nave broad and low, five arches; side openings low.
+5. **Stone** reads as brick courses; deck slabs as planks from the back; a dark streak down the side openings' jambs.
+6. **The sunlit near wall** (from the far end) a pale flat glow; dunes red-brown and smooth beyond 10 m.
+7. **Raking sun on the deck joints** draws bright lines along every joint seen close and low.
 
 ## Keep
 

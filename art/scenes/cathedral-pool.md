@@ -44,13 +44,58 @@ With bays this wide the vault can carry what the reference has and the first bui
 - Stone benches in the six recesses and the niche, towels on two, two steel ladders. Dark polished plaster basin. Water: the shared indoor scatter, default caustics, the water's light on the walls as every pool.
 - Key view (1920x1080): 127 draw calls, 1.60 M triangles.
 
-## Open defects (art director's reading, 2026-12-07; no blind critic yet)
+## Why it looks off (investigation, 2026-12-07)
 
-1. Fixed (`feat/fittings`): the saw-tooth shadow edges on the flares and vault came from the fixture shadows' wholly-shadowed early-out. Still: the deck at the columns' feet lacks `main`'s lamp pools and the trunks below the sconces are dimmer (the sconces light up; their glow below is held to keep wall above:below near 3); the flare just above each nave sconce clips a little (9.5% of a 400 px window round it, `main` 8.6%).
-2. **The vault is soft and dim against the reference**: the domes and hollows exist but read by little light; the reference's crisp lit rims and X-shaped ridges where four flares meet are missing. Fixtures shine all round, so the sconces cannot throw light up into the hollows. Waits on the lighting work; the field could also carry sharper ridges (a lower blend between dome and hollow).
-3. **Colour**: the plaster reads orange-olive, not the reference's pale sand-beige; the zone tint and one-probe ambient (lighting system) carry much of it. Trowel variation is now visible (macro .3).
-4. **Benches and towels sit dim in their recesses**; the aisle sconces light the walls between them.
-5. The deck's honed slabs read a little like planks from low angles.
+Controlled experiments on `main` (e6b64f3), key view `-2000,1998.5,3.14159,0.08` at 1280x720, one change at a time. Numbers: display luma 0-255, share near black (luma < 16), HSV saturation of lit pixels (S), dominant hue (H, degrees) and share of lit pixels within 20 degrees of it (conc). Reference (scaled to the same frame): **Y 64, black 0.1%, S .60, H 36, conc 81%**; lit plaster 79 / S .54, the darkest plaster about 45, deck 98 / S .54, water 44 / H 142. Game: **Y 48, black 7.3%, S .72, H 37, conc 89%**; lit plaster 131 / S .68, shaded plaster 26 / S .76, deck 40 / S .82, water 37 / H 115. The hue is about right; the gap is too much saturation, too much contrast between lit and unlit (5 : 1 against about 1.7 : 1), and a yellow-green cast in the dark.
+
+Ranked by how much of the gap each explains:
+
+**Lighting**
+
+1. **Indirect light: one colour, too little of it, and it carries the pool's teal into the room.** The shade is all ambient (ambient off: shaded plaster black, frame black 22%). Ambient is one capture from one probe times a hand-set `k` (.6): too low for the reference's fill, and the capture holds the bright teal pool beside the amber walls; amber plus teal makes the mustard-olive. Pool lights off: H 37 to 32, the room turns amber. Ambient as a neutral grey of the right level (`ambGrey.3`): shade 26 to 46 (reference 45), S .72 to .56, black 7.3% to 0.5%. But a uniform fill of any colour put a grey haze on the vault (composites 1-2: vault S .17-.22, flat): the fill has to come from lit plaster near the lamps (bounce), not from everywhere.
+2. **The display chain** (AgX's 1.12 saturation boost, the zone's tint [1.03, 1, .93] and sat .92, the extra 0.4 S-curve): hue-preserving curve of `feat/light-display` with tint, sat and S-curve neutral: S .72 to .51, lit plaster .68 to .52 (reference .54), black 7.3% to 3.1%. Main's chain with only the grade neutral: S .63. About two thirds of the excess saturation.
+3. **Lamp colour.** The fixtures' shared base 0xffedc0 (linear 1, .85, .53) times the sconce's (1, .86, .66) is linear (1, .73, .35), a candle-to-2400 K light on a daylight-balanced camera. Base neutral: S .72 to .59, lit plaster .51. The reference's sconces are amber but its plaster near-neutral: amber light on a pale surface, not a yellow light on a yellow surface.
+4. **Not exposure.** x1.5 gives the reference's mean (Y 68) but lit plaster 156 (reference 79) and the shade still 39: the reference's brightness is in its fill, not its highlights. x2 and x3 clip the sconce flares.
+5. **The vault has no light of its own**: the reference lights each dome and niche with concealed warm light and the sconces throw fans high up the flares; here two dome fixtures and sconce fans that end at the flare's top. Opening the vault (Geometry) dropped the vault region from 94 to 72: the new domes are dark.
+
+**Texture**
+
+6. The plaster albedo 0xe4caa4 (linear .78, .59, .37, saturation .53) is a yellow beige; a paler, nearer-neutral 0xdccfba: S -.06, Y +1 to +7. Small next to light and chain, but every other change lands on it.
+7. The deck (honed limestone, linear .72, .56, .37, roughness .32) reads dark and saturated (Y 40, S .82 against the reference's 98, .54) because it mirrors a dark room and gets little fill; its albedo is not the cause. Its slabs still read as planks across the near deck (across view).
+
+**Water**
+
+8. **The basin.** Dark plaster 0x16201e gives a black mirror. A pale grey basin (0x8a9690) with the underwater lights x1.5 and neutral lamps: water turquoise (H 146-152), Y 37 to 82 near the lamps, halos round each lens. Pale basin under the yellow lamps alone: water yellow-green (H 99). Pool lights x3 with a pale basin flood the room grey-green (vault H 50-56). The water itself was not touched.
+
+**Geometry**
+
+9. **The near transverse arch hides the vault.** The nave's run crowns at 5.2 m against domes at 7.8 m (0.67); from the eye it crosses the frame at about 15% from the top, where the reference's first arch is above the frame and its domes fill the top third. Raised to 6.8 m, the side arches' bays 0.3 m longer (slimmer waists) and the field's blend .6 to .4: the vault and the domes between the flares show from the door, black share 7.3% to 3.5%, the ridges sharper. Still missing: the reference's waist about a third of a bay with a sudden flare (ours narrow gradually from the floor, cones), the crisp arrises where four domes meet, a clear rim to each dome.
+
+Not causes: fog off (Y +2), bloom off or x2.5 (under 1), grain off (0), vignette off (+6, corners only). Lens fringing (fixed 0.014) not tested.
+
+**Composite** (every proven change at once, uncommitted: hue-preserving chain with neutral grade, neutral fixture base, amber sconces (1, .6, .3) x1.4, the two dome fixtures amber x1.5, plaster 0xdccfba, pale grey basin with pool lights x1.5, raised nave arch and slimmer waists, exposure -0.45 stops): **Y 65 (64), black 0.3% (0.1), S .37 (.60), H 44 (36), conc 70% (81)**. The brightness, the shade, the water and the open vault now sit near the reference; it overshoots into a pale grey-beige: too little amber, because most of the vault's light is still the probe's even fill rather than lamp light. What only rebuilding gives: lit domes and niche coves, sconce fans reaching the hollows, crisp arrises and a dome rim, the waist-and-flare column, bright halos under the water, a pale polished deck carrying reflections. Patch and settings: `reports/study/composite.patch`, `reports/study/composite-settings.txt` (local, not in git).
+
+## The plan
+
+In order; each measured on the key view and three more (far-back, across, vault) at 1280x720.
+
+1. SYSTEM, the display chain (`js/post.js` film): the hue-preserving curve of `feat/light-display`, zone tints and saturation neutral. Every place changes; lessons.md: do it first, judge by a blind A/B of every place. Target here: lit plaster S about .52, frame S about .55-.6.
+2. SYSTEM, the fixtures' shared base (`lights.js uLampCol` 0xffedc0) to neutral, each fitting's own colour set at the source (amber sconce about linear 1, .6, .3: about 2200-2400 K under a warm-white balance). Every zone's fixtures change; set together with item 1 (lessons: a neutral chain needs lamps warm at the source).
+3. SYSTEM, indirect light: the room's fill from what is lit (bounce, `feat/light-bake`) instead of one probe colour; the underwater lamps' teal must stay in and just above the water, not in the room's capture. Target: shaded plaster Y about 45 with S about .5-.7 amber, lit : shade about 2 : 1, vault never a uniform grey. Lessons: the bounce attempt hazed most interiors; this room's evidence says the haze comes from fill that is uniform, so the bake must keep falloff from the lamps.
+4. SCENE, light: a concealed warm strip in every dome's rim and each niche (not only two), sconce fans that reach the hollows (a stronger upward lobe), the niche brighter than anything else. Target: domes Y 80-100, S about .5, H about 25-30.
+5. SCENE, geometry: the nave's run crown at 6.8 m or more (the first arch above the frame from the key eye), waists about a third of a bay with a late sudden flare, the blend at about .4 with sharper dome rims. Keep: four pairs, the plan's widths.
+6. SCENE, materials: plaster about 0xdccfba (pale warm grey-beige); a pale honed deck in bigger slabs; the basin pale grey plaster (about 0x8a9690) with the underwater lights about x1.5. Target water: turquoise, H 150-175, Y about 80 near the lenses.
+7. SCENE: the zone's tint [1.03, 1, .93] and sat .92 removed; exposure set after 1-4 (the composite wanted -0.45 stops from .7).
+
+## Open defects (2026-12-07, after the investigation)
+
+1. The room is one saturated yellow-olive from floor to vault (S .72 against .60, conc 89%); causes 1-3 above.
+2. Lit to shade 5 : 1 (reference about 1.7 : 1): bright flares round the sconces, black shade (7.3% of the frame).
+3. The near transverse arch hides the vault from the door; the domes, when seen, are unlit.
+4. The water is near black with small green dots (dark basin, weak underwater lamps).
+5. The deck reads dark and orange; its slabs like planks from low angles.
+6. Benches and towels sit dim in their recesses.
+7. Columns read as fat cones; no crisp arrises.
 
 ## Log
 
