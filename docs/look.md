@@ -31,7 +31,7 @@ Two kinds of per-zone parameters:
 | `light.strength` | mul | 0.3 – 2 | surface | the zone's lamps (spot intensity), its fixtures (`uLampCol`), its materials' `envMapIntensity` (ambient and reflections), its pools' plan picture and scatter |
 | `light.warmth` | add | -0.5 – 1 | surface | lamp and fixture colour: + amber, - paler (still warm at -0.5); the baked ambient keeps its colour |
 | `light.ambient` | mul | 0 – 2 | surface | `envMapIntensity` alone: shadow depth / fill |
-| `light.bounce` | mul | 0 – 2 | surface | the zone's ambient grid's share (`uAGk`, mat.js agLight): 0 the room's capture alone (flat fill, no corners, no colour from nearby surfaces), 1 as baked, 2 its deviations doubled |
+| `light.bounce` | mul | 0 – 2 | surface | the zone's ambient grid's share (`uAGk`, mat.js agLight): 0 the room's capture alone (flat fill, no corners, no colour from nearby surfaces), 1 as baked, 2 its deviations doubled. In a `bounce: true` zone the grid is the indirect light itself: this, `light.strength` and `light.ambient` scale it |
 | `light.sun` | mul | 0 – 3 | view | `sun.intensity` (one sun per sky) |
 | `exposure` | add (stops) | -1.5 – 1.5 | view | the zone's `exp` |
 | `mat.rough` | mul | 0.3 – 2 | surface | every zone material's `roughness` |
@@ -50,6 +50,7 @@ Two kinds of per-zone parameters:
 | `grade.temp` | add | -1 – 1 | view | the zone's tint: amber / blue |
 | `grade.tint` | add | -1 – 1 | view | the zone's tint: green / magenta |
 | `grade.contrast` | add | -0.4 – 0.5 | view | the film pass's S-curve amount (0.4, `uCon`) |
+| `grade.curve` | add | -1 – 1 | view | the zone's tone curve: its share of the hue-preserving one (0 legacy, 1 a `curve: 'neutral'` zone) plus this, held to 0..1: +1 forces the neutral curve, -1 the legacy one (the photo tools' A/B). `exposure` sweeps a neutral-curve zone's exposure as any other's |
 | `grade.vignette` | mul | 0 – 2 | view | the film pass's vignette (0.7, `uVig`) |
 | `grade.grain` | mul | 0 – 3 | all only | the film pass's grain (0.035, `uGrain`) |
 
