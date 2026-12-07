@@ -19,6 +19,11 @@ Only what would change how the next scene is directed or built. Newest at the bo
 - A lamp placed close beside a curved surface prints a blot; lamps need room, or the surface needs light from a broader source.
 - A zone that takes its ambient light from a probe baked at load shows wrong colours in shade if the sky was not final when it was baked (the lido's deck).
 
+- **Physically right is not the same as better.** The first rework of the lighting (fittings by shape, real bounce, a neutral tone curve) passed its energy checks and every test, and a blind critic still preferred the old pictures in three places of four: real bounce at the old exposures reads as grey haze, and lamps lose their presence when the fill around them rises. Contrast between dark and bright is the look; a lighting change is judged by a blind A/B of every place against what is shipped, and ships only if it wins.
+- **Do the display chain first.** It decides how every other lighting change looks. Fixing fittings and bounce under a chain that adds saturation hid what they did; replacing the chain afterwards changed every place again.
+- **A whole-game look change needs the blind A/B before the last job, not after.** Three rounds of jobs were judged on numbers (saturation, hue spread, near-black share) that improved while the pictures got worse.
+- Lamps' own warmth was partly supplied by the display chain; a neutral chain needs lamps set warm at the source, and literal 2700 K through a neutral chain reads deep orange.
+
 ## Water
 
 - The owner's rule: the shared water is never tuned to a reference; see [water.md](water.md). Scenes built before that rule tuned basins, scatter and shimmer per pool and must be brought back.

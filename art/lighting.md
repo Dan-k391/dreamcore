@@ -32,15 +32,36 @@ In rendered pictures, against these questions:
 - Is the darkest part of the picture dark for a reason?
 - Does the architecture read (planes, curves, depth) from the light alone?
 
-## The lighting system: state and known weaknesses
+## The lighting system on `main`: how it works and what is wrong with it
 
-To be filled in by the lighting investigation (started 2026-12-06) and kept current: what kinds of light the engine has (shadow-casting lamps, fixtures with baked shadows, the sun and sky, ambient grids and probes), what each can and cannot do physically, and the systemic faults found.
+From the investigation of 2026-12-06 (the full account, with line references, is in `art/lighting.md` on the branch `feat/light-final`).
 
-Observed in rendered scenes so far (symptoms, not yet causes):
+- **Shared lamps**: nine shadow-casting spot lights shared by every `lit()` emitter. Each is a one-way cone with inverse-square falloff; shadow edges have one fixed blur. `power` has no physical unit and is set by eye per zone.
+- **Fixtures**: up to 24 a zone, a point or a line, shining equally in every direction, with a small baked shadow map each. A fitting's own glowing bowl or shade casts no shadow.
+- **Sun**: one per sky, two shadow maps, a fixed shadow edge.
+- **Indirect light**: one capture from one probe point per zone, so a room has one ambient colour everywhere, scaled by a hand-set `k`; a coarse bounce grid only modulates it (clamped, half-coloured, without sun or sky).
+- **To the screen**: a fixed exposure per zone; ACES blended into AgX with a saturation boost, then the zone's tint and saturation, then an extra S-curve.
 
-- The cathedral pool's half-bowl sconces light the wall evenly above and below the bowl; an upward bowl should light mainly upward.
-- The sunset arcade is one orange wash: stone in sun, in shade and under the vault differs in brightness but hardly in colour.
-- Underwater lamps' light cast ragged dark bands along the foot of walls in the moon pool (coarse shadow maps seen from under the water); that scene worked round it with lights placed above the water.
-- A lamp placed beside a globe in a vaulted corridor printed a dark blot on the curve.
-- Rooms lit only by fixtures tend toward a single hue; recesses go either flat or black with little gradient between.
-- The lido's dry deck in shade is navy: its ambient probe is baked before the clouds exist.
+Measured in the light lab (a dev-only room where each kit fitting is photographed and its light measured):
+
+- The half-bowl sconce lights the wall below it as much as above (ratio 0.98; a real one 5 to 20). Step lights and pool lights shine all round. The hotel's tulip sconce and the globes are downward cones.
+- The display chain raises the saturation of a lamp's light on neutral grey from 0.38 to 0.58 and turns bright warm light toward yellow.
+- Across 63 views the median picture has 93% of its lit pixels within 20 degrees of one hue.
+
+## The rework so far (branches, not on `main`)
+
+Built 2026-12-06/07 and held back by the art director:
+
+- `feat/light-fixtures`: fixtures with a direction, a profile and shades (the bowl sconce reaches 13 to 1 upward).
+- `feat/light-bounce`, `feat/light-engine`, `feat/light-bake`: indirect light as a real bounce bake (full colour, absolute level, sun and sky as sources), checked within about 20% of a reference radiosity; outdoor zones included; load time back to about `main`'s.
+- `feat/light-display`: a hue-preserving tone curve driven by luminance, tints and saturation boosts removed, ambient occlusion on indirect light only, lamp colour by fitting type.
+- `feat/light-final`: all of it merged, full suite green.
+
+**Verdict (art director and a blind critic, 2026-12-07): not shipped.** Compared place by place with `main`, the blind critic preferred `main` (about 3 to 1). The rework fixes the one-colour washes in the warm rooms (the sunset arcade, the pillar hall, the vestibule) and shades backlit piers correctly, but:
+
+1. **A grey haze and lifted blacks in most interiors** (the pool rooms, the baths, the night hall, the mall, the cathedral): the bounce fills the air between lamps and windows evenly, and exposures were raised to compensate. Dark-against-bright, the game's look, is weakened.
+2. **Lamps lost their presence**: sconces light a sliver above themselves and the wall around them goes dull; underwater pool lights vanished; glowing arch ends and lamp pools went dead.
+3. **Colour drift** to pink and salmon (the metro's yellow line, the corridor's wall, the lounge's sun patch).
+4. Blown patches (the backrooms' wall), a sun shaft like smoke (the lounge), black at the end of a passage (the baths' reveal).
+
+What this taught is in [lessons.md](lessons.md). The next attempt starts from `feat/light-final` and must win a blind A/B against `main` in every place before it ships.
