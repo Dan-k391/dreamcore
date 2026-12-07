@@ -115,7 +115,7 @@ const fixPars = `
     // weighted by openness and renormalised: a wall's cells lend nothing, nothing reaches through it. Two taps per axis the normal leans along
     // (a wall or floor: 2). uAG0: origin (a cell centre), 1 / cell. uAG1: cells x, y, z, tiles a row. uAG2: the grid's first texel, 1 / atlas size.
     // uAGk: how much of it (look.js light.bounce; 0 the plain capture)
-    uniform vec4 uAG0, uAG1, uAG2; uniform float uAGk;
+    uniform vec4 uAG0, uAG1, uAG2; uniform float uAGk, uAGb; // uAGb 1: a bounce grid (a zone's bounce: true, agBounce)
     vec4 agTap(float t, vec2 c) { return texture2D(tFix, (uAG2.xy + vec2(mod(t, uAG1.w), floor(t / uAG1.w)) * uAG1.xz + c + .5) * uAG2.zw); }
     vec3 agLight(vec3 p, vec3 n) {
       vec3 g = (p + n * .3 - uAG0.xyz) * uAG0.w, c = clamp(g, vec3(0.), uAG1.xyz - 1.); // .3 m off the surface: the cells beside it, not in it
@@ -124,6 +124,15 @@ const fixPars = `
       for (int a = 0; a < 3; a++) if (n2[a] > 1e-3) { float t = 6. * k + float(2 * a) + (n[a] < 0. ? 1. : 0.); s += n2[a] * mix(agTap(t, c.xz), agTap(t + dk, c.xz), f); }
       vec3 r = s.a > .001 ? s.rgb / s.a : vec3(1.); // only solid cells around: the light they lend (lights.js agWork, at 1/32); none: plain
       return mix(mix(vec3(1.), r, uAGk), vec3(1.), clamp(e - 1., 0., 1.)); } // past the grid's edge: the plain capture
+    // a bounce grid (lights.js bounceGrid): the same layout, but each cell holds the light itself, irradiance in the direct light's units in full colour
+    // (bounced off the room's lit surfaces, from its lamps, fixtures, glow, sun and sky, and the sky through its openings): it replaces the probe's
+    // diffuse light (the probe keeps the reflections). Returns the light and how much it counts (0 past the grid's edge: the probe's)
+    vec4 agBounce(vec3 p, vec3 n) {
+      vec3 g = (p + n * .3 - uAG0.xyz) * uAG0.w, c = clamp(g, vec3(0.), uAG1.xyz - 1.);
+      float e = length(g - c); if (e > 2.) return vec4(0.); float k = floor(c.y), f = c.y - k, dk = 6. * (min(k + 1., uAG1.y - 1.) - k);
+      vec3 n2 = n * n; vec4 s = vec4(0.);
+      for (int a = 0; a < 3; a++) if (n2[a] > 1e-3) { float t = 6. * k + float(2 * a) + (n[a] < 0. ? 1. : 0.); s += n2[a] * mix(agTap(t, c.xz), agTap(t + dk, c.xz), f); }
+      return s.a > .001 ? vec4(s.rgb / s.a * uAGk, 1. - clamp(e - 1., 0., 1.)) : vec4(0.); }
   #endif
   #ifdef NL
     uniform highp sampler2D tFixP; uniform vec3 uLampCol; uniform float uFixBase, uFixMin, uFixK; uniform int uNL; // tFixP: every fixture's four texels in a row (lights.js), not uniform arrays a draw would upload
@@ -168,15 +177,20 @@ const fixMain = `
         float dLen = length(dW), nd = max(dot(nW, -dW) / max(dLen, 1e-4), 0.);
         vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = ke < max(.01, 3. * fm) ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one: its shadow would not show
         float vis = la * vv.x + bk * vv.y; if (vis <= 0.) continue;
+        #ifdef AG
+          vec3 wt = uAGb > .5 && (FP.y < ${WY}) != (vEW.y < ${WY}) ? vec3(.05, .18, .2) : vec3(1.); // a bounce zone (lights.js bnWork WT): a pool lamp's light through the water's surface, what passes it
+        #else
+          vec3 wt = vec3(1.);
+        #endif
         #ifdef STANDARD
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
-            vec3 c = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
+            vec3 c = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * wt * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
             float rd = dot(r, Ld); vec3 Ls = L0 + Ld * clamp((dot(r, L0) * rd - dot(L0, Ld)) / max(dot(Ld, Ld) - rd * rd, 1e-6), 0., 1.), Lp = normalize((viewMatrix * vec4(-dL, 0.)).xyz);
             reflectedLight.directDiffuse += saturate(dot(geometryNormal, Lp)) * c * BRDF_Lambert(material.diffuseColor);
             float a2 = pow2(material.roughness), nz = a2 / saturate(a2 + T.w / length(Ls)); Ls = normalize(Ls); // the streak's energy spread along the line (Karis 2013)
             reflectedLight.directSpecular += nz * saturate(dot(geometryNormal, Ls)) * c * BRDF_GGX(Ls, geometryViewDir, geometryNormal, material); continue; } // (no clearcoat or sheen from lines)
         #endif
-        IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * k * vis; fx.visible = true;
+        IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * wt * k * vis; fx.visible = true;
         RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); } }
   #endif
 `;
@@ -187,7 +201,7 @@ const fixMain = `
 const uFixK = { value: 1 }; // every fixture's range threshold times this, one for all: water.js raises it for the pools' mirror and underwater pictures, where faint light does not show
 const envBoxU = () => ({ uEMin: { value: V(1, 1, 1) }, uEMax: { value: V(-1, -1, -1) }, uEP: { value: V(0, 0, 0) }, // min > max: no box
   uNL: { value: 0 }, uFixMin: { value: .01 }, uFixK, tFixP: { value: null }, uLampCol: { value: new THREE.Color() }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
-  uAG0: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1) }, uAG1: { value: new THREE.Vector4(1, 1, 1, 1) }, uAG2: { value: new THREE.Vector4() }, uAGk: { value: 1 } });
+  uAG0: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1) }, uAG1: { value: new THREE.Vector4(1, 1, 1, 1) }, uAG2: { value: new THREE.Vector4() }, uAGk: { value: 1 }, uAGb: { value: 0 } });
 // A library material made with a shade offset (M's option shade: [x, y, z]) is lit as if it stood that far back: every lookup by world
 // position (the sun's and lamps' shadows, the lamps, fixtures, ambient grid, reflection box, and the library's world-space pattern) takes
 // the point minus uShade. The far copy of a door on a portal with no turn, and the floor just past it, are then lit as the near end is.
@@ -200,9 +214,12 @@ function envBox(s, u) {
   s.fragmentShader = sh + `varying vec3 vEW; uniform vec3 uEMin, uEMax, uEP;
     vec3 eBox(vec3 d) { if (uEMax.x < uEMin.x) return d; vec3 m = max((uEMax - vEW) / d, (uEMin - vEW) / d); float t = min(min(m.x, m.y), m.z);
       return t > 0. ? vEW + d * t - uEP : d; } // a point outside the box (a shop behind its glass): the plain lookup
-  ${fixPars}` + s.fragmentShader.replace('#include <lights_fragment_begin>', begin + fixMain).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  ${fixPars}` + s.fragmentShader.replace('#include <lights_fragment_begin>', begin + fixMain).replace('#include <lights_fragment_end>', `#if defined(AG) && defined(STANDARD)
+      if (uAGb > .5) { vec4 ag = agBounce(vEW, inverseTransformDirection(normal, viewMatrix)); iblIrradiance = mix(iblIrradiance, ag.rgb, ag.a); } // a bounce grid: the room's indirect light, for the probe's diffuse
+    #endif
+    #include <lights_fragment_end>
     #ifdef AG
-      reflectedLight.indirectDiffuse *= agLight(vEW, inverseTransformDirection(normal, viewMatrix)); // the room's bounced light where it falls, in its colours (reflections untouched)
+      if (uAGb < .5) reflectedLight.indirectDiffuse *= agLight(vEW, inverseTransformDirection(normal, viewMatrix)); // the room's bounced light where it falls, in its colours (reflections untouched)
     #endif`).replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace(
     'reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', 'reflectVec = eBox( inverseTransformDirection( reflectVec, viewMatrix ) );'));
 }

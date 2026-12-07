@@ -32,7 +32,7 @@ function set(look) {
       con: (z.con ?? .4) + v['grade.contrast'], cv: Math.min(1, Math.max(0, z.cv + v['grade.curve'])), vig: .7 * v['grade.vignette'], sun: v['light.sun'], light: v['light.strength'], warmC };
     for (const m of z.mats) { const b = base.get(m); m.roughness = b.r * v['mat.rough'] * (1 - .7 * wet); m.color.copy(b.c).multiplyScalar(1 - .3 * wet); m.envMapIntensity = b.k * v['light.strength'] * v['light.ambient']; }
     if (u) u.value.copy(fix0.get(z)).multiply(warmC).multiplyScalar(v['light.strength']);
-    if (z.ag) z.ag.u.uAGk.value = v['light.bounce']; // the ambient grid's share (lights.js, mat.js agLight)
+    if (z.ag) z.ag.u.uAGk.value = z.bounce ? v['light.bounce'] * v['light.strength'] * v['light.ambient'] : v['light.bounce']; // the ambient grid's share (lights.js, mat.js agLight); a bounce grid is the room's indirect light itself
   }
   for (const w of ponds) { const p = w.material.uniforms, z = w.zone.id; if (!scat0.has(w)) scat0.set(w, p.uScatter.value.clone());
     const v = id => val(L, z, byId[id]);
