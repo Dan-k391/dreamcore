@@ -310,10 +310,10 @@ function fence(z, pts, o = {}) {
 
 // ---- olive tree in a stone urn: a rough-hewn ovoid urn with a rolled lip, soil, and a small olive: a gnarled twisting trunk that splits
 // into a few limbs and many fine twigs, an airy crown of narrow leaves, grey-green above and silvery below (each leaf its own mix).
-// About 1 m of urn and 2.1 m of tree; the crown is ~2600 leaves of 2 triangles (o: height, leaves, urnColor, dirt: the urn's, spread: each twig's leaf cloud, leaf: the leaves' size, bark).
+// About 1 m of urn and 2.1 m of tree; the crown is ~2600 leaves of 2 triangles (o: height, leaves, urnColor, urnStone (its set, default travertine), dirt: the urn's, spread: each twig's leaf cloud, leaf: the leaves' size, bark).
 function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const R = rng(seed(x, zc) + 11), P = g => put(g, x, y, zc, ry), uh = o.urn ?? .95;
-  const St = M(z, 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: o.dirt ?? .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: o.bark ?? 0x8c877c, roughness: .85 });
+  const St = M(z, o.urnStone ?? 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: o.dirt ?? .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: o.bark ?? 0x8c877c, roughness: .85 });
   const Lf = [M(z, 'palmLeaf', { color: 0xc4cba6, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe8ecdc, roughness: .5 })]; // silver-green tops, silvery undersides: a light crown that the low sun lights through
   // the urn: an egg on a short foot, chiselled (each vertex pushed in by a few mm of tool marks and broad dents)
   const prof = [[.17, 0], [.2, .015], [.21, .05], [.3, .14], [.39, .3], [.42, .46], [.4, .62], [.35, .76], [.29, .85], [.27, uh - .07], [.3, uh - .03], [.315, uh], [.3, uh + .02], [.26, uh + .015], [.25, uh - .05]];
