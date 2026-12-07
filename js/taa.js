@@ -49,13 +49,13 @@ const resolve = new THREE.ShaderMaterial({ name: 'taa.resolve', depthTest: false
     }
     void main() {
       ivec2 p = ivec2(gl_FragCoord.xy), mx = textureSize(tCur, 0) - 1; vec2 sz = vec2(mx + 1), uv = (vec2(p) + .5) / sz;
-      vec3 m1 = vec3(0.), m2 = vec3(0.), c0, lo = vec3(1e9), hi = vec3(-1e9); float dn = 1.;
+      vec3 m1 = vec3(0.), m2 = vec3(0.), c0; float dn = texture2D(tDepth, uv).x; vec2 no = vec2(0.);
       for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-        vec3 c = ycc(tm(texelFetch(tCur, clamp(p + ivec2(x, y), ivec2(0), mx), 0).rgb)); m1 += c; m2 += c * c; lo = min(lo, c); hi = max(hi, c);
+        vec3 c = ycc(tm(texelFetch(tCur, clamp(p + ivec2(x, y), ivec2(0), mx), 0).rgb)); m1 += c; m2 += c * c;
         if (x == 0 && y == 0) c0 = c;
-        dn = min(dn, texture2D(tDepth, uv + vec2(x, y) / sz).x); } // the nearest depth around: a silhouette moves with what is in front
+        float d = texture2D(tDepth, uv + vec2(x, y) / sz).x; if (1. - d > (1. - dn) * 1.05) { dn = d; no = vec2(x, y); } } // a neighbour 5 % nearer (1 - depth goes as 1 / distance): a silhouette moves with what is in front; a plane's own slope is not one (its neighbour's motion smeared it)
       m1 /= 9.; vec3 sd = sqrt(max(m2 / 9. - m1 * m1, 0.));
-      vec4 v = uPI * vec4(vec3(uv, dn) * 2. - 1., 1.); vec3 vp = v.xyz / v.w;
+      vec4 v = uPI * vec4(vec3(uv + no / sz, dn) * 2. - 1., 1.); vec3 vp = v.xyz / v.w;
       vec4 a = uP0 * vec4(vp, 1.), pv = uReV * vec4(vp, 1.), b = uPP * pv; // this frame and last unjittered: standing still, the history is exactly under the pixel
       vec2 mv = (b.xy / b.w - a.xy / a.w) * .5, hp = uv + mv; float z = -vp.z, speed = length(mv * sz);
       vec3 o = c0;
@@ -64,11 +64,13 @@ const resolve = new THREE.ShaderMaterial({ name: 'taa.resolve', depthTest: false
         float same = 1. - smoothstep(.01, .03, abs(zh - zp) / zp); // the history shows the surface that is here: wider box (thin lines kept)
         vec3 e = sd * mix(1.25, 2.5, same) + same * .25 * m1.x + 1e-4, d = h - m1, u = abs(d) / e; // .25 of the local brightness: what a sliver missed this frame may add
         float k = max(u.x, max(u.y, u.z)); if (k > 1.) h = m1 + d / k;
-        o = mix(h, c0, mix(.1, .25, clamp(speed * .5, 0., 1.))); // moving: each resample softens the history, so it counts for less
+        o = mix(h, c0, min(.5, mix(.1, .05, same) + .06 * speed)); // the same surface still: 20 frames (at 10 an edge's jitter still showed: 420 px of frame-3m changing over 12 levels, against 32); moving: each resample softens the history, so it counts for less (near grass walked past smeared)
       }
       gl_FragColor = vec4(itm(rgbOf(o)), z);
     }`,
 });
+// no sharpen: one in this copy (5 taps, clamped to their range) took back half the softness crawl.mjs's sharp shows walking, but
+// raised thin.mjs's summed score from 5.8 k to 15.7 k, the bright ridges this pass is for
 const copy = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { t: { value: null } }, vertexShader: quadVS,
   fragmentShader: 'uniform sampler2D t; void main() { gl_FragColor = vec4(texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb, 1.); }' });
 const quad = new FullScreenQuad(resolve), hist = [rt(), rt()];

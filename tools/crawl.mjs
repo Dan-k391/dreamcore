@@ -7,7 +7,8 @@
 //  alias: the mean |difference| of those block means from the same walk drawn at twice the size (2x2 supersampled: the truth the
 //  blocks should have); alias crawl: the frame-to-frame second difference of that error, the shimmer itself, with motion taken out.
 //  (the film grain is turned off for it, through dev.look)
-//  sharp: the mean |Laplacian| of the first frame in the far band, the energy of its fine detail (so calm is not bought with blur).
+//  sharp: the mean |Laplacian| of the first frame in the far band, the energy of its fine detail (so calm is not bought with blur);
+//  2x truth: the same of the 2x walk's 2x2 average (aliasing adds to sharp: a supersampled picture scores less than the plain one).
 // --taa: the walk drawn with temporal supersampling on (js/taa.js; it settles over the 30 frames standing); the 2x truth without it.
 // --strip dir: also saves 8 consecutive frames' far-band crop (centre 50 % wide) of the --strip-views as PNGs, for sheet.py.
 import { execFileSync } from 'node:child_process';
@@ -42,6 +43,8 @@ async function page(o) {
     let ma = blk(a), mb;
     for (let i = x0; i < x1; i++) for (let j = y0; j < y1; j++) { const p = j * W + i; sh += Math.abs(4 * a[p] - a[p - 1] - a[p + 1] - a[p - W] - a[p + W]); }
     sh /= (x1 - x0) * (y1 - y0);
+    if (o.bs === 16) { sh = 0; const w2 = W >> 1, g = (i, j) => (a[2 * j * W + 2 * i] + a[2 * j * W + 2 * i + 1] + a[(2 * j + 1) * W + 2 * i] + a[(2 * j + 1) * W + 2 * i + 1]) / 4; // the 2x walk: sharp of its 2x2 average, the truth's
+      for (let i = x0 / 2; i < x1 / 2; i++) for (let j = y0 / 2; j < y1 / 2; j++) sh += Math.abs(4 * g(i, j) - g(i - 1, j) - g(i + 1, j) - g(i, j - 1) - g(i, j + 1)); sh /= (x1 - x0) * (y1 - y0) / 4; }
     dev.step(1); b = luma(); mb = blk(b);
     for (let f = 0; f < o.frames; f++) { dev.step(1); if (v.strip && f < 8) pics.push(crop()); const c = luma(); let sF = 0, sA = 0;
       for (let p = 0; p < W * H; p++) { const d = Math.abs(c[p] - 2 * b[p] + a[p]); sA += d; const j = (p / W) | 0, i = p - j * W; if (j >= y0 && j < y1 && i >= x0 && i < x1) sF += d; }
@@ -61,6 +64,6 @@ for (const [vi, q] of (res.result || []).entries()) {
   const R = ref.result[vi].ser, A = q.ser, d = A.map((f, k) => f.map((x, j) => x - R[k][j])); let al = 0, ac = 0, n = 0;
   for (let k = 0; k < d.length; k++) for (let j = 0; j < d[k].length; j++) { al += Math.abs(d[k][j]); if (k > 1) { ac += Math.abs(d[k][j] - 2 * d[k - 1][j] + d[k - 2][j]); n++; } }
   q.alias = al / (d.length * d[0].length); q.acrawl = ac / n;
-  console.log(`${q.name.padEnd(14)} alias ${q.alias.toFixed(3).padStart(6)}  alias crawl ${q.acrawl.toFixed(3).padStart(6)}  flicker ${q.flick.toFixed(3).padStart(6)}  crawl far ${q.crawlFar.toFixed(3).padStart(7)}  sharp far ${q.sharpFar.toFixed(3).padStart(7)}`);
+  console.log(`${q.name.padEnd(14)} alias ${q.alias.toFixed(3).padStart(6)}  alias crawl ${q.acrawl.toFixed(3).padStart(6)}  flicker ${q.flick.toFixed(3).padStart(6)}  crawl far ${q.crawlFar.toFixed(3).padStart(7)}  sharp far ${q.sharpFar.toFixed(3).padStart(7)}  (2x truth ${ref.result[vi].sharpFar.toFixed(3)})`);
   if (q.pics.length) { mkdirSync(strip, { recursive: true }); q.pics.forEach((p, i) => writeFileSync(`${strip}/${q.name}-${i}.png`, Buffer.from(p.split(',')[1], 'base64'))); }
 }
