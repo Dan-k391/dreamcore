@@ -87,6 +87,15 @@ In order; each measured on the key view and three more (far-back, across, vault)
 6. SCENE, materials: plaster about 0xdccfba (pale warm grey-beige); a pale honed deck in bigger slabs; the basin pale grey plaster (about 0x8a9690) with the underwater lights about x1.5. Target water: turquoise, H 150-175, Y about 80 near the lenses.
 7. SCENE: the zone's tint [1.03, 1, .93] and sat .92 removed; exposure set after 1-4 (the composite wanted -0.45 stops from .7).
 
+## The art director's decisions (2026-12-07)
+
+- **Order of work.** First the shared systems, built so a place can opt in (the hue-preserving display curve chosen per zone; indirect light from what the lamps really light, per zone; lamp warmth set at the fitting, not in a shared base). In parallel the room's shape and materials. Then one lighting pass on the two together, judged by a blind critic against the reference.
+- **Shape.** The near transverse arches rise to 6.8 m or more so the vault is seen from the door. The columns get the reference's slender waist and broad flare. Where hollows meet there is a crisp curved arris, and each dome has a clear rim: the skin's blend is tightened until those read, and where the implicit surface cannot hold an edge the ridges are built as their own geometry.
+- **Light.** Every dome and the niche get a concealed warm cove, as the reference has (a builder's cove behind the dome's rim, not a hidden point in mid-air). Sconces on every column face and in the aisles, their fans reaching the hollows. Lamps amber at the source (about 2400 to 2700 K) on a near-neutral plaster, so the room has two colours: neutral plaster and amber light.
+- **Water.** The shared water, untuned. The basin is a pale honed stone, as a builder would line such a pool, and the underwater lamps are stronger and more of them: the turquoise comes from clear water over a pale lit basin.
+- **Materials.** Plaster pale warm grey-beige (about 0xdccfba), hand-trowelled; deck large pale polished stone slabs that carry the lamps; benches of the same stone, towels lit by the aisle sconces.
+- **No uniform fill.** Proven twice to make grey haze. Shade is filled only by light that left a lit surface.
+
 ## Open defects (2026-12-07, after the investigation)
 
 1. The room is one saturated yellow-olive from floor to vault (S .72 against .60, conc 89%); causes 1-3 above.

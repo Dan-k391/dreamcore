@@ -104,6 +104,17 @@ In order; each measured on the key view and across, window, back at 1280x720.
 7. SCENE, lamps: slots and uplights a warm white-gold (about linear 1, .7, .4 on a neutral base), strong enough to graze each pier's full height; lanterns glowing.
 8. SCENE: dunes paler with haze; olives fuller and silver-green; the near wall's flat glow.
 
+## The art director's decisions (2026-12-07)
+
+- **Order of work.** First the shared systems, built so a place can opt in (the hue-preserving display curve chosen per zone; indirect light from the sky and from what is lit, per zone; lamp warmth set at the fitting). In parallel the place's shape, sky, ground and materials. Then one lighting pass on the two together, judged by a blind critic against the reference.
+- **Proportion: wide stays, height returns.** The owner asked for a wider, more open nave with broader bays, and the investigation found the widened nave broad and low (arches 0.85 to 1 against the reference's 1.5 to 1). Both are answered by height: the nave keeps its 17 m and its five arches 8 m apart, and the arches rise to a crown of about 22 m (1.3 to 1), softly pointed. The side openings become tall and narrow, rising to just under the springing, one per bay, so the sky lights the nave from both sides.
+- **Sky.** The picture's light source. A large clean sun disc (about 2 degrees) half set on the axis with a real glow, a horizon about 2.5 times brighter in gold, lit cloud bands in orange and pink, violet-grey overhead. The ambient is baked from that sky.
+- **Sun.** Pale gold (about 3300 K), not orange: the orange belongs to the sky.
+- **Stone.** Large smooth blocks of pitted cream travertine with faint joints (about 1.2 by 0.6 m), pale honed slabs on the decks.
+- **Lamps.** Warm white-gold (about 2700 to 3000 K): uplights grazing each pier to its full height, a glow at each springing, lanterns that glow.
+- **Water.** The shared water, untuned. A pale aqua glazed tile basin (about 0xa0cbcb), as such a pool would have; the mirror follows from the bright sky.
+- **Ground.** Dunes pale gold with soft form in warm haze; olives full and silver-green.
+
 ## Open defects (2026-12-07, after the investigation)
 
 1. **One orange wash** (S .88, 99% of lit pixels in one hue): causes 1-4 above.
