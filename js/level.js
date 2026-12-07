@@ -32,6 +32,7 @@ import './zones/lounge.js';
 import './zones/lift.js'; // after every place with a lift stop (build.js stop())
 const q = new URLSearchParams(location.search); if (q.has('dev') && !q.has('bare')) { await import('./zones/showroom.js'); await import('./zones/yard.js'); } // the material showroom and the prop yard: test builds only
 
+if (q.has('dev') && q.has('lab')) await import('./zones/lightlab.js'); // the light lab (tools/lightlab.mjs): ?dev&bare&lab for it alone
 if (q.get('scene') === 'prism') await import('./zones/prismroom.js');
 
 performance.mark('load: places built'); // the load's phases, for a profile or performance.getEntriesByType('mark')

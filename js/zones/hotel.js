@@ -307,3 +307,4 @@ defZone('hL', { music: 'hotel', ...dry, step: 'tile', grp: 'm', k: .9, exp: .34,
   downlight(z, Br, CX, Y + 2.24, CZ - RI - DV / 2); downlight(z, Br, CX, Y + 2.24, CZ + RI + DV / 2);
   shell(CX - 2.9, CZ - RI - T - 1.6, CX + 2.9, CZ + RI + T + 1.6, 3.8);
 }
+export { pendant, downlight }; // the light lab (zones/lightlab.js) mounts them
