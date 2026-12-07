@@ -165,6 +165,12 @@ const fixMain = `
   #ifdef NL
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
       for (int i = 0; i < NL; i++) { if (i >= uNL) break; int fi = int(uFixBase) + i; vec4 FP = texelFetch(tFixP, ivec2(0, fi), 0);
+        #ifdef AG
+          vec3 wt = uAGb > .5 && (FP.y < ${WY}) != (vEW.y < ${WY}) ? vec3(.05, .18, .2) : vec3(1.); // a bounce zone (lights.js bnWork WT): a pool lamp's light through the water's surface, what passes it
+        #else
+          vec3 wt = vec3(1.);
+        #endif
+        float fw = fm / max(wt.g, wt.b); // its range for what passes the water: a pool lamp's light above the surface is mostly absorbed, so it reaches less far
         vec3 dW = vEW - FP.xyz; vec4 T = texelFetch(tFixP, ivec2(1, fi), 0); float a = dot(dW, T.xyz);
         vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (tFixP texel 1: its direction, half length); a point: dW
         #ifdef USE_CLEARCOAT
@@ -173,22 +179,17 @@ const fixMain = `
           if (dot(nW, dL) >= 0.) continue; // behind the surface: RE_Direct would add nothing, so skip distance math and shadow lookup
         #endif
         float k = FP.w / (dot(dL, dL) + .2); // exact for point fixtures, strict upper bound for line fixtures
-        if (k < fm) continue; // past its range (lights.js uFixMin, times uFixK: what the eye can see at the zone's exposure)
-        if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = FP.w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < fm) continue; } // its power spread evenly along it, so lines end to end make one even strip
+        if (k < fw) continue; // past its range (lights.js uFixMin, times uFixK: what the eye can see at the zone's exposure)
+        if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = FP.w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < fw) continue; } // its power spread evenly along it, so lines end to end make one even strip
         // its emission profile (tFixP texel 2, build.js fixture shape): xyz its axis times the lobe's power p (0: all round); w packs the cosine where the lobe
         // ends, c0 (w's part below 2, less 1), and the share it glows all round through its shade (w's even part / 2000). Lobe ((c - c0) / (1 - c0))^p:
         // c0 0, p 1 a cosine hemisphere (an opening); c0 cos(a) a cone of half-angle a with a soft edge
         vec4 D = texelFetch(tFixP, ivec2(2, fi), 0); float pw = length(D.xyz), q = floor(D.w * .5), bk = q * .001, lobe = 1.;
         if (pw > 0.) { float c0 = D.w - 2. * q - 1.; lobe = pow(clamp((dot(D.xyz, dL) / (pw * max(length(dL), 1e-4)) - c0) / (1. - c0), 0., 1.), pw); }
-        float la = (1. - bk) * lobe, ke = (la + bk) * k; if (ke < fm) continue; k *= smoothstep(fm, 2. * fm, ke); // fading out over its range's last part: no edge
+        float la = (1. - bk) * lobe, ke = (la + bk) * k; if (ke < fw) continue; k *= smoothstep(fw, 2. * fw, ke); // fading out over its range's last part: no edge
         float dLen = length(dW), nd = max(dot(nW, -dW) / max(dLen, 1e-4), 0.);
-        vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = ke < max(.01, 3. * fm) ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one: its shadow would not show
+        vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = ke < max(.01, 3. * fw) ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one: its shadow would not show
         float vis = la * vv.x + bk * vv.y; if (vis <= 0.) continue;
-        #ifdef AG
-          vec3 wt = uAGb > .5 && (FP.y < ${WY}) != (vEW.y < ${WY}) ? vec3(.05, .18, .2) : vec3(1.); // a bounce zone (lights.js bnWork WT): a pool lamp's light through the water's surface, what passes it
-        #else
-          vec3 wt = vec3(1.);
-        #endif
         #ifdef STANDARD
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
             vec3 c = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * wt * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
