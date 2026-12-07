@@ -11,6 +11,7 @@ Only what would change how the next scene is directed or built. Newest at the bo
 - **Say what to keep.** Second passes that were not told what worked undid some of it.
 - **Describe causes, not colours.** "The vault is darker than the walls: its stone is a different tone and no slot light reaches it" gets fixed. "Make it more golden" gets a tint.
 - **When the owner reports a fault at a spot, get the spot.** `G` in the game copies `x,z,yaw,pitch`; a screenshot alone cost hours of guessing.
+- **A golden picture still has several hues, each with a source.** The sunset's gold sits beside a blue-violet zenith, pink cloud and turquoise water; removing every cool tone to get warmth gives a filter, not a sunset.
 
 ## Lighting
 

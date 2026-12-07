@@ -1,6 +1,6 @@
 # The sunset arcade (lift floor T)
 
-Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **five art passes, not yet at standard.**
+Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **six art passes, not yet at standard.**
 
 ## The idea
 
@@ -140,16 +140,23 @@ In order; each measured on the key view and across, window, back at 1280x720.
 - Materials: ashlar a honey sandstone (1.45, 1.08, .56) with the shared micro relief (`detail` 1), `macro` .2; decks honed (roughness .55); the basin a seamless blue pool plaster 0x3d7a9c (the pale tile grid showed through the mirror). Olives 7000 leaves 2.1 times the size. Dunes: the sun's share .6, the shade from the warm band, haze over 800 m.
 - Key view 1280x720 (regions as the golden pass; the side opening now at x .19-.215, y .08-.28): Y 75.5 (91), S .60 (.68), conc 77 % (88); vault 90 / .82 (74 / .89), lit pier 92 / .76 (92 / .75), far sky 191 / .55 (173 / .71), side opening 114 / .68 (167 / .49), deck 86 (110), water 62 / S .20 (77 / .39). 2.75 M triangles, 180 calls; GPU at 1920x1080 8.8 ms against a558067's 9.1 (interleaved).
 
-## Open defects (2026-12-07, after the third lighting pass)
+## As built (2026-12-07, fourth pass: `feat/arcade-light4`)
 
-1. **Still darker and less saturated than the reference** (frame Y 75 against 91, S .60 against .68); the upper piers tan rather than honey. The far sky is brighter and paler (191 / .55) than the reference's (173 / .71).
-2. **The near water** mirrors the far opening and the arches, but near the door it is a dark blue sheet; the reference's near water carries the lit piers brightly.
-3. **The vault's cut-outs** to the sky read pale and flat; the slots' slits seen from below are still bright bars.
-4. **The sky** to the east and west: large sweeping cirrus that still lean toward a vanishing point; the cloud field is soft rather than crisp at the far opening.
-5. **Dunes**: warmer and with form toward the sun, but smooth and uniform close up; no crisp crest lines from the side openings.
-6. **Stone**: the ashlar's joints still read drawn rather than cut; no visible pits at arm's length. Decks still read as long slabs from low down (`c_kerb`).
-7. **Olives** keep their thin single trunk; daybeds and urns unchanged.
-8. **Proportion**: the crown (22 m) rises higher in the frame than the reference's; its arches fill less of the picture's width.
+- Why it read as a filter: the third pass took every cool tone out of the sky and the fill to get gold, so stone, sky, dunes and shade shared one orange-brown hue. Each colour of the reference has a source: the sky now separates them. Dome: horizon (.55, .15, .012) red-orange, mid (.5, .22, .2) peach-pink at .42, zenith (.075, .08, .2) blue-violet (mauve between); glow (.16, .09, .004), disc 1.0 (the clouds' glare term gives the core): an orange disc, not white. Clouds keep their forms: lit undersides gold-orange toward the sun, pink away, bodies rose-mauve (cores darken by .55, not .85: no dark smears); the anti-twilight rose. The bounce bake picks up the violet zenith: shaded stone shows a touch of cool.
+- Dunes: haze over 650 m turning mauve-pink away from the sun, sun's share .85 (clear lit and lee faces), a faint gold rim on backlit crests, the far ranges lower (30 and 45 m: no dark cut-out mountains), the valley toward the sun wider, its skyline dipping across the opening (never over the sun's line from either end).
+- Form: eight frames 6.2 m apart (47 m nave, seven bays); the pool, decks, vault and seals lengthen with it; the sun's map at z -2377, half-sizes 11.8 x 26.5. Side openings lancets (rise 1.45 their half-width) on one honed sill slab each. An impost band 30 cm proud at each springing. A pointed archivolt (2.6 m half-width, 6.8 m, 30 cm proud) round the lift recess, its opening 45 cm wider than the recess's so the first sight stays clear.
+- Lamps (40 fixtures): springing washes amber (1, .55, .18) 70 on the impost's top, 20 cm off the face, aimed up and out (cone 1.05, p 1.6), unseen from below; uplights amber 38, 25 cm off the pilaster, cone .75, p 1.2, tilted .08 into the face; lanterns of the first four bays 6 (2600 K), the farther six glow only, all 1.5 m off the farther pier (their lattice shadows at 70 cm drew ghosted stripes on the piers' sides).
+- Materials: ashlar tint (1.34, 1.08, .7), `detail` .5, `macro` .25 (the deep honey tint left the neutral joints reading as raised piping); basin large `honed` slabs 0xa2dcdc; sills `honed` 0xf0d6a8. Olives 4500 leaves 3x size in 14 trees; urns pale `limestone` (`oliveUrn` takes `urnStone`); every daybed with its throw. Exposure 1.1.
+- Key view 1280x720: Y 78 (91; bf8f54f 75.5), S .52 (.68; .60), conc 70 % (88; 77: the water and the upper sky now fall outside the main hue); vault 97 / .77, lit pier 61 / .68, far sky 182 / .57, deck 102, water 73 / S .21. 3.26 M triangles (bf8f54f 2.76); GPU at 1920x1080 9.5 ms (bf8f54f 9.1, interleaved).
+
+## Open defects (2026-12-07, after the fourth pass)
+
+1. **The sun** is an orange disc but small and sits on a thin dark band; the dunes behind it stay a 1-degree strip from the deck's eye, not layered rolling dunes.
+2. **Uplights** still read as a soft cone with a hot foot at arm's length, not a thin graze along the pilaster's edge.
+3. **Stone**: the joints still read raised under the uplights; the limestone set's chips stay; one block size.
+4. **Olives** keep the kit's thin trunk and read dark in shade; the end wall in full sun reads pale salmon and flat (the archivolt shows only from the far end).
+5. **Frame** darker and less saturated than the reference (Y 78 / S .52 against 91 / .68); the near water still slate at the bottom of the frame.
+6. **Cost**: 3.26 M triangles in the key view (the brief's ceiling about 3.0).
 
 ## Keep
 
@@ -164,3 +171,4 @@ Strict symmetry; the receding arches with the sun in the far opening; the water 
 - 2026-12-07: form, sky and materials pass (`feat/arcade-form`): arches to a 22 m crown, tall narrow side openings, vault on the arches' curve; bright gold sky with lit bands and a 2.5 degree sun, pale gold sun light, paler layered dunes; cream ashlar in great blocks, pale slab decks, pale aqua basin, fuller olives, 36 fixtures placed. Lighting systems not yet switched on; not blind-reviewed.
 - 2026-12-07: golden pass (`feat/arcade-light2`): the sky's band put under the neutral curve's saturation limit (deep orange-gold, crisp streaks, a 3.6 degree gold sun), grey sun shafts off, a weak deep orange sun, amber pier lights (uplights further from the face, slots along the soffit), honey stone, warmer dunes, the rays on the near sand removed (valley swells and ripple orientation), fuller olives, pale daybeds. Not blind-reviewed.
 - 2026-12-07: third lighting pass (`feat/arcade-light3`): a strong gold sun, the sky's clouds redrawn on real planes on the GPU, the violet taken out of the fill, honey sandstone, six softly pointed arches, a blue plaster basin, honed decks, soft amber uplights. Not blind-reviewed.
+- 2026-12-07: fourth pass (`feat/arcade-light4`): the sky's colour range back (red-orange to peach-pink to blue-violet, pink-lit clouds), an orange sun, rolling hazed far dunes, eight arches over a 47 m nave, hidden springing washes, softer uplights, a turquoise slab basin, the pier ghosting (lantern lattice shadows) gone, lancet side openings, honed sills, an archivolt at the lift, stone urns. Not blind-reviewed.

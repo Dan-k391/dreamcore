@@ -1,9 +1,9 @@
 // The sunset arcade: a broad still pool down the axis of a monumental sandstone arcade, open at its far end onto an endless desert at
-// sunset. Six softly pointed transverse arches on massive square piers, 6.46 m apart, one behind another, a plain ashlar vault between
+// sunset. Eight softly pointed transverse arches on massive square piers, 6.2 m apart, one behind another, a plain ashlar vault between
 // them, a broad arched opening onto the dunes in each bay's side wall; the far arch frames the sun, half set on the dunes, on the nave's
 // axis. Pale stone decks each side, the water flush to a vanishing edge at the far opening. The lift (js/zones/lift.js, stop T) opens on
 // the axis in a deep pointed recess in the near end wall. It stands at ground level far out at x 0, z -2400 (local x -12.6..12.6 about
-// the axis, z -1.5..36.7 from the near wall's face), under its own sky ('desert'): every pool lies on the one plane WY. The dunes are one
+// the axis, z -1.5..47.8 from the near wall's face), under its own sky ('desert'): every pool lies on the one plane WY. The dunes are one
 // mesh to the horizon (skyOnly, lit in sky.js dunes()).
 import * as THREE from 'three';
 import { WY, zones, defZone, scene } from '../core.js';
