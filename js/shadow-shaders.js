@@ -13,6 +13,9 @@ for (const [chunk, anchors] of [
   ['shadowmask_pars_fragment', ['getShadow( spotShadowMap[ i ]', 'spotLight.shadowRadius']]
 ]) for (const anchor of anchors) if (!THREE.ShaderChunk[chunk].includes(anchor)) throw new Error('Shadow shader anchor missing: ' + anchor);
 // Uniform structs must match in both stages, including ShaderMaterial/shadowmask users.
+// A shared lamp's source has a size: its falloff 1 / (d^2 + 0.2^2), not 1 / max(d^2, 0.1^2): a surface within 20 cm of it takes a smoothly bounded light, so a wall at a sconce's
+// glass is bright, not a clipped blob
+THREE.ShaderChunk.lights_pars_begin = required(THREE.ShaderChunk.lights_pars_begin, 'max( pow( lightDistance, decayExponent ), 0.01 )', '( pow( lightDistance, decayExponent ) + 0.04 )');
 for (const chunk of ['shadowmap_pars_vertex', 'shadowmap_pars_fragment']) {
   THREE.ShaderChunk[chunk] = required(THREE.ShaderChunk[chunk],
     'struct SpotLightShadow {', 'struct SpotLightShadow { float lampAtlasBlock;');

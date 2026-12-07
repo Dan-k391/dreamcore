@@ -52,14 +52,15 @@ Measured in the light lab (a dev-only room where each kit fitting is photographe
 
 Only the fixtures' part of the rework, on `main`'s ambient light and display chain, each fitting tuned in the lab (`node tools/lightlab.mjs`) so it lights by its shape and keeps its presence:
 
-- `bowlSconce`: a 0.2 m line across the bowl's mouth, up, fading out just past level (`cone` 1.75, `p` .8), a fifth all round through the stone (`back` .2). Lab: wall above to below 4.3, a broad fan.
-- The tulip `sconce`: its shared lamp aims up out of the open top (0.6 of its power), and a small glow fixture at the glass (`back` 1, 0.05 of its power) lights the wall round it in a halo. Lab: 11 to 1 up.
+- `bowlSconce`: a 0.2 m line across the bowl's mouth, up, fading out just past level (`cone` 1.75, `p` .8), 30% all round through the stone (`back` .3). Lab: wall above to below 2.9, a broad fan.
+- The tulip `sconce`: its shared lamp aims up out of the open top (0.2 of its power), and a glow fixture at the glass (0.35 of its power, half all round, half a broad upward lobe) lights the wall round it, above and below. Lab: 2.2 to 1 up. The cinema's at 30 (was 12) to light its dark red wall as before.
+- Shared lamps fall off as 1 / (d^2 + 0.2^2) (three: 1 / max(d^2, 0.1^2); `shadow-shaders.js`): a wall at a sconce's glass is bright and readable, not a clipped blob.
 - `poolLight`: 25 cm before the lens, 1.4 times its power, a broad beam (`cone` 1.4) with 70% of it all round: the lens and a patch of basin round it as on `main`.
 - `stepLight`: down and out (`cone` 1.2, nothing above level). `lantern`: all round.
-- The sunset arcade's piers: a slot at the springing (120, up and over the walk) and a deck uplight 35 cm out grazing the pilaster (100, `cone` .55, `p` 2): two sources in place of the line up the face.
+- The sunset arcade's piers: the slot at the springing a 1.2 m line fixture as long as the slot (60, a broad upward profile, `cone` 2) washing the arch's soffit, and a deck uplight 15 cm out (300, a narrow soft beam, `cone` .35, `p` 2) grazing the pilaster: two sources in place of the line up the face.
 - Globes, pendants and battens stay shared shadow lamps.
 
-Cost: the cathedral's key view 6.3 to 8.1 GPU ms at 1920x1080, the arcade's 7.6 to 9.4 (the penumbra's taps and the arcade's ten more fixtures; the removed early-out alone 0.3 ms in the cathedral).
+Cost (1920x1080, `main` to this): the cathedral's key view 7.1 to 9.0 GPU ms, the arcade's 8.8 to 12.0 (the penumbra's taps; in the arcade the ten line slots and ten uplights, which light, and so shadow-test, nearly every pixel of the hall: fixtures have no range).
 
 ## The rework so far (branches, not on `main`)
 

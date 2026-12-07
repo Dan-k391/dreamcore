@@ -92,7 +92,7 @@ defZone('cN', { music: 'cinema', ...dry, step: 'carpet', amb: { vent: .45, ventF
   box(Bk, 17.22, 3.7, 25.6, 17.32, 4.3, 36.4); box(Bk, 17.22, -.4, 25.6, 17.32, .05, 36.4); for (const [a, b] of [[25.6, 26.3], [35.7, 36.4]]) box(Bk, 17.22, -.4, a, 17.32, 4.3, b);
   drape(Cu, 17.08, -.4, 4.85, 24.4, 26.1, .17, .09, 1); drape(Cu, 17.08, -.4, 4.85, 35.9, 37.6, .17, .09, 4); solid(16.98, -.4, 24.4, 17.4, 4.85, 26.1); solid(16.98, -.4, 35.9, 17.4, 4.85, 37.6);
   drape(Cu, 16.95, 4.3, 5, 24.4, 37.6, .22, .05, 7);
-  for (const xc of [8.6, 12.6]) { sconce(z, xc, 2.5 - .25 * (xc > 10 ? 2 : 1), 24.4, 0, { power: 12 }); sconce(z, xc, 2.5 - .25 * (xc > 10 ? 2 : 1), 37.6, Math.PI, { power: 12 }); } // dim house lights on the side walls
+  for (const xc of [8.6, 12.6]) { sconce(z, xc, 2.5 - .25 * (xc > 10 ? 2 : 1), 24.4, 0, { power: 30 }); sconce(z, xc, 2.5 - .25 * (xc > 10 ? 2 : 1), 37.6, Math.PI, { power: 30 }); } // dim house lights on the side walls (30: their glass glow lights the dark red wall round them as their old downward lamp at 12 did)
   lit(z, 13.2, 4.7, 31, 120, [17.2, 3, 31], 1.1, 9, 0xffc890); for (const zc of [25.3, 36.7]) lit(z, 14.2, 4.7, zc, 110, [17.1, 1, zc], .9, 8, 0xffc890); // a warm wash on the stage and curtains from the ceiling
   lit(z, 17, 1.8, 31, 300, [8, -.3, 31], 1.25, 18, 0xffe2bc); // the screen lights the room
 }

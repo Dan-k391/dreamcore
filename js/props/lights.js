@@ -194,8 +194,8 @@ function sconce(z, x, y, zc, ry = 0, o = {}) {
   A(glass, lathe([[.03, cy + .034], [.04, cy + .048], [.052, cy + .075], [.06, cy + .105], [.064, cy + .135], [.066, cy + .158], [.067, cy + .166], [.064, cy + .17]], 48).translate(0, 0, cz), true);
   A(glass, new THREE.TorusGeometry(.0655, .003, 6, 48).rotateX(PI / 2).translate(0, cy + .169, cz)); // the rolled rim, glass seen in its thickness
   solidAt(x, y, zc, ry, 0, .05, .1, .14, .32, .2);
-  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); lit(z, x + cz * s, y + .12, zc + cz * c, o.power * .6, [x + cz * s, y + 5, zc + cz * c], 1.4, 8, 0xffcf96); // up out of its open top, falling off softly to its rim
-    fixture(z, x + cz * s, y + .12, zc + cz * c, o.power * .05, undefined, new THREE.Color(1, .8, .58), { dir: [0, 1, 0], back: 1 }); } // all of it a glow (back 1): the arm and cup, inside its .25 m, cast no hard shadow of it // and the frosted glass's own glow all round: a soft halo on the wall about it (which a shared lamp cannot give)
+  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); lit(z, x + cz * s, y + .12, zc + cz * c, o.power * .2, [x + cz * s, y + 5, zc + cz * c], 1.4, 8, 0xffcf96); // up out of its open top, falling off softly to its rim
+    fixture(z, x + cz * s, y + .12, zc + cz * c, o.power * .35, undefined, new THREE.Color(1, .8, .58), { dir: [0, 1, 0], cone: 2.6, p: .5, back: .5 }); } // all of it a glow (back 1): the arm and cup, inside its .25 m, cast no hard shadow of it // and the frosted glass's own glow all round: a soft halo on the wall about it (which a shared lamp cannot give)
 }
 
 // ---------- half-bowl wall sconce: a hand-turned alabaster half bowl on the wall, open at the top, its lamp hidden inside ----------
@@ -210,7 +210,7 @@ function bowlSconce(z, x, y, zc, ry = 0, o = {}) {
   A(shell, half(out), true);
   A(inner, half([[R - .008, .074], [R - .014, .068], [R - .016, .04], [R - .032, -.01], [.09, -.06], [.055, -.095], [.02, -.11], [0, -.112]]), true); // the inner face, rim down to the bottom: the lit hollow
   solidAt(x, y, zc, ry, 0, -.03, R / 2, 2 * R, .21, R);
-  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .8 * R * s, y + .076, zc + .8 * R * c, o.power, [.7 * R * c, 0, -.7 * R * s], o.col ?? new THREE.Color(1, .86, .66), { dir: [0, 1, 0], cone: 1.75, p: .8, back: .2 }); } // the lamp in the bowl and its lit hollow: a line across its mouth (a broad fan) shining up out of the open top, fading out just past level (the rim's cut-off, soft: a shadow of the thin rim drew a saw-tooth on curved walls), a fifth glowing through the stone round it
+  if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); fixture(z, x + .8 * R * s, y + .076, zc + .8 * R * c, o.power, [.7 * R * c, 0, -.7 * R * s], o.col ?? new THREE.Color(1, .86, .66), { dir: [0, 1, 0], cone: 1.75, p: .8, back: .3 }); } // the lamp in the bowl and its lit hollow: a line across its mouth (a broad fan) shining up out of the open top, fading out just past level (the rim's cut-off, soft: a shadow of the thin rim drew a saw-tooth on curved walls), a fifth glowing through the stone round it
 }
 
 // ---------- small wall / step light: a cast aluminium brick light with a three-louvre eyelid over an opal lens ----------

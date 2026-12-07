@@ -118,8 +118,8 @@ stop('B', 'cP', liftDoor(z, X0, 0, Z0 + VZ, 0));
 
 // ---------- light ----------
 const faceAt = (x0, y, zc, dir) => { list = near(zc); let x = x0; while (air(x, y, zc) < 0 && Math.abs(x) < XE) x += dir * .01; return x; }; // the skin's face, going out from x0
-for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 14 }); } // on each column's nave face
-for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 10 }); } // on the aisles' outer walls, between the recesses
+for (const c of COLS) for (const s of [-1, 1]) { const x = faceAt(s * 6, 2.1, c, s); bowlSconce(z, X0 + x + s * .012, 2.1, Z0 + c, -s * PI / 2, { power: 11 }); } // on each column's nave face
+for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * AX, 1.9, c, s); bowlSconce(z, X0 + x + s * .012, 1.9, Z0 + c, -s * PI / 2, { power: 8 }); } // on the aisles' outer walls, between the recesses
 const teal = new THREE.Color(.22, .95, 1.1);
 for (const [i, c] of [4.6, 8.1, 11.6, 15.1].entries()) { for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x52e0d4, 3] }); if (i < 2 || s === (i % 2 ? 1 : -1)) fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 4, undefined, teal, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water: a fixture in front of each near lens, then every other one (the fixtures' budget), each lens glowing
 fixture(z, X0, .5, Z0 + NZ + .1, 12, [.6, 0, 0], new THREE.Color(1, .82, .6)); fixture(z, X0, 2.4, Z0 + NZ - .2, 4, undefined, new THREE.Color(1, .84, .62)); // the niche's hidden strip, behind its bench
