@@ -1,18 +1,14 @@
 // The cathedral pool: a secluded pool under the ground, the lift's bottom stop (B). A broad still pool down the axis of a low hall whose
-// columns, arches and vault are one skin of pale lime plaster, as if clay had been smoothed by hand: four pairs of columns, each slender at
-// its waist (a third of its height) on a soft broad foot, flaring in a long concave sweep into the vault with no capital; where two hollows
-// meet, a crisp curved arris runs from the flares up and over like the ribs of a leaf. The whole vault is cells packed against each other,
-// no flat web: a deep cell over each bay of the nave, a large ovoid hollow over each side arch; each column's flare is where four cells
-// meet and splits upward into their arrises like a tree's branches; over the pool's middle a great dome on a rim, its cove's strips hidden
-// on the ledge behind the rim; the side arches (tall half-ovals)
-// lead to aisles with recesses; on the axis at the far end a tall pointed niche glows from a cove behind its stone bench. Lit only by amber
-// half-bowl sconces, the domes' and niche's coves, and the turquoise lamps under the water.
+// columns, ribs and vault are one skin of pale lime plaster, as if clay had been smoothed by hand: four pairs of slender columns on soft
+// broad feet, each dividing upward like a tree into thick rounded ribs that arch to its neighbours (across the nave, along the row, out to
+// the aisle wall); between the ribs the vault's cells, smooth hollows higher than the ribs, a deep dome over each inner bay of the nave.
+// The arches along the rows lead to aisles with recesses; on the axis at the far end a tall pointed niche glows from a cove behind its
+// stone bench. Lit only by amber half-bowl sconces, the niche's cove, and the turquoise lamps under the water.
 // It stands at ground level far out (every pool lies on the one plane WY, so a pool room cannot stand 200 m down), fully enclosed: local
 // x across (-12.9..12.9), z along (-3.9 the lift's doorway .. 23.2 the niche's back), from X0, Z0.
-// The skin: the hall's air is a union of ellipsoids (the nave's cells, side arches and the hollows over them, aisle bays, recesses, the dome on its ledge;
-// the nave's and aisles' runs stretched along z) and a pointed niche, cut flat by the wall the lift's doorway stands in; the solid left
-// between them is the columns and vault. The union is soft low down and crisp in the vault. Meshed once at load by dual contouring on a 16 cm
-// grid (below), so the skin is closed by construction (no seams to hide) and holds its arrises as clean lines.
+// The skin: one field, a smooth union of solids (columns, ribs swept along arches, the walls and a shell of shallow domes over the ribs),
+// with the recesses, the domes, the niche and the lift's doorway cut out of it (below). Meshed once at load by dual contouring on a 16 cm
+// grid, so the skin is closed by construction (no seams to hide).
 // Collision is rasterised from the same field: boxes over what is solid at body height (10 x 20 cm), coarser above for the ambient bake.
 import * as THREE from 'three';
 import { dark, zones, defZone } from '../core.js';
@@ -30,34 +26,55 @@ defZone('cP', { music: 'vault', ...dark, step: 'stone', grp: 'cp', k: .6, curve:
 const z = zones.cP;
 poolMats(z);
 
-// ---------- the field: negative in the hall's air ----------
-const E = []; // ellipsoids [x, y, z, rx, ry, rz, h, rim]: h stretches one along z (a run); rim: a dome, cut flat below that height (its cove's ledge); mirrored across the axis
-const ell = (x, y, zc, a, b, c, h = 0, rim) => { E.push([x, y, zc, a, b, c, h, rim]); if (x) E.push([-x, y, zc, a, b, c, h, rim]); };
-const HR = 6.5, RZ = (WZ + 22.1) / 2, RH = (22.1 - WZ) / 2, YC = 1.7, RIM = 8.4; // every arch's hollow is widest at YC: the columns' waist, a third of their height; the domes' rims
-ell(0, YC, RZ, 6.85, 3.9, 1.2, RH - 1.2); ell(AX, YC, RZ, 1.85, 3.6, 1.2, RH - 1.2); // the nave's run, low (5.6 m): it shapes the columns' nave faces; above it the bays meet; each aisle's run (5.3 m)
-const NV = [0, 3.5, 6.2, 5.5], SV = [CX, .8, 2.3, 6], HV = [7.4, 6, 3.3, 3], DOME = [8.5, 3.5, 1.7, 2.7]; // the cells (x, centre height, half width, half height): the nave's (crown 9 m), the side arches' (6.8 m), the hollows over them (9 m); the great dome's bay and size
-const cells = (b, rz, rs) => { ell(NV[0], NV[1], b, NV[2], NV[3], rz); ell(SV[0], SV[1], b, SV[2], SV[3], rs); ell(HV[0], HV[1], b, HV[2], HV[3], rs + .15); }; // packed: where neighbours meet, an arris; what no cell reaches is the columns (the hollows stop .4 m short of each other over a column: a rib, not a window)
-for (const b of BAYS) { cells(b, 4.3, 2.7); ell(AX, .6, b, 1.9, 5, 2.8); ell(11.9, 0, b, 1, 3.2, 1.3); } // each bay: its cells (the nave's neighbours meet over the column pairs at 7.3 m), the aisles' bays (5.6 m), their recesses
-ell(0, RIM, DOME[0], DOME[1], DOME[2], DOME[3], 0, RIM); // the great dome over the pool's middle, on its ledge
-for (const [b, c, r] of [[-2.4, -3.5, 2.4], [20, 20.2, 2.6]]) { ell(NV[0], NV[1], b, NV[2], NV[3] - .6, r); ell(SV[0], SV[1], c, SV[2], SV[3] - .6, 1.9); ell(HV[0], HV[1] - .5, c, HV[2] - .6, HV[3] - .3, 2.4); ell(AX, .6, c, 1.9, 5, 1.9); } // the end bays, the same smaller
-const NZ = 22, ND = 1.2, NY = 1.4, NR = 5.8, NDd = 3.7; // the niche: where it starts to close, its depth, a vesica's middle, radius, offset
+// ---------- the field: positive in what is solid ----------
+// Built as a structure of ribs, not as holes punched in mass. The solids: each column a slender tapered core on a soft foot; ribs, thick
+// round tubes swept along arches, spring from inside each column at YS and divide upward like a tree's branches: a pointed transverse arch
+// across the nave from each column to the axis (they meet in a soft junction), a round arch along each column row to the next column, one
+// out to the aisle wall, and wall ribs on the walls where the vault meets them; over the ribs a shell of shallow domes, one per cell, whose
+// edges run along the ribs' tops, so each cell is a smooth concave hollow higher than the ribs that bound it and every opening is the
+// underside of a rib. The aisle walls, the end walls, the recesses, the niche and the lift's doorway as before.
+const YS = 1.6, XW = 11.35, ZW = 22.1, ZL = [WZ, COLS[0], COLS[1], COLS[2], COLS[3], ZW], LIFT = .12; // ribs' springing (their arcs' centre height), the aisle walls' plane, the far wall, the cells' lines along z; the shell's edges stand this far over the ribs' axes
+const sT = 2.4, aT = CX - sT, bT = 5.8, aA = (XW - CX) / 2, bA = 3.6, bL = 4.2, bW = 3.6; // the transverse division: from each column an arch crowning at 7.4 m over x 2.85 and coming down to meet its twin over the axis at 6 m (a hanging junction); the aisle ribs (5.2 m), the row's (5.8 m) and the walls' (5.2 m)
+const BN = 1.2, BA = 1.5; // how far the nave's and the aisles' cells rise over their ribs
+const DOMES = [1, 2, 3].map(i => [0, 6, (ZL[i] + ZL[i + 1]) / 2, 4, 3.9, 3.05]); // over each inner bay of the nave a deep central dome whose rim comes down to the junctions
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
-const blend = y => { const t = Math.min(Math.max((y - 1.8) / 2, 0), 1); return .55 - .33 * t * t * (3 - 2 * t); }; // the union soft at the columns' feet and waists (.55), crisp from 3.8 m up (.22, about a cell and a half: a narrow round ridge the mesh holds without fraying): the arrises
+const arc = (s, a, b) => YS + b * Math.sqrt(Math.max(1 - (s / a) ** 2, 0)); // an arch's height at s from its centre
+const T = ax => arc(ax - sT, aT, bT),A = ax => arc(ax - CX - aA, aA, bA); // the transverse and aisle ribs' axes by |x|
+const bay = zc => { let i = 0; while (i < 4 && zc >= ZL[i + 1]) i++; return i; };
+const row = (zc, b) => { const i = bay(zc); return i === 0 ? arc(zc - WZ, COLS[0] - WZ, b) : i === 4 ? arc(zc - ZW, ZW - COLS[3], b) : arc(zc - (ZL[i] + ZL[i + 1]) / 2, (ZL[i + 1] - ZL[i]) / 2, b); }; // the rows' arches; an end bay's half arch crowns at its wall
+const ceil = (ax, zc) => { const i = bay(zc), v = Math.min(Math.max((zc - ZL[i]) / (ZL[i + 1] - ZL[i]), 0), 1), sv = Math.sin(PI * v); // the shell's height: per cell the higher of its two pairs of edges interpolated across it, softly, and a dome on top
+  if (ax < CX) return -smin(-T(ax), -row(zc, bL), 1.2) + LIFT + BN * Math.cos(PI / 2 * ax / CX) * sv;
+  const u = Math.min((ax - CX) / (XW - CX), 1); return -smin(-A(ax), -((1 - u) * row(zc, bL) + u * row(zc, bW)), 1.2) + LIFT + BA * Math.sin(PI * u) * sv; };
+const RIBS = []; // [axis the rib's plane is fixed on (0 x, 2 z), its plane, its arc's centre along, half span, rise, range along, radius]
+for (const c of ZL) RIBS.push([2, c, sT, aT, bT, 0, CX, .52], [2, c, CX + aA, aA, bA, CX, XW, .42]);
+for (let i = 0; i < 5; i++) { const lo = ZL[i], hi = ZL[i + 1], m = i === 0 ? lo : i === 4 ? hi : (lo + hi) / 2, h = i === 0 || i === 4 ? hi - lo : (hi - lo) / 2;
+  RIBS.push([0, CX, m, h, bL, lo, hi, .48], [0, XW, m, h, bW, lo, hi, .36]); }
+const rib = (r, ax, y, zc) => { const [f, c, s0, a, b, lo, hi, R] = r, al = f ? ax : zc, n = f ? zc - c : ax - c, s = al - s0, t = Math.min(Math.max((y - YS) / 3, 0), 1), rr = R * (.6 + .4 * t * t * (3 - 2 * t)); // slender where it gathers into its column, full where it branches
+  let e; if (y < YS) { e = 1e9; for (const t of [s0 - a, s0 + a]) if (t >= lo - 1e-6 && t <= hi + 1e-6) e = Math.min(e, Math.hypot(al - t, y - YS)); } // below its springing: the round end inside its column
+  else { const dx = s / a, dy = (y - YS) / b, k0 = Math.hypot(dx, dy), k1 = Math.hypot(dx / a, dy / b); e = k1 > 1e-9 ? k0 * (k0 - 1) / k1 : b; }
+  return Math.hypot(e, n) - rr; };
+const col = (ax, y, zc, c) => { const rc = .3 + .3 * Math.max(1 - y / .9, 0) ** 2 + .08 * Math.min(Math.max((y - 1.3) / 1.8, 0), 1) ** 2; // slender at the waist (.6 m), a soft broad foot
+  return Math.max(.9 * (Math.hypot(ax - CX, zc - c) - rc), y - 3.6); };
+const REC = BAYS.map(b => [11.9, 0, b, 1, 3.2, 1.3]); // the aisles' recesses: ellipsoids into the outer walls
+const ellf = (x, y, zc, e) => { const dx = (x - e[0]) / e[3], dy = (y - e[1]) / e[4], dz = (zc - e[2]) / e[5], k0 = Math.hypot(dx, dy, dz), k1 = Math.hypot(dx / e[3], dy / e[4], dz / e[5]); return k1 > 1e-9 ? k0 * (k0 - 1) / k1 : -1; };
+const NZ = 22, ND = 1.2, NY = 1.4, NR = 5.8, NDd = 3.7; // the niche: where it starts to close, its depth, a vesica's middle, radius, offset
 const niche = (x, y, zc) => { const px = Math.abs(x), py = y - NY, lens = -smin(NR - Math.hypot(px + NDd, py), NR - Math.hypot(px - NDd, py), .3); // the pointed outline, its crease softened
   const dx = x / 3, dy = (y - NY - .2) / 6, dz = (zc - NZ - .2) / 1.3, k0 = Math.hypot(dx, dy, dz), back = k0 * (k0 - 1) / Math.hypot(dx / 3, dy / 6, dz / 1.3); // an ovoid back, 1.4 m deep at the floor, still .5 m at the rim's sides: a real recess
   return Math.max(-smin(-lens, -back, .25), NZ - 2 - zc); }; // the two intersected smoothly
-let list = E;
-const air = (x, y, zc) => {
-  y = Math.max(y, 0); let d = 1e9; const K = blend(y); // under the deck the walls run straight down
-  for (let i = 0; i < list.length; i++) { const e = list[i], dx = (x - e[0]) / e[3], dy = (y - e[1]) / e[4], dz = Math.max(Math.abs(zc - e[2]) - e[6], 0) / e[5];
-    const k0 = Math.sqrt(dx * dx + dy * dy + dz * dz), k1 = Math.sqrt((dx / e[3]) ** 2 + (dy / e[4]) ** 2 + (dz / e[5]) ** 2);
-    let f = k1 > 1e-9 ? k0 * (k0 - 1) / k1 : -1; if (e[7] !== undefined) f = -smin(-f, y - e[7], .2); // a dome stands on its ledge
-    d = smin(d, f, K); }
+let list = { r: RIBS, c: COLS, e: REC, d: DOMES };
+const air = (x, y, zc) => { // > 0 solid, < 0 the hall's air
+  y = Math.max(y, 0); const ax = Math.abs(x), h = .02, c0 = ceil(ax, zc), gx = (ceil(ax + h, zc) - c0) / h, gz = (ceil(ax, zc + h) - c0) / h; // under the deck the walls run straight down
+  let d = (y - c0) / Math.sqrt(1 + gx * gx + gz * gz); // the shell
+  for (const w of [ax - XW, WZ - zc, zc - ZW]) d = -smin(-d, -w, .3); // the walls, the vault meeting them in a soft cove
+  for (const e of list.e) d = smin(d, ellf(ax, y, zc, e), .3);
+  for (const e of list.d) d = smin(d, ellf(ax, y, zc, e), .22); // a dome keeps a clear rim
+  const kr = .15 + .65 * Math.min(Math.max((y - 3) / 2, 0), 1); // ribs kept apart low down (a bundle of four is still a slender waist), webbed where they branch
+  let s = 1e9; for (const c of list.c) s = smin(s, col(ax, y, zc, c), .3); { let q = 1e9; for (const r of list.r) q = smin(q, rib(r, ax, y, zc), kr); s = smin(s, q, .3); } // flowing into their columns
+  d = -smin(-d, s, 1); // and into the shell, each keeping its round underside
   d += .13 * Math.max(1 - y / .8, 0) ** 2; // a soft broad foot to every wall and column
-  d = -smin(-d, zc - WZ, .5); // cut flat by the wall the lift's doorway stands in
-  d = smin(d, Math.max(Math.abs(x) - .55, y - 2.25, VZ - .2 - zc, zc - WZ - .3), .12); // and the doorway through it
-  return zc > NZ - 2.5 ? smin(d, niche(x, y, zc), .06) : d; };
-const near = zc => E.filter(e => Math.abs(zc - e[2]) < e[5] + e[6] + 1.3); // what can touch a slice (a farther ellipsoid is more than the blend away)
+  d = smin(d, Math.max(ax - .55, y - 2.25, VZ - .2 - zc, zc - WZ - .3), .12); // the lift's doorway through its wall
+  return zc > NZ - 2.5 ? smin(d, niche(x, y, zc), .12) : d; };
+const near = zc => ({ r: RIBS.filter(r => r[0] ? Math.abs(zc - r[1]) < 1.2 : zc > r[5] - 1.2 && zc < r[6] + 1.2), c: COLS.filter(c => Math.abs(zc - c) < 1.6), e: REC.filter(e => Math.abs(zc - e[2]) < 2), d: DOMES.filter(e => Math.abs(zc - e[2]) < e[5] + .6) }); // what can touch a slice
 
 // ---------- the skin: dual contouring ----------
 // Each cell that the surface crosses gets one vertex where the tangent planes at its edges' crossings meet (least squares, pulled a little
@@ -147,9 +164,6 @@ for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * A
 const aqua = new THREE.Color(.06, 1, .72); // turquoise LED lamps
 for (let i = 0; i < 5; i++) { const c = 2 + i * 3.5, lamp = true; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 6] }); if (lamp) fixture(z, X0 + s * (PW - .25), -.62, Z0 + c, 14, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten lenses evenly down the long walls, each with its lamp: a forward beam, most of it the glow scattered round the lens
 fixture(z, X0, .4, Z0 + 23.36, 70, [.8, 0, 0], COVE, { dir: [0, 1, .4], cone: 1.5, p: .8, back: .1 }); // the niche's cove: a strip hidden low behind its bench, washing up the back: brightest at the foot, fading up the curve
-const cove = COVE, RA = 3.4, RB = 2.55; // each dome's cove: four strips on the ledge behind its rim (the ledge's middle, a .3 m shelf the rim hides from below), on the diagonals, washing the dome
-for (const b of [DOME[0]]) for (const q of [PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4]) { const tx = -RA * Math.sin(q), tz = RB * Math.cos(q), l = .7 / Math.hypot(tx, tz);
-  fixture(z, X0 + RA * Math.cos(q), RIM + .06, Z0 + b + RB * Math.sin(q), 10, [tx * l, 0, tz * l], cove, { dir: [0, 1, 0], cone: 1.2, p: .8, back: 0 }); }
 
 
 // ---------- the things in it ----------
