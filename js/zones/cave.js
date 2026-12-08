@@ -135,7 +135,7 @@ for (let y = 3; y < 19; y += .5) { let prev = null, from = -5; const flush = to 
       if (s && a === null) a = x; if (!s && a !== null) { r.push([a, x]); a = null; } }
     if (a !== null) r.push([a, 15.75]); const key = JSON.stringify(r); if (key !== JSON.stringify(prev)) { flush(zc); prev = r; from = zc; } }
   flush(33); }
-z.skin = { tris: idx.length / 3, ms: Math.round(performance.now() - t0) }; z.field = { rock, Fg, sandAt, pos, idx, nor }; // for the tools
+z.skin = { tris: idx.length / 3, ms: Math.round(performance.now() - t0) }; z.field = { rock, Fg, sandAt }; // for the tools (the eye-in-rock walk in reports)
 
 // ---------- the dressed stone round the lift's door: a smooth ashlar wall in the rock's niche, a lugged surround, a corbel and lantern each side ----------
 const Ls = M(z, 'limestone', { color: 0xe2d2b4, wear: .6 }), Lt = M(z, 'limestone', { color: 0xd6c4a2, wear: .8 });

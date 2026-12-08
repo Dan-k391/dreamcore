@@ -14,7 +14,7 @@ const run = (url, expr, ...opt) => { // -> {result, errors}; browse.mjs exits 1 
 const AREAS = { // area: [check count (a full run warns when it differs), runs alone, what it covers]
   perf: [5, 1, 'checks that measure time: library bake, ready, first sign, openings, physics budgets'],
   seen: [1, 0, 'js/seen.js covers what each zone can see (tools/pvs.mjs --check, the longest single check)'],
-  move: [58, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
+  move: [59, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
   load: [12, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
   water: [12, 0, 'pool pictures, still-water reflectance, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
