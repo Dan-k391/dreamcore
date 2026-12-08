@@ -146,7 +146,7 @@ for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1
 tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true, triSkip: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
-// fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A split edge whose other triangle is not split keeps its middle on the line (no crack).
+// fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A triangle whose edge a neighbour split is cut through the new vertex (no T-junction, no crack).
 const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, bed index]
   const hb = y + .35 * vn3(x / 7, 0, zc / 7) + .12 * vn3(x / 2.2, 1, zc / 2.2), bv = hb / .46, bi = Math.floor(bv), bf = bv - bi, hd = b => hash(b, 7, 3) > -.15, hard = hd(bi);
   const A = (.035 + .065 * (.5 + .5 * hash(bi, 8, 1))) * (.35 + .65 * ss(-.5, .2, vn3(x / 3.5 + bi, bi * .7, zc / 3.5))); // how far a soft bed is worn back, dying out along the wall
@@ -183,21 +183,23 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
     for (let it = 0; it < 2; it++) { const [x, y, zc] = p, f = Fg(x, y, zc), h = .06, gx = (Fg(x + h, y, zc) - Fg(x - h, y, zc)) / .12, gy = (Fg(x, y + h, zc) - Fg(x, y - h, zc)) / .12, gz = (Fg(x, y, zc + h) - Fg(x, y, zc - h)) / .12, gg = gx * gx + gy * gy + gz * gz;
       if (gg < 1e-8) break; p = [x - f * gx / gg, y - f * gy / gg, zc - f * gz / gg]; } // onto the surface
     const n = normal(...p), d = dispAt(...p, n); c = { p, n, d, err: Math.abs(d[0] - (dOf(a)[0] + dOf(b)[0]) / 2) }; cand.set(k, c); return c; };
-  const hang = [], line = new Set();
-  for (let pass = 1; pass <= 2; pass++) { const keep = new Set(), mids = new Map(), I1 = [], l1 = [], split = [];
+  const d2 = (p, q) => (P[3 * p] - P[3 * q]) ** 2 + (P[3 * p + 1] - P[3 * q + 1]) ** 2 + (P[3 * p + 2] - P[3 * q + 2]) ** 2;
+  for (let pass = 1; pass <= 2; pass++) { const mids = new Map(), I1 = [], l1 = [], split = [];
     for (let t = 0; t < lv.length; t++) { const a = I0[3 * t], b = I0[3 * t + 1], c = I0[3 * t + 2]; // split only where the relief bends between the corners: the steps, joints, pockets and breaks
-      split[t] = lv[t] >= pass && Math.max(candOf(a, b).err, candOf(b, c).err, candOf(c, a).err) > .018;
-      if (!split[t]) { keep.add(key(a, b)); keep.add(key(b, c)); keep.add(key(c, a)); } }
+      split[t] = lv[t] >= pass && Math.max(candOf(a, b).err, candOf(b, c).err, candOf(c, a).err) > .018; }
     const mid = (a, b) => { const k = key(a, b); let m = mids.get(k); if (m !== undefined) return m; m = P.length / 3; mids.set(k, m); const c = candOf(a, b);
-      P.push(...c.p); N.push(...c.n); Dv[m] = c.d; for (let t = 0; t < 3; t++) B.push((B[3 * a + t] + B[3 * b + t]) / 2);
-      if (keep.has(k) || line.has(k)) { hang.push([m, a, b]); line.add(key(a, m)); line.add(key(m, b)); } return m; };
-    for (let t = 0; t < lv.length; t++) { const a = I0[3 * t], b = I0[3 * t + 1], c = I0[3 * t + 2];
-      if (!split[t]) { I1.push(a, b, c); l1.push(Math.min(lv[t], pass - 1)); continue; } // not split now, never later: a later split of its edge would part from the middle the other side snapped
-      const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); I1.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca); l1.push(lv[t], lv[t], lv[t], lv[t]); }
+      P.push(...c.p); N.push(...c.n); Dv[m] = c.d; for (let t = 0; t < 3; t++) B.push((B[3 * a + t] + B[3 * b + t]) / 2); return m; };
+    for (let t = 0; t < lv.length; t++) if (split[t]) { const a = I0[3 * t], b = I0[3 * t + 1], c = I0[3 * t + 2]; mid(a, b); mid(b, c); mid(c, a); }
+    for (let t = 0; t < lv.length; t++) { const v = [I0[3 * t], I0[3 * t + 1], I0[3 * t + 2]], m = [0, 1, 2].map(e => mids.get(key(v[e], v[(e + 1) % 3]))), nm = m.filter(q => q !== undefined).length, L = Math.min(lv[t], pass - 1);
+      if (split[t] || nm === 3) { const [ab, bc, ca] = m, [a, b, c] = v; I1.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca); l1.push(...(split[t] ? [lv[t], lv[t], lv[t], lv[t]] : [L, L, L, L])); continue; }
+      if (!nm) { I1.push(...v); l1.push(L); continue; } // not split now, never later
+      // a neighbour split its edge: cut through the new vertex (no T-junction, no hairline crack), never split again
+      if (nm === 1) { const e = m.findIndex(q => q !== undefined), [p, q, r] = [v[e], v[(e + 1) % 3], v[(e + 2) % 3]]; I1.push(p, m[e], r, m[e], q, r); l1.push(L, L); continue; }
+      const e = m.findIndex(q => q === undefined), [p, q, r] = [v[e], v[(e + 1) % 3], v[(e + 2) % 3]], m1 = m[(e + 1) % 3], m2 = m[(e + 2) % 3];
+      I1.push(m1, r, m2); if (d2(p, m1) < d2(q, m2)) I1.push(p, q, m1, p, m1, m2); else I1.push(p, q, m2, q, m1, m2); l1.push(L, L, L); }
     I0 = I1; lv = l1; }
   tA.push(performance.now() - t0); const nv = P.length / 3, info = new Float32Array(nv * 3), used = new Uint8Array(nv); for (const q of I0) used[q] = 1;
   for (let q = 0; q < nv; q++) { if (!used[q]) continue; const d = dOf(q); for (let t = 0; t < 3; t++) { P[3 * q + t] += N[3 * q + t] * d[0]; info[3 * q + t] = d[t + 1]; } }
-  for (const [m, a, b] of hang) for (let t = 0; t < 3; t++) { P[3 * m + t] = (P[3 * a + t] + P[3 * b + t]) / 2; info[3 * m + t] = t === 2 ? info[3 * a + 2] : (info[3 * a + t] + info[3 * b + t]) / 2; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I0); g.computeVertexNormals(); const gn = g.attributes.normal;
   // The shell is drawn one-sided (its back faces, shaded in full, cost a millisecond), but some triangles are seen from behind: one folded over (a lip's
   // turn, or pushed past its neighbour), a lip thinner than the grid's cell (one sheet, air both sides) seen from below, one whose smooth normal turned
@@ -215,9 +217,9 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
     const k = (1 - .38 * cav) * (1 + .06 * hard + .1 * hard * ss(.3, .8, up)) * (1 + .1 * hash(bi, 11, 5)) * (1 + .14 * fresh), warm = .05 * hash(bi, 12, 6);
     B[3 * q] *= k * (1 + warm); B[3 * q + 1] *= k; B[3 * q + 2] *= k * (1 - 1.6 * warm) * (1 - .06 * cav); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(nv * 2, 2)); g.translate(X0, 0, Z0);
-  const p2 = [], n2 = [], c2 = []; for (const t of FI) { const v = [I0[t], I0[t + 1], I0[t + 2]], fn = fnA.slice(t, t + 3); // the two copies: as wound, then turned over
+  const p2 = [], n2 = [], c2 = [], gp = g.attributes.position.array; for (const t of FI) { const v = [I0[t], I0[t + 1], I0[t + 2]], fn = fnA.slice(t, t + 3); // the two copies: as wound, then turned over (gp: the shell's own moved floats, no hairline crack)
     for (const sd of [1, -1]) for (const q of sd > 0 ? v : [v[0], v[2], v[1]]) { const s0 = [0, 1, 2].map(s => gn.array[3 * q + s]), ok = s0[0] * fn[0] + s0[1] * fn[1] + s0[2] * fn[2] > .1;
-      p2.push(P[3 * q] + X0, P[3 * q + 1], P[3 * q + 2] + Z0); n2.push(...(sd > 0 && ok ? s0 : fn.map(x => x * sd))); c2.push(B[3 * q], B[3 * q + 1], B[3 * q + 2]); } }
+      p2.push(gp[3 * q], gp[3 * q + 1], gp[3 * q + 2]); n2.push(...(sd > 0 && ok ? s0 : fn.map(x => x * sd))); c2.push(B[3 * q], B[3 * q + 1], B[3 * q + 2]); } }
   const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(n2, 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(p2.length / 3 * 2, 2));
   g.setIndex(OI); add(Rk, g, true); add(Rk, g2, true); z.shellTris = I0.length / 3; }
 
@@ -256,7 +258,7 @@ for (let y = 3; y < 19; y += .5) { let prev = null, from = -5; const flush = to 
       if (s && a === null) a = x; if (!s && a !== null) { r.push([a, x]); a = null; } }
     if (a !== null) r.push([a, 15.75]); const key = JSON.stringify(r); if (key !== JSON.stringify(prev)) { flush(zc); prev = r; from = zc; } }
   flush(33); }
-z.skin = { tris: z.shellTris, ms: Math.round(performance.now() - t0), at: tA.map(Math.round) }; z.field = { rock, Fg, sandAt }; // for the tools (the eye-in-rock walk in reports)
+z.skin = { tris: z.shellTris, ms: Math.round(performance.now() - t0), at: tA.map(Math.round) }; z.field = { rock, Fg, sandAt, Rk }; // for the tools (the eye-in-rock walk in reports)
 
 // ---------- the dressed stone round the lift's door: a smooth ashlar wall in the rock's niche, a lugged surround, a corbel and lantern each side ----------
 const Ls = M(z, 'limestone', { color: 0xe2d2b4, wear: .6 }), Lt = M(z, 'limestone', { color: 0xd6c4a2, wear: .8 });
