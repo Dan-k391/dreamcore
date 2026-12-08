@@ -7,7 +7,7 @@
 // side (the zone's wrap, js/player.js).
 import * as THREE from 'three';
 import { WY, zones, defZone, scene, camera } from '../core.js';
-import { M, P, tileFX } from '../mat.js';
+import { M, P, tileFX, noLamps } from '../mat.js';
 import { flats, pools, skyOnly, add, solid, stop, onMerged, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { datePalms, spring, rng } from '../props/garden.js';
@@ -177,4 +177,5 @@ for (const [NA, gr, mine] of [[1536, 1.013, true], [512, 1.035, false]]) { const
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0); // under: behind the near sand where they overlap
   scene.add(m); skyOnly.oasis.push(m); }
+noLamps(z); // no lamp reaches the oasis (it has none; the nearest are far off): its materials drop the lamps' loop (mat.js)
 export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP };
