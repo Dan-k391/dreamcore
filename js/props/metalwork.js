@@ -363,9 +363,9 @@ function shopfront(z, x, y, zc, ry = 0, o = {}) {
 // treads with ribbed tops clamped to the rails, rubber bumpers where the rails rest on the pool wall. Own frame: the coping edge at
 // z 0, the deck at y 0 on -z, the water on +z (front: you climb toward -z).
 function poolLadder(z, x, y, zc, ry = 0, o = {}) {
-  const K = parts('ladder'), C = M(z, 'chrome'), St = M(z, 'brushedSteel'), R = M(z, 'rubber', { color: 0x2a2826 }), r = .0215, half = .25, depth = o.depth ?? 1.2;
+  const K = parts('ladder'), C = M(z, 'chrome', o.mirror ? { dirt: 0, roughness: .03 } : undefined), St = M(z, 'brushedSteel'), R = M(z, 'rubber', { color: 0x2a2826 }), r = o.r ?? .0215, half = .25, depth = o.depth ?? 1.2, h = o.h ?? .78; // o.h: the rails' height over the deck; o.r: their radius; o.bend: their bends' radius; o.mirror: polished clean
   for (const sx of [-half, half]) {
-    K.p(C, sweep([[sx, -depth, .03], [sx, -depth, .1], [sx, .78, .1], [sx, .78, -.42], [sx, -.06, -.42]], r, .18), true);
+    K.p(C, sweep([[sx, -depth, .03], [sx, -depth, .1], [sx, h, .1], [sx, h, -.42], [sx, -.06, -.42]], r, o.bend ?? .18), true);
     K.p(R, lathe([[r * 1.25, 0], [r * 1.3, .004], [r * 1.3, .026], [r * 1.1, .03], [r * .98, .032]], segs(r)).rotateX(-Math.PI / 2).translate(sx, -depth, .032)); // bumper against the wall
     K.p(C, lathe([[.055, 0], [.054, .003], [.047, .009], [.03, .013], [r + .002, .0145], [r + .001, .016]], 20).translate(sx, 0, -.42)); // escutcheon
     for (const k of [0, 1, 2]) { const a = k * 2.094 + .5; K.p(C, screw(.0028).translate(sx + Math.cos(a) * .041, .0085, -.42 + Math.sin(a) * .041).rotateY(0)); }
