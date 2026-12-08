@@ -79,13 +79,13 @@ const rock = (x, y, zc, C = rockCol(x, zc)) => {
 
 // ---------- the grid, then the shell (one vertex a cell) ----------
 const CUT = 8, t0 = performance.now(), S = .25, nx = 127, ny = 89, nz = 153, ox = -15.75, oy = -3, oz = -5, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
-{ const lo = q => q - (q & 1), hi = (q, n) => Math.min(q - (q & 1) + 2, n - 1), on = (q, n) => !(q & 1) || q === n - 1, done = new Uint8Array(nx * ny * nz);
+(() => { const lo = q => q - (q & 1), hi = (q, n) => Math.min(q - (q & 1) + 2, n - 1), on = (q, n) => !(q & 1) || q === n - 1, done = new Uint8Array(nx * ny * nz);
   const cols = [], at = (i, j, k) => { const w = I(i, j, k); if (!done[w]) { F[w] = rock(ox + i * S, oy + j * S, oz + k * S, cols[i + nx * k] ||= rockCol(ox + i * S, oz + k * S)); done[w] = 1; } return F[w]; };
   for (let k = 0; k < nz; k++) if (on(k, nz)) for (let j = 0; j < ny; j++) if (on(j, ny)) for (let i = 0; i < nx; i++) if (on(i, nx)) at(i, j, k); // every other node first
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const w = I(i, j, k); if (done[w]) continue; // then the rest only near the surface (the field is about a distance)
     let mn = 1e9, mx = -1e9, sm = 0; const k0 = lo(k), k1 = hi(k, nz), j0 = lo(j), j1 = hi(j, ny), i0 = lo(i), i1 = hi(i, nx); // (no arrays: 1.7 million nodes)
     for (let q = 0; q < 8; q++) { const f = F[I(q & 1 ? i1 : i0, q & 2 ? j1 : j0, q & 4 ? k1 : k0)]; mn = Math.min(mn, f); mx = Math.max(mx, f); sm += f; }
-    F[w] = mn > 1 || mx < -1 ? sm / 8 : at(i, j, k); } }
+    F[w] = mn > 1 || mx < -1 ? sm / 8 : at(i, j, k); } })();
 const tA = [performance.now() - t0], cl = (v, n) => Math.min(Math.max(v, 0), n - 1);
 const Fg = (x, y, zc) => { const gx = (x - ox) / S, gy = (y - oy) / S, gz = (zc - oz) / S, i = cl(Math.floor(gx), nx - 2), j = cl(Math.floor(gy), ny - 2), k = cl(Math.floor(gz), nz - 2), a = gx - i, b = gy - j, c = gz - k; // the field, trilinear from the grid
   const w = I(i, j, k), dj = nx, dk = nx * ny; let p = F[w], e00 = p + (F[w + 1] - p) * a; p = F[w + dj]; const e10 = p + (F[w + dj + 1] - p) * a; // (no closures: it runs millions of times at load)
@@ -123,7 +123,7 @@ const occl = (p, n) => { const t = Math.abs(n[1]) < .9 ? [n[2], 0, -n[0]] : [1, 
   for (const [a, c] of OCD) { const d0x = n[0] + a * u[0] + c * b[0], d0y = n[1] + a * u[1] + c * b[1], d0z = n[2] + a * u[2] + c * b[2], l = hyp(d0x, d0y, d0z);
     for (const [d, w] of OCR) { o += w * Math.min(Math.max((Fg(p[0] + d0x / l * d, p[1] + d0y / l * d, p[2] + d0z / l * d) + d) / d, 0), 1); wsum += w; } }
   const v = 1 - o / wsum; return .4 + .6 * v ** 1.3; };
-for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+(() => { for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
   let m = 0; for (let c = 0; c < 8; c++) if (F[I(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))] > 0) m |= 1 << c;
   if (m === 0 || m === 255) continue; const v = []; for (let c = 0; c < 8; c++) v.push(F[I(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))]);
   const x0 = ox + i * S, y0 = oy + j * S, z0 = oz + k * S; let p = [0, 0, 0], n = 0;
@@ -132,17 +132,17 @@ for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0
   p = p.map(q => q / n);
   for (let it = 0; it < 3; it++) { const f = Fg(...p), g = grad(...p).map(q => q / .12), gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; if (gg < 1e-8 || Math.abs(f) < 1e-4) break; // onto the surface
     p = p.map((q, t) => q - f * g[t] / gg); p = [Math.min(Math.max(p[0], x0), x0 + S), Math.min(Math.max(p[1], y0), y0 + S), Math.min(Math.max(p[2], z0), z0 + S)]; }
-  const nn = normal(...p), tc = tint(p[0], p[1], p[2], nn[1]), ao = occl(p, nn); vid[C(i, j, k)] = pos.length / 3; pos.push(...p); nor.push(...nn); col.push(tc[0] * ao, tc[1] * ao, tc[2] * ao); }
+  const nn = normal(...p), tc = tint(p[0], p[1], p[2], nn[1]), ao = occl(p, nn); vid[C(i, j, k)] = pos.length / 3; pos.push(...p); nor.push(...nn); col.push(tc[0] * ao, tc[1] * ao, tc[2] * ao); } })();
 tA.push(performance.now() - t0); const idx = [], quad = (a, b, c, d) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; // four cells' vertices round a crossed edge: two triangles, each turned to face the air, split on the diagonal that keeps both facing it
   const P = q => [pos[3 * q], pos[3 * q + 1], pos[3 * q + 2]], fc = (p, q, r) => { const A = P(p), u = P(q).map((x, t) => x - A[t]), w = P(r).map((x, t) => x - A[t]), cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     let dn = 0; for (const vv of [p, q, r]) for (let t = 0; t < 3; t++) dn += cr[t] * nor[3 * vv + t]; return [dn, hyp(...cr) || 1]; };
   const tri = (p, q, r) => { const [dn] = fc(p, q, r); if (dn < 0) idx.push(p, r, q); else idx.push(p, q, r); };
   const sc = (p, q, r) => { const [dn, l] = fc(p, q, r); return Math.abs(dn) / l; };
   if (Math.min(sc(a, b, c), sc(a, c, d)) >= Math.min(sc(a, b, d), sc(b, c, d))) { tri(a, b, c); tri(a, c, d); } else { tri(a, b, d); tri(b, c, d); } };
-for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const s0 = F[I(i, j, k)] > 0;
+(() => { for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const s0 = F[I(i, j, k)] > 0;
   if (s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
   if (s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
-  if (s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); }
+  if (s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); } })();
 tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true, triSkip: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
@@ -165,7 +165,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   const nf = normal(...fp), m0 = [nf[0] + .5 * hash(id[0], id[1], 21), nf[1] + .5 * hash(id[1], id[2], 22), nf[2] + .5 * hash(id[2], id[0], 23)], ml = hyp(...m0), m = m0.map(v => v / ml), f0 = Fg(...fp), dep = S3 * (.06 + .23 * (.5 + .5 * hash(...id)));
   const q0 = fp.map((v, t) => v + nf[t] * (f0 - dep)), h = (x - q0[0]) * m[0] + (y - q0[1]) * m[1] + (zc - q0[2]) * m[2], dn = n[0] * m[0] + n[1] * m[1] + n[2] * m[2];
   return h > 0 && dn > .25 ? Math.min(h / dn, .5) : 0; };
-{ const P = pos, N = nor, B = col, key = (a, b) => a < b ? a * 4194304 + b : b * 4194304 + a, rimW = (x, y, zc) => ss(HR + 3.5, HR + 1.2, hyp(x - HX, zc - HZ)) * ss(ceilAt(x, zc) - 3.5, ceilAt(x, zc) - 2, y);
+(() => { const P = pos, N = nor, B = col, key = (a, b) => a < b ? a * 4194304 + b : b * 4194304 + a, rimW = (x, y, zc) => ss(HR + 3.5, HR + 1.2, hyp(x - HX, zc - HZ)) * ss(ceilAt(x, zc) - 3.5, ceilAt(x, zc) - 2, y);
   const level = (x, y, zc) => { if (y > TOP - .25) return 0; const wl = Math.abs(normal(x, y, zc)[1]) < .75; // twice on the walls within reach, round the opening and on the sunlit left wall;
     return rimW(x, y, zc) > 0 || x > 3 && zc > 6 && zc < 26 && y < 8 || y < WY + 3.2 ? 2 : 1; }; // once on the walls above and the roof
   const under = q => { const x = P[3 * q], y = P[3 * q + 1], zc = P[3 * q + 2], s = sandAt(x, zc); return y < s - .06 && Fg(x, s + .05, zc) < .35; }; // under drawn sand
@@ -225,7 +225,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   // where the sun's disc gives 15 cm. An unseen smoothed stand-in casts it instead (after the talus, below)
   const byCut = (geo, tr) => { const y = geo.attributes.position.array, lo = [], hi = []; for (let t = 0; t < tr.length; t += 3) (y[3 * tr[t] + 1] + y[3 * tr[t + 1] + 1] + y[3 * tr[t + 2] + 1] > 3 * CUT ? hi : lo).push(tr[t], tr[t + 1], tr[t + 2]); return [lo, hi]; };
   const up = []; for (const [geo, tr] of [[g, OI], [g2, [...Array(p2.length / 3).keys()]]]) { const [lo, hi] = byCut(geo, tr); geo.setIndex(lo); add(Rk, geo, true); geo.setIndex(hi); up.push(geo.toNonIndexed()); }
-  const um = new THREE.Mesh(mergeGeometries(up), Rk); um.receiveShadow = true; scene.add(um); z.shellTris = I0.length / 3; }
+  const um = new THREE.Mesh(mergeGeometries(up), Rk); um.receiveShadow = true; scene.add(um); z.shellTris = I0.length / 3; })();
 
 // ---------- the sand: one height field over the floor, the beach and the lagoon's bed; under the rock's edge it runs on hidden ----------
 const Sd = tileFX(M(z, 'caveSand', { color: 0xf0e2c8, macro: .15, grime: .05, vertexColors: true }), z); // pale limestone sand, sheltered (no wind ripples); under the water it takes the caustics
@@ -235,33 +235,33 @@ const sandCol = (x, y, zc) => { const wl = y - WY, damp = wl > 0 ? ss(.5, .04, w
   let drip = 0; for (const [cx, cz] of TITES) drip = Math.max(drip, ss(.5, .12, hyp(x - cx, zc - cz) + .15 * vn3(x * 3, 2, zc * 3))); // wet spots under the drips
   const k = (1 - .45 * damp) * (1 - .1 * tr) * (1 - .14 * wall) * (1 - .2 * drip * (wl > 0)) * (1 + .04 * ss(HR + 1, HR - 2, hyp(x - HX, zc - HZ))) * (1 + .05 * vn3(x * .8, 4, zc * .8));
   return [k * (1 + .02 * tr), k * (1 - .05 * damp), k * (1 - .14 * damp - .03 * wall)]; }; // damp sand a deeper warm brown
-{ const sx = .25, x1 = -15.5, z1 = -4.25, cx = 124, cz = 147, h = [], nm = [], keep = [], cl = [];
+(() => { const sx = .25, x1 = -15.5, z1 = -4.25, cx = 124, cz = 147, h = [], nm = [], keep = [], cl = [];
   for (let k = 0; k <= cz; k++) for (let i = 0; i <= cx; i++) { const x = x1 + i * sx, zc = z1 + k * sx, y = sandAt(x, zc), e = .05;
     h.push(x, y, zc); cl.push(...sandCol(x, y, zc)); const gx = (sandAt(x + e, zc) - sandAt(x - e, zc)) / (2 * e), gz = (sandAt(x, zc + e) - sandAt(x, zc - e)) / (2 * e), l = hyp(gx, 1, gz); nm.push(-gx / l, 1 / l, -gz / l); keep.push(Fg(x, y + .05, zc) < .35); }
   const id = []; for (let k = 0; k < cz; k++) for (let i = 0; i < cx; i++) { const a = i + (cx + 1) * k, b = a + 1, c = a + cx + 1, d = c + 1; if (keep[a] || keep[b] || keep[c] || keep[d]) id.push(a, c, b, b, c, d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(h, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(h.length / 3 * 2, 2)); g.setIndex(id); add(Sd, g.translate(X0, 0, Z0)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(h, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(h.length / 3 * 2, 2)); g.setIndex(id); add(Sd, g.translate(X0, 0, Z0)); })();
 const wallAt = (x, zc) => Fg(x, WY + .3, zc) > 0; // rock at the water's line: dry to the waves
 flats.push([X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33, (x, zc) => { x -= X0; zc -= Z0; return wallAt(x, zc) ? WY + .5 : sandAt(x, zc); }]);
 pools.push([X0 - 3.2, Z0 + 2.3, X0 + 14.5, Z0 + 25.5, WY - 2.23, 'cP', ['cP']]);
 
 tA.push(performance.now() - t0);
 // ---------- solids from the same grid: over every 10 x 20 cm column where rock stands at body height, to its top ----------
-{ const rows = [];
+(() => { const rows = [];
   for (let zc = -3.6; zc < 32.8; zc += .2) { const r = []; let a = null, top = 0;
     for (let x = -15.6; x <= 15.6; x += .1) { const fl = sandAt(x, zc + .1); let t = -1; for (let y = fl + 3.2; y > fl - .05; y -= .1) if (Fg(x, y, zc + .1) > -.03) { t = y; break; } // the highest rock under head height
       const tq = t < 0 ? -1 : Math.min(Math.round(t * 10) / 10 + .1, fl + 3.4);
       if (tq !== top || tq < 0) { if (a !== null && top >= 0) r.push([a, x, top]); a = tq < 0 ? null : x; top = tq; } }
     if (a !== null && top >= 0) r.push([a, 15.65, top]); rows.push([zc, r]); }
   let from = 0; for (let i = 1; i <= rows.length; i++) if (i === rows.length || JSON.stringify(rows[i][1]) !== JSON.stringify(rows[from][1])) { // equal rows merged along z
-    for (const [a, b, t] of rows[from][1]) solid(X0 + a - .05, -3, Z0 + rows[from][0], X0 + b - .05, t, Z0 + (i === rows.length ? 33 : rows[i][0])); from = i; } }
+    for (const [a, b, t] of rows[from][1]) solid(X0 + a - .05, -3, Z0 + rows[from][0], X0 + b - .05, t, Z0 + (i === rows.length ? 33 : rows[i][0])); from = i; } })();
 // above head height the rock's body, in coarse boxes solid only where the whole box is: the bounce grid takes its solid cells from colliders,
 // and cells inside the rock left open gathered light of their own (bright slashes on the walls where a lookup reached them)
-for (let y = 3; y < 19; y += .5) { let prev = null, from = -5; const flush = to => { if (prev) for (const [a, b] of prev) solid(X0 + a, y, Z0 + from, X0 + b, y + .5, Z0 + to); };
+(() => { for (let y = 3; y < 19; y += .5) { let prev = null, from = -5; const flush = to => { if (prev) for (const [a, b] of prev) solid(X0 + a, y, Z0 + from, X0 + b, y + .5, Z0 + to); };
   for (let zc = -5; zc < 33 - 1e-6; zc += .5) { const r = []; let a = null;
     for (let x = -15.75; x < 15.75 - 1e-6; x += .25) { let s = true; for (const dy of [.05, .45]) for (const dz of [.05, .45]) for (const dx of [.02, .23]) if (s && Fg(x + dx, y + dy, zc + dz) < .02) s = false;
       if (s && a === null) a = x; if (!s && a !== null) { r.push([a, x]); a = null; } }
     if (a !== null) r.push([a, 15.75]); const key = JSON.stringify(r); if (key !== JSON.stringify(prev)) { flush(zc); prev = r; from = zc; } }
-  flush(33); }
+  flush(33); } })();
 z.skin = { tris: z.shellTris, ms: Math.round(performance.now() - t0), at: tA.map(Math.round) }; z.field = { rock, Fg, sandAt, Rk }; // for the tools (the eye-in-rock walk in reports)
 
 // ---------- the dressed stone round the lift's door: a smooth ashlar wall in the rock's niche, a lugged surround, a corbel and lantern each side ----------
@@ -448,8 +448,8 @@ const slab = (hx, hy, hz, sd) => { // the slab's field, < 0 inside: [value, cavi
   for (let t = 0; t < 3; t++) for (const s of [-1, 1]) { const n = [R() * .22, R() * .22, R() * .22]; n[t] = s; const l = hyp(...n); pl.push([n[0] / l, n[1] / l, n[2] / l, h[t] * (.9 + .1 * rnd())]); } // the faces, each a little off square
   for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) { const n = [a / hx, b / hy, c / hz], l = hyp(...n); pl.push([n[0] / l, n[1] / l, n[2] / l, (.72 + .14 * rnd()) * 3 / l]); } // corners knocked off
   for (let t = 0; t < 3; t++) for (const a of [-1, 1]) for (const b of [-1, 1]) if (rnd() < .7) { const n = [0, 0, 0], u = (t + 1) % 3, v = (t + 2) % 3; n[u] = a / h[u]; n[v] = b / h[v]; const l = hyp(...n); pl.push([n[0] / l, n[1] / l, n[2] / l, (.86 + .1 * rnd()) * 2 / l]); } // edges broken
-  const lt = .12 + .14 * rnd(), lo = rnd() * 3, chip = Math.min(hx, hy, hz);
-  return (x, y, zc) => { let f = -1e9; for (const [a, b, c, o] of pl) f = Math.max(f, a * x + b * y + c * zc - o);
+  const lt = .12 + .14 * rnd(), lo = rnd() * 3, chip = Math.min(hx, hy, hz), Q = Float64Array.from(pl.flat()), nq = Q.length; // the planes flat (half the place's load went into this loop)
+  return (x, y, zc) => { let f = -1e9; for (let i = 0; i < nq; i += 4) f = Math.max(f, Q[i] * x + Q[i + 1] * y + Q[i + 2] * zc - Q[i + 3]);
     const bv = (y + lo + .03 * vn3(x * 3 + sd, 1, zc * 3)) / lt, bi = Math.floor(bv), bf = bv - bi, soft = hash(bi, sd, 31) > .1 ? 1 : 0;
     const wear = soft * Math.min(.035, chip * .15) * ss(.1, .5, bf) * (1 - ss(.8, 1, bf)), pit = ss(.5, .85, vn3(x / .07 + sd, y / .07, zc / .07)), ch = ss(.55, .9, vn3(x / .3 + sd, y / .3, zc / .3));
     return [f + wear + Math.min(.022, chip * .1) * pit + Math.min(.05, chip * .2) * ch, Math.min(1, wear / .02 + .7 * pit)]; }; };
@@ -471,7 +471,7 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     if (s0 !== F[I3(i, j + 1, k)] < 0) quad(vid[I3(i - 1, j, k - 1)], vid[I3(i, j, k - 1)], vid[I3(i, j, k)], vid[I3(i - 1, j, k)], s0);
     if (s0 !== F[I3(i, j, k + 1)] < 0) quad(vid[I3(i - 1, j - 1, k)], vid[I3(i, j - 1, k)], vid[I3(i, j, k)], vid[I3(i - 1, j, k)], !s0); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('cav', new THREE.Float32BufferAttribute(cav, 1)); g.setIndex(idx); return g; };
-{ const gs = [], tops = [];
+(() => { const gs = [], tops = [];
   TAL.forEach(([bx, bz, hx, hy, hz, ry, fl], bn) => { const g0 = fl ? sandAt(bx, bz) - (fl > 1 ? hy * .9 : .25) : groundY(bx, bz, 4); if (g0 === null) return; // a block on the floor: from the sand (an overhang above it is not its ground)
  const big = hy > .2, sz = Math.min(hx, hy, hz);
     const g = nets(slab(hx, hy, hz, bn + 1), hx, hy, hz, big ? Math.min(.08, Math.max(.055, sz / 6)) : Math.max(.018, sz / 2.5));
@@ -484,7 +484,7 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     let k = ao * (1 - .4 * cv.getX(i)) * (1 + .12 * fresh) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .25 * ss(.6, .05, wl)); // a dark wet foot where the water reaches
     const mo = .85 * moss; c.push(t[0] * k * (1 - mo) + .2 * mo, t[1] * k * (1 - mo) + .27 * mo, t[2] * k * (1 - mo) + .09 * mo); } // moss a deep green, not a tint
   g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); add(Rk, g.translate(X0, 0, Z0), true); z.skin.talus = g.index.count / 3;
-  for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); } // on the fallen blocks
+  for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); })(); // on the fallen blocks
 // litter: fallen leaves, dry and tired, flat on the sand and a little curled; twigs; thickest under the opening and against the rock, none on the trodden way
 for (let i = 0, n = 0; i < 3000 && n < 320; i++) { const x = -14.5 + 29 * Math.abs(rnd()), zc = -1 + 32.5 * Math.abs(rnd()), y = sandAt(x, zc), op = hyp(x - HX, zc - HZ), wall = Fg(x, y + .3, zc);
   if (y < WY + .03 || x > -6.9 && x < .4 && zc < 19.4 || Fg(x, y + .1, zc) > -.03 || Math.abs(rnd()) > .08 + .8 * ss(HR + 4, HR - 1, op) + .5 * ss(-1.2, -.2, wall) - .6 * ss(.8, .3, segD(x, zc, ROUTE))) continue; n++;
