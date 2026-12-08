@@ -44,12 +44,13 @@ function sea(x, zl, m = 1) { // m: all its heights scaled (the slopes of its sli
   const sw = m * swell(x, zl), lee = m * (swell(x - WU[0], zl - WU[1]) - swell(x + WU[0], zl + WU[1])) / 2, k = Math.max(.35, .62 - Math.max(lee, 0));
   const A = pa(x, zl), B = pb(x, zl), ga = Math.hypot(pa(x + .5, zl) - pa(x - .5, zl), pa(x, zl + .5) - pa(x, zl - .5)) * 27, gb = Math.hypot(pb(x + .5, zl) - pb(x - .5, zl), pb(x, zl + .5) - pb(x, zl - .5)) * 34;
   const c = -x * WU[1] + zl * WU[0], tg = 1 + .22 * (fb(c / 3.2 + A * .6, A * 1.7 + 3) - .5) + .12 * (vn(c / 1.3, A * 3) - .5); // avalanche tongues: the slip face's slope wandering along the crest
-  return sw + Math.max(dune(A, m * (.7 + 2.5 * fb(x / 120 + 5, zl / 120 + 2)) * sm(.25, .6, fb(x / 65 + 2, zl / 65 + 7)), 27, k * tg / ga),
-    dune(B, m * (.5 + 1.9 * fb(x / 140 + 6, zl / 140 + 8)) * sm(.3, .65, fb(x / 80 + 9, zl / 80 + 1)), 34, k * tg / gb));
+  const ca = .55 + .9 * fb(c / 24 + 3 * Math.floor(A), Math.floor(A) * 1.7 + 2), cb = .55 + .9 * fb(c / 28 + 5 * Math.floor(B), Math.floor(B) * 2.3 + 6); // each crest rising and falling along its length
+  return sw + Math.max(dune(A, m * ca * (.7 + 2.5 * fb(x / 120 + 5, zl / 120 + 2)) * sm(.25, .6, fb(x / 65 + 2, zl / 65 + 7)), 27, k * tg / ga),
+    dune(B, m * cb * (.5 + 1.9 * fb(x / 140 + 6, zl / 140 + 8)) * sm(.3, .65, fb(x / 80 + 9, zl / 80 + 1)), 34, k * tg / gb));
 }
 // the pool's outline, metres from its edge (under 0 inside): an oval about 24 x 15 m, its shore wandering a little
 const edge = (x, zl) => { const u = x / PA, w = (zl - PCZ) / PB, q = Math.hypot(u, w), a = Math.atan2(u, w); if (q < 1e-6) return -PB;
-  const qq = q / (1 + .045 * Math.sin(2 * a + 1.9) + .03 * Math.sin(3 * a - .4) + .02 * Math.sin(5 * a + 2.2));
+  const qq = q / (1 + .045 * Math.sin(2 * a + 1.9) + .03 * Math.sin(3 * a - .4) + .02 * Math.sin(5 * a + 2.2) + .026 * Math.sin(9 * a + .8) + .016 * Math.sin(6 * a + 2.6)); // and small bays and points
   return (qq - 1) * q / Math.max(Math.hypot(u / PA, w / PB), 1e-3); };
 let NZ = PCZ - PB; while (edge(0, NZ - .01) < 0) NZ -= .01; while (edge(0, NZ) > 0) NZ += .01; // the near shore on the axis
 const SUN = new THREE.Vector3(-.8203, .2079, .5327).normalize().toArray(); // sky.js oasis
@@ -101,18 +102,26 @@ const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z)
 // rip (a vertex attribute, 1 on the gentle sand, 0 on a slip face): the ripples' and grain's relief there faded, since avalanching sand lies smooth
 { const fx = Sd.onBeforeCompile; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); const XY = 'xy *= min(1., .98 / max(length(xy), 1e-4));';
   const LC = 'vec3 lC = la.rgb *'; if (!sh.fragmentShader.includes(XY) || !sh.fragmentShader.includes(LC)) throw new Error('desert sand: the library normal changed');
-  sh.vertexShader = 'attribute float rip; varying float vRip;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vRip = rip;');
-  sh.fragmentShader = 'varying float vRip;' + String.fromCharCode(10) + sh.fragmentShader.replace(XY, XY + ' xy *= mix(.3, 1., vRip);').replace(LC, 'vec3 lC = mix(vec3(.43, .36, .24), la.rgb, mix(.6, 1., vRip)) *').replace('roughnessFactor *= lR;', 'roughnessFactor *= lR; roughnessFactor = max(roughnessFactor, .93);'); }; } // and their dark troughs eased to the sand's mean; dry sand everywhere
+  if (!sh.fragmentShader.includes('#include <color_fragment>')) throw new Error('desert sand: the shader changed');
+  sh.vertexShader = 'attribute float rip; varying float vRip; varying vec2 vSL;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vRip = rip; vSL = (modelMatrix * vec4(transformed, 1.)).xz - vec2(' + AX.toFixed(2) + ', ' + F0.toFixed(2) + ');');
+  sh.fragmentShader = 'varying float vRip; varying vec2 vSL; float kWet = 0.;' + String.fromCharCode(10) + SHORE + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + String.fromCharCode(10) + '{ float a, dd = shoreD(vSL, a), w = .2 + .8 * smoothstep(.15, .85, .5 + .3 * sin(3. * a + 1.) + .2 * sin(7. * a + 2.3) + .12 * sin(17. * a + .4)), dm = .6 * smoothstep(-.5, .05, dd) * (1. - smoothstep(.15 * w, w, dd)); kWet = 1. - smoothstep(.6 * w, w + .1, dd); diffuseColor.rgb *= vec3(1. - dm, 1. - 1.1 * dm, 1. - 1.25 * dm); }')
+    .replace(XY, XY + ' xy *= mix(.3, 1., vRip) * (1. - .9 * kWet); ' + XY).replace(LC, 'vec3 lC = mix(vec3(.43, .36, .24), la.rgb, mix(.6, 1., vRip * (1. - kWet))) *').replace('roughnessFactor *= lR;', 'roughnessFactor *= lR; roughnessFactor = max(roughnessFactor, mix(.93, .72, kWet));'); }; } // and their dark troughs eased to the sand's mean; dry sand everywhere but the wet band by the water, darker, smooth, a little glossier
 // (the set's damp patches and shell bits caught the low sun as white blobs, like spilled paint)
 const ruv = (x, zl) => [x + 2.2 * (vn(x / 17 + 5, zl / 17) - .5) + .8 * (vn(x / 5.5 + 9, zl / 5.5 + 2) - .5) + .25 * (vn(x / 1.9, zl / 1.9 + 4) - .5),
   zl + 2.6 * (vn(x / 14 + 1, zl / 14 + 6) - .5) + .9 * (vn(x / 4.5 + 3, zl / 4.5 + 8) - .5) + .3 * (vn(x / 1.7 + 6, zl / 1.7) - .5)];
+// edge() in the shader, per pixel: the damp band 20 cm to 1 m wide along the shore, fading softly into the dry sand, the ripples gone smooth
+// under it (the 0.5 m tiles' vertices are too coarse to carry it; a strip laid over them was hidden under their chords)
+const SHORE = `float shoreD(vec2 p, out float a) { float u = p.x / ${PA.toFixed(1)}, w = (p.y - ${PCZ.toFixed(1)}) / ${PB.toFixed(1)}, q = max(length(vec2(u, w)), 1e-6); a = atan(u, w);
+  float qq = q / (1. + .045 * sin(2. * a + 1.9) + .03 * sin(3. * a - .4) + .02 * sin(5. * a + 2.2) + .026 * sin(9. * a + .8) + .016 * sin(6. * a + 2.6));
+  return (qq - 1.) * q / max(length(vec2(u / ${PA.toFixed(1)}, w / ${PB.toFixed(1)})), 1e-3); }
+`;
 const sandMeshes = [], TS = 48, eye = c => c === camera || !!c.userData.portal;
-// the sand's vertex colour. damp: darker in a band 30 to 60 cm wide above the water, its edge soft and wandering (drawn by the shore strip
-// below: the 0.5 m tiles under it leave it out, too coarse to carry it); the faces turned full to the low sun a little deeper ochre, so they
+// the sand's vertex colour: the faces turned full to the low sun a little deeper ochre, so they
 // glow gold at the top of the curve instead of clipping to cream
-const damp = (x, zl, dd) => .55 * sm(-.5, .05, dd) * (1 - sm(.25, .5 + .35 * vn(x * 1.1 + 3, zl * 1.1) + .15 * vn(x * 4, zl * 4 + 5), dd));
+// the ripples' relief: none on a slip face, fullest (past 1) on a windward slope rising into the wind (the wet band's in the shader)
+const ripK = (nx, nz) => (1 - sm(.3, .5, Math.hypot(nx, nz))) * (1 + .5 * sm(0, .2, -(nx * WU[0] + nz * WU[1])));
 function sandCol(x, zl, nx, nz, l, dd, dC, coarse) {
-  const dm = coarse ? 0 : damp(x, zl, dd), f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
+  const dm = 0, f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
   const lee = sm(.12, -.25, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l) * sm(.4, 1.5, dC); // none on the drift at the casing's foot (its shaded side glowed orange there) // the faces turned from the sun a deeper ochre: the blue sky that lights them would grey the sand's own
   return [(1 - dm) * (1 - .4 * f) * (1 + .12 * lee), (1 - dm * 1.1) * (1 - .45 * f) * (1 - .04 * lee), (1 - dm * 1.25) * (1 - .56 * f) * (1 - .32 * lee)].map(c => c * (1 - .38 * (1 - sm(0, .5, dC)))); } // darker where the casing shuts out the sky
 function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
@@ -124,11 +133,11 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's he
       y = i === 0 || i === n ? ground(a * snap, zl) * (1 - f) + ground((a + 1) * snap, zl) * f : ground(x, a * snap) * (1 - f) + ground(x, (a + 1) * snap) * f; }
     const r = Math.hypot(x, zl - PCZ); if (r > RJ) { far[v] = 1; x *= RJ / r; zl = PCZ + (zl - PCZ) * RJ / r; y = ground(x, zl); } // past the cut: onto its circle
     const nx = -(hg[c + 1] - hg[c - 1]) / (2 * st), nz = -(hg[c + N] - hg[c - N]) / (2 * st), l = Math.hypot(nx, 1, nz), dd = edge(x, zl);
-    pos.set([AX + x, y, F0 + zl], v * 3); nrm.set([nx / l, 1 / l, nz / l], v * 3); const dC = dCas(x, zl); uv.set(ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] + .6 * y + .7 * Math.exp(-dC / 1.1)), v * 2); // the ripples swing round the casing
+    pos.set([AX + x, y, F0 + zl], v * 3); nrm.set([nx / l, 1 / l, nz / l], v * 3); const dC = dCas(x, zl); uv.set(ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] - .7 * y + .7 * Math.exp(-dC / 1.1)), v * 2); // the ripples swing round the casing
     // damp sand darker in a band 30 to 60 cm wide above the water, its edge soft and wandering; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
     // top of the curve instead of clipping to cream
     col.set(sandCol(x, zl, nx, nz, l, dd, dC, w === TS && st >= .5), v * 3);
-    rip[v] = (1 - sm(.3, .5, Math.hypot(nx, nz))) * sm(.05, .45, dC); } // the drift at its foot smooth
+    rip[v] = ripK(nx, nz) * sm(.05, .45, dC); } // the drift at its foot smooth
   for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, c = a + n + 1, e = c + 1; if (far[a] && far[b] && far[c] && far[e]) continue; const cx = x0 + (k + .5) * st, cz = z0 + (i + .5) * st; if (w === TS && Math.abs(cx) < 4 && Math.abs(cz - DL) < 4 || w === 8 && Math.abs(cx) < .7 && cz > DL - .1 && cz < DL + 1.3) continue; idx.push(a, c, b, b, c, e); } // the casing's ground: its own finer patch
   let P = [...pos], Nn = [...nrm], C = [...col], U = [...uv], Rp = [...rip];
   if (coarse) { const ring = []; for (let k = 0; k < n; k++) ring.push(k); for (let i = 0; i < n; i++) ring.push(i * (n + 1) + n); for (let k = n; k > 0; k--) ring.push(n * (n + 1) + k); for (let i = n; i > 0; i--) ring.push(i * (n + 1));
@@ -142,17 +151,6 @@ for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
   const m = tile(x0, z0, dmin > 172 ? 1.5 : .5, dmin > 172); m.castShadow = true; if (dmin < 30) continue; // the pool's own tiles: in its pictures as they are
   const c = tile(x0, z0, dmin > 100 ? 4 : 2, true); // the eye draws the fine tile, the pool's pictures the coarse (a zero draw range otherwise, the fine one whole again after: shadow maps call neither hook)
   m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? Infinity : 0); m.onAfterRender = (r, s, cam, g) => g.setDrawRange(0, Infinity); c.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? 0 : Infinity); }
-{ // the shore strip: a ring 1.7 m wide round the water, a vertex every 10 to 15 cm, laid 1 cm over the tiles, carrying the damp band
-  const NA = 560, OF = [-.5, -.3, -.15, 0, .1, .2, .3, .4, .5, .6, .7, .85, 1, 1.2], P = [], N = [], C = [], U = [], Rp = [], idx = [];
-  for (let i = 0; i <= NA; i++) { const a = 2 * PI * i / NA, sa = Math.sin(a), ca = Math.cos(a); let s = 0; while (edge(s * sa, PCZ + s * ca) < 0) s += .02;
-    for (const o of OF) { const x = (s + o) * sa, zl = PCZ + (s + o) * ca, y = ground(x, zl), dd = edge(x, zl), dC = dCas(x, zl);
-      const nx = -(ground(x + .5, zl) - ground(x - .5, zl)), nz = -(ground(x, zl + .5) - ground(x, zl - .5)), l = Math.hypot(nx, 1, nz);
-      P.push(AX + x, y + .01, F0 + zl); N.push(nx / l, 1 / l, nz / l); C.push(...sandCol(x, zl, nx, nz, l, dd, dC, false));
-      U.push(...ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] + .6 * y + .7 * Math.exp(-dC / 1.1))); Rp.push(1 - sm(.3, .5, Math.hypot(nx, nz))); } }
-  const m = OF.length; for (let i = 0; i < NA; i++) for (let k = 0; k < m - 1; k++) { const a = i * m + k, b = a + m; idx.push(a, a + 1, b, b, a + 1, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('rip', new THREE.Float32BufferAttribute(Rp, 1)); g.setIndex(idx); g.computeBoundingSphere();
-  const sm2 = new THREE.Mesh(g, Sd); sm2.receiveShadow = true; scene.add(sm2); sandMeshes.push(sm2); }
 tile(-4, DL - 4, .05, false, 8, .5).castShadow = true; // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
 tile(-.7, DL - .1, .01, false, 1.4, .05).castShadow = true; // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
 onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !sandMeshes.includes(c)); if (own) for (const m of sandMeshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
@@ -214,17 +212,8 @@ for (const [px, pz] of palms) for (let i = 0, n = 1 + Math.floor(Rs() * 3); i < 
 fallen.length = 0; // shortcut: the dry fronds read as flat dark patches on the sand; none until the kit gives them shape
 datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0xb4c0a2, leaf: .7 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky), the low sun let through them golden-green
 spring(z, reeds, tufts);
-// the bank: on the far side, between the reed beds, mud drying out in cracked plates (draped on the sand, its edge broken plate by plate:
-// the driedMud set's cut-out); a few stones half sunk at the water's edge
-{ const Md = M(z, 'driedMud'), pos = [], uv = [], idx = []; Md.color.setRGB(1.45, 1.12, .7); // warmed as the sand is (Sd), or the sky greys it to slate
-  for (const [a, w, dep] of [[-.13, 3.2, 1.9], [.11, 2.6, 1.6], [1.25, 2.2, 1.4]]) { let s = 0; while (edge(s * Math.sin(a), PCZ + s * Math.cos(a)) < 0) s += .05;
-    const tx = Math.cos(a), tz = -Math.sin(a), nx = Math.sin(a), nz = Math.cos(a), b0 = pos.length / 3, nu = Math.round(w / .1), nv = Math.round(dep / .1);
-    for (let i = 0; i <= nv; i++) for (let k = 0; k <= nu; k++) { const t = (k / nu - .5) * w, r = s + .15 + i / nv * dep, x = r * nx + t * tx, zl = PCZ + r * nz + t * tz;
-      pos.push(AX + x, ground(x, zl) + .012, F0 + zl); uv.push(x + 7 * a, zl); }
-    for (let i = 0; i < nv; i++) for (let k = 0; k < nu; k++) { const p = b0 + i * (nu + 1) + k, q = p + nu + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, Md); m.receiveShadow = true; scene.add(m); sandMeshes.push(m); // drawn where the sand is
-  const St2 = M(z, 'limestone', { color: 0xa89480, macro: .2 }), Rk = rng(41);
+// the bank: a few stones half sunk at the water's edge (the cracked mud plates read as pasted on; none)
+{   const St2 = M(z, 'limestone', { color: 0xa89480, macro: .2 }), Rk = rng(41);
   for (const a of [-.45, -.2, .02, .19, .38, .7, 1.0, 1.55, -.8, 2.9, 3.4, -2.6]) { let s = 0; while (edge(s * Math.sin(a), PCZ + s * Math.cos(a)) < 0) s += .05;
     for (let n = 1 + Math.floor(Rk() * 2), j = 0; j < n; j++) { const r = s - .1 + .9 * Rk(), x = r * Math.sin(a) + (Rk() - .5) * .8, zl = PCZ + r * Math.cos(a) + (Rk() - .5) * .8, sc = .04 + .1 * Rk() * Rk();
       const sg = new THREE.IcosahedronGeometry(1, 2), sp = sg.attributes.position;

@@ -13,20 +13,25 @@ set('dateTrunk', 3, 1024, 2048, .9, .4, `
     for (int ii = -1; ii <= 1; ii++) { float i = floor(uc - j * SH + .5) + float(ii), jm = mod(j, 30.), im = mod(i, 13.);
       float dx = uc - j * SH - i - .64 * (bh3(im, jm, 1.) - .5), lf = .65 + .7 * bh3(im, jm, 4.), dy = yr - j - .7 * (bh3(im, jm, 2.) - .5) - .9 * (bh3(im, jm, 7.) - .5) * dx, L = 1.7 * lf;
       float hw = (.22 + .32 * clamp((dy + L) / L, 0., 1.)) * (.7 + .6 * bh3(im, jm, 3.)), ac = 1. - dx * dx / (hw * hw); if (ac <= 0. || dy <= -L) continue;
-      float a = dy < 0. ? pow((dy + L) / L, .9) : max(0., 1. - dy / .4), st = bh3(im, jm, 6.), hh = (.45 + .85 * bh3(im, jm, 5.)) * (st < .12 ? 0. : st < .37 ? .25 + .25 * bh3(im, jm, 8.) : 1.) * a * sqrt(ac);
+      float a = dy < 0. ? (dy + L) / L : max(0., 1. - dy / .3), st = bh3(im, jm, 6.), hh = (.45 + .85 * bh3(im, jm, 5.)) * (st < .12 ? 0. : st < .37 ? .25 + .25 * bh3(im, jm, 8.) : 1.) * a * min(1., 2.4 * (1. - sqrt(1. - ac)));
       if (hh > bh) { bh = hh; bx = dx / hw; by = dy; ba = a; bl = L; bid = vec2(im, jm); } } }
   vec4 rr = hr(bid, 3);
-  float fl = vn(vec2(uv.x * 900., uv.y * 60.), vec2(900., 60.), 5), fl2 = vn(vec2(uv.x * 2600., uv.y * 150.), vec2(2600., 150.), 6);
-  float cf = vn(uv * vec2(1400., 2800.), vec2(1400., 2800.), 7), cf2 = vn(uv * vec2(300., 600.), vec2(300., 600.), 4), hair = vn(vec2(uv.x * 1800. + uv.y * 400., uv.y * 300.), vec2(1800., 300.), 8);
-  float strand = vn(vec2(uv.x * 2200., uv.y * 90.), vec2(2200., 90.), 10), fr2 = vn(vec2(uv.x * 700., uv.y * 700.), vec2(700.), 11);
-  float gap = 1. - ss(.05, .2, bh), cut = ss(.0, .05, by + .12 * (fr2 - .5) + .06 * (fl - .5)) * (1. - gap), rag = ss(.65, 1., abs(bx) + .35 * (fl - .5)), wth = ss(.05, .75, rr.x);
-  vec3 side = mix(vec3(.11, .078, .055), vec3(.19, .175, .16), wth) * (.8 + .32 * fl) * (.88 + .2 * fl2) * (.35 + .65 * ss(0., .8, ba)); // darker low down, where it leaves the boot below
-  side = mix(side, vec3(.16, .11, .07) * (.75 + .6 * fl2), rag * .75); // the margins frayed to brown fibre
-  vec3 cutc = mix(vec3(.24, .19, .135), vec3(.15, .12, .085), rr.y) * (.7 + .45 * cf) * (.85 + .25 * cf2) * (1. - .45 * ss(.5, .95, abs(bx))) * (1. - .3 * ss(.12, .3, by));
-  float hang = ss(.55, .8, strand) * (1. - ss(.0, .6, -by / bl)) * ss(.0, .1, bh); // fibre strands hanging from under a boot's lower part
-  vec3 mt = mix(vec3(.15, .1, .065), vec3(.09, .062, .045), rr.z) * (.5 + .9 * hair);
-  c = mix(mix(side, cutc, cut), mt, max(gap, hang * .8 * (1. - cut))) * (.4 + .6 * ss(.1, .85, bh)); // deep in the crevices between the boots, shade
-  h = mix(mix(.6 * fl + .4 * fl2 - 1.2 * rag, .7 * cf + .4 * cf2 + .8 * fr2, cut), 1. * hair - 1.5, gap); r = mix(.88, .95, cut); t = 1.;`, `
+  // no long streaks: the flanks' fibres short (5:1), the cut face's fibre ends drawn three times finer up than across (the geometry
+  // stretches the cut's thin band of v over its depth), the mat between the boots a woven criss-cross of strands
+  float fl = vn(uv * vec2(520., 330.), vec2(520., 330.), 5), fl2 = vn(uv * vec2(90., 45.), vec2(90., 45.), 6), mo = vn(uv * vec2(26., 13.), vec2(26., 13.), 12);
+  float cf = vn(uv * vec2(1500., 4500.), vec2(1500., 4500.), 7), cf2 = vn(uv * vec2(400., 1200.), vec2(400., 1200.), 4), fr2 = vn(vec2(uv.x * 700., uv.y * 700.), vec2(700.), 11);
+  float strand = vn(vec2(uv.x * 2200., uv.y * 90.), vec2(2200., 90.), 10), wv = vn(uv * vec2(300., 150.), vec2(300., 150.), 13);
+  vec2 wp = vec2(uc, yr) * 9. + 1.2 * (wv - .5); float w1 = 1. - ss(.12, .42, abs(fract(wp.x + wp.y) - .5)), w2 = 1. - ss(.12, .42, abs(fract(wp.x - wp.y) - .5));
+  float ov = step(.5, fract(.5 * (floor(wp.x + wp.y) + floor(wp.x - wp.y)))), weave = max(w1 * mix(.6, 1., ov), w2 * mix(1., .6, ov));
+  float gap = 1. - ss(.05, .2, bh), cut = ss(.0, .03, by + .04 * (fr2 - .5)) * (1. - gap), rag = ss(.7, 1., abs(bx) + .25 * (fl - .5)), wth = ss(.05, .75, rr.x);
+  vec3 side = mix(vec3(.13, .095, .068), vec3(.215, .195, .175), wth) * (.84 + .3 * fl) * (.85 + .3 * fl2) * (.82 + .36 * mo) * (.45 + .55 * ss(0., .8, ba)); // weathered grey-brown, darker low down where it leaves the boot below
+  side = mix(side, vec3(.17, .115, .07) * (.75 + .6 * fl2), rag * .7); // the margins frayed to brown fibre
+  float rimc = ss(.05, .0, by) + ss(.8, 1., abs(bx)); // the rind round the cut: a dark line, sharp
+  vec3 cutc = mix(vec3(.47, .39, .28), vec3(.37, .29, .2), rr.y) * (.6 + .55 * cf) * (.85 + .25 * cf2) * (1. - .55 * min(rimc, 1.)); // pale fibre ends
+  float hang = ss(.55, .8, strand) * (1. - ss(.0, .6, -by / bl)) * ss(.0, .1, bh) * step(.45, rr.w); // fibre hanging from under some boots
+  vec3 mt = mix(vec3(.19, .125, .075), vec3(.12, .08, .05), rr.z) * mix(.25, 1.1, weave) * (.8 + .4 * wv);
+  c = mix(mix(side, cutc, cut), mt, max(gap, hang * .8 * (1. - cut))) * (.45 + .55 * ss(.1, .85, bh)); // deep in the crevices between the boots, shade
+  h = mix(mix(.5 * fl + .3 * fl2 + .3 * mo - 1. * rag, .5 * cf + .3 * cf2 - 1.5 * min(rimc, 1.) + .8, cut), weave - 1.6, gap); r = mix(.88, .95, cut); t = 1.;`, `
   float bh3(float a, float b, float k) { vec3 p = fract(vec3(a, b, k) * vec3(.1031, .103, .0973)); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); } // = garden.js bh3`);
 
 set('dateFrond', 1, 2048, 1024, .5, .08, `
@@ -99,11 +104,13 @@ set('reeds', 1, 2048, 512, .6, .05, `
         float a = dot(p, dr), t = a / ll; if (t < 0. || t > 1.) continue;
         float hw = .0034 * (.8 + .4 * q.w) * min(1., .4 + 6. * t) * pow(1. - t, .6), d = abs(dot(p, nr) - dp * t * t), e = 1. - ss(hw - .0007, hw + .0003, d);
         if (e > cov) { cov = e; sv = sb * .5 + .42 * t; ton = q.z; dry = step(.8, r2.y) + step(.93, q.x); hl = d / max(hw, 1e-4); pl = 0.; } }
-      if (fl) { vec2 tp = vec2(x0 + L, H); float sd = r2.w < .5 ? -1. : 1.; // the plume: a drooping panicle of fine spikelets, crisp
-        vec2 p = vec2(X, Y) - tp, dr = normalize(vec2(sd * .35, 1.)), nr = vec2(dr.y, -dr.x); float a = dot(p, dr), t = a / .13;
-        if (t > -.05 && t < 1.) { float b = dot(p, nr) + sd * .05 * t * t, env = .028 * sin(3.1416 * clamp(t, 0., 1.) * .9 + .2) * (.8 + .4 * r2.x);
-          float f = vn(vec2(t * 18. + float(i) * 7., (b / max(env, 1e-3)) * 6. + t * 30.), vec2(4096.), 6) * (1. - ss(.6, 1., abs(b) / max(env, 1e-3)));
-          float rach = 1. - ss(.0007, .0013, abs(b)), e = max(ss(.4, .47, f), rach * step(0., t)); if (e > cov) { cov = e; pl = 1.; ton = r2.x; } } } }
+      if (fl) { vec2 tp = vec2(x0 + L, H); float sd = r2.w < .5 ? -1. : 1.; // the plume: a drooping panicle, soft: fine silky hairs swept up and out
+        // from its stalk, thinning to a see-through haze at its rim (the alpha a fine dither there, so the light comes through and its edge glows)
+        vec2 p = vec2(X, Y) - tp, dr = normalize(vec2(sd * .35, 1.)), nr = vec2(dr.y, -dr.x); float a = dot(p, dr), t = a / .14;
+        if (t > -.05 && t < 1.) { float b = dot(p, nr) + sd * .05 * t * t, env = .03 * sin(3.1416 * clamp(t, 0., 1.) * .9 + .2) * (.8 + .4 * r2.x), q = abs(b) / max(env, 1e-3);
+          float hair = ss(.52, .78, vn(vec2(t * 190. - q * 14. + float(i) * 31., q * 1.6 + float(i)), vec2(4096.), 6)); // silky streaks, each its own length
+          float dens = (1. - ss(.35, 1.05, q)) * (.55 + .45 * vn(vec2(t * 14. + float(i) * 3., q * 4.), vec2(4096.), 7));
+          float rach = 1. - ss(.0006, .0011, abs(b)), e = max(hair * dens * 1.1, rach * step(0., t)); if (e > cov) { cov = e; pl = 1. + ss(.4, 1., q); ton = r2.x; } } } }
   } else {
     for (int i = 0; i < 90; i++) { vec4 r = hr(vec2(float(i), 1.), 3), r2 = hr(vec2(float(i), 6.), 4);
       float H = .3 + .55 * r.y, L = (r.z - .5), x0 = .36 + .28 * r.x, s = Y / H; if (s > 1. || s < 0.) continue;
@@ -115,9 +122,10 @@ set('reeds', 1, 2048, 512, .6, .05, `
   vec3 g = vec3(.1, .15, .065) * (.75 + .5 * ton) * (.9 + .2 * fib) * mix(vec3(1.2, 1.15, 1.), vec3(1.), ss(0., .2, sv)); // olive, paler where it sheathes the base
   vec3 st = vec3(.4, .33, .2) * (.8 + .35 * ton) * (.9 + .2 * fib); // dry straw
   vec3 col = mix(g, st, max(min(dry, 1.), ss(.78 + .15 * ton, 1., sv)));
-  col *= mix(.6, 1., ss(.0, .07, Y)); // dark and wet at the foot
-  c = pl > .5 ? vec3(.44, .37, .28) * (.75 + .45 * ton) : col * (1. + .25 * (1. - ss(.0, .4, hl)));
-  t = cov * ss(.0, .06, Y); h = 1.5 * (1. - min(hl, 1.)) + .3 * fib; // the foot, where every stem meets, thinned: seen from above it drew a solid dark patch r = .55 + .25 * min(dry, 1.); m = pl > .5 ? .55 : mix(.85, .35, min(dry, 1.));`);
+  col *= mix(.85, 1., ss(.0, .05, Y)); // a little darker and wet at the foot (darker drew one dark mass where the stems meet)
+  c = pl > .5 ? vec3(.46, .4, .33) * (.8 + .35 * ton) * (1. + .35 * (pl - 1.)) : col * (1. + .25 * (1. - ss(.0, .4, hl)));
+  t = cov * ss(.0, .03, Y); h = 1.5 * (1. - min(hl, 1.)) + .3 * fib; // the foot, where every stem meets, thinned: seen from above it drew a solid dark patch
+  r = .55 + .25 * min(dry, 1.); m = pl > .5 ? .95 : mix(.35, .2, min(dry, 1.)); // the plume's hairs thin as a leaf: the low sun through them`);
 
 set('driedMud', 2, 1024, 1024, .9, .5, `
   // mud drying out on a spring's bank (js/zones/desert.js), 2 m square: shrinkage plates 10 to 20 cm across, their rims curled up and

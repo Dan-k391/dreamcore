@@ -477,11 +477,17 @@ const fadeIn = (m, near, key) => { const f = m.onBeforeCompile, k = m.customProg
     s.vertexShader = 'uniform vec3 uEye; varying float vFd;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\nvFd = smoothstep(${LF0}., ${LF1}., length((modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz - uEye.xz));\n#else\nvFd = 1.;\n#endif`);
     s.fragmentShader = 'varying float vFd;\n' + s.fragmentShader.replace('void main() {', `void main() { { ivec2 b = ivec2(gl_FragCoord.xy) & 3; const float BYR[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.); if (vFd ${near ? '>' : '<='} (BYR[b.x + 4 * b.y] + .5) / 16.) discard; }`); };
   m.customProgramCacheKey = () => (k ? k.call(m) : '') + key; m.needsUpdate = true; };
-// a crown's shade: the sky's light on a face turned up warmed, as the crown's own fronds round it would warm it (the deep blue zenith alone
-// turned a shaded frond navy), the sand's on a face turned down cooled a little (it turned the undersides khaki)
-const warmShade = m => { const f = m.onBeforeCompile, k = m.customProgramCacheKey; m.onBeforeCompile = function (s, r) { f?.call(this, s, r);
-    if (!s.fragmentShader.includes('#include <lights_fragment_end>')) throw new Error('datePalms: the shader changed'); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '{ float wy = inverseTransformDirection(normal, viewMatrix).y; iblIrradiance *= 1.5 * mix(vec3(1.), vec3(1.2, 1.04, .62), smoothstep(0., .6, wy)) * mix(vec3(1.), vec3(.8, 1., 1.2), smoothstep(0., .6, -wy)); }\n#include <lights_fragment_end>'); };
-  m.customProgramCacheKey = () => (k ? k.call(m) : '') + 'warm'; m.needsUpdate = true; };
+// a crown's shade: the sky's and sand's light warmed, as the crown's own fronds and the lit sand round it would warm it (the deep blue alone
+// turned a shaded frond navy and the undersides slate): the blue drawn most of the way to its own brightness in a soft olive-warm grey.
+// And the light through a leaf (mat.js leaf) taken by its true face, not its bent normal (bent up, every underside took the low sun and the
+// crown went gold): only a leaflet with the sun behind it, the most when the eye looks toward the sun through it.
+const warmShade = (m, tr) => { const f = m.onBeforeCompile, k = m.customProgramCacheKey; m.onBeforeCompile = function (s, r) { f?.call(this, s, r);
+    const LT = 'LEAF * lLeaf * saturate(-dot(geometryNormal, directLight.direction))';
+    if (!s.fragmentShader.includes('#include <lights_fragment_end>') || !s.fragmentShader.includes(LT) || !s.fragmentShader.includes('#include <lights_fragment_begin>')) throw new Error('datePalms: the shader changed');
+    s.fragmentShader = 'vec3 gFaceN = vec3(0., 1., 0.);\n' + s.fragmentShader.replace(LT, `${tr.toFixed(3)} * lLeaf * saturate(-dot(gFaceN, directLight.direction)) * (.08 + 1.25 * pow(saturate(-dot(geometryViewDir, directLight.direction)), 4.))`)
+      .replace('#include <lights_fragment_begin>', '{ vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); gFaceN = dot(fn, vViewPosition) < 0. ? -fn : fn; }\n#include <lights_fragment_begin>')
+      .replace('#include <lights_fragment_end>', '{ float l = dot(iblIrradiance, vec3(.3, .5, .2)); iblIrradiance = mix(iblIrradiance, l * vec3(1.12, 1.04, .78), .7) * 1.6; float lr = dot(radiance, vec3(.3, .5, .2)); radiance = mix(radiance, lr * vec3(1.1, 1.02, .85), .75) * .75; } // its sheen of sky too: a grazing leaflet mirrored it teal\n#include <lights_fragment_end>'); };
+  m.customProgramCacheKey = () => (k ? k.call(m) : '') + 'warm' + tr; m.needsUpdate = true; };
 const nearOff = m => { const f = m.onBeforeCompile, k = m.customProgramCacheKey; // a card's shadow left out where its palm draws leaflets
   m.onBeforeCompile = function (s, r) { f?.call(this, s, r); s.vertexShader = 'attribute float aNear; varying float vNr;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNr = aNear;');
     s.fragmentShader = 'varying float vNr;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (vNr > .5) discard;'); };
@@ -500,27 +506,27 @@ function stubH(f, y, y0 = -9) {
     const i = Math.floor(uc - j * 13 / 30 + .5) + ii, im = md(i, 13), jm = md(j, 30), r = k => bh3(im, jm, k);
     const dx = uc - j * 13 / 30 - i - .64 * (r(1) - .5), lf = .65 + .7 * r(4), dy = yr - j - .7 * (r(2) - .5) - .9 * (r(7) - .5) * dx, L = 1.7 * lf;
     const hw = (.22 + .32 * Math.min(1, Math.max(0, (dy + L) / L))) * (.7 + .6 * r(3)), ac = 1 - dx * dx / (hw * hw); if (ac <= 0 || dy <= -L) continue;
-    const a = dy < 0 ? Math.pow((dy + L) / L, .9) : Math.max(0, 1 - dy / .4), st = r(6), sh = (.45 + .85 * r(5)) * (st < .12 ? 0 : st < .37 ? .25 + .25 * r(8) : 1);
-    bh = Math.max(bh, sh * a * Math.sqrt(ac) * (.12 + .88 * ss(y0, y0 + .9, y + .3 * (r(9) - .5)))); }
+    const a = dy < 0 ? (dy + L) / L : Math.max(0, 1 - dy / .3), st = r(6), sh = (.45 + .85 * r(5)) * (st < .12 ? 0 : st < .37 ? .25 + .25 * r(8) : 1);
+    bh = Math.max(bh, sh * a * Math.min(1, 2.4 * (1 - Math.sqrt(1 - ac))) * (.12 + .88 * ss(y0, y0 + .9, y + .3 * (r(9) - .5)))); }
   return bh;
 }
 function datePalms(z, list, o = {}) {
   const Tm = M(z, 'dateTrunk', { vertexColors: true, ...(o.bark ?? {}) }), Lf = M(z, 'dateFrond', { vertexColors: true, ...(o.leaf ?? {}) }), Ld = M(z, 'dateFrond', { vertexColors: true, roughness: .62, ...(o.leaf ?? {}) });
   const Dt = M(z, 'plaster', { color: 0xd9761c, roughness: .42, macro: 0, grime: 0, detail: .05 }), Ds = M(z, 'plaster', { color: 0xc99a3a, roughness: .7, macro: 0, grime: 0 }); // dates (khalal, orange) and their strands
   const R = rng(o.seed ?? 31), HV = [6, 8.2, 10.4], tops = [], r0 = t => .23 + .1 * Math.pow(1 - t, 8) + .03 * ss(.85, 1, t);
-  Lf.color.setRGB(.97, 1, 1); Ld.color.setRGB(3.1, 2.05, 1.6); // the dead: pale buff straw over the set's grey-green
+  Lf.color.setRGB(.97, 1, 1); Ld.color.setRGB(2.3, 1.62, 1.12); // the dead: weathered tan straw over the set's grey-green (paler read as cream cards)
   const curve = (H, t) => V(H * (.035 * Math.sin(Math.PI * t) - .02 * t), H * t, 0);
   // the stems: a core of fibre with the boots standing out of it (stubH), worn small near the foot, longest under the crown; rings
   // 2.5 cm apart to 2.2 m (seen at arm's length), 6 cm above; 78 round (6 to a boot: 4 showed facets)
   // each stem its own (o.own: one per palm): its girth, how far up the boots have weathered off to a grey fibre core, its boots' sizes, nudges and breaks
-  const Rt = rng(17), own = o.own, trunks = (own ? list.map(e => e[3]) : HV).map((H, n) => { const ys = []; for (let y = 0; y < H - .01; y += y < 2.2 ? .025 : .06) ys.push(y); ys.push(H); const pts = ys.map(y => curve(H, y / H)); tops.push(pts[pts.length - 1]);
-    const ov = own ? 3 * Rt() : 0, gw = own ? .88 + .24 * Rt() : 1, y0 = own ? .3 + (H - 3.5) * Rt() * .55 : -9; // ov: where in the set's 3 m of boots this stem starts
+  const Rt = rng(17), own = o.own, trunks = (own ? list.map(e => e[3]) : HV).map((H, n) => { const ys = []; for (let y = 0; y < H - .01; y += y < 2.2 ? .015 : .05) ys.push(y); ys.push(H); const pts = ys.map(y => curve(H, y / H)); tops.push(pts[pts.length - 1]);
+    const ov = own ? 3 * Rt() : 0, gw = own ? .88 + .24 * Rt() : 1, y0 = own ? .55 + (H - 3.5) * Rt() * .5 : -9; // ov: where in the set's 3 m of boots this stem starts
     const g = sweep(pts, i => { const y = ys[i], t = y / H, D = .09 * (.25 + .75 * ss(.25, 2.2, y)) * (1 + .3 * ss(H - 2, H - .4, y));
-      return Array.from({ length: 78 }, (_, j) => { const f = j / 78, r = (r0(t) - .075) * gw + D * stubH(f, y + ov, y0 + ov); return [r * Math.cos(f * 6.2832), r * Math.sin(f * 6.2832)]; }); },
+      return Array.from({ length: 104 }, (_, j) => { const f = j / 104, r = (r0(t) - .075 + .11 * Math.exp(-y / .28) * (1 + .25 * Math.sin(5 * f * 6.2832 + 1.7 * n))) * gw + D * stubH(f, y + ov, y0 + ov); return [r * Math.cos(f * 6.2832), r * Math.sin(f * 6.2832)]; }); },
     V(1, 0, 0), { uvf: (i, L, f) => [3 * f, ys[i] + ov] }), p = g.attributes.position, c = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) { const y = p.getY(i), w = own ? 1 - ss(y0 - .4, y0 + 1.4, y) : 0, k = 1 - .1 * w; c.set([k * (1 - .14 * w) + .1 * w, k * (1 - .08 * w) + .08 * w, k + .1 * w], i * 3); } // sun-bleached grey low down
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; });
-  const nub = new THREE.SphereGeometry(1, 7, 4).scale(.1, .045, .05).translate(.08, 0, 0), mn = []; nub.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nub.attributes.position.count * 3).fill(.9), 3));
+  const nub = new THREE.SphereGeometry(1, 8, 5).scale(.17, .07, .075).translate(.14, 0, 0), mn = []; nub.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nub.attributes.position.count * 3).fill(.9), 3));
   // a bunch of dates: a stout stalk arching out from under the crown and hanging, a broom of strands from its end, dates along them
   const dates = [], strands = []; { const Rd = rng(5), e = V(.42, -.75, 0);
     strands.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(0, 0, 0), V(.38, -.05, 0), e), 10, .016, 6));
@@ -537,20 +543,20 @@ function datePalms(z, list, o = {}) {
     const args = [(c === 0 ? 3.3 : 3.6 + .9 * Math.sin(Math.PI * Math.min(1, a * 1.15))) * (.94 + .12 * Rf()), c === 0 ? 1.4 : lerp(1.25, -.6, a) + .25 * (Rf() - .5), c === 0 ? .22 : lerp(.35, 1.25, a) * (.75 + .5 * Rf()),
       .62 - .25 * a + .1 * (Rf() - .5), .35 + .35 * a, (Rf() - .5) * .5];
     fronds.push(frondCard(...args)); leafy.push(frondLeaf(...args, a, rng(c * 11 + v * 97 + 3))); }
-  for (let v = 0; v < 3; v++) fronds.push(frondCard(2.6 + .4 * v, -1.25 - .12 * v, .25, .7, .2, (v - 1) * .7));
+  for (let v = 0; v < 3; v++) fronds.push(frondCard(2.4 + .4 * v, -1.4 - .08 * v, .1, 1.2, .55, (v - 1) * .5)); // hanging close down the stem, leaflets folded up and curled
   const NF = fronds.length; fronds.push(frondCard(2.9, .07, .14, .06, .25, .4)); // a dry frond fallen flat on the sand (o.fallen: [x, y, z, turn])
   const mt = trunks.map(() => []), mf = fronds.map(() => []), cf = fronds.map(() => []), pf = fronds.map(() => []), up = V(0, 1, 0), X = V(1, 0, 0), Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a), col = new THREE.Color();
   list.forEach(([x, y, zc, H, lx, lz], pi) => {
     const v = own ? pi : H < 7.1 ? 0 : H < 9.3 ? 1 : 2, ln = Math.hypot(lx, lz), lean = Q(ln > 1e-6 ? V(lz / ln, 0, -lx / ln) : X, ln);
     const T = new THREE.Matrix4().compose(V(x, y - .15, zc), lean.clone().multiply(Q(up, R() * 6.2832)), V(1, own ? 1 : H / HV[v], 1)); mt[v].push(T);
-    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.2832 + R() * .3; mn.push(new THREE.Matrix4().compose(V(x + .22 * Math.cos(a), y - .02 - .03 * R(), zc - .22 * Math.sin(a)), Q(up, a).multiply(Q(V(0, 0, 1), -.25 - .2 * R())), V(1, 1, 1).multiplyScalar(.7 + .6 * R()))); }
+    for (let i = 0; i < 22; i++) { const a = i / 22 * 6.2832 + R() * .3; mn.push(new THREE.Matrix4().compose(V(x + .24 * Math.cos(a), y - .03 - .04 * R(), zc - .24 * Math.sin(a)), Q(up, a).multiply(Q(V(0, 0, 1), -.25 - .2 * R())), V(1, 1, 1).multiplyScalar(.7 + .6 * R()))); }
     const top = tops[v].clone().applyMatrix4(T), full = own ? R() : .5, nf = own ? 78 + Math.floor(full * 56) : 112 + Math.floor(R() * 18), nd = own ? 8 + Math.floor(R() * 34) : 26 + Math.floor(R() * 12), hue = R() - .5;
     const cs = own ? .8 + .4 * R() : 1, dr = own ? (R() - .35) * 2.2 : 0; // each crown its own size, fullness, droop and skirt of dead fronds
     for (let k = 0, n = 2 + Math.floor(R() * 2); k < n; k++) { const a = R() * 6.2832; // the bunches, hanging among the oldest green fronds' stalks
       mdt.push(new THREE.Matrix4().compose(top.clone().add(V(.26 * Math.cos(a), -.5 - .2 * R(), -.26 * Math.sin(a))), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(1.35 + .3 * R()))); }
     for (let k = 0; k < nf + nd; k++) { const dead = k >= nf, a = dead ? 1 : k / (nf - 1), fa = k * 2.39996 + R() * .3;
       const c = dead ? NC * 3 + Math.floor(R() * 3) : Math.min(NC - 1, Math.max(0, Math.round(a * (NC - 1) + (R() - .5) * 1.2 + dr * a))) * 3 + Math.floor(R() * 3);
-      const off = V(Math.sin(fa) * (dead ? .2 : .05 + .17 * a), dead ? -.55 - .75 * R() : .25 - .95 * a, Math.cos(fa) * (dead ? .2 : .05 + .17 * a)).applyQuaternion(lean);
+      const off = V(Math.sin(fa) * (dead ? .26 : .05 + .17 * a), dead ? -.5 - .75 * R() : .25 - .95 * a, Math.cos(fa) * (dead ? .26 : .05 + .17 * a)).applyQuaternion(lean);
       pf[c].push(pi); mf[c].push(new THREE.Matrix4().compose(top.clone().add(off), lean.clone().multiply(Q(up, fa)).multiply(Q(X, (R() - .5) * .14)), V(1, 1, 1).multiplyScalar((.9 + .2 * R()) * cs * (dead ? .8 + .4 * R() : 1))));
       const k2 = .88 + .2 * R(), yl = dead ? .3 * (R() - .5) : .06 * a * a + .04 * hue; cf[c].push(col.setRGB(k2 * (1 + yl), k2 * (1 + .4 * yl), k2 * (1 - yl)).clone()); } // older fronds a little yellower; each palm its own cast
     round(x + lx * .9, zc + lz * .9, .36, y, y + 3.2); // the stem, leaning: round its middle over the first 3 m
@@ -564,7 +570,7 @@ function datePalms(z, list, o = {}) {
   // the near crowns' leaflets: an instanced mesh a shape holding only the fronds of palms within LF1 + 1 m, refilled as that set changes
   const Ll = M(z, 'dateLeaflet', { vertexColors: true, ...(o.leaf ?? {}), leaf: .35 }); // half the cards' light through: every underside took it, sun behind or not, and the crown went gold
   Ll.color.setRGB(.84, 1, 1.02); // a touch cooler than the cards: the leaflets' own faces read khaki in the low sun
-  warmShade(Lf); warmShade(Ll); fadeIn(Lf, false, 'fadeCard'); fadeIn(Lf.userData.normal, false, 'fadeCard'); nearOff(Lf.userData.depth); fadeIn(Ll, true, 'fadeLeaf'); fadeIn(Ll.userData.normal, true, 'fadeLeaf');
+  warmShade(Lf, .6); warmShade(Ll, .7); warmShade(Ld, .5); fadeIn(Lf, false, 'fadeCard'); fadeIn(Lf.userData.normal, false, 'fadeCard'); nearOff(Lf.userData.depth); fadeIn(Ll, true, 'fadeLeaf'); fadeIn(Ll.userData.normal, true, 'fadeLeaf');
   const lm = leafy.map((g, c) => { if (!mf[c].length) return null; const im = new THREE.InstancedMesh(g, Ll, mf[c].length); im.count = 0; im.visible = false; im.setColorAt(0, col.setRGB(1, 1, 1));
     im.castShadow = im.receiveShadow = true; im.customDepthMaterial = Ll.userData.depth; seeThrough.push(im); scene.add(im); meshes.push(im); return im; });
   const _e = V(); let mask = -1, sky = null;
