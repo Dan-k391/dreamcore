@@ -448,4 +448,4 @@ function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
   fence(zone, [[x + 4, 0, z + .7], [x + 9.4, 0, z + .7]]);
 }
 
-export { parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, datePalms, fence, yard };
+export { timber, rng, parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, datePalms, fence, yard };

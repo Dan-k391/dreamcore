@@ -430,13 +430,13 @@ if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (a
     L.press(iT, true); wait('travel'); wait('idle'); dev.step(90); r.top = L.state().at; r.desert = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back2 = dev.go(0, -2400.6, 0, ['KeyW'], 1.4).zone;
     L.press(iL, true); wait('travel'); wait('idle'); dev.step(90); r.home = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; return r; })()`);
   const r = f.result || {};
-  { // the oasis (js/zones/desert.js): from the lift's door down the path to the landing, round the pool on the sand 1.3 m off the water, and
+  { // the oasis (js/zones/desert.js): from the lift's door down the stair and the path to the landing, round the pool on the sand 1.3 m off the water, and
     // running outward eight ways the unseen ring stops you inside 28.7 m of the pool's middle
-    const g = run(base + '?dev&bare', `(async () => { const { edge, PCZ, F0, AX } = await import('/js/zones/desert.js'), P = Math.PI, bad = [];
+    const g = run(base + '?dev&bare', `(async () => { const { edge, PCZ, F0, AX, NZ } = await import('/js/zones/desert.js'), P = Math.PI, bad = [];
       const seg = (ax, az, bx, bz) => { const d = Math.hypot(bx - ax, bz - az); dev.go(ax, az, Math.atan2(-(bx - ax), -(bz - az)), ['KeyW'], d / 2.85 + .4); const s = dev.state(), along = ((s.x - ax) * (bx - ax) + (s.z - az) * (bz - az)) / d; if (along < d - .2) bad.push([ax, az, bx, bz]); };
-      seg(AX, F0 - .1, AX, F0 + 18.2); const ring = []; for (let i = 0; i <= 24; i++) { const a = 2 * P * i / 24 + .02; let r = 4; while (edge(r * Math.sin(a), PCZ + r * Math.cos(a)) < 1.3) r += .05; ring.push([AX + r * Math.sin(a), F0 + PCZ + r * Math.cos(a)]); }
+      seg(AX, F0 - .1, AX, F0 + NZ - .3); const ring = []; for (let i = 0; i <= 24; i++) { const a = 2 * P * i / 24 + .02; let r = 4; while (edge(r * Math.sin(a), PCZ + r * Math.cos(a)) < 1.3) r += .05; ring.push([AX + r * Math.sin(a), F0 + PCZ + r * Math.cos(a)]); }
       for (let i = 0; i < 24; i++) seg(...ring[i], ...ring[i + 1]);
-      const push = []; for (let i = 0; i < 8; i++) { const a = i * P / 4, x = AX, zz = F0 + PCZ; const s = dev.go(x + 9.5 * Math.sin(a), zz + 9.5 * Math.cos(a), Math.atan2(-Math.sin(a), -Math.cos(a)), ['KeyW', 'ShiftLeft'], 12); push.push(Math.hypot(s.x - x, s.z - zz)); }
+      const push = []; for (let i = 0; i < 8; i++) { const a = i * P / 4, x = AX, zz = F0 + PCZ; const s = dev.go(x + 14.5 * Math.sin(a), zz + 14.5 * Math.cos(a), Math.atan2(-Math.sin(a), -Math.cos(a)), ['KeyW', 'ShiftLeft'], 12); push.push(Math.hypot(s.x - x, s.z - zz)); }
       return { bad, push: Math.max(...push) }; })()`);
     check('the oasis: the lift to the landing and round the pool on foot, and the unseen ring holds every way out', g.result && !g.result.bad.length && g.result.push < 28.7 && !g.errors.length, JSON.stringify(g.result ?? g.errors)); }
   check('the lift: call, ride to the cathedral pool (B), the oasis (T) and back, in and out at each, sealed while it travels', r.in === 'lC' && r.sealed?.zone === 'lC' && r.sealed.z > 300.4 && r.ride === 'travel' && r.at === 'B' && r.out === 'cP' && r.back === 'lC' && r.top === 'T' && r.desert === 'dA' && r.back2 === 'lC' && r.home === 'hL' && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }

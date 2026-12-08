@@ -49,7 +49,8 @@ const dry = { step: 'tile', hum: 0, water: 0, shaft: 0, sat: 1, tint: [1, 1, 1] 
 // beyond the backrooms and pools. step: footstep sound; sky: which sky and sun it lives under (see skies); wade: a floor below 0 slows you, as water does
 const zones = {}; // id -> zone, in the order the places register them (see level.js)
 // curve: 'neutral' (art/lighting.md, opt-in): the hue-preserving tone curve (post.js) where you stand in it; its own tint, sat and the extra S-curve
-// are then neutral (cv: its share of that curve, mixed by player.js mood; con: the S-curve's amount)
+// are then neutral (cv: its share of that curve, mixed by player.js mood; con: the S-curve's amount); white: how far its brightest colours
+// run on to white past the shoulder (1 if not given; 0 keeps a sunlit face its hue, clamped only at full scale)
 const defZone = (id, z) => zones[id] = Object.assign(z, { id, mats: [], fog: new THREE.Vector4(...z.fog), tint: z.curve === 'neutral' ? V(1, 1, 1) : V(...z.tint), cv: +(z.curve === 'neutral'), ...(z.curve === 'neutral' && { sat: 1, con: 0 }), probe: V(...(z.probe || [(z.box[0] + z.box[2]) / 2, 1.4, (z.box[1] + z.box[3]) / 2])) });
 const inR = (x, z, x1, z1, x2, z2) => x > x1 && x < x2 && z > z1 && z < z2;
 

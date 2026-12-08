@@ -51,6 +51,19 @@ set('reedMat', 1, 1024, 512, .8, .5, `
   h = 4.5 * prof - 1. * node + .3 * fib + cord * (2.5 + 1. * tw) - 2. * gap;
   c = col; r = mix(.62 - .1 * prof, .85, cord); t = 1.;`);
 
+set('flagstone', 1.2, 1024, 1024, .7, .3, `
+  // a jointless face of pale limestone, honed once and worn soft since: a broad cloudy mottle, faint bedding, fine grain, small pits and
+  // the odd hairline crack. One stone, no joints: each flag, block or coping is its own piece of geometry and takes its own tone from it
+  float m1 = fbm(uv * 3., vec2(3.), 4, 61), m2 = fbm(uv * 11., vec2(11.), 3, 62), gr = vn(uv * 700., vec2(700.), 63);
+  float bed = .5 + .5 * sin((uv.y + .06 * m1) * 6.2832 * 7. + 4. * m2), sp = vn(uv * 160., vec2(160.), 67);
+  vec4 v = vor(uv * 40., vec2(40.), 64, 1.); float pit = step(.82, v.z) * aa(v.x * 30. - (.8 + 2.2 * v.w), .5); // pits 1-3 mm
+  float cl = fbm(uv * 4., vec2(4.), 4, 66), crk = step(.62, m2) * (1. - ss(.0, .006, abs(cl - .5))); // hairline cracks where the stone is softer
+  vec3 col = vec3(.55, .5, .42) * (.88 + .2 * m1) * (.95 + .08 * gr) * (.97 + .05 * bed) * (.96 + .06 * sp);
+  col = mix(col, vec3(.44, .39, .32), .35 * ss(.55, .8, m2)); // softer patches a little darker, browner
+  col *= 1. - .45 * pit - .35 * crk;
+  h = .7 * (m1 - .5) + .25 * gr + .3 * (sp - .5) - 2.5 * pit - 1.2 * crk; c = col; r = .74 + .12 * m2 - .1 * pit; t = 1.;`);
+
 mat('dateTrunk', 'dateTrunk', { detail: .2, macro: .1, fine: .003 });
 mat('rammedEarth', 'rammedEarth', { detail: .3, macro: .12, dirt: .5, dirtCol: [.5, .4, .3], fine: .002 });
 mat('reedMat', 'reedMat', { detail: .1, macro: .05, fine: .002 });
+mat('flagstone', 'flagstone', { detail: .3, macro: .08, dirt: .4, dirtCol: [.6, .54, .44], wear: .5, edgeCol: [.86, .8, .7], fine: .002 });
