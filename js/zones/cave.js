@@ -382,14 +382,19 @@ for (let i = 0; i < 72; i++) { const th = i * 2.39996 + .3 * rnd(), r1 = wallR(t
     if (fp.length > 2) strand(T, fp, .022, .006, .22); }
   if (i % 3 === 0) { const back = V(c, 0, s); for (let t = .04; t < .5; t += .025 + .03 * rnd()) { const P0 = cv.getPointAt(t), mid = P0.clone().addScaledVector(back, .6); // a few carry small leaves where the light reaches them
     leaf(P0.clone().addScaledVector(inw, .03), V(rnd() - .5, -.6 - .4 * rnd(), rnd() - .5).addScaledVector(inw, .6).normalize(), V(0, 1, 0).addScaledVector(inw, .8).normalize(), .05 + .04 * rnd(), mid, rnd() * .8, (vn3(t * 40, i, 3) > .1) * .2); } } }
-const Fn = { pos: [], uv: [], idx: [] }; // fern fronds and fallen leaves, cut-out cards
+const Fn = { pos: [], uv: [], col: [], idx: [] }; // fern fronds and fallen leaves, cut-out cards (their colour: each frond its own green, darker toward the crown)
 const fern = (x, y, zc, n = 13, Lm = .7) => { // arching fronds from one crown (local x, y, z), the outer ones longer and lower, the young ones upright
   for (let k = 0; k < n; k++) { const az = k * 2.39996 + rnd() * .4, a = k / n, hz = V(Math.sin(az), 0, Math.cos(az)), ln = Lm * (.65 + .35 * rnd()) * (1.15 - .4 * a), el = 1.25 - .8 * a + (rnd() - .5) * .25, bend = 1 + 1.1 * a, fi = rnd() < .3 + .4 * a ? 1 : 0, tw = (rnd() - .5) * .5;
     const sd = V().crossVectors(hz, V(0, 1, 0)).normalize(), hw = ln * .125, b0 = Fn.pos.length / 3; let p = V(X0 + x, y, Z0 + zc).addScaledVector(hz, .02);
+    const tn = [.74 + .32 * (.5 + .5 * hash(k, x * 97 | 0, 1)), .8 + .2 * (.5 + .5 * hash(k, zc * 97 | 0, 2)), .62 + .45 * (.5 + .5 * hash(k, 3, (x + zc) * 61 | 0))]; // greens from olive to blue-green
     for (let i = 0; i < 10; i++) { const t = el - bend * Math.pow(i / 9, 1.3), d = V().addScaledVector(hz, Math.cos(t)).addScaledVector(V(0, 1, 0), Math.sin(t)), nu = V().crossVectors(sd, d).normalize(), r = Math.cos(tw * i / 9);
-      for (const s of [-1, 0, 1]) { const q = p.clone().addScaledVector(sd, s * hw * .96 * r).addScaledVector(nu, Math.abs(s) * hw * (.28 - .5 * (i / 9) ** 2) + s * hw * Math.sin(tw * i / 9)); Fn.pos.push(q.x, q.y, q.z); Fn.uv.push(i / 9, .5 + .25 * fi + .125 * (1 + .98 * s)); } // the pinnae lifted, then dropping at the tip
+      for (const s of [-1, 0, 1]) { const q = p.clone().addScaledVector(sd, s * hw * .96 * r).addScaledVector(nu, Math.abs(s) * hw * (.28 - .5 * (i / 9) ** 2) + s * hw * Math.sin(tw * i / 9)); Fn.pos.push(q.x, q.y, q.z); Fn.uv.push(i / 9, .5 + .25 * fi + .125 * (1 + .98 * s)); const dk = .8 * (.4 + .6 * ss(0, .5, i / 9)); Fn.col.push(tn[0] * dk, tn[1] * dk, tn[2] * dk); } // the pinnae lifted, then dropping at the tip; dark in the crown's shade, the glow held down
       if (i < 9) { const v = b0 + 3 * i; Fn.idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4, v + 1, v + 4, v + 2, v + 2, v + 4, v + 5); }
-      p = p.clone().addScaledVector(d, ln / 9); } } };
+      p = p.clone().addScaledVector(d, ln / 9); } }
+  for (let j = 0; j < 6; j++) { const a = j * 1.05 + 3 * hash(j, x * 53 | 0, zc * 53 | 0), rr = Lm * (.05 + .22 * (.5 + .5 * hash(j, 5, x * 31 | 0))), S = .09 + .06 * (.5 + .5 * hash(j, 6, zc * 31 | 0)), ax = V(Math.cos(a), 0, Math.sin(a)), sdv = V(-ax.z, 0, ax.x), b0 = Fn.pos.length / 3; // dead fronds' leaves and humus at its foot: its contact shade
+    const cx = X0 + x + rr * Math.cos(a * 1.7), cz = Z0 + zc + rr * Math.sin(a * 1.7), gy = sandAt(cx - X0, cz - Z0) + .006;
+    for (const [u, w] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { Fn.pos.push(cx + ax.x * S * u + sdv.x * w * S * .5, gy + .006 * Math.abs(w), cz + ax.z * S * u + sdv.z * w * S * .5); Fn.uv.push(.75 + .25 * (.005 + .99 * u), .25 + .25 * (.5 + .49 * w)); Fn.col.push(.42, .4, .38); }
+    Fn.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); } };
 for (let i = 0; i < 26; i++) { const th = i * 2.39996 + 1, r0 = wallR(th, TOP - .3); if (r0 === null) continue; const r = r0 + .35 + 1.1 * rnd(), x = HX + r * Math.cos(th), zc = HZ + r * Math.sin(th), y = groundY(x, zc); // along the rim, hanging over its edge against the sky
   if (y !== null && y > TOP - 1) fern(x, y - .02, zc, 12, .6 + .4 * rnd()); }
 seed = 2040546255; // the draw the rim's ferns before this round left off at: the trees and the rest of the rim stay as they were
@@ -481,12 +486,12 @@ for (let i = 0, n = 0; i < 3000 && n < 320; i++) { const x = -14.5 + 29 * Math.a
   if (y < WY + .03 || x > -6.9 && x < .4 && zc < 19.4 || Fg(x, y + .1, zc) > -.03 || Math.abs(rnd()) > .08 + .8 * ss(HR + 4, HR - 1, op) + .5 * ss(-1.2, -.2, wall) - .6 * ss(.8, .3, segD(x, zc, ROUTE))) continue; n++;
   if (n % 9 === 0) { const a = rnd() * PI, l = .1 + .25 * Math.abs(rnd()), d = V(Math.cos(a), 0, Math.sin(a)), p0 = V(X0 + x, y + .006, Z0 + zc); strand(T, [p0, p0.clone().addScaledVector(d, l * .5).add(V(0, .012, 0)), p0.clone().addScaledVector(d, l)], .006, .003, .1); continue; }
   const a = rnd() * PI, S = .1 + .1 * Math.abs(rnd()), cu = rnd() < .45 ? .5 : .75, ax = V(Math.cos(a), 0, Math.sin(a)), sd = V(-ax.z, 0, ax.x), b0 = Fn.pos.length / 3, curl = .04 * Math.abs(rnd());
-  for (const [u, w] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { Fn.pos.push(X0 + x + ax.x * S * u + sd.x * w * S * .5, y + .008 + curl * S * Math.abs(w) + .01 * u * u, Z0 + zc + ax.z * S * u + sd.z * w * S * .5); Fn.uv.push(cu + .25 * (.005 + .99 * u), .25 + .25 * (.5 + .49 * w)); }
+  for (const [u, w] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { Fn.pos.push(X0 + x + ax.x * S * u + sd.x * w * S * .5, y + .008 + curl * S * Math.abs(w) + .01 * u * u, Z0 + zc + ax.z * S * u + sd.z * w * S * .5); Fn.uv.push(cu + .25 * (.005 + .99 * u), .25 + .25 * (.5 + .49 * w)); Fn.col.push(.9, .9, .9); }
   Fn.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); }
 add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); add(Lf, leafG(Lv.pos, Lv.uv, Lv.idx), true);
 const cards = (m, o, nrm) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2)); g.setIndex(o.idx);
-  if (nrm) { g.setAttribute('normal', new THREE.Float32BufferAttribute(o.nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3)); } else g.computeVertexNormals();
+  if (nrm) g.setAttribute('normal', new THREE.Float32BufferAttribute(o.nrm, 3)); else g.computeVertexNormals(); if (o.col) g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3));
   const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; me.customDepthMaterial = m.userData.depth; seeThrough.push(me); scene.add(me); return o.idx.length / 3; };
 z.skin.broad = cards(M(z, 'caveLeaf', { roughness: .55, fixR: 4, crown: true, vertexColors: true, leafSoft: 3 }), Lc, true); // the crowns, vines and the rim's plants: lit as their crowns, their shadow soft (leaves metres up)
-z.skin.ferns = cards(M(z, 'caveLeaf', {}), Fn); z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;
+z.skin.ferns = cards(M(z, 'caveLeaf', { vertexColors: true }), Fn); z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;
 noLamps(z); // no lamp reaches the cenote (the nearest are hundreds of metres off): its materials drop the lamps' loop (mat.js)
