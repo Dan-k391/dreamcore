@@ -173,7 +173,7 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       gl_FragColor = vec4(mix(c, hz, (1. - exp(-dist / 1500.)) * .82), 1.); }` }); // the far ranges lighter and warmer with distance, ridge behind ridge
   if (o.under) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }); // o.under: drawn behind a near mesh where the two overlap
   m.userData.tick = () => { m.uniforms.uCl.value.copy(domeU.uCl.value).setX(0).setW(0); m.uniforms.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity * .45); }; return m; }; // the sun at .45 (the library's lambert is albedo / pi): the far sand meets the near at the rim
-for (const o of Object.values(skyOnly).flat()) if (o.userData.sand) { o.material = dunes(o.userData.sand); o.onBeforeRender = o.material.userData.tick; seeThrough.push(o); }
+for (const o of Object.values(skyOnly).flat()) if (o.userData.sand) { o.material = dunes(o.userData.sand); const own = o.onBeforeRender, t = o.material.userData.tick; o.onBeforeRender = function (...a) { t(); own.apply(this, a); }; seeThrough.push(o); } // own: the mesh's hook kept (desert.js: which eye draws it)
 // The far-off places each have their own sky. There is one sun and one shadow map: on crossing into one (setSky)
 // the sun is turned, recoloured and its shadows aimed at that place; seen through a portal, a place is drawn under its own (under(), below).
 const skies = { // sun direction, strength, colour; middle and half-size of the ground its shadows cover; sky: its zenith, horizon and sun-glow colours and how many stars (none: the pool hall's own sky); show: things only this sky has

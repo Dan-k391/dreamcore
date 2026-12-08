@@ -7,7 +7,7 @@
 // side (the zone's wrap, js/player.js).
 import * as THREE from 'three';
 import { WY, zones, defZone, scene, camera } from '../core.js';
-import { M, tileFX } from '../mat.js';
+import { M, P, tileFX } from '../mat.js';
 import { flats, pools, skyOnly, add, solid, stop, onMerged, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { datePalms, spring, rng } from '../props/garden.js';
@@ -112,13 +112,29 @@ pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, 
 
 // ---------- the lift's doorway, alone in the sand: a slim brushed-steel casing round the doors, its front one piece folded round the
 // opening (its edges softly rounded), a plain back panel of two sheets meeting in one seam; 30 cm of it under the sand ----------
-const St = M(z, 'brushedSteel', { color: 0xd4d0c8, roughness: .3 }), BV = .006, DZ = F0 + DL;
+const St = M(z, 'brushedSteel', { color: 0xc9c8c4, roughness: .2 }), BV = .006, DZ = F0 + DL;
 { const s = new THREE.Shape(), o = CW - BV; s.moveTo(-o, -.3); s.lineTo(o, -.3); s.lineTo(o, CT - BV); s.lineTo(-o, CT - BV); s.lineTo(-o, -.3);
   const hl = new THREE.Path(), w = .55 + BV, t = 2.25 + BV; hl.moveTo(-w, -.1); hl.lineTo(-w, t); hl.lineTo(w, t); hl.lineTo(w, -.1); hl.lineTo(-w, -.1); s.holes.push(hl);
   add(St, new THREE.ExtrudeGeometry(s, { depth: CF - CK - 2 * BV, bevelEnabled: true, bevelThickness: BV, bevelSize: BV, bevelSegments: 2, curveSegments: 1 }).translate(AX, Y0, DZ + CK + BV));
   for (const sx of [-1, 1]) add(St, new RoundedBoxGeometry(CW, CT + .3, CK - CBK - .0015, 2, BV).translate(AX + sx * CW / 2, Y0 + (CT - .3) / 2, DZ + (CK + CBK - .0015) / 2)); }
 for (const sx of [-1, 1]) solid(AX + Math.min(sx * .55, sx * CW), Y0 - .3, DZ + CBK, AX + Math.max(sx * .55, sx * CW), Y0 + CT, DZ + CF);
 solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55, Y0 - .3, DZ + CBK, AX + .55, Y0 + 2.25, DZ + CK); // the head; the back, right behind the portal's plane
+// its face in five sheets: a jamb either side of the opening and an outer panel past it, the head over them, their joints 3 mm dark seams;
+// countersunk fixings along the outer panels and the head; a little sand blown onto the sill's front lip
+{ const K = P(z, { color: 0x0b0a09, roughness: .9 }), Fx = M(z, 'brushedSteel', { color: 0xb6b4ae, roughness: .16 }), fz = DZ + CF + BV, H0 = Y0 - .02;
+  for (const sx of [-1, 1]) { add(K, new THREE.PlaneGeometry(.003, 2.25 + .02).translate(AX + sx * .86, H0 + 1.135, fz + .0004));
+    add(K, new THREE.PlaneGeometry(CW - .86, .003).translate(AX + sx * (.86 + CW) / 2, Y0 + 1.32, fz + .0004));
+    for (const y of [.18, 1.18, 1.46, 2.12]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateX(PI / 2).translate(AX + sx * 1.04, Y0 + y, fz + .0012));
+    for (const x of [.35, .78]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateX(PI / 2).translate(AX + sx * x, Y0 + 2.5, fz + .0012)); }
+  add(K, new THREE.PlaneGeometry(2 * CW - .02, .003).translate(AX, Y0 + 2.25 + .02 + .001, fz + .0004)); // the head's joint over the jambs
+  const bz = DZ + CBK - .0004; // the back: each sheet's joint across at 1.32 m, fixings round its edges and along the middle seam
+  add(K, new THREE.PlaneGeometry(2 * CW - .02, .003).rotateY(PI).translate(AX, Y0 + 1.32, bz));
+  for (const x of [-1.07, -.05, .05, 1.07]) for (const y of [.16, 1.2, 1.44, 2.5]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateX(PI / 2).translate(AX + x, Y0 + y, bz - .0008));
+  const g = new THREE.PlaneGeometry(1.14, .09, 48, 6).rotateX(-PI / 2), p = g.attributes.position, R = rng(5);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), w = p.getZ(i) / .09 + .5, e = 1 - Math.abs(x) / .57; // w 0 at the back, 1 at the lip
+    p.setY(i, .004 + Math.max(0, .011 * Math.sin(w * PI) * (.35 + .65 * vn(x * 9 + 3, 2)) * Math.min(1, e * 6) - .002 * R())); }
+  g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.count * 3).fill(.97), 3));
+  const m = new THREE.Mesh(g.translate(AX, Y0, DZ + CF - .04), Sd); m.receiveShadow = true; scene.add(m); sandMeshes.push(m); }
 stop('T', 'dA', liftDoor(z, AX, Y0, DZ, 0));
 
 // ---------- the palms: eleven date palms: two either side of the view from the door, groups on the left and far banks, the axis open ----------
@@ -138,6 +154,7 @@ for (const k of [0, 1, 3, 6, 9]) { const [px, pz] = palms[k]; for (let i = 0; i 
 for (const [px, pz] of palms) for (let i = 0, n = 1 + Math.floor(Rs() * 3); i < n; i++) { const a = Rs() * 6.28, r = .8 + 1.2 * Rs(), x = px + r * Math.sin(a), zl = pz + r * Math.cos(a);
   if (edge(x, zl) < 1 || edge(x + 2.9 * Math.sin(a), zl + 2.9 * Math.cos(a)) < 1) continue; // off the water's edge
   fallen.push([...W(x, zl), a + (Rs() - .5) * .6]); }
+fallen.length = 0; // shortcut: the dry fronds read as flat dark patches on the sand; none until the kit gives them shape
 datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen });
 spring(z, reeds, tufts);
 
@@ -151,12 +168,13 @@ const big = (x, zl, r) => { const w = 1.3 * (fb(x / 900 + 7, zl / 900) - .5) + .
   for (const [a, d, H, R] of STARS) { const dx = x - d * Math.sin(a), dz = zl - PCZ - d * Math.cos(a), q = Math.hypot(dx, dz) / R; // three sharp arms, concave flanks
     if (q < 1.2) h += H * Math.max(0, 1 - q * (1 + .6 * (1 - Math.abs(Math.cos(1.5 * Math.atan2(dx, dz) + a)) ** 3))) ** 1.9; }
   return h; };
-{ const NA = 1536, rings = [RJ - 4]; for (let s = RJ - 1.5; s < 3600; s = s * 1.013 + .3) rings.push(s); rings.push(3600);
+// twice: fine for the eye, a third the vertices each way for the pool's pictures (a zero draw range for the other, as the near tiles)
+for (const [NA, gr, mine] of [[1536, 1.013, true], [512, 1.035, false]]) { const rings = [RJ - 4]; for (let s = RJ - 1.5; s < 3600; s = s * gr + .3) rings.push(s); rings.push(3600);
   const pos = new Float32Array(rings.length * NA * 3), idx = [];
   rings.forEach((s, r) => { for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = PCZ + s * Math.cos(a), h = ground0(x, zl) + big(x, zl, s);
     pos.set([AX + x, r === rings.length - 1 ? Math.max(h, 30) : h, F0 + zl], (r * NA + i) * 3); } });
   for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < NA; i++) { const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, d = b + NA; idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true }; m.frustumCulled = false; // under: behind the near sand where they overlap
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0); // under: behind the near sand where they overlap
   scene.add(m); skyOnly.oasis.push(m); }
 export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP };
