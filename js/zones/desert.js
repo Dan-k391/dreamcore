@@ -164,7 +164,9 @@ const St = M(z, 'brushedSteel', { color: 0xc4c3bf, roughness: .22, macro: .08, s
 { const s = new THREE.Shape(), o = CW - BV; s.moveTo(-o, -.3); s.lineTo(o, -.3); s.lineTo(o, CT - BV); s.lineTo(-o, CT - BV); s.lineTo(-o, -.3);
   const hl = new THREE.Path(), w = .55 + BV, t = 2.25 + BV; hl.moveTo(-w, -.1); hl.lineTo(-w, t); hl.lineTo(w, t); hl.lineTo(w, -.1); hl.lineTo(-w, -.1); s.holes.push(hl);
   add(St, new THREE.ExtrudeGeometry(s, { depth: CF - CK - 2 * BV, bevelEnabled: true, bevelThickness: BV, bevelSize: BV, bevelSegments: 3, curveSegments: 1 }).translate(AX, Y0, DZ + CK + BV));
-  for (const sx of [-1, 1]) add(St, new RoundedBoxGeometry(CW, CT + .3, CK - CBK - .0015, 3, .02).translate(AX + sx * CW / 2, Y0 + (CT - .3) / 2, DZ + (CK + CBK - .0015) / 2)); }
+  for (const sx of [-1, 1]) { const g = new RoundedBoxGeometry(CW, CT + .3, CK - CBK - .0015, 3, .02), p = g.attributes.position, u = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) + sx * CW / 2 + 7.3 * sx, p.getY(i) + (CT - .3) / 2); // UVs in metres as the front's: the box's own 0-1 per face stretched the grain to a plain panel
+    add(St, g.translate(AX + sx * CW / 2, Y0 + (CT - .3) / 2, DZ + (CK + CBK - .0015) / 2)); } }
 for (const sx of [-1, 1]) solid(AX + Math.min(sx * .55, sx * CW), Y0 - .3, DZ + CBK, AX + Math.max(sx * .55, sx * CW), Y0 + CT, DZ + CF);
 solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55, Y0 - .3, DZ + CBK, AX + .55, Y0 + 2.25, DZ + CK); // the head; the back, right behind the portal's plane
 // its face in five sheets: a jamb either side of the opening and an outer panel past it, the head over them, their joints 3 mm dark seams;
