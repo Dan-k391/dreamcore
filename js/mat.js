@@ -27,7 +27,7 @@ const S = o => new THREE.MeshStandardMaterial(o);
 // (dirtCol multiplies); wear: lightening toward edgeCol on rounded convex edges; vary: break up the repeat (isotropic sets
 // only); sheen: velvet-like grazing light; back: back-face albedo factor; emit: emissive colour and level (the set's pattern
 // modulates it); everything else is a material property.
-const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'grid', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook', 'fixR', 'crown', 'leaf'];
+const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'grid', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook', 'fixR', 'crown', 'leaf', 'leafSoft', 'triSkip'];
 // The shader every library material shares (one program, whatever the material): maps sampled by the geometry's UVs in metres
 // (build.js box-projects them) or triplanar in world space, a micro detail, macro variation, dirt and edge wear from the geometry.
 const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; uniform float uLGrid, uLod; varying vec3 vLN; varying vec2 vLUv;
@@ -67,16 +67,29 @@ const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL
 const libMain = `
   vec3 lN = normalize(vLN) * (gl_FrontFacing ? 1. : -1.); vec4 la, lb; vec2 lM, lT; vec3 lNW = lN;
   vec3 n2 = lN * lN; vec3 lW3 = n2 * n2; lW3 /= lW3.x + lW3.y + lW3.z;
+  #ifdef TRISKIP
+    lW3 *= step(.02, lW3); lW3 /= lW3.x + lW3.y + lW3.z; // (M's triSkip) a projection under 2% left out and its taps skipped: on a wall or floor two of the three
+  #endif
+
   if (uL0.y < .5) { lM = vLUv * uL2.zw; if (uL3.w > .5) lM = lM.yx; lT = lM * uL0.x; lTap(lT, la, lb); }
   else { vec4 ax, bx, ay, by, az, bz; vec3 w = lW3;
+    #ifdef TRISKIP
+      ax = bx = ay = by = az = bz = vec4(.5); if (w.x > 0.) lTap(vEW.zy * uL0.x, ax, bx); if (w.y > 0.) lTap(vEW.xz * uL0.x, ay, by); if (w.z > 0.) lTap(vEW.xy * uL0.x, az, bz);
+    #else
     lTap(vEW.zy * uL0.x, ax, bx); lTap(vEW.xz * uL0.x, ay, by); lTap(vEW.xy * uL0.x, az, bz);
+    #endif
     la = ax * w.x + ay * w.y + az * w.z; lb = bx * w.x + by * w.y + bz * w.z;
     vec3 nx = lNz((bx.xy * 2. - 1.) * uL2.x), ny = lNz((by.xy * 2. - 1.) * uL2.x), nz = lNz((bz.xy * 2. - 1.) * uL2.x); // whiteout blend
     lNW = normalize(vec3(nx.xy + lN.zy, nx.z * lN.x).zyx * w.x + vec3(ny.xy + lN.xz, ny.z * lN.y).xzy * w.y + vec3(nz.xy + lN.xy, nz.z * lN.z) * w.z); }
   vec4 lD = vec4(.5);
   if (uL0.w > 0. || uL1.y > 0. || uL1.x > 0.) {
     if (uL0.y < .5) lD = texture2D(tLD, lM * uL0.z);
+    #ifdef TRISKIP
+    else { lD = vec4(0.); if (lW3.x > 0.) lD += texture2D(tLD, vEW.zy * uL0.z) * lW3.x; if (lW3.y > 0.) lD += texture2D(tLD, vEW.xz * uL0.z) * lW3.y; if (lW3.z > 0.) lD += texture2D(tLD, vEW.xy * uL0.z) * lW3.z; }
+    #endif
+    #ifndef TRISKIP
     else lD = texture2D(tLD, vEW.zy * uL0.z) * lW3.x + texture2D(tLD, vEW.xz * uL0.z) * lW3.y + texture2D(tLD, vEW.xy * uL0.z) * lW3.z; // blended: no seam where the dominant projection changes
+    #endif
   }
   vec2 lMa = lMacro(vEW, lW3); float lMac = lMa.x, lGr = uL4.x > 0. ? uL4.x * smoothstep(.6, -1.4, lMa.y) : 0.; // grime: the broad low patches of the field, edges kept wide (narrow ones read as smoke)
   vec3 lC = la.rgb * mix(vec3(1.), diffuse, uL3.x > .5 ? 1. : la.a) * max(.3, 1. + uL3.z * lMac) * (1. - .25 * lGr);
@@ -312,13 +325,19 @@ function libMat(name, o = {}) {
     // leaf: the light let through (1 about as much as a thin leaf)
     const d = m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); // its shadow cut out as it is (three gives a custom depth material no map)
     d.onBeforeCompile = s => { s.uniforms.tCut = { value: t.A.texture }; s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = uv;');
-      s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', 'if (texture2D(tCut, vCut).a * (1. + .3 * max(0., log2(max(length(dFdx(vCut)), length(dFdy(vCut))) * float(textureSize(tCut, 0).x)))) < .3) discard;'); };
-    d.customProgramCacheKey = () => 'leafDepth';
+      s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', o.leafSoft
+        // leafSoft (opt-in, the cenote's canopy): the cut-out blurred by leafSoft mip levels and kept by a 4 x 4 ordered dither, so the sun's filter
+        // casts each spray as a soft-edged part shadow (the penumbra of leaves metres up), not a hard-cut silhouette in texel squares
+        ? `{ ivec2 b = ivec2(gl_FragCoord.xy) & 3; const float BY[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.);
+            if (min(1., 1.25 * texture(tCut, vCut, ${o.leafSoft.toFixed(2)}).a) <= (BY[b.x + 4 * b.y] + .5) / 16.) discard; }`
+        : 'if (texture2D(tCut, vCut).a * (1. + .3 * max(0., log2(max(length(dFdx(vCut)), length(dFdy(vCut))) * float(textureSize(tCut, 0).x)))) < .3) discard;'); };
+    d.customProgramCacheKey = () => o.leafSoft ? 'leafDepthSoft' + o.leafSoft : 'leafDepth';
     // and its picture in the AO pass's normals and depth, cut out the same way (post.js draws it there), so the fog, AO and temporal pass use its own depth
     const n = m.userData.normal = new THREE.MeshNormalMaterial({ blending: THREE.NoBlending, side: THREE.DoubleSide });
     n.onBeforeCompile = s => { s.uniforms.tCut = { value: t.A.texture }; s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = uv;');
       s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <logdepthbuf_fragment>', 'if (texture2D(tCut, vCut).a * (1. + .3 * max(0., log2(max(length(dFdx(vCut)), length(dFdy(vCut))) * float(textureSize(tCut, 0).x)))) < .3) discard;\n#include <logdepthbuf_fragment>'); };
     n.customProgramCacheKey = () => 'leafNormal'; }
+  if (o.triSkip) m.defines = { ...m.defines, TRISKIP: '' }; // its own program (the cenote's rock)
   if (o.crown) m.defines = { ...m.defines, CROWN: '' }; // its own program: only the fixtures within fixR metres (a crown of thousands of small leaves ran all forty) // its own program (three keys programs by defines)
   if (o.mesh) { m.defines = { ...m.defines, MESH: '' }; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; // one more program, for every wire mesh; blended, not by coverage (its 4 steps beat against the wires in arcs)
     // its shadow: the same wires at the shadow map's own footprint, the share of each 4 x 4 block of texels set by an ordered dither, so a

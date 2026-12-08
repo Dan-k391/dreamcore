@@ -59,6 +59,7 @@ import './tex/wood.js';
 import './tex/light.js';
 import './tex/cave.js';
 import './tex/earth.js';
+import './tex/cenote.js';
 
 // shared micro detail, tiled every 10 cm by every library material: rg micro normal, b micro roughness, a a smooth field that
 // the shared shader also samples at several large scales in world space (the macro variation)
