@@ -259,12 +259,12 @@ function lettering(z, texts) {
 // a reveal lined in brass, a grooved aluminium sill, a brass architrave, a floor dial over it and a call plate beside it. Own frame: origin at
 // the middle of the sill on the back plane of the reveal (where a portal's end goes), the room on +z; the wall face is at z = o.depth (0.3).
 // The wall round the opening (1.1 x 2.25 clear) is the room's own: its jambs must be at least 0.6 m wide (0.25 at the face, the leaves slide on
-// behind it) so the leaves vanish into them. o.plate false: no call plate (a cabin's own doors). Returns the handle: set(f) slides the leaves
+// behind it) so the leaves vanish into them. o.plate false: no call plate (a cabin's own doors). o.brass: [trim, leaves], materials in place of the hotel's brass. Returns the handle: set(f) slides the leaves
 // (0 shut, 1 open; their solids follow), needle(v) points the dial at the v-th of its labels (fractional while travelling), call(on) lights the
 // call button, labels(texts) writes the dial's numbers (once, before the level is merged), at the button's world point and the leaves' meshes.
 function liftDoor(z, x, y, zc, ry = 0, o = {}) {
   const D = o.depth ?? .3, hw = .55, oh = 2.25, K = P(z, { color: 0x050403, roughness: 1 }), A = (m, g, own) => add(m, put(g, x, y, zc, ry), own);
-  const Br = M(z, 'brass', { roughness: .28, dirt: .5 }), Bp = M(z, 'brass', { color: 0x8c6a44, roughness: .36, dirt: .15, wear: 0 }), Al = M(z, 'anodised', { color: 0x8c8a84, roughness: .4 });
+  const [Br, Bp] = o.brass ?? [M(z, 'brass', { roughness: .28, dirt: .5 }), M(z, 'brass', { color: 0x8c6a44, roughness: .36, dirt: .15, wear: 0 })], Al = M(z, 'anodised', { color: 0x8c8a84, roughness: .4 });
   A(K, new THREE.PlaneGeometry(2 * hw, oh).translate(0, oh / 2, -.01)); // dark behind the plane: what shows between the shut leaves
   for (const s of [-1, 1]) A(Br, new THREE.BoxGeometry(.003, oh - .0015, D).translate(s * (hw - .0015), (oh - .0015) / 2, D / 2)); // the reveal lined in brass
   A(Br, new THREE.BoxGeometry(2 * hw - .004, .003, D).translate(0, oh - .0015, D / 2));
