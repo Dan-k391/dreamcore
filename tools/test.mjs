@@ -499,7 +499,7 @@ if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const a = aw
   check('settings: High is the default and draws at the full pixel ratio', r.def?.[0] === 1 && r.def[1] === 2 && r.def[2] === 'true' && r.high === 1, JSON.stringify(r));
   check('settings: the panel sets the master gain and the pixel ratio, and they survive a reload', r.set?.[0] === .25 && r.set[1] === .6 && r.back?.[0] === .25 && r.back[1] === .6 && r.res?.[0] === r.res[1] && r.res[2] === 1080, JSON.stringify(r));
   check('settings: fps readout hidden under ?dev, plausible when on, toggle saved', r.hid === true && r.fps > 5 && r.fps < 1000 && r.off === true && r.saved?.fps === false && !f.errors.length, JSON.stringify(f).slice(0, 600));
-  check('settings: the language switches at once (zh), is saved, and an unknown saved one becomes auto', r.zh?.[0] === 'zh-CN' && r.zh[1] === '闈欓煶' && r.zh[2] === 'zh' && r.zhBack === 'mute' && r.lang?.[0] === 'auto' && r.lang[1] === 'auto', JSON.stringify(r));
+  check('settings: the language switches at once (zh), is saved, and an unknown saved one becomes auto', r.zh?.[0] === 'zh-CN' && r.zh[1] === '静音' && r.zh[2] === 'zh' && r.zhBack === 'mute' && r.lang?.[0] === 'auto' && r.lang[1] === 'auto', JSON.stringify(r));
   check('places: walking into a second place counts it once, and the count survives a reload', r.places?.[0] === 1 && r.places[1] === 2 && r.places[2] === 'fD' && r.places[3] === true, JSON.stringify(r.places)); }
 
 // Music (js/music.js): every zone names a piece or deliberately none; a crossfade between neighbours (backrooms to pool hall) keeps the summed power of its
