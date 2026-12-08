@@ -231,7 +231,7 @@ for (const [px, pz] of palms) for (let i = 0, n = 1 + Math.floor(Rs() * 3); i < 
   if (edge(x, zl) < 1 || edge(x + 2.9 * Math.sin(a), zl + 2.9 * Math.cos(a)) < 1) continue; // off the water's edge
   fallen.push([...W(x, zl), a + (Rs() - .5) * .6]); }
 fallen.length = 0; // shortcut: the dry fronds read as flat dark patches on the sand; none until the kit gives them shape
-datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0xb4c0a2, leaf: .2 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky); the low sun let through them at a fraction of a lit face's light (mat.js adds it undivided by pi: at .7 the backlit crowns glowed lime, brighter than the sun on their tops)
+datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0x7d9262, leaf: .08 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky); the low sun let through them at a fraction of a lit face's light (mat.js adds it undivided by pi: at .7 the backlit crowns glowed lime, brighter than the sun on their tops)
 spring(z, reeds, tufts);
 // the palms stand on the banks, all above the water's plane: the pool's lens and deep pictures (cameras on the eye's side, above WY) never
 // see them, so they skip them there (the mirror, under the plane, draws them; an eye under water turns it round)
