@@ -15,7 +15,7 @@ const OPT = { curve: 'neutral', lampBase: 'neutral', bounce: true };
 const X0 = -900, Z0 = -900, PITCH = 6.3, GOLD = new THREE.Color(1, .6152, .3192); // GOLD: the sunset arcade's and its lanterns' fixture colour (desert.js)
 // [name, cell height, mount: 'wall' | 'ceiling' | 'stand', build(zone, cx, wall z, h)]
 const FIT = [
-  ['bowlSconce', 3.5, 'wall', (z, x, w) => bowlSconce(z, x, 1.9, w + .001, 0, { power: 11 })], // the cathedral's
+  ['bowlSconce', 3.5, 'wall', (z, x, w) => bowlSconce(z, x, 1.9, w + .001, 0, { power: 11 })], // a wall bowl
   ['sconce', 3.5, 'wall', (z, x, w) => sconce(z, x, 1.9, w + .001, 0, { power: 26 })], // the hotel's tulip
   // z.tile: stepLight and poolLight light only pool places (a truthy flag; the floor is at 0, so no wading)
   ['stepLight', 3.5, 'wall', (z, x, w) => { z.tile = z.mats[0]; stepLight(z, x, .35, w + .001, 0, { power: 1.6 }); }],

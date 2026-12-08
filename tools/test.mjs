@@ -422,7 +422,7 @@ if (on('move')) { const f = run(base + '?dev', `(async () => { const P = Math.PI
 // Every registered ladder (plain ?dev, so the yard's dry one too), from the water: forward facing it, forward at 0.9 rad off it, jump alone,
 // run; from the deck: walk off toward the water, and back down facing it. Each must arrive (on the deck, or standing in the water) with the
 // The lift (js/zones/lift.js): called at the lobby, walked into, floor 2 chosen; while it travels the shut doors hold the body in the cabin;
-// it arrives at the cathedral pool's vestibule (B), out and back in, back to L and out into the lobby.
+// it arrives at the cenote's landing (B), out and back in, back to L and out into the lobby.
 if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (await import('/js/build.js')).lift, P = Math.PI, r = {}, wait = ph => { for (let i = 0; i < 900 && L.state().phase !== ph; i++) dev.step(1); };
     const iL = 1, iP = 0, iT = 2; dev.reset(360.3, 301, -P / 2); dev.step(5); L.press(iL, false); dev.step(90); r.in = dev.go(360.3, 301, -P / 2, ['KeyW'], 1.4).zone;
     L.press(iP, true); wait('travel'); r.sealed = dev.go(420, 301.2, 0, ['KeyW'], 1.5); r.ride = L.state().phase;
@@ -430,7 +430,15 @@ if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (a
     L.press(iT, true); wait('travel'); wait('idle'); dev.step(90); r.top = L.state().at; r.desert = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back2 = dev.go(0, -2400.6, 0, ['KeyW'], 1.4).zone;
     L.press(iL, true); wait('travel'); wait('idle'); dev.step(90); r.home = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; return r; })()`);
   const r = f.result || {};
-  check('the lift: call, ride to the cathedral pool (B), the sunset arcade (T) and back, in and out at each, sealed while it travels', r.in === 'lC' && r.sealed?.zone === 'lC' && r.sealed.z > 300.4 && r.ride === 'travel' && r.at === 'B' && r.out === 'cP' && r.back === 'lC' && r.top === 'T' && r.desert === 'dA' && r.back2 === 'lC' && r.home === 'hL' && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
+  check('the lift: call, ride to the cenote (B), the sunset arcade (T) and back, in and out at each, sealed while it travels', r.in === 'lC' && r.sealed?.zone === 'lC' && r.sealed.z > 300.4 && r.ride === 'travel' && r.at === 'B' && r.out === 'cP' && r.back === 'lC' && r.top === 'T' && r.desert === 'dA' && r.back2 === 'lC' && r.home === 'hL' && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
+
+// The cenote (js/zones/cave.js): on foot from the lift's door along the boardwalk to the deck, down its steps, along the beach, into the
+// shallows of the sunlit patch and back up onto the landing; each leg steered at walking pace must arrive within 30 cm.
+if (on('move')) { const f = run(base + '?dev&bare', `(() => { const X0 = -2000, Z0 = 2000, out = [];
+    const to = (x, z) => { for (let i = 0; i < 1200; i++) { const q = dev.state(), ex = X0 + x - q.x, ez = Z0 + z - q.z; if (Math.hypot(ex, ez) < .15) break; dev.camera.rotation.set(0, Math.atan2(-ex, -ez), 0, 'YXZ'); dev.key('KeyW', true); dev.step(1); }
+      dev.key('KeyW', false); dev.step(5); const e = dev.state(); if (Math.hypot(e.x - X0 - x, e.z - Z0 - z) > .3 || e.zone !== 'cP') out.push([x, z, +(e.x - X0).toFixed(2), +(e.z - Z0).toFixed(2), e.zone]); };
+    dev.go(X0, Z0 - 3, Math.PI); for (const [x, z] of [[-.6, .3], [-1.1, 13.6], [-2.5, 16.5], [-6.3, 16.5], [-7, 10], [-5, 4], [1, 10], [2.5, 13.5], [-4, 6], [-3.3, 1], [0, -3]]) to(x, z); return out; })()`);
+  check('the cenote: boardwalk, deck, steps, beach and shallows all passable on foot, there and back', Array.isArray(f.result) && !f.result.length && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
 
 // eye never moving more than 4 cm in a frame (the climb itself is 3). Then, at the bottom, off it turned away, left and right, and back up.
 // Ladders once only worked from one side of a pool, and later held the body at the bottom for good.

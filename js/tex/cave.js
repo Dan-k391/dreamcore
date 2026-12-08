@@ -1,28 +1,29 @@
-// Cave limestone: the cenote's own rock (js/zones/cave.js), drawn triplanar over its dual-contoured shell. A pale warm limestone,
-// cream to warm grey, worn by water: shallow solution scallops (dished hollows 6-20 cm across with soft ridges between), a fine
-// sandy grain, pores and a few vugs, iron and manganese staining in blotches and specks, faint calcite crust paler and smoother on the
-// highs. Bedding, damp and streaks are the shell's own vertex colours (they run with the world, which a tiled set cannot), so the set
-// itself is directionless: no band across a ceiling. 3 m a repeat at 2048 px (1.5 mm a texel); the shell's macro field and the turned
-// second copy (vary) keep a 30 m wall from showing the repeat.
+// Cave limestone: the cenote's own rock (js/zones/cave.js), drawn triplanar over its dual-contoured shell. A pale limestone, cream to
+// warm grey, worn by water: solution scallops (dished hollows 5-20 cm across, up to 14 mm deep, with crisp paler ridges between),
+// a gritty grain, pores clustered in porous patches, vugs up to 3 cm with dark insides, a sparse network of fine dark fissures, calcite
+// crust on the highs, iron and manganese specks. Bedding, damp and streaks are the shell's own vertex colours (they run with the world,
+// which a tiled set cannot), so the set itself is directionless. 3 m a repeat at 2048 px (1.5 mm a texel); vary and the shell's
+// colour keep a 30 m wall from showing the repeat.
 import { set, mat } from './registry.js';
 
-set('caveRock', 3, 2048, 1024, .82, .35, `
-  vec2 w = uv + .02 * vec2(fbm(uv * 6., vec2(6), 3, 41) - .5, fbm(uv * 6. + 9., vec2(6), 3, 42) - .5); // a soft warp: nothing grid-straight
-  vec4 sc = vor(w * 22., vec2(22), 43, .9), sc2 = vor(w * 45., vec2(45), 47, .9); // solution scallops, two sizes: F1 grows from each hollow's middle, F2 - F1 is the ridge
-  float dish = 1. - ss(0., .75, sc.y - sc.x), dish2 = 1. - ss(0., .7, sc2.y - sc2.x); // 1 on a ridge, falling into each hollow
-  float scal = 2.4 * dish * (.6 + .4 * sc.z) + 1.1 * dish2 * ss(.35, .65, fbm(uv * 4., vec2(4), 3, 49)); // scalloped in patches, broad dishes everywhere
-  float big = fbm(uv * 3., vec2(3), 4, 51), mid = fbm(uv * 12., vec2(12), 4, 53);
-  float grain = .35 * (vn(uv * 900., vec2(900), 55) - .5) + .5 * (fbm(uv * 160., vec2(160), 3, 57) - .5); // sandy grain, a few tenths of a mm
-  float pr = pits(w, 75., 3.2, .3, 59) * ss(.45, .6, fbm(uv * 8., vec2(8), 3, 61)); // pores, clustered in the porous patches
-  float vug = pits(w, 9., 16., .22, 63); // a few vugs up to 16 mm
-  h = 3. * (big - .5) + 1.6 * (mid - .5) + scal + grain - 1.4 * pr - 5. * vug;
-  vec3 cream = vec3(.66, .58, .46), grey = vec3(.5, .47, .42), buff = vec3(.7, .6, .44);
-  vec3 col = mix(cream, grey, ss(.4, .7, big)); col = mix(col, buff, .5 * ss(.5, .72, fbm(uv * 5. + 3., vec2(5), 4, 65)));
-  col *= .9 + .2 * st(mid, 1.8) + .06 * multi(uv, 67);
-  vec2 fe = stain(uv * 1. + .3, 4., .35, 69); col = mix(col, col * vec3(.9, .74, .55), .55 * fe.x); col *= 1. - .12 * fe.y; // iron: soaked ochre blotches, their tide marks
-  float mn = pits(uv, 30., 2.4, .18, 71) * ss(.55, .7, fbm(uv * 6. + 5., vec2(6), 3, 73)); col = mix(col, vec3(.16, .14, .13), .7 * mn); // manganese specks in a few patches
-  float crust = ss(.5, .9, dish) * ss(.4, .6, fbm(uv * 10. + 7., vec2(10), 3, 75)); col = mix(col, vec3(.76, .72, .64), .35 * crust); // calcite on the ridges: paler
-  col *= 1. - .35 * pr - .55 * vug; // pores and vugs hold shade
-  c = col * (.94 + .12 * (vn(uv * 500., vec2(500), 77) - .5) * 2.);
-  r = .86 - .1 * crust + .06 * (mid - .5) + .06 * pr; t = 1. - .5 * mn;`);
-mat('caveRock', 'caveRock', { detail: .3, macro: .22, grime: .12, dirt: 0, vary: 1, fine: .003 });
+set('caveRock', 3, 2048, 1024, .8, .55, `
+  vec2 w = uv + .015 * vec2(fbm(uv * 6., vec2(6), 3, 41) - .5, fbm(uv * 6. + 9., vec2(6), 3, 42) - .5); // a soft warp: nothing grid-straight
+  vec4 sc = vor(w * 18., vec2(18), 43, .95), sc2 = vor(w * 48., vec2(48), 47, .95);
+  float rid = 1. - ss(0., .22, sc.y - sc.x), rid2 = 1. - ss(0., .2, sc2.y - sc2.x); // the ridges between scallops: narrow, crisp
+  float dish = -14. * (1. - sc.x * sc.x * 1.4) * (.5 + .5 * sc.z) + 3. * rid, dish2 = -5. * (1. - sc2.x * sc2.x * 1.4) + 1.5 * rid2; // each hollow deepest at its middle
+  float scp = ss(.38, .62, fbm(uv * 3., vec2(3), 3, 49)); // scalloped in broad patches, smoother rock between
+  float grain = .6 * (vn(uv * 1400., vec2(1400), 55) - .5) + .9 * (fbm(uv * 220., vec2(220), 3, 57) - .5);
+  float porous = ss(.42, .6, fbm(uv * 7., vec2(7), 3, 61)), pr = pits(w, 90., 3.5, .45, 59) * porous;
+  float vug = pits(w, 8., 30., .3, 63), fis = cracks(uv, 5., 1.2, .45, 65);
+  float knob = 6. * (fbm(uv * 14., vec2(14), 4, 51) - .5) + 3. * (fbm(uv * 40., vec2(40), 3, 53) - .5);
+  h = knob + mix(.3 * dish2, dish + dish2, scp) + grain - 3. * pr - 22. * vug - 4. * fis;
+  float m1 = fbm(uv * 9., vec2(9), 4, 67), m2 = fbm(uv * 60., vec2(60), 3, 69);
+  vec3 col = mix(vec3(.66, .62, .55), vec3(.55, .53, .5), ss(.45, .65, m1)); // cream to warm grey
+  col = mix(col, vec3(.7, .63, .5), .35 * ss(.55, .75, fbm(uv * 4. + 3., vec2(4), 3, 71))); // a buff bed here and there
+  col *= .86 + .28 * st(m2, 2.) + .12 * (vn(uv * 600., vec2(600), 77) - .5);
+  col = mix(col, vec3(.8, .77, .7), .5 * scp * max(rid, .6 * rid2)); // calcite on the ridges
+  vec2 fe = stain(uv + .3, 6., .25, 73); col = mix(col, col * vec3(.92, .78, .6), .45 * fe.x); // iron soaked in, here and there
+  float mn = pits(uv, 40., 2., .25, 75) * ss(.5, .65, fbm(uv * 5. + 5., vec2(5), 3, 79)); col = mix(col, vec3(.12, .1, .09), .75 * mn); // manganese specks
+  col *= 1. - .45 * pr - .7 * vug - .55 * fis;
+  c = col; r = .88 - .12 * rid * scp + .06 * pr; t = 1. - .6 * mn - .5 * vug;`);
+mat('caveRock', 'caveRock', { detail: .4, macro: .08, grime: .1, dirt: 0, vary: 1, fine: .003 });

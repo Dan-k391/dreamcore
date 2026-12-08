@@ -18,8 +18,8 @@ import { liftDoor } from '../props/metalwork.js';
 import { lantern } from '../props/lights.js';
 
 const PI = Math.PI, X0 = -2000, Z0 = 2000, VZ = -3.9, YB = .4; // the lift's doorway plane, the timber's top (the door's sill)
-defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: 1, bloom: .12,
-  fog: [.11, .085, .055, .0015], shaft: .9, wet: .8, water: .25, band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
+defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', lampBase: 'neutral', bounce: true, k: .3, exp: .5, bloom: .12,
+  fog: [.11, .085, .055, .0015], shaft: 1.4, wet: .8, water: .25, band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   box: [X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33], probe: [X0 - 2, 2.5, Z0 + 8], env: [[X0 - 14, -2.4, Z0 + VZ], [X0 + 14, 15, Z0 + 32]] });
 const z = zones.cP;
 poolMats(z);
@@ -41,7 +41,7 @@ const DRAPES = [[-13.1, 5.6, 12, 0, 1.8, 3.4, .9], [6, 5.2, 29.2, 1, 1.9, 3.2, .
 const TITES = [[-7.5, 8], [8.5, 8.5], [-2.5, 29], [10.5, 21], [-9.5, 17.5], [4.5, 12]]; // short blunt stalactites
 const rock = (x, y, zc) => {
   const q = hyp(x / RX, (zc - CZ) / RZ), door = ss(2, 7, hyp(x, zc - VZ)); // rougher away from the door's dressed stone
-  const n = door * (.85 * vn3(x / 6.5, y / 5, zc / 6.5) + .35 * vn3(x / 2.4 + 7, y / 2.4, zc / 2.4) + .1 * vn3(x / 1.1, y / 1.1 + 3, zc / 1.1));
+  const n = door * (.85 * vn3(x / 6.5, y / 5, zc / 6.5) + .35 * vn3(x / 2.4 + 7, y / 2.4, zc / 2.4) + .14 * vn3(x / 1.1, y / 1.1 + 3, zc / 1.1) - .22 * Math.abs(vn3(x / 1.7 + 4, y / 3.4, zc / 1.7))); // broad forms, then runnels worn down the rock
   let wall = (q - 1) * 13 + .55 * Math.exp(-(((y - 3.2) / 1.8) ** 2)); // the walls bulge in a little at shoulder height
   if (shore(x, zc) > -2) wall -= .35 * Math.exp(-(((y - WY - .15) / .35) ** 2)); // a notch worn at the water's line
   let a = smax(wall, y - ceilAt(x, zc), 3); // air < 0: the chamber, its vault rounding into the walls
@@ -103,7 +103,7 @@ for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1
   if (s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
   if (s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
   if (s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); }
-const Rk = M(z, 'caveRock', { color: 0xf4eadc, tri: 1, vertexColors: true });
+const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true });
 { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.length / 3 * 2, 2)); g.setIndex(idx); add(Rk, g.translate(X0, 0, Z0), true); }
 
@@ -127,6 +127,14 @@ pools.push([X0 - 4.5, Z0 + 11.5, X0 + 14.5, Z0 + 32, WY - 2.23, 'cP', ['cP']]);
     if (a !== null && top >= 0) r.push([a, 15.65, top]); rows.push([zc, r]); }
   let from = 0; for (let i = 1; i <= rows.length; i++) if (i === rows.length || JSON.stringify(rows[i][1]) !== JSON.stringify(rows[from][1])) { // equal rows merged along z
     for (const [a, b, t] of rows[from][1]) solid(X0 + a - .05, -3, Z0 + rows[from][0], X0 + b - .05, t, Z0 + (i === rows.length ? 33 : rows[i][0])); from = i; } }
+// above head height the rock's body, in coarse boxes solid only where the whole box is: the bounce grid takes its solid cells from colliders,
+// and cells inside the rock left open gathered light of their own (bright slashes on the walls where a lookup reached them)
+for (let y = 3; y < 19; y += .5) { let prev = null, from = -5; const flush = to => { if (prev) for (const [a, b] of prev) solid(X0 + a, y, Z0 + from, X0 + b, y + .5, Z0 + to); };
+  for (let zc = -5; zc < 33 - 1e-6; zc += .5) { const r = []; let a = null;
+    for (let x = -15.75; x < 15.75 - 1e-6; x += .25) { let s = true; for (const dy of [.05, .45]) for (const dz of [.05, .45]) for (const dx of [.02, .23]) if (s && Fg(x + dx, y + dy, zc + dz) < .02) s = false;
+      if (s && a === null) a = x; if (!s && a !== null) { r.push([a, x]); a = null; } }
+    if (a !== null) r.push([a, 15.75]); const key = JSON.stringify(r); if (key !== JSON.stringify(prev)) { flush(zc); prev = r; from = zc; } }
+  flush(33); }
 z.skin = { tris: idx.length / 3, ms: Math.round(performance.now() - t0) }; z.field = { rock, Fg, sandAt, pos, idx, nor }; // for the tools
 
 // ---------- the dressed stone round the lift's door: a smooth ashlar wall in the rock's niche, a lugged surround, a corbel and lantern each side ----------
