@@ -69,6 +69,18 @@ set('dateFrond', 1, 2048, 1024, .5, .08, `
   if (cov < .02) c = leaf * .62; // under the cut-out: the leaflets' body tone (crevice-darkened as they are), bled out so no pale rim filters in
   t = cov; h = hl + .3 * fib; r = sp > .5 ? .6 : mix(.36 + .08 * mot, .75, dr); m = sp > 1.5 ? .12 : sp > .5 ? .25 : mix(.9 - .3 * tl, .3, dr);`);
 
+set('dateLeaflet', 1, 512, 256, .45, .03, `
+  // one leaflet of a near crown's real fronds (frondLeaf() in js/props/garden.js): u from its base to its tip, v across it, folded along
+  // the middle of its row; v 0-.5 a green one, .5-1 one dry toward its tip. The same dusty grey-olive as the dateFrond set's leaflets (the
+  // material's colour nudges both alike), waxy, fine parallel veins, the fold a paler line, the margin a touch darker
+  float row = step(.5, uv.y), V = fract(uv.y * 2.), u = uv.x, a = abs(V - .5) * 2.;
+  float fib = vn(vec2(u * 300., V * 24.), vec2(300., 24.), 9), vein = vn(vec2(u * 12., V * 90.), vec2(12., 90.), 5), mot = vn(vec2(u * 5., V * 2.), vec2(5., 2.), 11);
+  vec3 leaf = vec3(.122, .153, .12) * (.86 + .28 * mot) * (.93 + .14 * fib) * (.95 + .1 * vein) * mix(vec3(1.1, 1.06, .9), vec3(1.), ss(0., .25, u));
+  leaf = mix(leaf * vec3(1.45, 1.3, .9), leaf, ss(.02, .14, a)) * (1. - .12 * ss(.8, 1., a));
+  float dt = row * ss(.6 + .2 * mot, .68 + .2 * mot, u + .08 * (fib - .5));
+  vec3 dry = vec3(.36, .28, .16) * (.8 + .4 * fib);
+  c = mix(leaf, dry, dt); t = 1.; h = .8 * (1. - a) + .25 * fib + .15 * vein; r = mix(.55 + .08 * mot, .8, dt); m = mix(.9 - .25 * u, .3, dt); // waxy, but rough enough that a leaflet at a grazing angle does not mirror the blue sky`);
+
 set('reeds', 1, 2048, 512, .6, .05, `
   // the cards of a clump at the water (spring() in js/props/garden.js). The left half a reed clump: 110 thin canes of their own height and
   // lean, each with narrow blades leaving it at angles and arching over, green going to straw at the tips, the bases dark and wet; one
@@ -103,9 +115,9 @@ set('reeds', 1, 2048, 512, .6, .05, `
   vec3 g = vec3(.1, .15, .065) * (.75 + .5 * ton) * (.9 + .2 * fib) * mix(vec3(1.2, 1.15, 1.), vec3(1.), ss(0., .2, sv)); // olive, paler where it sheathes the base
   vec3 st = vec3(.4, .33, .2) * (.8 + .35 * ton) * (.9 + .2 * fib); // dry straw
   vec3 col = mix(g, st, max(min(dry, 1.), ss(.78 + .15 * ton, 1., sv)));
-  col *= mix(.35, 1., ss(.0, .07, Y)); // dark and wet at the foot
+  col *= mix(.6, 1., ss(.0, .07, Y)); // dark and wet at the foot
   c = pl > .5 ? vec3(.44, .37, .28) * (.75 + .45 * ton) : col * (1. + .25 * (1. - ss(.0, .4, hl)));
-  t = cov; h = 1.5 * (1. - min(hl, 1.)) + .3 * fib; r = .55 + .25 * min(dry, 1.); m = pl > .5 ? .55 : mix(.85, .35, min(dry, 1.));`);
+  t = cov * ss(.0, .06, Y); h = 1.5 * (1. - min(hl, 1.)) + .3 * fib; // the foot, where every stem meets, thinned: seen from above it drew a solid dark patch r = .55 + .25 * min(dry, 1.); m = pl > .5 ? .55 : mix(.85, .35, min(dry, 1.));`);
 
 set('driedMud', 2, 1024, 1024, .9, .5, `
   // mud drying out on a spring's bank (js/zones/desert.js), 2 m square: shrinkage plates 10 to 20 cm across, their rims curled up and
@@ -123,5 +135,6 @@ set('driedMud', 2, 1024, 1024, .9, .5, `
 
 mat('driedMud', 'driedMud', { detail: .1, fine: .003, leaf: .001 });
 mat('reeds', 'reeds', { detail: .02, fine: .002, leaf: .35 });
+mat('dateLeaflet', 'dateLeaflet', { detail: .02, fine: .002, leaf: .6 });
 mat('dateFrond', 'dateFrond', { detail: .02, fine: .002, leaf: .6 });
 mat('dateTrunk', 'dateTrunk', { detail: .2, macro: .1, fine: .003 });

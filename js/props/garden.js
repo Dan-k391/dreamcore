@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { M } from '../mat.js';
-import { scene } from '../core.js';
+import { scene, camera, renderer } from '../core.js';
 import { add, put, solidAt, round, onMerged, seeThrough, RoundedBoxGeometry } from '../build.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
@@ -428,6 +428,64 @@ function frondCard(len, el, bend, vee, droop, twist) {
   for (let i = 0; i < nCard; i++) { fn.fromBufferAttribute(nr, i); fn.y += .7 * Math.sign(fn.y) * Math.min(1, 3 * Math.abs(fn.y)); fn.normalize(); nr.setXYZ(i, fn.x, fn.y, fn.z); }
   return g;
 }
+// The same frond (frondCard's arguments, its rachis on the same curve) built leaflet by leaflet for the crowns near the eye: a rachis
+// tapering from round to a keeled triangle; along it, 0.9 m of stiff yellow spines, then 2 x 60-90 leaflets (the dateLeaflet set), each a
+// strip folded into a V, 2-3 cm wide and 20-45 cm long, pointed, in threes set in three planes (up, level, down), swept forward, drooping;
+// shorter at the tip. age: how many have dry tips. About 3k triangles.
+function frondLeaf(len, el, bend, vee, droop, twist, age, R) {
+  const n = 12, pts = [], pos = [], uv = [], col = [], idx = [], p = V(), k4 = len / 4;
+  for (let i = 0; i <= n; i++) { pts.push(p.clone()); const th = el - bend * Math.pow(i / n, 1.4); p.z += Math.cos(th) * len / n; p.y += Math.sin(th) * len / n; }
+  const T = V(), S = V(), N = V(), frame = s => { const f = Math.min(s, 1) * n, i = Math.min(n - 1, Math.floor(f)), P = pts[i].clone().lerp(pts[i + 1], f - i);
+    T.subVectors(pts[i + 1], pts[i]).normalize(); S.crossVectors(T, UP).normalize(); N.crossVectors(S, T); S.applyAxisAngle(T, twist * s); N.applyAxisAngle(T, twist * s); return P; };
+  const ao = s => lerp(.62, 1, ss(0, .6, s)), vtx = (Q, u, v, k, tint) => { pos.push(Q.x, Q.y, Q.z); uv.push(u, v); col.push(k * tint[0], k * tint[1], k * tint[2]); };
+  // the rachis: 6 round, its top flattening and its keel standing out past a sixth of its length; straw at its base, greener out along it
+  const RS = 24, RA = [90, 30, -30, -90, -150, 150].map(d => d * Math.PI / 180), r0 = pos.length / 3;
+  for (let i = 0; i <= RS; i++) { const s = i / RS, P = frame(s), tp = Math.pow(1 - s, .8), w = (.006 + .022 * tp) * k4, tri = ss(.1, .4, s), tint = [lerp(1.12, .95, ss(0, .5, s)), lerp(1.1, 1, ss(0, .5, s)), lerp(.85, .95, ss(0, .5, s))];
+    RA.forEach((a, j) => { const rr = w * (j === 0 ? lerp(1, .5, tri) : j === 3 ? lerp(1, 1.15, tri) : 1), Q = P.clone().addScaledVector(S, Math.cos(a) * rr).addScaledVector(N, Math.sin(a) * rr * .8 + .3 * w);
+      vtx(Q, .05 + s * .1, .16, ao(s), tint); }); }
+  for (let i = 0; i < RS; i++) for (let j = 0; j < 6; j++) { const a = r0 + i * 6 + j, b = r0 + i * 6 + (j + 1) % 6; idx.push(a, b, a + 6, b, b + 6, a + 6); }
+  // a leaflet (or a spine): from P along D, its face toward Nl, folded up fold rad, half width hw, length ll, drooping dr; nk segments
+  const D = V(), Wv = V(), Nl = V(), c = V(), w2 = V(), Q = V();
+  const blade = (P, ll, hw, fold, dr, nk, s, row, tint) => { const b0 = pos.length / 3;
+    for (let k = 0; k <= nk; k++) { const t = k / nk, w = hw * Math.min(1, .3 + 6 * t) * Math.pow(1 - t, .6);
+      c.copy(P).addScaledVector(D, ll * t).addScaledVector(UP, -dr * t * t); const f = fold * (1 - .3 * t);
+      for (const q of [-1, 0, 1]) { Q.copy(c); if (q) Q.addScaledVector(Wv, q * w * Math.cos(f)).addScaledVector(Nl, w * Math.sin(f)); vtx(Q, t, row * .5 + (.5 + q * .49) * .5, ao(s), tint); } }
+    for (let k = 0; k < nk; k++) for (let a = 0; a < 2; a++) { const v = b0 + k * 3 + a; idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4); } };
+  const aim = (s, side, fwd, up) => { const P = frame(s); D.copy(T).multiplyScalar(Math.cos(fwd)).addScaledVector(S, side * Math.sin(fwd)).multiplyScalar(Math.cos(up)).addScaledVector(N, Math.sin(up)).normalize();
+    Wv.crossVectors(D, N).normalize(); Nl.crossVectors(Wv, D).normalize(); if (Nl.dot(N) < 0) Nl.negate(); return P; };
+  const sB = .9 / 4, sp = .085 / len; // where the leaflets start (0.9 m of a 4 m frond); the spines' spacing
+  for (let s = .3 / 4, side = 1; s < sB; s += sp / 2, side = -side) { const q = (s - .3 / 4) / (sB - .3 / 4), P = aim(s, side, .55 + .2 * (R() - .5), vee * .6);
+    blade(P.addScaledVector(S, side * .012 * k4), (.05 + .08 * q + .02 * R()) * k4, .003, .2, 0, 2, s, 0, [1.7, 1.5, .85]); }
+  const NL = Math.round(78 * k4);
+  for (let side = -1; side <= 1; side += 2) for (let i = 0; i < NL; i++) { const q = Math.min(1, Math.max(0, (i + (side > 0 ? .5 : 0) + .35 * (R() - .5)) / NL)), s = sB + (.985 - sB) * q, g = i % 3;
+    const fwd = lerp(.9, .45, q) + .14 * (g - 1) + .12 * (R() - .5), up = vee * .8 + [.5, .02, -.4][g] + .12 * (R() - .5);
+    const ll = k4 * (.16 + .3 * Math.sin(Math.PI * Math.min(1, Math.pow(q, .62)) * .92 + .08)) * (.85 + .3 * R()) * (R() < .04 ? .5 + .3 * R() : 1), hw = (.011 + .004 * R()) * Math.min(1, .6 + 2 * q);
+    const P = aim(s, side, fwd, up), wr = (.022 - .02 * Math.pow(1 - s, .8)) * k4; P.addScaledVector(S, side * wr * .5);
+    blade(P, ll, hw, .5 + .2 * R(), ll * droop * (.35 + .3 * R()), 4, s, R() < .03 + .5 * age * age ? 1 : 0, [1, 1, 1]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const nr = g.attributes.normal, fn = V(); // bent mostly up (or down): seen from below a leaflet takes the sand's warm light and the sun through it (facing out from the crown, a shaded one went black)
+  for (let i = 0; i < nr.count; i++) { fn.fromBufferAttribute(nr, i); fn.y += 1.6 * (fn.y < -.05 ? -1 : 1); fn.normalize(); nr.setXYZ(i, fn.x, fn.y, fn.z); }
+  return g;
+}
+// the near crowns' swap: a palm whose trunk stands within LF1 m of the eye draws its fronds leaf by leaf, its cards dithered out over LF0-LF1
+// (vFd: 0 near, 1 far; a 4 x 4 ordered dither, which the temporal pass smooths). Their shadows switch whole, palm by palm (aNear), as the
+// near set changes, and the sun's maps are drawn again then.
+const LF0 = 14, LF1 = 18, uEye = { value: V(0, -1e5, 0) };
+const fadeIn = (m, near, key) => { const f = m.onBeforeCompile, k = m.customProgramCacheKey;
+  m.onBeforeCompile = function (s, r) { f?.call(this, s, r); s.uniforms.uEye = uEye; if (!s.vertexShader.includes('#include <begin_vertex>') || !s.fragmentShader.includes('void main() {')) throw new Error('datePalms: the shader changed');
+    s.vertexShader = 'uniform vec3 uEye; varying float vFd;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n#ifdef USE_INSTANCING\nvFd = smoothstep(${LF0}., ${LF1}., length((modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz - uEye.xz));\n#else\nvFd = 1.;\n#endif`);
+    s.fragmentShader = 'varying float vFd;\n' + s.fragmentShader.replace('void main() {', `void main() { { ivec2 b = ivec2(gl_FragCoord.xy) & 3; const float BYR[16] = float[16](0., 8., 2., 10., 12., 4., 14., 6., 3., 11., 1., 9., 15., 7., 13., 5.); if (vFd ${near ? '>' : '<='} (BYR[b.x + 4 * b.y] + .5) / 16.) discard; }`); };
+  m.customProgramCacheKey = () => (k ? k.call(m) : '') + key; m.needsUpdate = true; };
+// a crown's shade: the sky's light on a face turned up warmed, as the crown's own fronds round it would warm it (the deep blue zenith alone
+// turned a shaded frond navy), the sand's on a face turned down cooled a little (it turned the undersides khaki)
+const warmShade = m => { const f = m.onBeforeCompile, k = m.customProgramCacheKey; m.onBeforeCompile = function (s, r) { f?.call(this, s, r);
+    if (!s.fragmentShader.includes('#include <lights_fragment_end>')) throw new Error('datePalms: the shader changed'); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '{ float wy = inverseTransformDirection(normal, viewMatrix).y; iblIrradiance *= 1.5 * mix(vec3(1.), vec3(1.2, 1.04, .62), smoothstep(0., .6, wy)) * mix(vec3(1.), vec3(.8, 1., 1.2), smoothstep(0., .6, -wy)); }\n#include <lights_fragment_end>'); };
+  m.customProgramCacheKey = () => (k ? k.call(m) : '') + 'warm'; m.needsUpdate = true; };
+const nearOff = m => { const f = m.onBeforeCompile, k = m.customProgramCacheKey; // a card's shadow left out where its palm draws leaflets
+  m.onBeforeCompile = function (s, r) { f?.call(this, s, r); s.vertexShader = 'attribute float aNear; varying float vNr;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNr = aNear;');
+    s.fragmentShader = 'varying float vNr;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (vNr > .5) discard;'); };
+  m.customProgramCacheKey = () => (k ? k.call(m) : '') + 'nearOff'; m.needsUpdate = true; };
 // the boots, as the dateTrunk set draws them (js/tex/earth.js, bootField: keep the two the same): 13 round, a row every 10 cm, each row
 // turned 13/30 of a boot (the leaves' spiral), but every boot its own: nudged a third of a boot either way, its own width, length and
 // stand-out, its cut slanted its own way, one in four snapped short and one in eight gone; the spiral itself wandering up the stem.
@@ -474,12 +532,14 @@ function datePalms(z, list, o = {}) {
   // the crown's fronds: 8 ages, 3 shapes each, from the spear (nearly upright) to the oldest green (arched below level), 3.3-4.5 m; and 3
   // dead ones for the skirt hanging under the crown, their leaflets still folded up
   const NC = 8, fronds = [];
+  const leafy = []; // each green shape again leaflet by leaflet (frondLeaf), for the near crowns
   for (let c = 0; c < NC; c++) for (let v = 0; v < 3; v++) { const a = c / (NC - 1), Rf = rng(c * 7 + v * 131 + 5);
-    fronds.push(frondCard((c === 0 ? 3.3 : 3.6 + .9 * Math.sin(Math.PI * Math.min(1, a * 1.15))) * (.94 + .12 * Rf()), c === 0 ? 1.4 : lerp(1.25, -.6, a) + .25 * (Rf() - .5), c === 0 ? .22 : lerp(.35, 1.25, a) * (.75 + .5 * Rf()),
-      .62 - .25 * a + .1 * (Rf() - .5), .35 + .35 * a, (Rf() - .5) * .5)); }
+    const args = [(c === 0 ? 3.3 : 3.6 + .9 * Math.sin(Math.PI * Math.min(1, a * 1.15))) * (.94 + .12 * Rf()), c === 0 ? 1.4 : lerp(1.25, -.6, a) + .25 * (Rf() - .5), c === 0 ? .22 : lerp(.35, 1.25, a) * (.75 + .5 * Rf()),
+      .62 - .25 * a + .1 * (Rf() - .5), .35 + .35 * a, (Rf() - .5) * .5];
+    fronds.push(frondCard(...args)); leafy.push(frondLeaf(...args, a, rng(c * 11 + v * 97 + 3))); }
   for (let v = 0; v < 3; v++) fronds.push(frondCard(2.6 + .4 * v, -1.25 - .12 * v, .25, .7, .2, (v - 1) * .7));
   const NF = fronds.length; fronds.push(frondCard(2.9, .07, .14, .06, .25, .4)); // a dry frond fallen flat on the sand (o.fallen: [x, y, z, turn])
-  const mt = trunks.map(() => []), mf = fronds.map(() => []), cf = fronds.map(() => []), up = V(0, 1, 0), X = V(1, 0, 0), Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a), col = new THREE.Color();
+  const mt = trunks.map(() => []), mf = fronds.map(() => []), cf = fronds.map(() => []), pf = fronds.map(() => []), up = V(0, 1, 0), X = V(1, 0, 0), Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a), col = new THREE.Color();
   list.forEach(([x, y, zc, H, lx, lz], pi) => {
     const v = own ? pi : H < 7.1 ? 0 : H < 9.3 ? 1 : 2, ln = Math.hypot(lx, lz), lean = Q(ln > 1e-6 ? V(lz / ln, 0, -lx / ln) : X, ln);
     const T = new THREE.Matrix4().compose(V(x, y - .15, zc), lean.clone().multiply(Q(up, R() * 6.2832)), V(1, own ? 1 : H / HV[v], 1)); mt[v].push(T);
@@ -491,7 +551,7 @@ function datePalms(z, list, o = {}) {
     for (let k = 0; k < nf + nd; k++) { const dead = k >= nf, a = dead ? 1 : k / (nf - 1), fa = k * 2.39996 + R() * .3;
       const c = dead ? NC * 3 + Math.floor(R() * 3) : Math.min(NC - 1, Math.max(0, Math.round(a * (NC - 1) + (R() - .5) * 1.2 + dr * a))) * 3 + Math.floor(R() * 3);
       const off = V(Math.sin(fa) * (dead ? .2 : .05 + .17 * a), dead ? -.55 - .75 * R() : .25 - .95 * a, Math.cos(fa) * (dead ? .2 : .05 + .17 * a)).applyQuaternion(lean);
-      mf[c].push(new THREE.Matrix4().compose(top.clone().add(off), lean.clone().multiply(Q(up, fa)).multiply(Q(X, (R() - .5) * .14)), V(1, 1, 1).multiplyScalar((.9 + .2 * R()) * cs * (dead ? .8 + .4 * R() : 1))));
+      pf[c].push(pi); mf[c].push(new THREE.Matrix4().compose(top.clone().add(off), lean.clone().multiply(Q(up, fa)).multiply(Q(X, (R() - .5) * .14)), V(1, 1, 1).multiplyScalar((.9 + .2 * R()) * cs * (dead ? .8 + .4 * R() : 1))));
       const k2 = .88 + .2 * R(), yl = dead ? .3 * (R() - .5) : .06 * a * a + .04 * hue; cf[c].push(col.setRGB(k2 * (1 + yl), k2 * (1 + .4 * yl), k2 * (1 - yl)).clone()); } // older fronds a little yellower; each palm its own cast
     round(x + lx * .9, zc + lz * .9, .36, y, y + 3.2); // the stem, leaning: round its middle over the first 3 m
   });
@@ -499,9 +559,24 @@ function datePalms(z, list, o = {}) {
   const meshes = [], inst = (g, m, ms, cs) => { if (!ms.length) return; const im = new THREE.InstancedMesh(g, m, ms.length); ms.forEach((M4, i) => { im.setMatrixAt(i, M4); if (cs) im.setColorAt(i, cs[i]); });
     im.castShadow = im.receiveShadow = true; if (m.userData.depth) { im.customDepthMaterial = m.userData.depth; seeThrough.push(im); } // cut-out cards: out of the AO pass's override (it would draw them whole); post.js draws them there cut out
     im.computeBoundingSphere(); scene.add(im); meshes.push(im); };
-  trunks.forEach((g, i) => inst(g, Tm, mt[i])); inst(nub, Tm, mn); inst(dateG, Dt, mdt); inst(strandG, Ds, mdt); fronds.forEach((g, i) => inst(g, i < NC * 3 ? Lf : Ld, mf[i], cf[i]));
+  trunks.forEach((g, i) => inst(g, Tm, mt[i])); inst(nub, Tm, mn); inst(dateG, Dt, mdt); inst(strandG, Ds, mdt);
+  const cards = fronds.map((g, i) => { if (i < NC * 3 && mf[i].length) g.setAttribute('aNear', new THREE.InstancedBufferAttribute(new Float32Array(mf[i].length), 1)); inst(g, i < NC * 3 ? Lf : Ld, mf[i], cf[i]); return meshes[meshes.length - 1]; });
+  // the near crowns' leaflets: an instanced mesh a shape holding only the fronds of palms within LF1 + 1 m, refilled as that set changes
+  const Ll = M(z, 'dateLeaflet', { vertexColors: true, ...(o.leaf ?? {}), leaf: .35 }); // half the cards' light through: every underside took it, sun behind or not, and the crown went gold Ll.color.setRGB(.84, 1, 1.02); // a touch cooler than the cards: the leaflets' own faces read khaki in the low sun
+  warmShade(Lf); warmShade(Ll); fadeIn(Lf, false, 'fadeCard'); fadeIn(Lf.userData.normal, false, 'fadeCard'); nearOff(Lf.userData.depth); fadeIn(Ll, true, 'fadeLeaf'); fadeIn(Ll.userData.normal, true, 'fadeLeaf');
+  const lm = leafy.map((g, c) => { if (!mf[c].length) return null; const im = new THREE.InstancedMesh(g, Ll, mf[c].length); im.count = 0; im.visible = false; im.setColorAt(0, col.setRGB(1, 1, 1));
+    im.castShadow = im.receiveShadow = true; im.customDepthMaterial = Ll.userData.depth; seeThrough.push(im); scene.add(im); meshes.push(im); return im; });
+  const _e = V(); let mask = -1, sky = null;
+  const near = () => { _e.setFromMatrixPosition(camera.matrixWorld); uEye.value.copy(_e); let m = 0;
+    list.forEach(([x, , zc], i) => { if (Math.hypot(x - _e.x, zc - _e.z) < LF1 + 1) m |= 1 << i; });
+    if (m === mask) return; mask = m;
+    lm.forEach((im, c) => { if (!im) return; let n = 0; const an = cards[c].geometry.attributes.aNear;
+      mf[c].forEach((M4, j) => { const on = m >> pf[c][j] & 1; an.array[j] = on; if (on) { im.setMatrixAt(n, M4); im.setColorAt(n, cf[c][j]); n++; } });
+      an.needsUpdate = true; im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; if (n) im.computeBoundingSphere(); });
+    const redraw = k => { sky = k; k.sun.shadow.needsUpdate = k.nearSun.needsUpdate = renderer.shadowMap.needsUpdate = true; }; if (sky) redraw(sky); else import('../sky.js').then(redraw); }; // their shadows: drawn again with the new set
   onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !c.isInstancedMesh); // drawn only from where its place is seen, as its merged meshes are
-    if (own) for (const m of meshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
+    if (own) for (const m of meshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; }
+    const was = scene.onBeforeRender; scene.onBeforeRender = function (...a) { was.apply(this, a); near(); }; });
   return meshes;
 }
 
