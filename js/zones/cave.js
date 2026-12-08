@@ -1,4 +1,4 @@
-﻿// The cenote: a limestone cavern whose roof has fallen in at one place, the lift's bottom stop (B). A rough oval chamber, about 34 m
+// The cenote: a limestone cavern whose roof has fallen in at one place, the lift's bottom stop (B). A rough oval chamber, about 34 m
 // forward from the lift's door by 27 m across, its ceiling 6-7 m over the door rising to 10 m round a ragged opening about 13 m across
 // (15.5 m forward, 3 m left), its lip 3 m of rock hung with roots; the high sun (sky 'cenote', from behind the door, a little left)
 // drops a shaft through it onto a lagoon of clear water over pale sand that fills the left and middle from 4 m past the landing to a
@@ -19,7 +19,7 @@ import { lantern } from '../props/lights.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const PI = Math.PI, X0 = -2000, Z0 = 2000, VZ = -3.9, YB = .4; // the lift's doorway plane, the timber's top (the door's sill)
-defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', fixMin: 2.5 /* the lanterns reach every wall: their faintest far light (under a level on screen) left out, and with it 9 shadow lookups a pixel */, lampBase: 'neutral', bounce: .8 /* its grid at .8 (the bake gathers with it too): the sunlit patch's light falls off across the room, warm, never black */, k: .15, exp: .5, bloom: .12,
+defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', fixMin: 3.5 /* the lanterns reach every wall: their faintest far light (under a level on screen) left out, and with it 9 shadow lookups a pixel */, lampBase: 'neutral', bounce: .8 /* its grid at .8 (the bake gathers with it too): the sunlit patch's light falls off across the room, warm, never black */, k: .15, exp: .5, bloom: .12,
   fog: [.05, .038, .026, .003], shaft: 7, shaftG: .01 /* a strong beam seen side-on without the glare toward the sun clipping the sky */, wet: .8, water: .25, band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   box: [X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33], probe: [X0 - 2, 2.5, Z0 + 8], env: [[X0 - 14, -2.4, Z0 + VZ], [X0 + 14, 15, Z0 + 32]] });
 const z = zones.cP;
@@ -311,7 +311,9 @@ const T = { pos: [], nrm: [], uv: [], idx: [] }, Lv = { pos: [], uv: [], idx: []
 const wallR = (th, y, r0 = HR - 3) => { for (let r = r0; r < HR + 2.6; r += .05) if (Fg(HX + r * Math.cos(th), y, HZ + r * Math.sin(th)) > 0) return r; return null; }; // the shaft's face at height y, out from the middle
 const groundY = (x, zc, y0 = TOP + 4) => { for (let y = y0; y > -3; y -= .04) if (Fg(x, y, zc) > 0) return y; return null; };
 const Lc = { pos: [], nrm: [], col: [], idx: [] }; // broad leaves, drawn with the crown option: each lit partly as its own plane, mostly as part of its crown's rounded mass (a face normal alone left black flecks against the sky)
-const leaf = (c, ax0, up, L, mid, tone) => { const ax = V(ax0.x, ax0.y * .35 - .08, ax0.z).normalize(), sd = V().crossVectors(ax, up).normalize(), fu = V().crossVectors(sd, ax).normalize(), W = L * (.34 + .1 * rnd()), b0 = Lc.pos.length / 3, on = c.clone().sub(mid).normalize();
+let sunGap = 0; // while set: a leaf whose shadow would fall on the sunlit patch (the talus and its shallows) is mostly left out: the crowns dapple it, never put it out
+const leaf = (c, ax0, up, L, mid, tone) => { if (sunGap) { const t = (c.y - WY) / 1.428, u = (c.x - X0 + .928 * t - 9) / 4.8, w = (c.z - Z0 + .371 * t - 16.5) / 7.5; if (u * u + w * w < 1 && rnd() > sunGap) return; }
+  const ax = V(ax0.x, ax0.y * .35 - .08, ax0.z).normalize(), sd = V().crossVectors(ax, up).normalize(), fu = V().crossVectors(sd, ax).normalize(), W = L * (.34 + .1 * rnd()), b0 = Lc.pos.length / 3, on = c.clone().sub(mid).normalize();
   if (fu.dot(on) < 0) fu.negate(); const n = fu.clone().multiplyScalar(.35).addScaledVector(on, .65).normalize(), g = .8 + .4 * rnd(), col = tone > .7 ? [.2, .29, .07] : tone > .3 ? [.11, .2, .05] : [.07, .14, .04]; // young yellow-green, mid, deep
   for (const p of [c, c.clone().addScaledVector(ax, L * .42).addScaledVector(sd, W), c.clone().addScaledVector(ax, L * .45).addScaledVector(fu, L * .05), c.clone().addScaledVector(ax, L).addScaledVector(fu, -L * .1), c.clone().addScaledVector(ax, L * .42).addScaledVector(sd, -W)]) {
     Lc.pos.push(p.x, p.y, p.z); Lc.nrm.push(n.x, n.y, n.z); Lc.col.push(col[0] * g, col[1] * g, col[2] * g); } // an oval leaf, its midrib raised, its tip curled under
@@ -345,25 +347,30 @@ const fern = (x, y, zc, n = 13, Lm = .7) => { // arching fronds of paired pinnae
       for (const sg of [-1, 1]) blade(Lv, P0, Tn.clone().multiplyScalar(.45).addScaledVector(sd, sg).addScaledVector(N0, .1).normalize(), N0, pl, pl * .2, pl * .25, .35, li); } } };
 for (let i = 0; i < 26; i++) { const th = i * 2.39996 + 1, r0 = wallR(th, TOP - .3); if (r0 === null) continue; const r = r0 + .35 + 1.1 * rnd(), x = HX + r * Math.cos(th), zc = HZ + r * Math.sin(th), y = groundY(x, zc); // along the rim, hanging over its edge against the sky
   if (y !== null && y > TOP - 1) fern(x, y - .02, zc, 12, .6 + .4 * rnd()); }
-// the rim's growth seen from below against the sky: three small trees leaning out over the opening (a trunk, limbs, twigs, full crowns of oval leaves),
-// shrubs and long grass hanging over the lip, leafy vines down the shaft's face
+// the rim's growth seen from below against the sky, thick as a cenote's lip is: four trees leaning in over the opening (a trunk, limbs, branches, twigs,
+// full crowns of oval leaves in sprays; the near one in the sun's path dapples the fallen blocks), and all round the lip a fringe of shrubs, long grass
+// and broad-leaved plants hanging over the edge, leafy vines trailing down the scar
 const rimAt = (th, out = .5) => { const r0 = wallR(th, TOP - .3); if (r0 === null) return null; const x = HX + (r0 + out) * Math.cos(th), zc = HZ + (r0 + out) * Math.sin(th), y = groundY(x, zc); return y !== null && y > TOP - 1 ? [x, y, zc, r0] : null; };
-for (const [th, Ln, lean] of [[-2.25, 6.2, .95], [1.35, 6, .75], [.25, 5, 1]]) { const at = rimAt(th, .9); if (!at) continue; // a slim trunk leaning out over the hole, curving back up toward the light
-  const [x, y, zc] = at, ix = -Math.cos(th), iz = -Math.sin(th), pts = []; let p = V(X0 + x, y - .1, Z0 + zc);
-  for (let k = 0; k <= 10; k++) { pts.push(p.clone()); const a = lean * (1 - .55 * k / 10); p = p.clone().add(V(ix * Math.sin(a), Math.cos(a), iz * Math.sin(a)).multiplyScalar(Ln / 10)); }
-  const cv = strand(T, pts, .11, .035, .2), tips = [[cv.getPointAt(1)]];
-  for (let b = 0; b < 7; b++) { const t = .38 + .62 * b / 6, B0 = cv.getPointAt(t), az = b * 2.4 + rnd(), bl = (1 + .5 * rnd()) * (1.2 - .4 * t), D = V(Math.cos(az) + ix * .5, .5 + .4 * rnd(), Math.sin(az) + iz * .5).normalize(), E = B0.clone().addScaledVector(D, bl);
-    strand(T, [B0, B0.clone().addScaledVector(D, bl * .5).add(V(0, .06, 0)), E], .045 * (1.2 - .5 * t), .016, .2);
-    for (let k = 0; k < 3; k++) { const D2 = D.clone().add(V(rnd() - .5, rnd() * .6, rnd() - .5)).normalize(), E2 = E.clone().addScaledVector(D2, .55 + .3 * rnd()); strand(T, [E, E.clone().lerp(E2, .5).add(V(0, .03, 0)), E2], .016, .006, .2); tips.push([E2]); } }
-  const mid = V(); for (const [e] of tips) mid.addScaledVector(e, 1 / tips.length); mid.y -= .3; foliage(tips, mid, 4800, .14, .42); }
-for (let i = 0; i < 34; i++) { const th = i * 2.39996 + .4, at = rimAt(th, -.05 + .3 * rnd()); if (!at) continue; const [x, y, zc] = at, ix = -Math.cos(th), iz = -Math.sin(th), B = V(X0 + x, y, Z0 + zc);
-  if (i % 2) { const tips = []; for (let k = 0; k < 6; k++) { const D = V(ix + (rnd() - .5) * 1.4, .35 + .5 * rnd(), iz + (rnd() - .5) * 1.4).normalize(), l = .4 + .5 * rnd(), E = B.clone().addScaledVector(D, l).add(V(0, -.15 * l, 0)); // a shrub: stems out over the lip, a leafy mound
-      strand(T, [B, B.clone().addScaledVector(D, l * .5), E], .014, .005, .15); tips.push([E], [B.clone().addScaledVector(D, l * .55)]); }
-    foliage(tips, B.clone().add(V(ix * .25, .15, iz * .25)), 300, .085, .16);
-    if (i % 4 === 1) { const c = -ix, s = -iz, pv = []; let r = wallR(th, TOP - .4); for (let yy = TOP - .4; yy > TOP - 2.5 - 3 * rnd() && r !== null; yy -= .3) { pv.push(V(X0 + HX + (r - .04) * c, yy, Z0 + HZ + (r - .04) * s)); r = wallR(th + .02 * Math.sin(yy * 3), yy - .3, r - 1) ?? r; } // a vine down the face
-      if (pv.length > 2) { const vc = strand(T, pv, .012, .006, .15), back = V(c, 0, s); for (let t = 0; t < 1; t += .04 + .03 * rnd()) { const P0 = vc.getPointAt(t); leaf(P0, V(rnd() - .5, -.5, rnd() - .5).addScaledVector(back, -.5).normalize(), V(0, .5, 0).addScaledVector(back, -1).normalize(), .06 + .04 * rnd(), P0.clone().addScaledVector(back, .5), rnd()); } } } }
-  else for (let k = 0; k < 30; k++) { const az = Math.atan2(iz, ix) + (rnd() - .5) * 2.2, D = V(Math.cos(az), .9 + .6 * rnd(), Math.sin(az)).normalize(); // long grass: blades up, then over and down past the lip
-    blade(Lv, B.clone().add(V((rnd() - .5) * .2, 0, (rnd() - .5) * .2)), D, V(-D.x * D.y, 1 - D.y * D.y, -D.z * D.y).normalize(), .9 + 1.1 * rnd(), .02 + .012 * rnd(), 1.1 + 1 * rnd(), .25, 8 + Math.floor(Math.abs(rnd()) * 4)); } }
+sunGap = .3; for (const [th, Ln, lean, nl] of [[-3.05, 5, 1.1, 9000], [1.35, 5.6, .75, 16000], [.45, 4.8, .8, 13000], [2.4, 5, .85, 13000]]) { const at = rimAt(th, 1); if (!at) continue; // the trunk leans out over the hole, curving back up toward the light
+  const [x, y, zc] = at, ix = -Math.cos(th), iz = -Math.sin(th), pts = []; let p = V(X0 + x, y - .15, Z0 + zc);
+  for (let k = 0; k <= 10; k++) { pts.push(p.clone()); const a = lean * (1 - .6 * k / 10), w = .12 * Math.sin(k * .9 + th); p = p.clone().add(V(ix * Math.sin(a) + w * iz, Math.cos(a), iz * Math.sin(a) - w * ix).multiplyScalar(Ln / 10)); }
+  const cv = strand(T, pts, .22, .06, .2), tips = [[cv.getPointAt(1)]];
+  for (let b = 0; b < 10; b++) { const t = .3 + .7 * b / 9, B0 = cv.getPointAt(t), az = b * 2.4 + rnd(), bl = (1.8 + .8 * rnd()) * (1.25 - .45 * t), D = V(Math.cos(az) + ix * .7, .15 + .35 * rnd(), Math.sin(az) + iz * .7).normalize(), E = B0.clone().addScaledVector(D, bl);
+    strand(T, [B0, B0.clone().addScaledVector(D, bl * .5).add(V(0, .08, 0)), E], .06 * (1.2 - .5 * t), .022, .2); // a limb
+    for (let k = 0; k < 3; k++) { const D2 = D.clone().add(V(rnd() - .5, rnd() * .5 - .1, rnd() - .5)).normalize(), E2 = E.clone().addScaledVector(D2, .8 + .5 * rnd()); strand(T, [E, E.clone().lerp(E2, .5).add(V(0, .04, 0)), E2], .024, .01, .25); // branches
+      for (let j = 0; j < 3; j++) { const D3 = D2.clone().add(V(rnd() - .5, rnd() * .4 - .25, rnd() - .5)).normalize(), E3 = E2.clone().addScaledVector(D3, .4 + .3 * rnd()); strand(T, [E2, E3], .01, .005, .3); tips.push([E3]); } } } // twigs
+  const mid = V(); for (const [e] of tips) mid.addScaledVector(e, 1 / tips.length); mid.y -= .2; foliage(tips, mid, nl * .8, .28, .42); }
+for (let i = 0; i < 150; i++) { const th = i * 2.39996 + .4, at = rimAt(th, -.1 + .3 * rnd()); if (!at) continue; const [x, y, zc] = at, ix = -Math.cos(th), iz = -Math.sin(th), B = V(X0 + x, y, Z0 + zc), kind = [0, 1, 0, 2][i % 4];
+  if (kind === 0) { const tips = []; for (let k = 0; k < 9; k++) { const D = V(ix + (rnd() - .5) * 1.6, .25 + .5 * rnd(), iz + (rnd() - .5) * 1.6).normalize(), l = .8 + .8 * rnd(), E = B.clone().addScaledVector(D, l).add(V(0, -.35 * l, 0)); // a shrub: stems out and down over the lip, a leafy mound
+      strand(T, [B, B.clone().addScaledVector(D, l * .5).add(V(0, .05, 0)), E], .016, .006, .15); tips.push([E], [B.clone().addScaledVector(D, l * .55)]); }
+    foliage(tips, B.clone().add(V(ix * .4, 0, iz * .4)), 600, .15, .3); }
+  else if (kind === 1) for (let k = 0; k < 34; k++) { const az = Math.atan2(iz, ix) + (rnd() - .5) * 2.4, D = V(Math.cos(az), .8 + .6 * rnd(), Math.sin(az)).normalize(); // long grass: blades up, then over and down past the lip
+    blade(Lv, B.clone().add(V((rnd() - .5) * .3, 0, (rnd() - .5) * .3)), D, V(-D.x * D.y, 1 - D.y * D.y, -D.z * D.y).normalize(), .9 + 1.2 * rnd(), .02 + .012 * rnd(), 1.2 + 1 * rnd(), .25, 8 + Math.floor(Math.abs(rnd()) * 4)); }
+  else { const mid = B.clone().add(V(0, .2, 0)); for (let k = 0; k < 9; k++) { const az = Math.atan2(iz, ix) + (rnd() - .5) * 2.6, l = .35 + .45 * rnd(), D = V(Math.cos(az), .7 + .5 * rnd(), Math.sin(az)).normalize(), E = B.clone().addScaledVector(D, l).add(V(0, -.1, 0)); // a broad-leaved plant: stalks arching out, each a big drooping leaf
+      strand(T, [B, B.clone().addScaledVector(D, l * .6).add(V(0, .08, 0)), E], .009, .006, .15); leaf(E, V(D.x, -.6 - .5 * rnd(), D.z).normalize(), V(-D.x * .3, 1, -D.z * .3).normalize(), .32 + .3 * rnd(), mid, .3 + .7 * rnd()); } }
+  if (kind !== 1 && rnd() < .7) { const c = -ix, s = -iz, pv = [], len = 2.5 + 4.5 * rnd(); let r = wallR(th, TOP - .4); for (let yy = TOP - .4; yy > TOP - .4 - len && r !== null; yy -= .3) { pv.push(V(X0 + HX + (r - .05) * c, yy, Z0 + HZ + (r - .05) * s)); r = wallR(th + .03 * Math.sin(yy * 3), yy - .3, r - 1) ?? r; } // a vine down the face
+    if (pv.length > 2) { const vc = strand(T, pv, .013, .006, .15), back = V(c, 0, s); for (let t = 0; t < 1; t += .012 + .012 * rnd()) { const P0 = vc.getPointAt(t).addScaledVector(V(rnd() - .5, 0, rnd() - .5), .25); leaf(P0, V(rnd() - .5, -.5, rnd() - .5).addScaledVector(back, -.5).normalize(), V(0, .5, 0).addScaledVector(back, -1).normalize(), .09 + .07 * rnd(), P0.clone().addScaledVector(back, .5), rnd()); } } } }
+sunGap = 0; seed = -1940604113; // the draw the rim's growth before this round left off at: the shore's ferns and the talus after it stay as they were
 for (let i = 0; i < 70; i++) { const x = -1.5 + 10 * rnd(), zc = 22 + 5 * rnd(), y = sandAt(x, zc); // the far shore under the patch's far edge, thickest by the water
   if (y > WY + .05 && Fg(x, y + .5, zc) < -.1 && Fg(x, y + .05, zc) < .05 && rnd() < 1.4 - (y - WY) * 2.5) fern(x, y - .02, zc, 12 + (i % 4), .65 + .5 * rnd()); }
 // ---------- the talus: fallen roof slabs, modelled (the 25 cm field cannot hold a fracture's arris). Each its own small field meshed on a 3-6 cm grid: a box of
