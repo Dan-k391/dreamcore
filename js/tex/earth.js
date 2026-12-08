@@ -61,6 +61,7 @@ set('dateFrond', 1, 2048, 1024, .5, .08, `
   vec3 dry = vec3(.36, .28, .16) * (.8 + .4 * fib);
   vec3 rach = vec3(.42, .4, .24) * (.85 + .25 * fib) * mix(vec3(1.), vec3(.85, .95, .75), ss(.5, 3., X)); // the rachis: straw-yellow at the base, greener out along it
   c = sp > 1.5 ? rach : sp > .5 ? vec3(.5, .42, .22) * (.7 + .5 * tl) : mix(leaf, dry, dr);
+  if (cov < .02) c = leaf * .62; // under the cut-out: the leaflets' body tone (crevice-darkened as they are), bled out so no pale rim filters in
   t = cov; h = hl + .3 * fib; r = sp > .5 ? .6 : mix(.36 + .08 * mot, .75, dr); m = sp > 1.5 ? .12 : sp > .5 ? .25 : mix(.9 - .3 * tl, .3, dr);`);
 
 set('reeds', 1, 2048, 512, .6, .05, `

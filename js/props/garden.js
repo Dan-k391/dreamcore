@@ -440,10 +440,10 @@ function datePalms(z, list, o = {}) {
   Lf.color.setRGB(.97, 1, 1); Ld.color.setRGB(3.1, 2.05, 1.6); // the dead: pale buff straw over the set's grey-green
   const curve = (H, t) => V(H * (.035 * Math.sin(Math.PI * t) - .02 * t), H * t, 0);
   // the stems: a core of fibre with the boots standing out of it (stubH), worn small near the foot, longest under the crown; rings
-  // 2.5 cm apart to 2.2 m (seen at arm's length), 6 cm above; 52 round (4 to a boot)
+  // 2.5 cm apart to 2.2 m (seen at arm's length), 6 cm above; 78 round (6 to a boot: 4 showed facets)
   const trunks = HV.map(H => { const ys = []; for (let y = 0; y < H - .01; y += y < 2.2 ? .025 : .06) ys.push(y); ys.push(H); const pts = ys.map(y => curve(H, y / H)); tops.push(pts[pts.length - 1]);
     return sweep(pts, i => { const y = ys[i], t = y / H, D = .09 * (.25 + .75 * ss(.25, 2.2, y)) * (1 + .3 * ss(H - 2, H - .4, y));
-      return Array.from({ length: 52 }, (_, j) => { const f = j / 52, r = r0(t) - .075 + D * stubH(f, y); return [r * Math.cos(f * 6.2832), r * Math.sin(f * 6.2832)]; }); },
+      return Array.from({ length: 78 }, (_, j) => { const f = j / 78, r = r0(t) - .075 + D * stubH(f, y); return [r * Math.cos(f * 6.2832), r * Math.sin(f * 6.2832)]; }); },
     V(1, 0, 0), { uvf: (i, L, f) => [3 * f, ys[i]] }); });
   const nub = new THREE.SphereGeometry(1, 7, 4).scale(.1, .045, .05).translate(.08, 0, 0), mn = [];
   // a bunch of dates: a stout stalk arching out from under the crown and hanging, a broom of strands from its end, dates along them
@@ -452,7 +452,7 @@ function datePalms(z, list, o = {}) {
     for (let k = 0; k < 22; k++) { const d = V(Rd() - .5, -1 - .4 * Rd(), Rd() - .5).normalize(), L = .3 + .25 * Rd(), b = e.clone().addScaledVector(d, L);
       strands.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(e.clone(), e.clone().addScaledVector(d, L * .5).add(V(0, .03, 0)), b), 4, .0035, 4));
       for (let m = 0; m < 6; m++) { const t = .3 + .7 * m / 5, c = e.clone().lerp(b, t).add(V((Rd() - .5) * .04, (Rd() - .5) * .02, (Rd() - .5) * .04));
-        dates.push(new THREE.IcosahedronGeometry(1, 0).scale(.013 + .003 * Rd(), .019 + .004 * Rd(), .013 + .003 * Rd()).rotateX((Rd() - .5) * .6).rotateZ((Rd() - .5) * .6).translate(c.x, c.y - .018, c.z)); } } }
+        dates.push(new THREE.IcosahedronGeometry(1, 0).scale(.017 + .004 * Rd(), .025 + .005 * Rd(), .017 + .004 * Rd()).rotateX((Rd() - .5) * .6).rotateZ((Rd() - .5) * .6).translate(c.x, c.y - .018, c.z)); } } }
   const dateG = mergeGeometries(dates), strandG = mergeGeometries(strands), mdt = [];
   // the crown's fronds: 8 ages, 3 shapes each, from the spear (nearly upright) to the oldest green (arched below level), 3.3-4.5 m; and 3
   // dead ones for the skirt hanging under the crown, their leaflets still folded up
@@ -469,7 +469,7 @@ function datePalms(z, list, o = {}) {
     for (let i = 0; i < 14; i++) { const a = i / 14 * 6.2832 + R() * .3; mn.push(new THREE.Matrix4().compose(V(x + .22 * Math.cos(a), y - .02 - .03 * R(), zc - .22 * Math.sin(a)), Q(up, a).multiply(Q(V(0, 0, 1), -.25 - .2 * R())), V(1, 1, 1).multiplyScalar(.7 + .6 * R()))); }
     const top = tops[v].clone().applyMatrix4(T), nf = 112 + Math.floor(R() * 18), nd = 26 + Math.floor(R() * 12), hue = R() - .5;
     for (let k = 0, n = 2 + Math.floor(R() * 2); k < n; k++) { const a = R() * 6.2832; // the bunches, hanging among the oldest green fronds' stalks
-      mdt.push(new THREE.Matrix4().compose(top.clone().add(V(.26 * Math.cos(a), -.5 - .2 * R(), -.26 * Math.sin(a))), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(1.15 + .3 * R()))); }
+      mdt.push(new THREE.Matrix4().compose(top.clone().add(V(.26 * Math.cos(a), -.5 - .2 * R(), -.26 * Math.sin(a))), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(1.35 + .3 * R()))); }
     for (let k = 0; k < nf + nd; k++) { const dead = k >= nf, a = dead ? 1 : k / (nf - 1), fa = k * 2.39996 + R() * .3;
       const c = dead ? NC * 3 + Math.floor(R() * 3) : Math.min(NC - 1, Math.max(0, Math.round(a * (NC - 1) + (R() - .5) * 1.2))) * 3 + Math.floor(R() * 3);
       const off = V(Math.sin(fa) * (dead ? .2 : .05 + .17 * a), dead ? -.55 - .75 * R() : .25 - .95 * a, Math.cos(fa) * (dead ? .2 : .05 + .17 * a)).applyQuaternion(lean);
