@@ -8,8 +8,9 @@
 import * as THREE from 'three';
 import { WY, zones, defZone, scene } from '../core.js';
 import { M, tileFX } from '../mat.js';
-import { flats, pools, skyOnly, add, box, block, solid, round, turned, stop, fixture, RoundedBoxGeometry } from '../build.js';
+import { flats, pools, skyOnly, add, box, block, solid, round, turned, stop, fixture, boxUV, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { daybed, datePalms, spring, timber, rng } from '../props/garden.js';
 import { lantern } from '../props/lights.js';
 
@@ -28,8 +29,12 @@ const B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, F0 + z1, AX + x2, y
 const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, F0 + z1, AX + x2, y2, F0 + z2);
 const A = (m, g, own) => add(m, g.translate(AX, 0, F0), own);
 // each stone its own tone: a colour on every vertex (the materials made with vertexColors), warm or cool by a few per cent
+// and its own stretch of the set: UVs in metres by the face's axis, shifted at random (a box's own 0-1 UVs gave every stone the same face)
 const tone = (g, R, k0 = .84, k1 = .22) => { const k = k0 + k1 * R(), w = .07 * (R() - .5), n = g.attributes.position.count, c = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) c.set([k * (1 + w), k, k * (1 - 1.3 * w)], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+  for (let i = 0; i < n; i++) c.set([k * (1 + w), k, k * (1 - 1.3 * w)], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  boxUV(g); const uv = g.attributes.uv, ou = R() * 40, ov = R() * 40; for (let i = 0; i < n; i++) uv.setXY(i, uv.getX(i) + ou, uv.getY(i) + ov); return g; };
+// a stone settled a little out of true: tipped a few mm over its length, sunk or proud by a few mm
+const settle = (g, R) => g.rotateX((R() - .5) * .008).rotateZ((R() - .5) * .008).translate(0, (R() - .5) * .006, 0);
 const RB = (w, h, d, r = .015) => new RoundedBoxGeometry(w, h, d, 2, r);
 
 // ---------- the ground ----------
@@ -62,6 +67,7 @@ function ground(x, zl) { // the sand's height at local (x, zl)
   const dP = Math.hypot(Math.max(Math.abs(x) - HW - .25, 0), Math.max(-WT - .25 - zl, zl - VD - .15, 0));
   h += .32 * (1 - sm(0, 1.5 + .6 * vn(x / 2, zl / 2), dP)) * sm(SW + .7, SW + 1.8, Math.abs(x));
   h += .07 * sm(2.95, 3.4, Math.abs(x)) * (1 - sm(3.6, 4.5, Math.abs(x))) * sm(.35, .75, vn(x / 1.3 + 4, zl / 1.1)) * sm(SZ + .3, SZ + 1, zl) * (1 - sm(LZ - .5, LZ, zl));
+  h += .16 * (1 - sm(0, .9 + .5 * vn(x / 1.5, zl / 1.5 + 3), Math.abs(x) - 3.4)) * sm(LZ - .6, LZ + .4, zl) * sm(3.39, 3.42, Math.abs(x)); // and against the landing's sides
   const d = edge(x, zl), sh = d >= 0 ? WY + .16 * sm(0, 1.8, d) : WY - 1.6 * sm(0, 3.4, -d), k = sm(1.4, 3.6, d); // the pool: a sand beach shelving to 1.6 m
   return sh * (1 - k) + h * k;
 }
@@ -95,9 +101,11 @@ pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, 
 
 // ---------- the rest house: a dressed stone plinth, rammed-earth walls, a deep veranda on timber posts ----------
 const Eo = M(z, 'rammedEarth', { macro: .2, color: 0xe6ceb0 }), Ei = M(z, 'rammedEarth', { macro: .2, color: 0xe6ceb0, nook: 1 }); // the walls outside, and their faces under the roof (lit from under it)
-const Ps = M(z, 'flagstone', { vertexColors: true, color: 0xd8c09c }), Fl = M(z, 'flagstone', { vertexColors: true, color: 0xe6d8c0, nook: 1 }); // pale stone in the sun; the veranda's flags
-const Pf = M(z, 'flagstone', { vertexColors: true }); Pf.color.setRGB(1.16, 1.05, .7); // the apron's and landing's flags: lying flat they take little of the low sun and much blue sky, so warmer to read as the plinth's stone (as the sand is)
-const Cp = M(z, 'flagstone', { color: 0xcdb592 }), Jt = M(z, 'sand', { color: 0xc8a878, nook: 1 }); // copings, pads, cheeks; the sand in the floor's joints
+const DU = { wear: .7, edgeCol: [.6, .48, .33] }; // the stones' arrises softly worn and dusted with sand, never a bright bevel line
+const Ps = M(z, 'flagstone', { vertexColors: true, color: 0xd8c09c, ...DU }), Fl = M(z, 'flagstone', { vertexColors: true, color: 0xe6d8c0, nook: 1, wear: .6, edgeCol: [.5, .44, .36] }); // pale stone in the sun; the veranda's flags
+const Pf = M(z, 'flagstone', { vertexColors: true, ...DU }); Pf.color.setRGB(1.2, 1.06, .7); // the apron's and landing's flags: lying flat they take little of the low sun and much blue sky, so warmer to read as the plinth's stone (as the sand is)
+const Cp = M(z, 'flagstone', { color: 0xcdb592, ...DU }), Jt = M(z, 'sand', { color: 0xc8a878, nook: 1 }), Js = M(z, 'sand', { color: 0xe0b070 }); // copings, pads; the sand in the floor's and the landing's joints
+const Cw = M(z, 'stoneWall', { tri: 1, color: 0xe0c49a, wear: .6, edgeCol: [.6, .48, .33] }); // the stair's cheeks: coursed dressed blocks // copings, pads, cheeks; the sand in the floor's joints
 const Tb = M(z, 'weatheredWood', { color: 0xa08468, nook: 1 }), To = M(z, 'weatheredWood', { color: 0xa08468 }), Rd = M(z, 'reedMat', { nook: 1 });
 const R = rng(11);
 // the plinth: four courses of dressed blocks, each set back 2.5 cm on the one below (the batter), their joints staggered; a coping
@@ -129,10 +137,10 @@ const cheekTop = zl => FL + .45 - RS * NS * Math.min(1, Math.max(0, (zl - VD) / 
 for (const s of [-1, 1]) { const x1 = Math.min(s * SW, s * (SW + .42)), x2 = Math.max(s * SW, s * (SW + .42));
   const g = new THREE.BoxGeometry(x2 - x1, 1, SZ + .1 - VD + .3).translate((x1 + x2) / 2, .5, (VD - .3 + SZ + .1) / 2), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) > .5 ? cheekTop(Math.max(p.getZ(i), VD)) : -.3);
-  g.computeVertexNormals(); A(Cp, g);
+  g.computeVertexNormals(); A(Cw, g);
   const c = new THREE.BoxGeometry(x2 - x1 + .06, .08, SZ + .13 - VD + .3).translate((x1 + x2) / 2, 0, (VD - .3 + SZ + .13) / 2), q = c.attributes.position; // its coping, sloped
   for (let i = 0; i < q.count; i++) q.setY(i, cheekTop(Math.max(Math.min(q.getZ(i), SZ + .1), VD)) + (q.getY(i) > 0 ? .07 : -.01));
-  c.computeVertexNormals(); A(Cp, c);
+  c.computeVertexNormals(); A(Cp, boxUV(c));
   for (let i = 0; i <= NS; i++) { const za = VD - .3 + i * RT, zb = Math.min(za + RT, SZ + .1); S(x1, -.3, za, x2, cheekTop(za) + .07, zb); } }
 // a low parapet on the plinth's edge from each cheek to the side wall, a stone coping on it
 for (const s of [-1, 1]) { const x1 = Math.min(s * (SW + .42), s * (HW - WT)), x2 = Math.max(s * (SW + .42), s * (HW - WT));
@@ -182,16 +190,16 @@ stop('T', 'dA', liftDoor(z, AX, FL, DZ, 0));
     for (const q of pts) { if (q === p) continue; const nx = q[0] - p[0], nz = q[1] - p[1], L = Math.hypot(nx, nz); if (L > 3 * P) continue;
       poly = clip(poly, nx / L, nz / L, ((q[0] * q[0] + q[1] * q[1] - p[0] * p[0] - p[1] * p[1]) / 2) / L - gap / 2 - bv); if (poly.length < 3) break; }
     if (poly.length < 3) continue;
-    const cx = poly.reduce((s, v) => s + v[0], 0) / poly.length, cz = poly.reduce((s, v) => s + v[1], 0) / poly.length, top = ground(cx, cz) + .03;
+    const cx = poly.reduce((s, v) => s + v[0], 0) / poly.length, cz = poly.reduce((s, v) => s + v[1], 0) / poly.length, top = ground(cx, cz) + .018;
     const sh = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, -y)));
     const g = new THREE.ExtrudeGeometry(sh, { depth: .1, bevelEnabled: true, bevelThickness: .018, bevelSize: bv, bevelSegments: 2, curveSegments: 1 }).rotateX(-PI / 2).translate(0, top - .118, 0);
-    A(Pf, tone(g, R, .8, .24)); const xs = poly.map(v => v[0]), zs = poly.map(v => v[1]); S(Math.min(...xs), -.3, Math.min(...zs), Math.max(...xs), top, Math.max(...zs)); } }
+    A(Pf, tone(settle(g.translate(-cx, 0, -cz), R).translate(cx, 0, cz), R, .76, .3)); const xs = poly.map(v => v[0]), zs = poly.map(v => v[1]); S(Math.min(...xs), -.3, Math.min(...zs), Math.max(...xs), top, Math.max(...zs)); } }
 // the landing: dressed slabs on a stone platform reaching a metre over the water, a step just above the water and one under it
 const LT = .16, LW = 3.4;
 { let zz = LZ; while (zz < NZ + .95) { let d = .7 + .35 * R(); if (NZ + 1 - zz - d < .5) d = NZ + 1 - zz;
-    for (let x = -LW; x < LW - .02;) { let w = .8 + .5 * R(); if (LW - x - w < .6) w = LW - x; A(Pf, tone(RB(w - .012, .16, d - .012, .02).translate(x + w / 2, LT - .08, zz + d / 2), R)); x += w; }
+    for (let x = -LW; x < LW - .02;) { let w = .8 + .5 * R(); if (LW - x - w < .6) w = LW - x; A(Pf, tone(settle(RB(w - .016, .16, d - .016, .02), R).translate(x + w / 2, LT - .08, zz + d / 2), R, .78, .3)); x += w; }
     zz += d; }
-  Bk(Cp, -LW + .02, -1.9, LZ, LW - .02, LT - .14, NZ + .98); S(-LW, -1.9, LZ, LW, LT, NZ + 1);
+  Bk(Cp, -LW + .02, -1.9, LZ, LW - .02, LT - .14, NZ + .98); Bk(Js, -LW + .02, LT - .14, LZ + .01, LW - .02, LT - .025, NZ + .99); S(-LW, -1.9, LZ, LW, LT, NZ + 1);
   for (const [y, z1] of [[-.02, NZ + 1], [-.34, NZ + 1.45]]) { for (let j = 0; j < 3; j++) { const x1 = -LW + 2 * LW * j / 3, x2 = x1 + 2 * LW / 3;
       A(Pf, tone(RB(x2 - x1 - .012, .2, .5, .02).translate((x1 + x2) / 2, y - .1, z1 + .2), R)); }
     Bk(Cp, -LW + .02, -1.9, z1, LW - .02, y - .18, z1 + .43); S(-LW, -1.9, z1, LW, y, z1 + .45); } }
@@ -218,11 +226,18 @@ datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Ma
 spring(z, reeds, tufts);
 
 // ---------- the veranda: a daybed, a rug and a low brass table at each side, the middle clear; lanterns hanging and on the floor ----------
-const Rg = M(z, 'kilim', { nook: 1 }), Gl = M(z, 'glass', { nook: 1 }), Te = M(z, 'glass', { color: 0x6a2406, opacity: .82, nook: 1 }), Br = M(z, 'brass', { color: 0xb08a4a, roughness: .35, nook: 1 });
+const Fr = M(z, 'loomCotton', { nook: 1, color: 0xf0e4cc }), Wn = M(z, 'hardwood', { color: 0x5a3d26, roughness: .6, nook: 1 }), Rg = M(z, 'kilim', { nook: 1 }), Gl = M(z, 'glass', { nook: 1 }), Te = M(z, 'glass', { color: 0x8a3208, opacity: .93, nook: 1 }), Br = M(z, 'brass', { color: 0xb08a4a, roughness: .35, nook: 1 });
 for (const s of [-1, 1]) { const xs = s * 5.7;
   daybed(z, AX + xs, FL, F0 + 2.1, 0, { soft: true, throw: s > 0, wood: 0x8a6440, cloth: 'loomCotton', nook: 1 });
-  { const g = new RoundedBoxGeometry(1.6, .012, 2.6, 1, .004); g.attributes.uv.array.forEach((v, i, u) => { u[i] = i & 1 ? (g.attributes.position.getZ(i >> 1) + 1.3) / 2.6 : (g.attributes.position.getX(i >> 1) + .8) / 1.6; }); // the rug, the set once over its top
-    A(Rg, g.translate(s * 4.1, FL + .006, 2.1), true); }
+  { const g = new THREE.BoxGeometry(1.6, .01, 2.6, 48, 1, 80), p = g.attributes.position, Rr = rng(s + 40); // the rug, the set once over its top; a wrinkle and a turned corner
+    const wa = Rr() * 2 - 1, wz = .5 + .3 * Rr(), cx = s * .8, cz = 1.3;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), zz = p.getZ(i), q = zz * s - wz - .25 * wa * x, wr = .013 * Math.exp(-((q / .07) ** 2)) * (1 - sm(.55, .8, Math.abs(x))), cr = Math.max(0, .2 - Math.hypot(x - cx, zz - cz) * .9), ed = .002 * (1 - sm(0, .03, Math.min(.8 - Math.abs(x), 1.3 - Math.abs(zz))));
+      p.setY(i, p.getY(i) + .005 + wr + .12 * cr * cr * 4 + ed); }
+    g.attributes.uv.array.forEach((v, i, u) => { u[i] = i & 1 ? (p.getZ(i >> 1) + 1.3) / 2.6 : (p.getX(i >> 1) + .8) / 1.6; }); g.computeVertexNormals();
+    A(Rg, g.translate(s * 4.1, FL, 2.1), true);
+    const fr = []; for (const ez of [-1, 1]) for (let k = 0; k < 64; k++) { const fx = -.78 + 1.56 * k / 63, L = .06 + .02 * Rr(), cz2 = ez * 1.3; if (k % 4 === 0) fr.push(new THREE.SphereGeometry(.006, 6, 4).translate(fx + .009, .006, cz2 + ez * .012)); // a knot every four
+      fr.push(new THREE.BoxGeometry(.0035, .0025, L).rotateY((Rr() - .5) * .35).translate(fx + (Rr() - .5) * .004, .002, cz2 + ez * (L / 2 + .005))); }
+    A(Fr, mergeGeometries(fr).translate(s * 4.1, FL, 2.1)); }
   { const tx = s * 4.1, tz = 2.1, ty = FL + .43, L = (pts, n = 24) => new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), n); // the tea set on the tray: a brass pot and four glasses of tea
     A(Br, L([[0, 0], [.045, 0], [.05, .01], [.075, .05], [.07, .085], [.045, .1], [.04, .11], [.045, .12], [0, .125]], 32).translate(tx - .08, ty, tz - .05)); // the pot, its lid
     A(Br, new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(.06, .04, 0), new THREE.Vector3(.13, .06, 0), new THREE.Vector3(.14, .12, 0)), 10, .008, 8).translate(tx - .08, ty, tz - .05)); // its spout
@@ -230,13 +245,16 @@ for (const s of [-1, 1]) { const xs = s * 5.7;
     A(Br, new THREE.SphereGeometry(.01, 10, 6).translate(tx - .08, ty + .13, tz - .05));
     for (let k = 0; k < 4; k++) { const gx = tx + .1 + .1 * Math.cos(k * 1.6 + s), gz = tz + .1 * Math.sin(k * 1.6 + s) + .05;
       A(Gl, L([[0, 0], [.024, 0], [.026, .006], [.02, .035], [.024, .07], [.03, .095], [.028, .096], [.022, .07], [.017, .035], [.021, .008], [0, .008]]).translate(gx, ty, gz)); // a tulip tea glass
-      A(Te, L([[0, .009], [.02, .009], [.016, .035], [.021, .07], [0, .07]], 16).translate(gx, ty, gz)); } } // the tea in it
+      A(Te, L([[0, .009], [.02, .009], [.016, .035], [.021, .07], [0, .07]], 16).translate(gx, ty, gz)); A(Br, new THREE.TorusGeometry(.0295, .0012, 4, 24).rotateX(PI / 2).translate(gx, ty + .09, gz)); } } // the tea in it, a gilt band under the lip
   const tx = s * 4.1; A(Br, new THREE.CylinderGeometry(.36, .36, .02, 48).translate(tx, FL + .42, 2.1)); A(Br, new THREE.TorusGeometry(.355, .012, 8, 64).rotateX(PI / 2).translate(tx, FL + .43, 2.1));
-  for (let k = 0; k < 3; k++) { const a = k * 2 * PI / 3; A(Br, new THREE.CylinderGeometry(.012, .016, .42, 10).translate(tx + .24 * Math.cos(a), FL + .21, 2.1 + .24 * Math.sin(a))); }
+  for (const [hx, rx] of [[.2, 1], [.155, -1]]) { const Rt = rng(hx * 100 + s), lg = Math.hypot(.41, .5), an = Math.atan2(.5, .41); // the stand: two frames crossing, pinned where they cross, a turned stretcher low in each
+    for (const sx of [-1, 1]) { A(Wn, timber(.032, lg, .04, Rt, 'y', .007).rotateX(rx * an).translate(tx + sx * hx, FL + .205, 2.1), true); A(Br, new THREE.SphereGeometry(.009, 10, 6).scale(1, 1, 1).translate(tx + sx * (hx + .017), FL + .205, 2.1)); }
+    A(Wn, new THREE.CylinderGeometry(.011, .011, 2 * hx, 10).rotateZ(PI / 2).translate(tx, FL + .06, 2.1 - rx * .177));
+    A(Wn, timber(2 * hx + .03, .045, .03, Rt, 'x', .006).translate(tx, FL + .388, 2.1 + rx * .215), true); }
   round(AX + tx, F0 + 2.1, .37, FL, FL + .44);
   for (const lx of [s * 2.93, s * 5.06]) { lantern(z, AX + lx, CH - .75 + rise(2.2), F0 + 2.2, 0, { power: 4, size: 1.3 }); A(Br, new THREE.CylinderGeometry(.005, .005, .44, 8).translate(lx, CH + .1 + rise(2.2), 2.2), true); } // hanging from a rafter on a brass rod
   lantern(z, AX + s * 6.05, FL, F0 + .75, 0, { power: 3.5, size: 1.5 }); }
-for (const m of [Rg, Br, Gl, Te]) if (!z.nook.mats.includes(m)) z.nook.mats.push(m);
+for (const m of [Rg, Br, Gl, Te, Fr, Wn]) if (!z.nook.mats.includes(m)) z.nook.mats.push(m);
 
 // ---------- the dunes past the walk to the horizon: the far ranges, and pale mesas ahead ----------
 const far = (x, zl, r) => { let h = ground(x, zl); const w2 = 60 * (vn(x / 500 + 7, zl / 500) - .5), th = Math.atan2(x, zl - PCZ);

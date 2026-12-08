@@ -2,44 +2,50 @@
 import { set, mat } from './registry.js';
 
 set('dateTrunk', 3, 1024, 2048, .9, .4, `
-  // a date palm's stem between its boots, 3 m of it (u: once round): the coarse brown fibre (the leaf sheaths' netting) wrapped round it in
-  // two crossing slants, matted, torn in places to the darker stem beneath; the boots themselves are geometry (datePalms, js/props/garden.js)
-  float a1 = ridged(vec2(uv.x * 60. + uv.y * 90., uv.y * 12.), vec2(60., 12.), 3, 7), a2 = ridged(vec2(uv.x * 60. - uv.y * 90., uv.y * 12. + 3.), vec2(60., 12.), 3, 8);
-  float hair = vn(vec2(uv.x * 700., uv.y * 140.), vec2(700., 140.), 9), mat = fbm(uv * vec2(9., 20.), vec2(9., 20.), 4, 10), torn = ss(.62, .72, fbm(uv * vec2(4., 10.), vec2(4., 10.), 3, 11));
-  float fib = max(a1, a2) * (1. - torn);
-  h = 2.5 * fib + .8 * hair + 1.2 * (mat - .5) - 2. * torn;
-  vec3 col = mix(vec3(.13, .095, .065), vec3(.27, .2, .14), fib * (.7 + .5 * hair)) * (.78 + .45 * mat);
-  c = mix(col, vec3(.09, .07, .055) * (.8 + .4 * hair), torn * .8); r = .9; t = 1.;`);
-
-set('dateBoot', .25, 512, 512, .85, .35, `
-  // a cut frond base (a boot) on a date palm's stem (bootG() in js/props/garden.js maps each boot onto a third of u): v below .8 its
-  // sheath, grey-brown, bleached paler where the weather has had it longest, run with long fibres, its margins torn into fibre; above,
-  // the sawn top: the frond's cut end, pale grey-tan, full of fibre ends, weathered darker at its rim
-  float cut = ss(.79, .81, uv.y), fl = vn(vec2(uv.x * 160., uv.y * 6.), vec2(160., 6.), 3), fs = ridged(vec2(uv.x * 90., uv.y * 3.), vec2(90., 3.), 3, 4);
-  float bl = fbm(uv * vec2(6., 4.), vec2(6., 4.), 4, 5), ed = abs(fract(uv.x * 3.) * 2. - 1.), rag = ss(.62, .95, ed + .25 * (fl - .5));
-  vec4 v = vor(uv * vec2(70., 70.), vec2(70.), 6, 1.); float dot0 = 1. - ss(.15, .35, v.x);
-  vec3 sh = mix(vec3(.17, .13, .095), vec3(.31, .29, .26), ss(.3, .8, bl) * ss(.1, .75, uv.y)) * (.62 + .6 * fl) * (.7 + .5 * fs) * (.7 + .3 * ss(0., .5, uv.y)); // darker down in the crevice under the next boot
-  sh = mix(sh, vec3(.12, .09, .07) * (.8 + .4 * fl), rag * .7);
-  float cf = vn(vec2(uv.x * 220., uv.y * 220.), vec2(220.), 7); vec3 ct = vec3(.24, .18, .12) * (.75 + .4 * bl) * (.8 + .4 * cf) * (1. - .1 * dot0 * v.w); // the cut: dark fibre ends, no pale face ct = mix(ct, sh * .8, ss(.86, .8, uv.y) * .6);
-  c = mix(sh, ct, cut); h = mix(2. * fs + 1.2 * fl - 2.5 * rag, .6 * cf + .5 * bl - .2 * dot0, cut); r = mix(.82, .92, cut); t = 1.;`);
+  // a date palm's stem (u once round, 3 m up): clad all over in the cut-off bases of old fronds (boots), 13 round, a row every 10 cm,
+  // each row turned 13/30 of a boot on the last (the leaves' spiral). The same lattice as stubH() in js/props/garden.js, whose geometry
+  // carries the boots' shape (notched silhouette); this draws what they are: grey-brown weathered flanks run with fibres, their margins
+  // torn into fibre; the sawn top a pale fibrous face; between them, deep down, the dark fibre mat
+  const float NS = 13., SH = 13. / 30.;
+  float yr = uv.y * 30., uc = uv.x * NS, bh = 0., bx = 0., by = -2., ba = 0.; vec2 bid = vec2(0.);
+  for (int jj = 0; jj < 3; jj++) { float j = ceil(yr - .4) + float(jj), dy = yr - j; if (dy < -1.7) continue;
+    for (int ii = -1; ii <= 1; ii++) { float i = floor(uc - j * SH + .5) + float(ii), dx = uc - j * SH - i, jm = mod(j, 30.), im = mod(i, 13.);
+      float hw = .22 + .32 * clamp((dy + 1.7) / 1.7, 0., 1.), ac = 1. - dx * dx / (hw * hw); if (ac <= 0.) continue;
+      float a = dy < 0. ? pow((dy + 1.7) / 1.7, .9) : max(0., 1. - dy / .4), hh = (.75 + .5 * fract((im * .6180339887 + jm * .7548776662) * 7.31)) * a * sqrt(ac);
+      if (hh > bh) { bh = hh; bx = dx / hw; by = dy; ba = a; bid = vec2(im, jm); } } }
+  vec4 rr = hr(bid, 3);
+  float fl = vn(vec2(uv.x * 900., uv.y * 60.), vec2(900., 60.), 5), fl2 = vn(vec2(uv.x * 2600., uv.y * 150.), vec2(2600., 150.), 6);
+  float cf = vn(uv * vec2(1400., 2800.), vec2(1400., 2800.), 7), cf2 = vn(uv * vec2(300., 600.), vec2(300., 600.), 4), hair = vn(vec2(uv.x * 1800. + uv.y * 400., uv.y * 300.), vec2(1800., 300.), 8);
+  float gap = 1. - ss(.05, .2, bh), cut = ss(.0, .03, by) * (1. - gap), rag = ss(.72, 1., abs(bx) + .3 * (fl - .5)), wth = ss(.25, .9, rr.x);
+  vec3 side = mix(vec3(.095, .07, .052), vec3(.17, .155, .14), wth) * (.82 + .3 * fl) * (.9 + .16 * fl2) * (.35 + .65 * ss(0., .8, ba)); // darker low down, where it leaves the boot below
+  side = mix(side, vec3(.12, .085, .06) * (.8 + .5 * fl2), rag * .65);
+  vec3 cutc = mix(vec3(.25, .205, .15), vec3(.17, .14, .1), rr.y) * (.7 + .45 * cf) * (.85 + .25 * cf2) * (1. - .4 * ss(.55, .95, abs(bx))) * (1. - .3 * ss(.12, .3, by));
+  vec3 mt = vec3(.12, .085, .06) * (.55 + .8 * hair);
+  c = mix(mix(side, cutc, cut), mt, gap) * (.4 + .6 * ss(.1, .85, bh)); // deep in the crevices between the boots, shade
+  h = mix(mix(.6 * fl + .4 * fl2 - 1.2 * rag, .7 * cf + .4 * cf2, cut), 1. * hair - 1.5, gap); r = mix(.88, .95, cut); t = 1.;`);
 
 set('rammedEarth', 2.4, 1024, 2048, .93, .3, `
-  // rammed earth: lifts 60 cm high (the formwork's height), each rammed in six nearly level layers of 8-15 cm that differ only a little in
-  // tone (sand, ochre, a little grey), a fine lift line where the next was rammed on (a slight lip), a row of small tie holes over each
-  // line, fine gravel bedded all through and the odd pebble, the softer layers a few mm washed back. Matte.
-  const float P = 6.2832; float y = uv.y * 4., lift = floor(y), fy = fract(y); // four lifts in the set's 2.4 m
-  float lay = fy * 6. + .06 * sin(uv.x * P * 3. + lift * 1.7) + .08 * (fbm(vec2(uv.x * 8., lift * 3.), vec2(8., 4096.), 3, 2) - .5);
-  float li = floor(lay) + lift * 6., lf = fract(lay); vec4 lr = hr(vec2(mod(li, 24.), 0.), 3);
-  float soft = step(.65, lr.x), mott = fbm(uv * vec2(8., 16.), vec2(8., 16.), 4, 7), grain = vn(uv * 900., vec2(900.), 5);
-  vec3 col = mix(vec3(.4, .325, .245), vec3(.45, .335, .215), lr.y); col = mix(col, vec3(.37, .335, .3), .35 * step(.75, lr.z)); // sand to ochre, a grey layer now and then
-  col *= (.9 + .17 * lr.w) * (.88 + .24 * mott) * (.92 + .14 * grain);
-  vec4 g = vor(uv * 380., vec2(380.), 17, 1.); float gs = step(.45, g.z) * aa(g.x * 6.3 - (1. + 1.5 * g.w), .5); // fine gravel, 2-5 mm
-  vec4 v = vor(uv * 60., vec2(60.), 21, 1.); float st = step(.83, v.z) * aa(v.x * 40. - (3. + 6. * v.w), .6); // the odd pebble to 2 cm
-  float ln = 1. - ss(.0, .012, min(fy, 1. - fy)), lip = ss(.0, .02, fy) * (1. - ss(.02, .06, fy));
-  vec2 tp = vec2(fract(uv.x * 3.) - .5, (fy - .12) * .6 / .8) * vec2(.8, .8); float tie = 1. - ss(.011, .016, length(tp)); // a tie hole every 80 cm, 12% up each lift
-  h = -1.2 * soft * (.5 + .5 * sin(lf * 3.1416)) + .8 * (mott - .5) + .4 * grain + gs * 1.2 + st * 2. * (1. - v.x * 40. / (3. + 6. * v.w)) - 2. * ln + .8 * lip - 6. * tie;
-  col = mix(col, vec3(.44, .39, .33) * (.6 + .8 * g.w), gs * .7); col = mix(col, vec3(.4, .36, .31) * (.7 + .6 * v.w), st * .85);
-  col *= (1. - .1 * ln) * (1. - .05 * soft); col = mix(col, vec3(.08, .06, .05), tie);
+  // rammed earth: lifts 60 cm high (the formwork's), each rammed in layers 5-20 cm thick, every one its own faint tone (sand, ochre, a
+  // little grey), their boundaries ragged and wandering with small voids along them where the ram did not reach; fine gravel all through
+  // and pebbles to 3 cm; over each lift line, in rough rows, the formwork's tie holes: soft conical pits of their own size and depth, some
+  // plugged with a paler earth, some never there. Matte, its relief a few mm: no bands in the shading.
+  float wob = .02 * (fbm(vec2(uv.x * 6., uv.y * 3.), vec2(6., 3.), 4, 2) - .5) + .006 * (vn(uv * vec2(60., 30.), vec2(60., 30.), 3) - .5);
+  float y = uv.y * 2.4 + wob, L = y / .1 + .2 * sin(y * 13.09 + 1.3) + .1 * sin(y * 31.42 + .4), li = floor(L), lf = fract(L); // 24 layers a tile, of uneven thickness
+  vec4 lr = hr(vec2(mod(li, 24.), 0.), 3);
+  float mott = fbm(uv * vec2(10., 20.), vec2(10., 20.), 4, 7), m2 = fbm(uv * vec2(3., 6.), vec2(3., 6.), 3, 8), grain = vn(uv * 900., vec2(900.), 5);
+  vec3 col = mix(vec3(.4, .34, .28), vec3(.42, .34, .25), lr.y); col = mix(col, vec3(.38, .35, .31), .5 * step(.78, lr.z)); // sand to ochre, now and then greyer
+  col *= (.9 + .17 * lr.w) * (.86 + .26 * mott) * (.93 + .1 * m2) * (.93 + .12 * grain);
+  vec4 g = vor(uv * 420., vec2(420.), 17, 1.); float gs = step(.4, g.z) * aa(g.x * 5.7 - (1. + 1.6 * g.w), .5); // fine gravel, 2-5 mm
+  vec4 v = vor(uv * 70., vec2(70.), 21, 1.); float st = step(.72, v.z) * aa(v.x * 34. - (2. + 9. * v.w * v.w), .6); // pebbles to 3 cm
+  float bd = 1. - ss(.0, .05, min(lf, 1. - lf)), vd = bd * ss(.86, .9, vn(uv * vec2(90., 380.), vec2(90., 380.), 4)); // a ragged layer line, voids along it
+  float fy = fract(y / .6), ln = 1. - ss(.0, .01, min(fy, 1. - fy)); // the lift line
+  float tr = floor(y / .6), cx = floor(uv.x * 3.); vec4 tq = hr(vec2(cx, mod(tr, 4.)), 9);
+  vec2 tp = vec2((fract(uv.x * 3.) - .5 - .3 * (tq.x - .5)) * .8, (fy - .1 - .08 * (tq.y - .5)) * .6); float rad = .02 + .016 * tq.z, td = length(tp * vec2(1., 1.15)) / rad;
+  float has = step(.18, tq.w), plug = step(.72, tq.w), pit = has * (1. - ss(.4, 1.35, td + .3 * (vn(uv * 600., vec2(600.), 12) - .5))), cone = has * max(0., 1. - td); // the tie hole: a soft cone
+  col = mix(col, vec3(.33, .3, .26) * (.6 + .7 * g.w), gs * .5); col = mix(col, mix(vec3(.24, .22, .2), vec3(.45, .4, .34), v.w) * (.75 + .4 * v.y), st * .85);
+  col *= (1. - .18 * vd) * (1. - .06 * ln);
+  col = mix(col, plug > .5 ? vec3(.47, .4, .32) * (.9 + .2 * mott) : vec3(.1, .075, .055) * (1. + 1.5 * (1. - cone)), pit * (plug > .5 ? .8 : .9 - .3 * (1. - cone)));
+  h = .7 * (mott - .5) + .3 * grain + gs * .9 + st * 1.6 * (1. - v.x * 34. / (2. + 9. * v.w * v.w)) - .6 * bd - 2.5 * vd - .8 * ln - (plug > .5 ? .5 * pit : 9. * cone) ;
   c = col; r = .95 - .04 * st; t = 1.;`);
 
 set('reedMat', 1, 1024, 512, .8, .5, `
@@ -61,11 +67,12 @@ set('flagstone', 1.2, 1024, 1024, .7, .3, `
   // the odd hairline crack. One stone, no joints: each flag, block or coping is its own piece of geometry and takes its own tone from it
   float m1 = fbm(uv * 3., vec2(3.), 4, 61), m2 = fbm(uv * 11., vec2(11.), 3, 62), gr = vn(uv * 700., vec2(700.), 63);
   float bed = .5 + .5 * sin((uv.y + .06 * m1) * 6.2832 * 7. + 4. * m2), sp = vn(uv * 160., vec2(160.), 67);
-  vec4 v = vor(uv * 40., vec2(40.), 64, 1.); float pit = step(.82, v.z) * aa(v.x * 30. - (.8 + 2.2 * v.w), .5); // pits 1-3 mm
+  vec4 v = vor(uv * 40., vec2(40.), 64, 1.); float pit = step(.9, v.z) * aa(v.x * 30. - (.8 + 2.2 * v.w), .5); // pits 1-3 mm
   float cl = fbm(uv * 4., vec2(4.), 4, 66), crk = step(.62, m2) * (1. - ss(.0, .006, abs(cl - .5))); // hairline cracks where the stone is softer
+  float vn1 = fbm(uv * vec2(2., 5.) + vec2(.3 * m1, 0.), vec2(2., 5.), 4, 68), vein = (1. - ss(.0, .012, abs(vn1 - .5))) * ss(.35, .65, m2); // faint veining, grey-ochre
   vec3 col = vec3(.55, .5, .42) * (.88 + .2 * m1) * (.95 + .08 * gr) * (.97 + .05 * bed) * (.96 + .06 * sp);
   col = mix(col, vec3(.44, .39, .32), .35 * ss(.55, .8, m2)); // softer patches a little darker, browner
-  col *= 1. - .45 * pit - .35 * crk;
+  col = mix(col, col * vec3(.72, .7, .68), vein * .7); col *= 1. - .3 * pit - .3 * crk;
   h = .7 * (m1 - .5) + .25 * gr + .3 * (sp - .5) - 2.5 * pit - 1.2 * crk; c = col; r = .74 + .12 * m2 - .1 * pit; t = 1.;`);
 
 set('dateFrond', 1, 2048, 1024, .5, .08, `
@@ -105,29 +112,45 @@ set('dateFrond', 1, 2048, 1024, .5, .08, `
   vec3 dry = vec3(.36, .28, .16) * (.8 + .4 * fib);
   vec3 rach = vec3(.42, .4, .24) * (.85 + .25 * fib) * mix(vec3(1.), vec3(.85, .95, .75), ss(.5, 3., X)); // the rachis: straw-yellow at the base, greener out along it
   c = sp > 1.5 ? rach : sp > .5 ? vec3(.5, .42, .22) * (.7 + .5 * tl) : mix(leaf, dry, dr);
-  t = cov; h = hl + .3 * fib; r = sp > .5 ? .6 : mix(.46 + .08 * mot, .75, dr); m = sp > 1.5 ? .12 : sp > .5 ? .25 : mix(.9 - .3 * tl, .3, dr);`);
+  t = cov; h = hl + .3 * fib; r = sp > .5 ? .6 : mix(.36 + .08 * mot, .75, dr); m = sp > 1.5 ? .12 : sp > .5 ? .25 : mix(.9 - .3 * tl, .3, dr);`);
 
-set('reeds', 1, 1024, 512, .6, .05, `
-  // the cards of a clump at the water (spring() in js/props/garden.js): the left half a reed clump, tall straight blades, a few stems
-  // carrying a loose tan plume; the right half a tuft of coarse grass, shorter, arching, drier. Each half its own card (X across it, Y up).
-  // Blades olive green, paler at the base, their tips dried tan; one in four dry straw. t the cut-out, m how thin (mat.js leaf).
+set('reeds', 1, 2048, 512, .6, .05, `
+  // the cards of a clump at the water (spring() in js/props/garden.js). The left half a reed clump: 110 thin canes of their own height and
+  // lean, each with narrow blades leaving it at angles and arching over, green going to straw at the tips, the bases dark and wet; one
+  // in five carries a feathery plume. The right half a tuft of coarse grass, shorter, arching, drier. t the cut-out, m how thin (mat.js leaf).
   float hf = step(.5, uv.x), X = fract(uv.x * 2.), Y = uv.y, cov = 0., sv = 0., ton = .5, dry = 0., hl = 1., pl = 0.;
-  for (int i = 0; i < 60; i++) { vec4 r = hr(vec2(float(i), hf), 3), r2 = hr(vec2(float(i), hf + 5.), 4);
-    float H = hf < .5 ? .5 + .45 * r.y : .3 + .55 * r.y, L = (r.z - .5) * (hf < .5 ? .8 : 1.), x0 = .36 + .28 * r.x;
-    bool fl = hf < .5 && r2.z > .88; if (fl) H = min(H + .12, .88); // a flowering stem: thin, its plume above
-    if (fl) { vec2 pp = vec2(X - (x0 + L), Y - H - .055) / vec2(.03, .07); float pd = dot(pp, pp);
-      if (pd < 1.) { float f = vn(vec2(X * 500., Y * 90.), vec2(500., 90.), 6) * (1. - pd); float e = ss(.18, .26, f); if (e > cov) { cov = e; pl = 1.; ton = r2.x; } } }
-    float s = Y / H; if (s > 1. || s < 0.) continue;
-    float xc = x0 + L * s * s, sl = 2. * L * s / H, w = (hf < .5 ? .0075 : .0055) * (.7 + .6 * r.w) * pow(1. - s, .55) * (fl ? .5 : 1.);
-    float d = abs(X - xc) / sqrt(1. + sl * sl), e = 1. - ss(w - .0012, w + .0005, d);
-    if (e > cov) { cov = e; sv = s; ton = r2.x; dry = step(hf < .5 ? .78 : .55, r2.y); hl = d / max(w, 1e-4); pl = 0.; }
+  if (hf < .5) {
+    for (int i = 0; i < 110; i++) { vec4 r = hr(vec2(float(i), 0.), 3), r2 = hr(vec2(float(i), 5.), 4);
+      float H = .38 + .55 * r.y, L = (r.z - .5) * .45, x0 = .18 + .64 * r.x; bool fl = r2.z > .8; if (fl) H = min(H + .06, .84);
+      float s = Y / H;
+      if (s >= 0. && s <= 1.) { float xc = x0 + L * s * s, sl = 2. * L * s / H, w = .0021 * (.75 + .5 * r.w) * (1. - .45 * s);
+        float d = abs(X - xc) / sqrt(1. + sl * sl), e = 1. - ss(w - .0007, w + .0003, d);
+        if (e > cov) { cov = e; sv = s; ton = r2.x; dry = step(.86, r2.y); hl = d / w; pl = 0.; } }
+      for (int k = 0; k < 3; k++) { vec4 q = hr(vec2(float(i), float(k) + 9.), 6); float sb = .12 + .62 * q.x; if (fl && k == 2) continue; // its blades
+        float sd = q.y < .5 ? -1. : 1., th = .22 + .5 * q.z, ll = (.1 + .26 * q.w) * (1.1 - .6 * sb) * H, dp = (.25 + .45 * q.y) * ll;
+        vec2 p = vec2(X, Y) - vec2(x0 + L * sb * sb, sb * H), dr = vec2(sd * sin(th), cos(th)), nr = vec2(sd * cos(th), -sin(th));
+        float a = dot(p, dr), t = a / ll; if (t < 0. || t > 1.) continue;
+        float hw = .0034 * (.8 + .4 * q.w) * min(1., .4 + 6. * t) * pow(1. - t, .6), d = abs(dot(p, nr) - dp * t * t), e = 1. - ss(hw - .0007, hw + .0003, d);
+        if (e > cov) { cov = e; sv = sb * .5 + .42 * t; ton = q.z; dry = step(.8, r2.y) + step(.93, q.x); hl = d / max(hw, 1e-4); pl = 0.; } }
+      if (fl) { vec2 tp = vec2(x0 + L, H); float sd = r2.w < .5 ? -1. : 1.; // the plume: a drooping panicle of fine spikelets, crisp
+        vec2 p = vec2(X, Y) - tp, dr = normalize(vec2(sd * .35, 1.)), nr = vec2(dr.y, -dr.x); float a = dot(p, dr), t = a / .13;
+        if (t > -.05 && t < 1.) { float b = dot(p, nr) + sd * .05 * t * t, env = .028 * sin(3.1416 * clamp(t, 0., 1.) * .9 + .2) * (.8 + .4 * r2.x);
+          float f = vn(vec2(t * 18. + float(i) * 7., (b / max(env, 1e-3)) * 6. + t * 30.), vec2(4096.), 6) * (1. - ss(.6, 1., abs(b) / max(env, 1e-3)));
+          float rach = 1. - ss(.0007, .0013, abs(b)), e = max(ss(.4, .47, f), rach * step(0., t)); if (e > cov) { cov = e; pl = 1.; ton = r2.x; } } } }
+  } else {
+    for (int i = 0; i < 90; i++) { vec4 r = hr(vec2(float(i), 1.), 3), r2 = hr(vec2(float(i), 6.), 4);
+      float H = .3 + .55 * r.y, L = (r.z - .5), x0 = .36 + .28 * r.x, s = Y / H; if (s > 1. || s < 0.) continue;
+      float xc = x0 + L * s * s, sl = 2. * L * s / H, w = .0042 * (.7 + .6 * r.w) * pow(1. - s, .55);
+      float d = abs(X - xc) / sqrt(1. + sl * sl), e = 1. - ss(w - .0008, w + .0003, d);
+      if (e > cov) { cov = e; sv = s; ton = r2.x; dry = step(.55, r2.y); hl = d / max(w, 1e-4); pl = 0.; } }
   }
   float fib = vn(vec2(X * 30., Y * 400.), vec2(30., 400.), 9);
-  vec3 g = vec3(.12, .15, .075) * (.75 + .5 * ton) * (.9 + .2 * fib) * mix(vec3(1.25, 1.2, 1.05), vec3(1.), ss(0., .2, sv)); // olive, paler where it sheathes the base
-  vec3 st = vec3(.37, .3, .18) * (.8 + .35 * ton) * (.9 + .2 * fib); // dry straw
-  vec3 col = mix(g, st, max(dry, ss(.72 + .2 * ton, .97, sv)));
-  c = pl > .5 ? vec3(.3, .23, .16) * (.8 + .4 * ton) : col * (1. + .25 * (1. - ss(.0, .4, hl)));
-  t = cov; h = 1.5 * (1. - hl) + .3 * fib; r = .62 + .2 * dry; m = pl > .5 ? .5 : mix(.85, .35, dry);`);
+  vec3 g = vec3(.12, .155, .07) * (.75 + .5 * ton) * (.9 + .2 * fib) * mix(vec3(1.2, 1.15, 1.), vec3(1.), ss(0., .2, sv)); // olive, paler where it sheathes the base
+  vec3 st = vec3(.4, .33, .2) * (.8 + .35 * ton) * (.9 + .2 * fib); // dry straw
+  vec3 col = mix(g, st, max(min(dry, 1.), ss(.78 + .15 * ton, 1., sv)));
+  col *= mix(.35, 1., ss(.0, .07, Y)); // dark and wet at the foot
+  c = pl > .5 ? vec3(.44, .37, .28) * (.75 + .45 * ton) : col * (1. + .25 * (1. - ss(.0, .4, hl)));
+  t = cov; h = 1.5 * (1. - min(hl, 1.)) + .3 * fib; r = .55 + .25 * min(dry, 1.); m = pl > .5 ? .55 : mix(.85, .35, min(dry, 1.));`);
 
 set('kilim', 1, 2048, 1024, .95, .2, `
   // a flat-woven wool rug, 1.6 x 2.6 m, the set once over it (uv 0-1 each way): a madder-red field of stepped lozenges in indigo, cream
@@ -161,8 +184,7 @@ set('loomCotton', .5, 1024, 1024, .9, .3, `
 mat('kilim', 'kilim', { fine: .003, macro: .04 });
 mat('loomCotton', 'loomCotton', { fine: .002, macro: .05, sheen: .25 });
 mat('reeds', 'reeds', { detail: .02, fine: .002, leaf: .35 });
-mat('dateFrond', 'dateFrond', { detail: .02, fine: .002, leaf: .35 });
-mat('dateBoot', 'dateBoot', { detail: .2, macro: .08, fine: .002 });
+mat('dateFrond', 'dateFrond', { detail: .02, fine: .002, leaf: .6 });
 mat('dateTrunk', 'dateTrunk', { detail: .2, macro: .1, fine: .003 });
 mat('rammedEarth', 'rammedEarth', { detail: .3, macro: .12, dirt: .5, dirtCol: [.5, .4, .3], fine: .002 });
 mat('reedMat', 'reedMat', { detail: .1, macro: .05, fine: .002 });
