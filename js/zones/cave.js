@@ -19,8 +19,8 @@ import { lantern } from '../props/lights.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const PI = Math.PI, X0 = -2000, Z0 = 2000, VZ = -3.9, YB = .4; // the lift's doorway plane, the timber's top (the door's sill)
-defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', fixMin: 3.5 /* the lanterns reach every wall: their faintest far light (under a level on screen) left out, and with it 9 shadow lookups a pixel */, lampBase: 'neutral', bounce: .8 /* its grid at .8 (the bake gathers with it too): the sunlit patch's light falls off across the room, warm, never black */, k: .15, exp: .5, bloom: .12,
-  fog: [.05, .038, .026, .003], shaft: 7, shaftG: .01 /* a strong beam seen side-on without the glare toward the sun clipping the sky */, wet: .8, water: .25, band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
+defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', fixMin: 3.5 /* the lanterns reach every wall: their faintest far light (under a level on screen) left out, and with it 9 shadow lookups a pixel */, lampBase: 'neutral', bounce: .8 /* its grid at .8 (the bake gathers with it too): the sunlit patch's light falls off across the room, warm, never black */, k: .15, exp: .56, bloom: .12,
+  fog: [.03, .033, .036, .003], shaft: 10, shaftG: .01 /* a strong beam seen side-on without the glare toward the sun clipping the sky */, wet: .8, water: .25, band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   box: [X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33], probe: [X0 - 2, 2.5, Z0 + 8], env: [[X0 - 14, -2.4, Z0 + VZ], [X0 + 14, 15, Z0 + 32]] });
 const z = zones.cP;
 poolMats(z);
@@ -89,7 +89,7 @@ const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [
 const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at the scale of the walls (a tiled set cannot): cream and buff beds, grey-black water
   // stains down from the rim and the ledges, rust and ochre streaks, a dark damp band and a pale tide band at the water's line, algae and moss where daylight reaches
   const k = 1 + .1 * Math.sin(y * 4.05 + 1.5 * vn3(x / 5, y / 8, zc / 5)) + .07 * vn3(x / 2, y / 6, zc / 2), buff = ss(-.25, .55, vn3(x / 9 + 3, y / 3.2, zc / 9));
-  let c = [k * (1 + .06 * buff), k * (1 - .04 * buff), k * (1 - .2 * buff)];
+  let c = [k * (1 + .04 * buff), k * (1 - .02 * buff), k * (1 - .1 * buff)];
   const rimD = hyp(x - HX, zc - HZ) - HR, wl = y - WY, nearW = ss(-2, -.6, shore(x, zc)), fr = ((y + .35 * vn3(x / 7, 0, zc / 7)) / 1.55) % 1;
   const vs = Math.max(ss(-.15, .45, vn3(x * 1.5, y * .045 + 20, zc * 1.5)), .8 * ss(.2, .6, vn3(x * 4.5, y * .07 + 9, zc * 4.5))) * (1 - .6 * ss(.4, .8, nY)); // runs of water down the faces
   const steep = ss(-.85, -.45, nY), cy = ceilAt(x, zc); // streaks run down steep faces only: on a roof the same noise lay in blotches
@@ -101,10 +101,16 @@ const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at th
   const alg = day * ss(-.3, .35, vn3(x * .9, y * .9 + 4, zc * .9));
   const mul = (m, t) => { for (let i = 0; i < 3; i++) c[i] *= 1 + (m[i] - 1) * t; };
   mul([.95, .82, .62], .55 * ochre); mul([.92, .66, .42], .6 * rust); mul([.2, .19, .18], .88 * stain); mul([.55, .52, .47], .8 * dark); mul([1.12, 1.1, 1.05], pale); mul([.62, .64, .6], .6 * wet);
-  const um = ss(-.45, .45, vn3(x / 6 + 11, y / 4.5, zc / 6)); mul([.74, .62, .5], .75 * (1 - um)); mul([1.13, 1.1, 1.03], um); // whole stretches of wall deep umber, others pale cream
+  const um = ss(-.45, .45, vn3(x / 6 + 11, y / 4.5, zc / 6)); mul([.8, .75, .68], .6 * (1 - um)); mul([1.1, 1.09, 1.05], um); // whole stretches of wall deep umber, others pale cream
   let cal = 0; for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) cal = Math.max(cal, ss(1.6, .9, hyp((al ? x - cx : zc - cz) / hw, (y - cy) / hh, (al ? zc - cz : x - cx) / (dp + .6)))); for (const [cx, cz] of TITES) cal = Math.max(cal, ss(.7, .3, hyp(x - cx, zc - cz)) * ss(ceilAt(cx, cz) - 2.5, ceilAt(cx, cz) - 1, y));
   mul([1.3, 1.27, 1.2], cal * (1 - .5 * stain)); // pale calcite on the draperies and the drips
   mul([.5, .68, .32], .8 * alg); mul([.86, .84, .82], Math.max(-nY, 0) * .5); return c; };
+// the rock's own occlusion, from the field (the screen's AO reaches 50 cm at most): along the normal and four ways tilted from it, at 0.4, 1.2 and
+// 3 m, how much rock stands where open air would be. A recess or an undercut darkens; an open face stays as it is
+const occl = (p, n) => { const t = Math.abs(n[1]) < .9 ? [n[2], 0, -n[0]] : [1, 0, 0], tl = hyp(...t), u = t.map(v => v / tl), b = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]; let o = 0, wsum = 0;
+  for (const [a, c] of [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]]) { const d0 = [0, 1, 2].map(s => n[s] + a * u[s] + c * b[s]), l = hyp(...d0);
+    for (const [d, w] of [[.3, 1], [.9, .7], [2.2, .35]]) { o += w * Math.min(Math.max((Fg(p[0] + d0[0] / l * d, p[1] + d0[1] / l * d, p[2] + d0[2] / l * d) + d) / d, 0), 1); wsum += w; } }
+  const v = 1 - o / wsum; return .4 + .6 * v ** 1.3; };
 for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
   let m = 0; const v = []; for (let c = 0; c < 8; c++) { const f = F[I(i + (c & 1), j + (c >> 1 & 1), k + (c >> 2))]; v.push(f); if (f > 0) m |= 1 << c; }
   if (m === 0 || m === 255) continue;
@@ -114,7 +120,7 @@ for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0
   p = p.map(q => q / n);
   for (let it = 0; it < 3; it++) { const f = Fg(...p), g = grad(...p).map(q => q / .12), gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; if (gg < 1e-8 || Math.abs(f) < 1e-4) break; // onto the surface
     p = p.map((q, t) => q - f * g[t] / gg); p = [Math.min(Math.max(p[0], x0), x0 + S), Math.min(Math.max(p[1], y0), y0 + S), Math.min(Math.max(p[2], z0), z0 + S)]; }
-  const nn = normal(...p); vid[C(i, j, k)] = pos.length / 3; pos.push(...p); nor.push(...nn); col.push(...tint(p[0], p[1], p[2], nn[1])); }
+  const nn = normal(...p), tc = tint(p[0], p[1], p[2], nn[1]), ao = occl(p, nn); vid[C(i, j, k)] = pos.length / 3; pos.push(...p); nor.push(...nn); col.push(tc[0] * ao, tc[1] * ao, tc[2] * ao); }
 const idx = [], quad = (a, b, c, d) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; // four cells' vertices round a crossed edge: two triangles, each turned to face the air, split on the diagonal that keeps both facing it
   const P = q => [pos[3 * q], pos[3 * q + 1], pos[3 * q + 2]], fc = (p, q, r) => { const A = P(p), u = P(q).map((x, t) => x - A[t]), w = P(r).map((x, t) => x - A[t]), cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     let dn = 0; for (const vv of [p, q, r]) for (let t = 0; t < 3; t++) dn += cr[t] * nor[3 * vv + t]; return [dn, hyp(...cr) || 1]; };
@@ -133,10 +139,11 @@ const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, be
   const hb = y + .35 * vn3(x / 7, 0, zc / 7) + .12 * vn3(x / 2.2, 1, zc / 2.2), bv = hb / .46, bi = Math.floor(bv), bf = bv - bi, hd = b => hash(b, 7, 3) > -.15, hard = hd(bi);
   const A = (.035 + .065 * (.5 + .5 * hash(bi, 8, 1))) * (.35 + .65 * ss(-.5, .2, vn3(x / 3.5 + bi, bi * .7, zc / 3.5))); // how far a soft bed is worn back, dying out along the wall
   let d, cav = 0;
-  if (hard) { d = -.02 * ss(.8, 1, bf) - (hd(bi - 1) ? .022 * (1 - ss(0, .07, bf)) : 0); // a rounded top shoulder, a parting from the hard bed under it
+  if (hard) { d = -.02 * ss(.75, 1, bf) - (hd(bi - 1) ? .012 * (1 - ss(0, .18, bf)) : 0); // a rounded top shoulder, a parting from the hard bed under it
     if (Math.abs(ny) < .65) { const b3 = Math.floor(bi / 3), tz = Math.abs(nx) > Math.abs(nz), s = tz ? zc : x, Lj = 1.2 + 2.2 * (.5 + .5 * hash(b3, 9, 2)), u = (s + .1 * vn3(x * 2, y * 2, zc * 2) + 3 * hash(b3, 10, 3)) / Lj, f = u - Math.floor(u), dist = Math.min(f, 1 - f) * Lj; // vertical joints through a few beds at a time, wandering a little
-      if (hash(b3, Math.round(u), 4) > .2) { const j = 1 - ss(.012, .055, dist); d -= .065 * j; cav = Math.max(cav, j); } } }
-  else { d = -A * (.45 + .55 * ss(.15, .95, bf)) - .028 * ss(.3, .7, vn3(x / .13, y / .13, zc / .13)); cav = ss(.4, .95, bf) * A / .1; } // worn back deepest under the hard lip above, pitted
+      if (hash(b3, Math.round(u), 4) > .2) { const j = 1 - ss(.02, .09, dist); d -= .05 * j; cav = Math.max(cav, j); } } }
+  else { d = -Math.max(A * (.45 * ss(0, .14, bf) + .55 * ss(.15, .8, bf)) * (1 - ss(.8, 1, bf)), .02 * (1 - ss(0, .14, bf))) - .028 * ss(.3, .7, vn3(x / .13, y / .13, zc / .13)); cav = ss(.4, .9, bf) * (1 - ss(.85, 1, bf)) * A / .1; } // worn back deepest under the hard lip above, rounding into it over 7 cm (a step the 6 cm grid cannot hold tore into a saw), pitted
+  d *= 1 - .75 * ss(.45, .8, Math.abs(ny)); // the beds' steps on the faces, not across a ledge's top or underside (there they cut slabs out of the lip)
   const pk = ss(.5, .85, vn3(x / .5 + 3, y / .5, zc / .5)); d -= .08 * pk; cav = Math.max(cav, pk); // solution pockets
   return [d, Math.min(cav, 1), hard ? 1 : 0, bi]; };
 const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken plane of this cell cuts in along -n
@@ -155,7 +162,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
     if (cy > TOP - .25 && hyp(cx - HX, cz - HZ) > HR + 5 || under(a) && under(b) && under(c)) continue; // the ground far up there and the floor under the sand: never seen
     I0.push(a, b, c); lv.push(level(cx, cy, cz)); }
   const amp = (x, y, zc) => ss(2, 5, hyp(x, zc - VZ)) * (1 - ss(TOP - .6, TOP - .3, y)); // the door's dressed niche and the ground up top stay as they are
-  const dispAt = (x, y, zc, n) => { const a = amp(x, y, zc); if (a <= 0) return [0, 0, 0, 0]; const [d, cav, hard, bi] = bedD(x, y, zc, ...n), w = Math.max(rimW(x, y, zc), ss(-.35, -.65, n[1])); // the scar round the opening, the roof's breakdown (flat bedding slabs fallen out), the fallen boulders
+  const dispAt = (x, y, zc, n) => { const a = amp(x, y, zc); if (a <= 0) return [0, 0, 0, 0]; const [d, cav, hard, bi] = bedD(x, y, zc, ...n), w = Math.max(rimW(x, y, zc), ss(-.35, -.65, n[1]) * ss(4, 5.5, y)); // the roof's breakdown out of reach (on a ledge's underside within it the cut slabs left steps and gaps) // the scar round the opening, the roof's breakdown (flat bedding slabs fallen out), the fallen boulders
     const fr = Math.max(w > 0 ? w * fracD(x, y, zc, n, 1.3) : 0, 0);
     let th = 9; for (let t = .06; t < .9; t += .06) if (Fg(x - n[0] * t, y - n[1] * t, zc - n[2] * t) < 0) { th = t; break; } // a thin lip pushed in from both faces would pass through itself: at most a third of the rock behind
     return [Math.max(a * (d * (1 - .5 * w) - fr), -th / 3), a * cav, a * (hard + 2 * Math.min(fr / .1, 1)), bi]; };
@@ -239,7 +246,7 @@ add(Lt, new RoundedBoxGeometry(2.6, .5, .28, 4, .035).translate(X0, YB + 2.86, Z
 solid(X0 - 1.18, YB, Z0 + VZ + .3, X0 - .66, YB + 2.62, Z0 + VZ + .52); solid(X0 + .66, YB, Z0 + VZ + .3, X0 + 1.18, YB + 2.62, Z0 + VZ + .52); solid(X0 - 1.3, YB + 2.61, Z0 + VZ + .3, X0 + 1.3, YB + 3.11, Z0 + VZ + .56);
 stop('B', 'cP', liftDoor(z, X0, YB, Z0 + VZ, 0));
 for (const s of [-1, 1]) { add(Lt, new RoundedBoxGeometry(.34, .16, .32, 3, .03).translate(X0 + s * 1.75, YB + 1.72, Z0 + VZ + .44)); solid(X0 + s * 1.75 - .17, YB + 1.64, Z0 + VZ + .3, X0 + s * 1.75 + .17, YB + 1.8, Z0 + VZ + .6);
-  lantern(z, X0 + s * 1.75, YB + 1.8, Z0 + VZ + .46, 0, { power: 42 }); }
+  lantern(z, X0 + s * 1.75, YB + 1.8, Z0 + VZ + .46, 0, { power: 20 }); } // its wash on the pale stone half a metre off kept under white
 
 
 // ---------- the timber: a framed landing at the door, the boardwalk, the deck; weathered boards nailed to joists, rim boards round the edges, posts ----------
@@ -397,7 +404,10 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     for (let e = 0; e < 8; e++) if (F[I3(i + (e & 1), j + (e >> 1 & 1), k + (e >> 2))] < 0) ins++; if (!ins || ins === 8) continue;
     for (const [a, b] of EDGES) { const A = [i + (a & 1), j + (a >> 1 & 1), k + (a >> 2)], Bq = [i + (b & 1), j + (b >> 1 & 1), k + (b >> 2)], fa = F[I3(...A)], fb = F[I3(...Bq)]; if (fa < 0 === fb < 0) continue;
       const t = fa / (fa - fb); for (let s = 0; s < 3; s++) p[s] += (A[s] + (Bq[s] - A[s]) * t - m[s]) * cs; c += Cv[I3(...A)] + (Cv[I3(...Bq)] - Cv[I3(...A)]) * t; q++; }
-    vid[I3(i, j, k)] = pos.length / 3; pos.push(p[0] / q, p[1] / q, p[2] / q); cav.push(c / q); }
+    let v = [p[0] / q, p[1] / q, p[2] / q]; const lo = [0, 1, 2].map(t => ([i, j, k][t] - m[t]) * cs); // pulled onto the broken planes (twice, kept in its cell): the arris sharp and straight, not the grid's saw
+    for (let it = 0; it < 2; it++) { const f = fn(...v)[0], e = cs * .1, g = [0, 1, 2].map(t => { const a = v.slice(), b = v.slice(); a[t] += e; b[t] -= e; return (fn(...a)[0] - fn(...b)[0]) / (2 * e); }), gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; if (gg < 1e-8) break;
+      v = v.map((x, t) => Math.min(Math.max(x - f * g[t] / gg, lo[t]), lo[t] + cs)); }
+    vid[I3(i, j, k)] = pos.length / 3; pos.push(...v); cav.push(c / q); }
   const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) idx.push(a, c, b, a, d, c); else idx.push(a, b, c, a, c, d); };
   for (let k = 1; k < n[2] - 1; k++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) { const s0 = F[I3(i, j, k)] < 0;
     if (s0 !== F[I3(i + 1, j, k)] < 0) quad(vid[I3(i, j - 1, k - 1)], vid[I3(i, j, k - 1)], vid[I3(i, j, k)], vid[I3(i, j - 1, k)], !s0);
@@ -413,8 +423,8 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     if (big) { const q = g.boundingBox; solid(X0 + q.min.x, q.min.y, Z0 + q.min.z, X0 + q.max.x, q.max.y, Z0 + q.max.z); if (hy > .4 && q.max.y > WY + .3) tops.push([bx, y + hy * .92, bz]); } });
   const g = mergeGeometries(gs), p = g.attributes.position, n = g.attributes.normal, cv = g.attributes.cav, c = [];
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), zc = p.getZ(i), ny = n.getY(i), t = tint(x, y, zc, ny), wl = y - WY; // the walls' colour, then the slab's own: pits and worn beds grimy,
-    const fresh = ss(-.2, .5, vn3(x * 2.2, y * 2.2, zc * 2.2)), moss = ss(.65, .9, ny) * ss(.1, .5, vn3(x * 3 + 5, y, zc * 3)) * ss(.2, .6, wl); // a fresh face pale, moss on the tops,
-    let k = (1 - .4 * cv.getX(i)) * (1 + .12 * fresh) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .25 * ss(.6, .05, wl)); // a dark wet foot where the water reaches
+    const ao = occl([x, y, zc], [n.getX(i), ny, n.getZ(i)]), fresh = ss(-.2, .5, vn3(x * 2.2, y * 2.2, zc * 2.2)), moss = ss(.65, .9, ny) * ss(.1, .5, vn3(x * 3 + 5, y, zc * 3)) * ss(.2, .6, wl); // a fresh face pale, moss on the tops,
+    let k = ao * (1 - .4 * cv.getX(i)) * (1 + .12 * fresh) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .25 * ss(.6, .05, wl)); // a dark wet foot where the water reaches
     const mo = .85 * moss; c.push(t[0] * k * (1 - mo) + .2 * mo, t[1] * k * (1 - mo) + .27 * mo, t[2] * k * (1 - mo) + .09 * mo); } // moss a deep green, not a tint
   g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); add(Rk, g.translate(X0, 0, Z0), true); z.skin.talus = g.index.count / 3;
   for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); } // on the fallen blocks
