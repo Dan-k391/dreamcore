@@ -61,7 +61,7 @@ set('dateFrond', 1, 2048, 1024, .5, .08, `
     }
   }
   float fib = vn(vec2(X * 300., Y * 20.), vec2(600., 18.), 9), mot = vn(vec2(X * 6., Y * 30.), vec2(12., 27.), 11);
-  vec3 leaf = vec3(.13, .152, .1) * (.8 + .4 * tn) * (.86 + .28 * mot) * (.93 + .14 * fib) * mix(vec3(1.1, 1.06, .9), vec3(1.), ss(0., .25, tl)); // dusty grey-olive (bluer went slate in the crown's shade), waxy, a little warmer at the base
+  vec3 leaf = vec3(.122, .153, .12) * (.8 + .4 * tn) * (.86 + .28 * mot) * (.93 + .14 * fib) * mix(vec3(1.1, 1.06, .9), vec3(1.), ss(0., .25, tl)); // dusty grey-olive (bluer went slate in the crown's shade), waxy, a little warmer at the base
   leaf = mix(leaf, leaf * vec3(1.45, 1.3, .9), (1. - ss(.1, .35, hl)) * .7); // the midrib along the fold a paler, warmer line (gold in low sun)
   vec3 dry = vec3(.36, .28, .16) * (.8 + .4 * fib);
   vec3 rach = vec3(.42, .4, .24) * (.85 + .25 * fib) * mix(vec3(1.), vec3(.85, .95, .75), ss(.5, 3., X)); // the rachis: straw-yellow at the base, greener out along it
