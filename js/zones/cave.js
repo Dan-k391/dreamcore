@@ -290,7 +290,8 @@ const frame = (cx, cz, hw, hd, ends = [1, 1]) => { // a platform of half sizes h
   const P = (m, g, x, y, zz) => add(m, g.translate(X0 + cx + x, y, Z0 + cz + zz), true), n = Math.round(2 * hd / .146);
   for (let i = 0; i < n; i++) { const zz = -hd + (i + .5) * 2 * hd / n, w = 2 * hd / n - .005 - .003 * rnd(); // gaps of 5-8 mm
     P(Wd, board(2 * hw - .03 * rnd(), w, .045, 0, .006 + .004 * rnd(), 1).translate(0, -.0225, 0).rotateX((rnd() - .5) * .01).rotateY((rnd() - .5) * .006), (rnd() - .5) * .02, YB + (rnd() - .5) * .004, zz); // each board a little skewed, proud, its ends not in line
-    for (const xx of [-hw + .12, 0, hw - .12]) for (const s of [-1, 1]) nails.push(new THREE.CylinderGeometry(.0045, .005, .004, 7).translate(X0 + cx + xx + (rnd() - .5) * .012, YB + .001, Z0 + cz + zz + s * w * .3 + (rnd() - .5) * .006)); }
+    for (const xx of [-hw + .12, 0, hw - .12]) { const jx = (rnd() - .5) * .03; for (const s of [-1, 1]) { const h = rnd(); if (h > .93) continue; // a pair at each joist, each pair off the joist's line by its own amount, the odd nail lost
+      nails.push(new THREE.CylinderGeometry(.0045, .005, .004, 7).rotateX((rnd() - .5) * .25).translate(X0 + cx + xx + jx + (rnd() - .5) * .014, YB + .0005 + .0015 * h, Z0 + cz + zz + s * w * (.26 + .08 * rnd()))); } } }
   for (const xx of [-hw + .12, 0, hw - .12]) P(Wk, board(2 * hd, .09, .19, 2, .01), xx, YB - .14, 0); // the joists
   for (const s of [-1, 1]) P(Wk, board(2 * hd + .09, .045, .25, 2, .008), s * (hw + .0225), YB - .115, 0); // the rim boards along the sides, their tops flush
   ends.forEach((e, k) => { if (e) P(Wk, board(2 * hw, .045, .25, 0, .008), 0, YB - .115, (k ? 1 : -1) * (hd + .0225)); });
@@ -307,9 +308,12 @@ for (let i = 0; i < 2; i++) { const y = YB - .17 * (i + 1), x = -6.45 - .42 * (i
 
 // ---------- benches, the rail over the water, the lantern posts ----------
 const bench = (x, zc, ry) => { const P = (g, ax) => add(Wd, put(grain(g.toNonIndexed(), ax), X0 + x, YB, Z0 + zc, ry), true);
-  for (let i = -1; i <= 1; i++) add(Wd, put(board(1.5, .14, .06, 0, .012, 1).translate(0, .43, i * .152), X0 + x, YB, Z0 + zc, ry), true); // three seat boards
-  for (const s of [-1, 1]) { P(new RoundedBoxGeometry(.1, .4, .42, 2, .015).translate(s * .58, .2, 0), 1); P(new RoundedBoxGeometry(.12, .06, .46, 2, .012).translate(s * .58, .37, 0), 2); } // trestle legs and their heads
-  P(new RoundedBoxGeometry(1.06, .08, .06, 2, .012).translate(0, .14, 0), 0); // the stretcher
+  for (let i = -1; i <= 1; i++) { add(Wd, put(board(1.5 - .02 * rnd(), .14, .06, 0, .02, 1).translate((rnd() - .5) * .015, .43, i * .152), X0 + x, YB, Z0 + zc, ry), true); // three seat boards, their arrises worn round, ends not quite in line
+    for (const s of [-1, 1]) for (const d of [-.035, .035]) add(Nl, put(new THREE.CylinderGeometry(.006, .006, .003, 8).translate(s * .58 + (rnd() - .5) * .01, .4615, i * .152 + d), X0 + x, YB, Z0 + zc, ry)); } // two screws a board into each trestle's head
+  for (const s of [-1, 1]) { P(new RoundedBoxGeometry(.1, .4, .42, 2, .015).translate(s * .58, .2, 0), 1); P(new RoundedBoxGeometry(.12, .06, .46, 2, .02).translate(s * .58, .37, 0), 2);
+    for (const e of [-1, 1]) add(Nl, put(new THREE.CylinderGeometry(.011, .012, .006, 10).rotateZ(PI / 2).translate(s * .58 + e * .062, .25, 0), X0 + x, YB, Z0 + zc, ry)); } // a carriage bolt through each leg's tenon, head and nut // trestle legs and their heads
+  P(new RoundedBoxGeometry(1.06, .08, .06, 2, .018).translate(0, .14, 0), 0); // the stretcher, through-tenoned into the legs (its wedged ends below)
+  for (const s of [-1, 1]) P(new RoundedBoxGeometry(.03, .07, .05, 2, .008).translate(s * .645, .14, 0), 0);
   solidAt(X0 + x, YB, Z0 + zc, ry, 0, .23, 0, 1.5, .46, .46); };
 bench(-1.5, 15.95, PI / 2); bench(-1.5, 18.05, PI / 2); // by the rail, along z, facing over the water at the sunlit patch; the deck behind them stays clear
 const Rp = M(z, 'velvet', { color: 0x8f7a58, sheen: .25, roughness: .9 }), Ir = M(z, 'castIron', { roughness: .6 });
