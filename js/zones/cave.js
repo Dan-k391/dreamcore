@@ -11,9 +11,9 @@
 // at its crossings' mean pulled onto the field's surface, normals from the field's gradient (no faceting). Collision, the sand's
 // edge and the water's shore come from the same grid.
 import * as THREE from 'three';
-import { WY, zones, defZone } from '../core.js';
+import { WY, zones, defZone, scene } from '../core.js';
 import { M, poolMats, tileFX } from '../mat.js';
-import { flats, pools, add, box, solid, turned, stop, put, solidAt, RoundedBoxGeometry } from '../build.js';
+import { flats, pools, add, box, solid, turned, stop, put, solidAt, RoundedBoxGeometry, seeThrough } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { lantern } from '../props/lights.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -36,7 +36,7 @@ const RX = 13.5, RZ = 17.2, CX = .5, CZ = 13; // the chamber's half sizes and mi
 const HX = 3, HZ = 15.5, HR = 6.5, TOP = 13; // the opening's middle and radius, the ground up there
 const ceilAt = (x, zc) => { const q = hyp((x - CX) / RX, (zc - CZ) / RZ); return 7.5 + 2.5 * ss(-3, 9, zc) - 2.2 * q * q; }; // 6-7 m by the door, 10 round the opening, lower toward the walls
 const shore = (x, zc) => 2.3 - hyp(Math.max(Math.abs(x - 5.3) - 4.8, 0), Math.max(Math.abs(zc - 13.6) - 7.6, 0)) + .7 * vn3(x * .35, 5, zc * .35); // > 0 in the lagoon: left and middle, z 3.5..23.5, its right edge under the boardwalk
-const sandAt = (x, zc) => { const s = shore(x, zc); return s > 0 ? Math.max(WY - .07 * s - 2.16 * ss(0, 9, s), WY - 2.23) : WY + .55 * (1 - Math.exp(s / 2.5)) + .03 * vn3(x * .7, 0, zc * .7); }; // shelving 7 cm a metre either side of the water's edge, 1.8 m deep in the middle
+const sandAt = (x, zc) => { const s = shore(x, zc); return s > 0 ? Math.max(WY - .07 * s - 2.16 * ss(0, 9, s), WY - 2.23) : WY + .55 * (1 - Math.exp(s / 2.5)) + .03 * vn3(x * .7, 0, zc * .7) + .018 * ss(-.4, -1, s) * vn3(x * 1.9, 3, zc * 1.9); }; // softly lumpy // shelving 7 cm a metre either side of the water's edge, 1.8 m deep in the middle
 const COLS = [[-9.6, 26.6, 1.3], [11.4, 25.6, 1.2]], BOULD = [[-11, .1, 5, 1.7, 1.1, 1.4], [-10.6, .2, 20, 1.5, 1.2, 1.8], [8.6, .2, 2.6, 1.3, .9, 1.5]];
 const TALUS = [[9.3, -.2, 14, 2, 1.4, 1.6, .4], [7.3, -.9, 17.6, 1.6, 1.1, 1.9, -.3], [10.4, .9, 18.2, 1.7, 1.7, 1.4, .9], [6.9, -1.2, 12, 1.3, 1, 1.2, 1.2], [11.4, 2, 15.2, 1.4, 1.2, 1.7, .2], [8.6, -1, 21, 1.2, .9, 1.3, .7], [5.6, -1.5, 15, 1.1, .9, 1, .5], [8.2, .9, 16, 1.1, .8, 1.2, 2.1]]; // in the sun's patch // fallen roof slabs under the opening's left side: x, y, z, half sizes, turn
 const DRAPES = [[-13.1, 5.6, 12, 0, 1.8, 3.4, .9], [6, 5.2, 29.2, 1, 1.9, 3.2, .9], [-5.6, 8.3, 13, 0, 2.2, 1.5, .7]]; // flowstone: x, y, z, along (0 z, 1 x), half width, half height, depth
@@ -131,7 +131,7 @@ for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1
   if (s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
   if (s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
   if (s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); }
-tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
+tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true, triSkip: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A split edge whose other triangle is not split keeps its middle on the line (no crack).
@@ -209,12 +209,18 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   g.setIndex(OI); add(Rk, g, true); add(Rk, g2, true); z.shellTris = I0.length / 3; }
 
 // ---------- the sand: one height field over the floor, the beach and the lagoon's bed; under the rock's edge it runs on hidden ----------
-const Sd = tileFX(M(z, 'sand', { color: 0xf0e2c8, macro: .15, grime: .05 }), z); // pale limestone sand; under the water it takes the caustics
-{ const sx = .25, x1 = -15.5, z1 = -4.25, cx = 124, cz = 147, h = [], nm = [], keep = [];
+const Sd = tileFX(M(z, 'caveSand', { color: 0xf0e2c8, macro: .15, grime: .05, vertexColors: true }), z); // pale limestone sand, sheltered (no wind ripples); under the water it takes the caustics
+const ROUTE = [[-6.9, 17.3], [-6.5, 20.5], [-4.6, 23.4], [-1.5, 24.8], [1.5, 25.2]]; // trodden: off the deck's steps, round behind it to the far shore
+const segD = (x, zc, P) => { let d = 9; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], ux = bx - ax, uz = bz - az, t = Math.min(Math.max(((x - ax) * ux + (zc - az) * uz) / (ux * ux + uz * uz), 0), 1); d = Math.min(d, hyp(x - ax - t * ux, zc - az - t * uz)); } return d; };
+const sandCol = (x, y, zc) => { const wl = y - WY, damp = wl > 0 ? ss(.5, .04, wl) : .35 * ss(-.3, 0, wl), tr = ss(.9, .25, segD(x, zc, ROUTE) + .25 * vn3(x * 2, 1, zc * 2)) * (wl > .03), wall = ss(-.9, -.15, Fg(x, y + .3, zc)); // the water's damp, a trodden way, grit at the rock's foot
+  let drip = 0; for (const [cx, cz] of TITES) drip = Math.max(drip, ss(.5, .12, hyp(x - cx, zc - cz) + .15 * vn3(x * 3, 2, zc * 3))); // wet spots under the drips
+  const k = (1 - .3 * damp) * (1 - .1 * tr) * (1 - .14 * wall) * (1 - .2 * drip * (wl > 0)) * (1 + .04 * ss(HR + 1, HR - 2, hyp(x - HX, zc - HZ))) * (1 + .05 * vn3(x * .8, 4, zc * .8));
+  return [k * (1 + .02 * tr), k * (1 - .01 * damp), k * (1 - .05 * damp - .03 * wall)]; };
+{ const sx = .25, x1 = -15.5, z1 = -4.25, cx = 124, cz = 147, h = [], nm = [], keep = [], cl = [];
   for (let k = 0; k <= cz; k++) for (let i = 0; i <= cx; i++) { const x = x1 + i * sx, zc = z1 + k * sx, y = sandAt(x, zc), e = .05;
-    h.push(x, y, zc); const gx = (sandAt(x + e, zc) - sandAt(x - e, zc)) / (2 * e), gz = (sandAt(x, zc + e) - sandAt(x, zc - e)) / (2 * e), l = hyp(gx, 1, gz); nm.push(-gx / l, 1 / l, -gz / l); keep.push(Fg(x, y + .05, zc) < .35); }
+    h.push(x, y, zc); cl.push(...sandCol(x, y, zc)); const gx = (sandAt(x + e, zc) - sandAt(x - e, zc)) / (2 * e), gz = (sandAt(x, zc + e) - sandAt(x, zc - e)) / (2 * e), l = hyp(gx, 1, gz); nm.push(-gx / l, 1 / l, -gz / l); keep.push(Fg(x, y + .05, zc) < .35); }
   const id = []; for (let k = 0; k < cz; k++) for (let i = 0; i < cx; i++) { const a = i + (cx + 1) * k, b = a + 1, c = a + cx + 1, d = c + 1; if (keep[a] || keep[b] || keep[c] || keep[d]) id.push(a, c, b, b, c, d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(h, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(h.length / 3 * 2, 2)); g.setIndex(id); add(Sd, g.translate(X0, 0, Z0)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(h, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(h.length / 3 * 2, 2)); g.setIndex(id); add(Sd, g.translate(X0, 0, Z0)); }
 const wallAt = (x, zc) => Fg(x, WY + .3, zc) > 0; // rock at the water's line: dry to the waves
 flats.push([X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33, (x, zc) => { x -= X0; zc -= Z0; return wallAt(x, zc) ? WY + .5 : sandAt(x, zc); }]);
 pools.push([X0 - 3.2, Z0 + 2.3, X0 + 14.5, Z0 + 25.5, WY - 2.23, 'cP', ['cP']]);
@@ -251,18 +257,25 @@ for (const s of [-1, 1]) { add(Lt, new RoundedBoxGeometry(.34, .16, .32, 3, .03)
 
 
 // ---------- the timber: a framed landing at the door, the boardwalk, the deck; weathered boards nailed to joists, rim boards round the edges, posts ----------
-const Wd = M(z, 'weatheredWood', { color: 0xd2c3aa, uv: [1, 1] }), Wk = M(z, 'weatheredWood', { color: 0x8e7e6a, uv: [1, 1] }), Nl = M(z, 'castIron', { color: 0x4a423c, roughness: .55 }); // boards silver grey-brown; joists, rims and posts darker, damp
+const Wd = M(z, 'caveTimber', { color: 0xeeeeec }), Wk = M(z, 'caveTimber', { color: 0xd2c8bb, dirt: .5 }), Nl = M(z, 'castIron', { color: 0x3c3632, roughness: .5 }); // boards silver grey, worn warmer down the middle; joists, rims and posts a little darker, damp
 let seed = 1; const rnd = () => (seed = Math.imul(seed, 48271) % 2147483647) / 2147483647;
-const grain = (g, ax) => { const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, ou = rnd() * 7, ov = rnd() * 7; // UVs in metres, the grain along local axis ax
-  for (let i = 0; i < p.count; i++) { const v = [p.getX(i), p.getY(i), p.getZ(i)], nn = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))], f = nn.indexOf(Math.max(...nn)), o = [0, 1, 2].filter(q => q !== ax && q !== f);
-    uv.setXY(i, ou + (f === ax ? v[o[0]] : v[ax]), ov + (f === ax ? v[o[1]] : v[o[0]])); } return g; };
-const board = (L, W, T, ax, r = .008) => grain(new RoundedBoxGeometry(ax === 0 ? L : W, ax === 1 ? L : T, ax === 2 ? L : W, 2, r).toNonIndexed(), ax);
+// UVs in the timber's set (one unit the set, js/tex/cenote.js): the grain along local axis ax, each piece its own row. A deck board (deck) has its length
+// over the whole of a board row (both ends checked, the middle worn); anything else runs at true scale along a plain row; a face across the grain takes
+// a cell of end grain (no face of any piece is stretched across its grain)
+const grain = (g, ax, deck = 0) => { g.computeBoundingBox(); const bb = g.boundingBox, mn = bb.min.toArray(), ext = bb.max.toArray().map((v, q) => v - mn[q] || 1);
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, row = deck ? Math.floor(Math.abs(rnd()) * 8) : 8 + Math.floor(Math.abs(rnd()) * 7), ou = rnd(), ec = Math.floor(Math.abs(rnd()) * 15), fl = rnd() < 0; // (rnd runs -1..1)
+  for (let i = 0; i < p.count; i++) { const v = [p.getX(i), p.getY(i), p.getZ(i)], nn = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))], f = nn.indexOf(Math.max(...nn)), r = q => (v[q] - mn[q]) / ext[q];
+    if (f === ax) { const [a, b] = [0, 1, 2].filter(q => q !== ax).map(r); uv.setXY(i, (ec + .1 + .8 * a) / 15, (15.1 + .8 * b) / 16); }
+    else { const o = [0, 1, 2].find(q => q !== ax && q !== f), b = fl ? 1 - r(o) : r(o); uv.setXY(i, deck ? r(ax) : ou + (v[ax] - mn[ax]) / 3, (row + .03 + .94 * b) / 16); } } return g; };
+const board = (L, W, T, ax, r = .008, deck = 0) => grain(new RoundedBoxGeometry(ax === 0 ? L : W, ax === 1 ? L : T, ax === 2 ? L : W, 2, r).toNonIndexed(), ax, deck);
+const chamfer = (w, h) => { const g = new THREE.CylinderGeometry(w * .3 * Math.SQRT2, w * .5 * Math.SQRT2, h, 4, 1).rotateY(PI / 4).toNonIndexed(), p = g.attributes.position, ec = Math.floor(Math.abs(rnd()) * 15); g.computeVertexNormals(); // a post's top cut to a low pyramid: end grain
+  for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, (ec + .5 + .8 * p.getX(i) / w) / 15, (15.5 + .8 * p.getZ(i) / w) / 16); return g; };
 const nails = [];
 const frame = (cx, cz, hw, hd, ends = [1, 1]) => { // a platform of half sizes hw x hd, boards across x, each nailed twice to each of three joists; rim boards round it (ends: at its near and far ends), posts about every 1.6 m
-  const P = (m, g, x, y, zz) => add(m, g.translate(X0 + cx + x, y, Z0 + cz + zz), true), n = Math.round(2 * hd / .155);
-  for (let i = 0; i < n; i++) { const zz = -hd + (i + .5) * 2 * hd / n, w = .135 + .012 * rnd();
-    P(Wd, board(2 * hw - .012 * rnd(), w, .045, 0, .007 + .007 * rnd()).translate(0, -.0225, 0).rotateX((rnd() - .5) * .012).rotateY((rnd() - .5) * .008), (rnd() - .5) * .01, YB + (rnd() - .5) * .005, zz); // each board a little cupped, skewed, proud
-    for (const xx of [-hw + .12, 0, hw - .12]) for (const s of [-1, 1]) nails.push(new THREE.CylinderGeometry(.0065, .0075, .005, 7).translate(X0 + cx + xx + (rnd() - .5) * .014, YB + .0015, Z0 + cz + zz + s * w * .3 + (rnd() - .5) * .008)); }
+  const P = (m, g, x, y, zz) => add(m, g.translate(X0 + cx + x, y, Z0 + cz + zz), true), n = Math.round(2 * hd / .146);
+  for (let i = 0; i < n; i++) { const zz = -hd + (i + .5) * 2 * hd / n, w = 2 * hd / n - .005 - .003 * rnd(); // gaps of 5-8 mm
+    P(Wd, board(2 * hw - .03 * rnd(), w, .045, 0, .006 + .004 * rnd(), 1).translate(0, -.0225, 0).rotateX((rnd() - .5) * .01).rotateY((rnd() - .5) * .006), (rnd() - .5) * .02, YB + (rnd() - .5) * .004, zz); // each board a little skewed, proud, its ends not in line
+    for (const xx of [-hw + .12, 0, hw - .12]) for (const s of [-1, 1]) nails.push(new THREE.CylinderGeometry(.0045, .005, .004, 7).translate(X0 + cx + xx + (rnd() - .5) * .012, YB + .001, Z0 + cz + zz + s * w * .3 + (rnd() - .5) * .006)); }
   for (const xx of [-hw + .12, 0, hw - .12]) P(Wk, board(2 * hd, .09, .19, 2, .01), xx, YB - .14, 0); // the joists
   for (const s of [-1, 1]) P(Wk, board(2 * hd + .09, .045, .25, 2, .008), s * (hw + .0225), YB - .115, 0); // the rim boards along the sides, their tops flush
   ends.forEach((e, k) => { if (e) P(Wk, board(2 * hw, .045, .25, 0, .008), 0, YB - .115, (k ? 1 : -1) * (hd + .0225)); });
@@ -274,19 +287,22 @@ frame(-1.5, 7.3, 1.3, 6.7, [0, 0]); // the boardwalk: 2.6 m wide, 13.4 m on to t
 frame(-3.4, 16.5, 3, 2.5); // the deck: 6 x 5 m, its left side over the shallows
 add(Nl, mergeGeometries(nails));
 for (let i = 0; i < 2; i++) { const y = YB - .17 * (i + 1), x = -6.45 - .42 * (i + .5); // two broad steps down to the beach off the deck's right side
-  add(Wd, put(board(3, .42, .17, 2, .01), X0 + x, y + .085, Z0 + 16.5, 0), true); solid(X0 + x - .21, -1, Z0 + 15, X0 + x + .21, y + .17, Z0 + 18); }
+  for (let b = 0; b < 3; b++) add(Wd, put(board(3 - .03 * rnd(), .135, .045, 2, .007, 1), X0 + x + (b - 1) * .14, y + .1475, Z0 + 16.5 + (rnd() - .5) * .02, 0), true); // three boards on a riser
+  add(Wk, put(board(3, .4, .125, 2, .01), X0 + x, y + .0625, Z0 + 16.5, 0), true); solid(X0 + x - .21, -1, Z0 + 15, X0 + x + .21, y + .17, Z0 + 18); }
 
 // ---------- benches, the rail over the water, the lantern posts ----------
 const bench = (x, zc, ry) => { const P = (g, ax) => add(Wd, put(grain(g.toNonIndexed(), ax), X0 + x, YB, Z0 + zc, ry), true);
-  for (let i = -1; i <= 1; i++) P(new RoundedBoxGeometry(1.5, .06, .14, 2, .012).translate(0, .43, i * .152), 0); // three seat boards
+  for (let i = -1; i <= 1; i++) add(Wd, put(board(1.5, .14, .06, 0, .012, 1).translate(0, .43, i * .152), X0 + x, YB, Z0 + zc, ry), true); // three seat boards
   for (const s of [-1, 1]) { P(new RoundedBoxGeometry(.1, .4, .42, 2, .015).translate(s * .58, .2, 0), 1); P(new RoundedBoxGeometry(.12, .06, .46, 2, .012).translate(s * .58, .37, 0), 2); } // trestle legs and their heads
   P(new RoundedBoxGeometry(1.06, .08, .06, 2, .012).translate(0, .14, 0), 0); // the stretcher
   solidAt(X0 + x, YB, Z0 + zc, ry, 0, .23, 0, 1.5, .46, .46); };
 bench(-1.5, 15.95, PI / 2); bench(-1.5, 18.05, PI / 2); // by the rail, along z, facing over the water at the sunlit patch; the deck behind them stays clear
 const Rp = M(z, 'velvet', { color: 0x8f7a58, sheen: .25, roughness: .9 }), Ir = M(z, 'castIron', { roughness: .6 });
-const post = (x, zc, h) => { add(Wk, put(grain(new RoundedBoxGeometry(.12, h, .12, 2, .015).toNonIndexed(), 1), X0 + x, YB + h / 2, Z0 + zc, 0), true); add(Ir, new THREE.BoxGeometry(.14, .012, .14).translate(X0 + x, YB + h + .006, Z0 + zc)); };
+const post = (x, zc, h, cap) => { // a rail post: its top chamfered, or capped with an iron plate under a lantern
+  add(Wk, put(grain(new RoundedBoxGeometry(.12, cap ? h : h - .03, .12, 2, .012).toNonIndexed(), 1), X0 + x, YB + (cap ? h : h - .03) / 2, Z0 + zc, 0), true);
+  if (cap) add(Ir, new THREE.BoxGeometry(.14, .012, .14).translate(X0 + x, YB + h + .006, Z0 + zc)); else add(Wk, chamfer(.118, .03).translate(X0 + x, YB + h - .015, Z0 + zc), true); };
 const RAIL = [[-.5, 14.08], [-.5, 15.7], [-.5, 17.3], [-.5, 18.92], [-2.25, 18.92], [-4, 18.92]]; // the deck's water side and the near end of its far side
-for (const [x, zc] of RAIL) { post(x, zc, 1); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); }
+for (const [i, [x, zc]] of RAIL.entries()) { post(x, zc, 1, i === 0 || i === 3); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); }
 for (let i = 0; i < RAIL.length - 1; i++) { const [ax, az] = RAIL[i], [bx, bz] = RAIL[i + 1], L = hyp(bx - ax, bz - az); // a hemp rope, three strands laid, sagging 6 cm between posts
   for (let s = 0; s < 3; s++) { const pts = []; for (let t = 0; t <= 48; t++) { const u = t / 48, a = s * 2.094 + u * L / .05 * 1.2, sag = .06 * 4 * u * (1 - u), r = .009;
       const dx = (bx - ax) / L, dz = (bz - az) / L; pts.push(new THREE.Vector3(X0 + ax + (bx - ax) * u - dz * r * Math.cos(a), YB + .86 - sag + r * Math.sin(a), Z0 + az + (bz - az) * u + dx * r * Math.cos(a))); }
@@ -296,10 +312,11 @@ const LAMP = { power: 24, size: 1.3 };
 for (const [x, zc] of [[-3.25, 2.8], [-3.25, 10.8], [-4.6, 23.4]]) { const fl = sandAt(x, zc) - .2, h = YB + .75 - fl; // on the sand: by the boardwalk's right side, and on the shore behind the deck
   add(Wk, put(grain(new RoundedBoxGeometry(.14, h, .14, 2, .015).toNonIndexed(), 1), X0 + x, fl + h / 2, Z0 + zc, 0), true); add(Ir, new THREE.BoxGeometry(.18, .014, .18).translate(X0 + x, fl + h + .007, Z0 + zc));
   solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .014, Z0 + zc, 0, LAMP); }
-for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[3], [-6.32, 18.92]]) { if (x < -6 || zc < 10) { post(x, zc, 1); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); } // on the boardwalk's water edge and the deck's corners
+for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[3], [-6.32, 18.92]]) { if (x < -6 || zc < 10) { post(x, zc, 1, true); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); } // on the boardwalk's water edge and the deck's corners
   lantern(z, X0 + x, YB + 1.012, Z0 + zc, 0, LAMP); }
 
 // ---------- what grows in the light: roots and vines hung from the rim (some reaching toward the water), ferns along the rim, on the talus and on the far shore ----------
+seed = 608476847; // the draw the timber before this round left off at: the rim's growth stays as it was
 const Rt = M(z, 'palmTrunk', { color: 0xd6bc94 }), Lf = M(z, 'palmLeaf', { color: 0xa8b484 }), V = (a = 0, b = 0, c = 0) => new THREE.Vector3(a, b, c);
 const leafG = (pos, uv, idx, nrm) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); if (nrm) g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); else g.computeVertexNormals(); return g; };
 const blade = (L, B, D, N, ln, wd, dr, fold, li) => { const Wv = V().crossVectors(D, N).normalize(), b0 = L.pos.length / 3; // a leaflet of the palm's set from B along D, its face N, drooping dr, folded by fold; row li
@@ -318,18 +335,19 @@ const strand = (T, pts, r0, r1, seg = .12) => { // a tube tapering from r0 to r1
 const T = { pos: [], nrm: [], uv: [], idx: [] }, Lv = { pos: [], uv: [], idx: [] };
 const wallR = (th, y, r0 = HR - 3) => { for (let r = r0; r < HR + 2.6; r += .05) if (Fg(HX + r * Math.cos(th), y, HZ + r * Math.sin(th)) > 0) return r; return null; }; // the shaft's face at height y, out from the middle
 const groundY = (x, zc, y0 = TOP + 4) => { for (let y = y0; y > -3; y -= .04) if (Fg(x, y, zc) > 0) return y; return null; };
-const Lc = { pos: [], nrm: [], col: [], idx: [] }; // broad leaves, drawn with the crown option: each lit partly as its own plane, mostly as part of its crown's rounded mass (a face normal alone left black flecks against the sky)
+const Lc = { pos: [], nrm: [], col: [], uv: [], idx: [] }; // sprays of leaves on cut-out cards (caveLeaf), drawn with the crown option: each lit partly as its own plane, mostly as part of its crown's rounded mass
 let sunGap = 0; // while set: a leaf whose shadow would fall on the sunlit patch (the talus and its shallows) is mostly left out: the crowns dapple it, never put it out
-const leaf = (c, ax0, up, L, mid, tone) => { if (sunGap) { const t = (c.y - WY) / 1.428, u = (c.x - X0 + .928 * t - 9) / 4.8, w = (c.z - Z0 + .371 * t - 16.5) / 7.5; if (u * u + w * w < 1 && rnd() > sunGap) return; }
-  const ax = V(ax0.x, ax0.y * .35 - .08, ax0.z).normalize(), sd = V().crossVectors(ax, up).normalize(), fu = V().crossVectors(sd, ax).normalize(), W = L * (.34 + .1 * rnd()), b0 = Lc.pos.length / 3, on = c.clone().sub(mid).normalize();
-  if (fu.dot(on) < 0) fu.negate(); const n = fu.clone().multiplyScalar(.35).addScaledVector(on, .65).normalize(), g = .8 + .4 * rnd(), col = tone > .7 ? [.2, .29, .07] : tone > .3 ? [.11, .2, .05] : [.07, .14, .04]; // young yellow-green, mid, deep
-  for (const p of [c, c.clone().addScaledVector(ax, L * .42).addScaledVector(sd, W), c.clone().addScaledVector(ax, L * .45).addScaledVector(fu, L * .05), c.clone().addScaledVector(ax, L).addScaledVector(fu, -L * .1), c.clone().addScaledVector(ax, L * .42).addScaledVector(sd, -W)]) {
-    Lc.pos.push(p.x, p.y, p.z); Lc.nrm.push(n.x, n.y, n.z); Lc.col.push(col[0] * g, col[1] * g, col[2] * g); } // an oval leaf, its midrib raised, its tip curled under
-  Lc.idx.push(b0, b0 + 1, b0 + 2, b0 + 2, b0 + 1, b0 + 3, b0, b0 + 2, b0 + 4, b0 + 2, b0 + 3, b0 + 4); };
+const leaf = (c, ax0, up, L, mid, tone, S = 0) => { if (sunGap) { const t = (c.y - WY) / 1.428, u = (c.x - X0 + .928 * t - 9) / 4.8, w = (c.z - Z0 + .371 * t - 16.5) / 7.5; if (u * u + w * w < 1 && rnd() > sunGap) return; }
+  const ax = V(ax0.x, ax0.y * .35 - .08, ax0.z).normalize(), sd = V().crossVectors(ax, up).normalize(), fu = V().crossVectors(sd, ax).normalize(), W = L * (.34 + .1 * rnd()), on = c.clone().sub(mid).normalize(); // (W: a draw kept so the rest of the place stays as it was)
+  if (fu.dot(on) < 0) fu.negate(); const n = fu.clone().multiplyScalar(.35).addScaledVector(on, .65).normalize(), g = .8 + .4 * rnd(); if (!S || !W) return; // S: a card S long (a spray), else only the draws
+  const cell = tone > .86 ? 5 : tone < .05 ? 6 : Math.min(4, Math.floor(tone * 5.2)), cu = cell % 4 / 4, cv = Math.floor(cell / 4) / 4, h = S / 2, b0 = Lc.pos.length / 3, tn = tone > .7 ? [1.08, 1.06, .9] : tone > .3 ? [1, 1, 1] : [.84, .9, .92];
+  for (const [a, s] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { const p = c.clone().addScaledVector(ax, S * a).addScaledVector(sd, s * h * .7).addScaledVector(fu, -Math.abs(s) * h * .16 - a * S * .06); // its sides and tip drooping
+    Lc.pos.push(p.x, p.y, p.z); Lc.nrm.push(n.x, n.y, n.z); Lc.col.push(tn[0] * g, tn[1] * g, tn[2] * g); Lc.uv.push(cu + .25 * (.005 + .99 * a), cv + .25 * (.5 + .35 * s)); }
+  Lc.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); };
 const foliage = (tips, mid, n, Lm, spread) => { const per = Math.ceil(n / tips.length), sp0 = V(), spd = V(), spp = V(); // sprays of six leaves in pairs along a hidden twiglet round each twig's end
   for (const [e] of tips) for (let j = 0; j < per; j++) { if (j % 6 === 0) { sp0.copy(e).add(V(rnd() - .5, rnd() - .4, rnd() - .5).multiplyScalar(2 * spread)); spd.copy(sp0).sub(mid).normalize().multiplyScalar(.8).add(V(rnd() - .5, rnd() * .6 - .2, rnd() - .5)).normalize(); spp.crossVectors(spd, V(rnd() - .5, 1, rnd() - .5)).normalize(); }
     const c = sp0.clone().addScaledVector(spd, (j % 6 >> 1) * Lm * .45), ax = spd.clone().multiplyScalar(.7).addScaledVector(spp, j & 1 ? .7 : -.7).add(V(0, -.25 * rnd(), 0)).normalize();
-    leaf(c, ax, V(rnd() - .5, 1.5, rnd() - .5).addScaledVector(c.clone().sub(mid).normalize(), .6).normalize(), Lm * (.75 + .5 * rnd()), mid, rnd()); } };
+    leaf(c, ax, V(rnd() - .5, 1.5, rnd() - .5).addScaledVector(c.clone().sub(mid).normalize(), .6).normalize(), Lm * (.75 + .5 * rnd()), mid, rnd(), j % 6 ? 0 : Lm * 2.4); } }; // one card a spray of six
 for (let i = 0; i < 72; i++) { const th = i * 2.39996 + .3 * rnd(), r1 = wallR(th, TOP - .5); if (r1 === null || Math.sin(th) < -.3 && rnd() < .75) continue; // most on the far and side faces, in the sun // each root comes over the rim from the ground outside, down the shaft's face, then hangs free
   const c = Math.cos(th), s = Math.sin(th), pts = [], o = (r, y) => V(X0 + HX + r * c, y, Z0 + HZ + r * s), gy = groundY(HX + (r1 + .5) * c, HZ + (r1 + .5) * s);
   if (gy !== null) pts.push(o(r1 + .7, gy - .05), o(r1 + .25, gy + .06));
@@ -344,17 +362,18 @@ for (let i = 0; i < 72; i++) { const th = i * 2.39996 + .3 * rnd(), r1 = wallR(t
     for (let d = .35; d < 2 + 4 * rnd(); d += .35) { const q = V(q0.x + tg.x * sd * Math.min(d, 1.2) - c * .06 * d, q0.y - d, q0.z + tg.z * sd * Math.min(d, 1.2) - s * .06 * d); if (q.y < Math.max(sandAt(q.x - X0, q.z - Z0), WY) + .9) break; fp.push(q); }
     if (fp.length > 2) strand(T, fp, .022, .006, .22); }
   if (i % 3 === 0) { const back = V(c, 0, s); for (let t = .04; t < .5; t += .025 + .03 * rnd()) { const P0 = cv.getPointAt(t), mid = P0.clone().addScaledVector(back, .6); // a few carry small leaves where the light reaches them
-    leaf(P0.clone().addScaledVector(inw, .03), V(rnd() - .5, -.6 - .4 * rnd(), rnd() - .5).addScaledVector(inw, .6).normalize(), V(0, 1, 0).addScaledVector(inw, .8).normalize(), .05 + .04 * rnd(), mid, rnd() * .8); } } }
-const fern = (x, y, zc, n = 13, Lm = .7) => { // arching fronds of paired pinnae from one crown (local x, y, z)
-  for (let k = 0; k < n; k++) { const az = k * 2.39996 + rnd() * .4, a = k / n, hz = V(Math.sin(az), 0, Math.cos(az)), ln = Lm * (.65 + .35 * rnd()), el = 1.2 - .75 * a + (rnd() - .5) * .2, bend = .9 + a;
-    const pts = []; let p = V(X0 + x, y, Z0 + zc).addScaledVector(hz, .02);
-    for (let i = 0; i < 10; i++) { pts.push(p.clone()); const t = el - bend * Math.pow(i / 9, 1.3); p = p.clone().addScaledVector(hz, Math.cos(t) * ln / 9).addScaledVector(V(0, 1, 0), Math.sin(t) * ln / 9); }
-    const cv = strand(T, pts, .004, .0015), sd = V().crossVectors(hz, V(0, 1, 0)).normalize(), li = 8 + Math.floor(rnd() * 4) - (a > .8 ? 4 : 0);
-    for (let s = .12; s < .97; s += .06) { const P0 = cv.getPointAt(s), Tn = cv.getTangentAt(s), N0 = V().crossVectors(sd, Tn).normalize(); if (N0.y < 0) N0.negate();
-      const pl = ln * (.05 + .17 * Math.sin(PI * Math.pow((s - .12) / .85, .75))) * (.85 + .3 * rnd());
-      for (const sg of [-1, 1]) blade(Lv, P0, Tn.clone().multiplyScalar(.45).addScaledVector(sd, sg).addScaledVector(N0, .1).normalize(), N0, pl, pl * .2, pl * .25, .35, li); } } };
+    leaf(P0.clone().addScaledVector(inw, .03), V(rnd() - .5, -.6 - .4 * rnd(), rnd() - .5).addScaledVector(inw, .6).normalize(), V(0, 1, 0).addScaledVector(inw, .8).normalize(), .05 + .04 * rnd(), mid, rnd() * .8, (vn3(t * 40, i, 3) > .1) * .2); } } }
+const Fn = { pos: [], uv: [], idx: [] }; // fern fronds and fallen leaves, cut-out cards
+const fern = (x, y, zc, n = 13, Lm = .7) => { // arching fronds from one crown (local x, y, z), the outer ones longer and lower, the young ones upright
+  for (let k = 0; k < n; k++) { const az = k * 2.39996 + rnd() * .4, a = k / n, hz = V(Math.sin(az), 0, Math.cos(az)), ln = Lm * (.65 + .35 * rnd()) * (1.15 - .4 * a), el = 1.25 - .8 * a + (rnd() - .5) * .25, bend = 1 + 1.1 * a, fi = rnd() < .3 + .4 * a ? 1 : 0, tw = (rnd() - .5) * .5;
+    const sd = V().crossVectors(hz, V(0, 1, 0)).normalize(), hw = ln * .125, b0 = Fn.pos.length / 3; let p = V(X0 + x, y, Z0 + zc).addScaledVector(hz, .02);
+    for (let i = 0; i < 10; i++) { const t = el - bend * Math.pow(i / 9, 1.3), d = V().addScaledVector(hz, Math.cos(t)).addScaledVector(V(0, 1, 0), Math.sin(t)), nu = V().crossVectors(sd, d).normalize(), r = Math.cos(tw * i / 9);
+      for (const s of [-1, 0, 1]) { const q = p.clone().addScaledVector(sd, s * hw * .96 * r).addScaledVector(nu, Math.abs(s) * hw * (.28 - .5 * (i / 9) ** 2) + s * hw * Math.sin(tw * i / 9)); Fn.pos.push(q.x, q.y, q.z); Fn.uv.push(i / 9, .5 + .25 * fi + .125 * (1 + .98 * s)); } // the pinnae lifted, then dropping at the tip
+      if (i < 9) { const v = b0 + 3 * i; Fn.idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4, v + 1, v + 4, v + 2, v + 2, v + 4, v + 5); }
+      p = p.clone().addScaledVector(d, ln / 9); } } };
 for (let i = 0; i < 26; i++) { const th = i * 2.39996 + 1, r0 = wallR(th, TOP - .3); if (r0 === null) continue; const r = r0 + .35 + 1.1 * rnd(), x = HX + r * Math.cos(th), zc = HZ + r * Math.sin(th), y = groundY(x, zc); // along the rim, hanging over its edge against the sky
   if (y !== null && y > TOP - 1) fern(x, y - .02, zc, 12, .6 + .4 * rnd()); }
+seed = 2040546255; // the draw the rim's ferns before this round left off at: the trees and the rest of the rim stay as they were
 // the rim's growth seen from below against the sky, thick as a cenote's lip is: four trees leaning in over the opening (a trunk, limbs, branches, twigs,
 // full crowns of oval leaves in sprays; the near one in the sun's path dapples the fallen blocks), and all round the lip a fringe of shrubs, long grass
 // and broad-leaved plants hanging over the edge, leafy vines trailing down the scar
@@ -375,17 +394,26 @@ for (let i = 0; i < 150; i++) { const th = i * 2.39996 + .4, at = rimAt(th, -.1 
   else if (kind === 1) for (let k = 0; k < 34; k++) { const az = Math.atan2(iz, ix) + (rnd() - .5) * 2.4, D = V(Math.cos(az), .8 + .6 * rnd(), Math.sin(az)).normalize(); // long grass: blades up, then over and down past the lip
     blade(Lv, B.clone().add(V((rnd() - .5) * .3, 0, (rnd() - .5) * .3)), D, V(-D.x * D.y, 1 - D.y * D.y, -D.z * D.y).normalize(), .9 + 1.2 * rnd(), .02 + .012 * rnd(), 1.2 + 1 * rnd(), .25, 8 + Math.floor(Math.abs(rnd()) * 4)); }
   else { const mid = B.clone().add(V(0, .2, 0)); for (let k = 0; k < 9; k++) { const az = Math.atan2(iz, ix) + (rnd() - .5) * 2.6, l = .35 + .45 * rnd(), D = V(Math.cos(az), .7 + .5 * rnd(), Math.sin(az)).normalize(), E = B.clone().addScaledVector(D, l).add(V(0, -.1, 0)); // a broad-leaved plant: stalks arching out, each a big drooping leaf
-      strand(T, [B, B.clone().addScaledVector(D, l * .6).add(V(0, .08, 0)), E], .009, .006, .15); leaf(E, V(D.x, -.6 - .5 * rnd(), D.z).normalize(), V(-D.x * .3, 1, -D.z * .3).normalize(), .32 + .3 * rnd(), mid, .3 + .7 * rnd()); } }
+      strand(T, [B, B.clone().addScaledVector(D, l * .6).add(V(0, .08, 0)), E], .009, .006, .15); leaf(E, V(D.x, -.6 - .5 * rnd(), D.z).normalize(), V(-D.x * .3, 1, -D.z * .3).normalize(), .32 + .3 * rnd(), mid, .3 + .7 * rnd(), .5 + .3 * hash(i, k, 7)); } }
   if (kind !== 1 && rnd() < .7) { const c = -ix, s = -iz, pv = [], len = 2.5 + 4.5 * rnd(); let r = wallR(th, TOP - .4); for (let yy = TOP - .4; yy > TOP - .4 - len && r !== null; yy -= .3) { pv.push(V(X0 + HX + (r - .05) * c, yy, Z0 + HZ + (r - .05) * s)); r = wallR(th + .03 * Math.sin(yy * 3), yy - .3, r - 1) ?? r; } // a vine down the face
-    if (pv.length > 2) { const vc = strand(T, pv, .013, .006, .15), back = V(c, 0, s); for (let t = 0; t < 1; t += .012 + .012 * rnd()) { const P0 = vc.getPointAt(t).addScaledVector(V(rnd() - .5, 0, rnd() - .5), .25); leaf(P0, V(rnd() - .5, -.5, rnd() - .5).addScaledVector(back, -.5).normalize(), V(0, .5, 0).addScaledVector(back, -1).normalize(), .09 + .07 * rnd(), P0.clone().addScaledVector(back, .5), rnd()); } } } }
+    if (pv.length > 2) { const vc = strand(T, pv, .013, .006, .15), back = V(c, 0, s); for (let t = 0; t < 1; t += .012 + .012 * rnd()) { const P0 = vc.getPointAt(t).addScaledVector(V(rnd() - .5, 0, rnd() - .5), .25); leaf(P0, V(rnd() - .5, -.5, rnd() - .5).addScaledVector(back, -.5).normalize(), V(0, .5, 0).addScaledVector(back, -1).normalize(), .09 + .07 * rnd(), P0.clone().addScaledVector(back, .5), rnd(), hash(i, t * 1e3 | 0, 9) > .2 ? .3 : 0); } } } }
 sunGap = 0; seed = -1940604113; // the draw the rim's growth before this round left off at: the shore's ferns and the talus after it stay as they were
-for (let i = 0; i < 70; i++) { const x = -1.5 + 10 * rnd(), zc = 22 + 5 * rnd(), y = sandAt(x, zc); // the far shore under the patch's far edge, thickest by the water
-  if (y > WY + .05 && Fg(x, y + .5, zc) < -.1 && Fg(x, y + .05, zc) < .05 && rnd() < 1.4 - (y - WY) * 2.5) fern(x, y - .02, zc, 12 + (i % 4), .65 + .5 * rnd()); }
+// ferns in clumps of mixed size where they would root: against the rock's foot, in its crevices and at the damp shore, in the daylight; never on open sand
+{ const sites = [], off = (x, zc) => x > -6.9 && x < .4 && zc < 19.4; // the timber's footprint
+  for (let i = 0; i < 900 && sites.length < 30; i++) { const x = -12 + 25 * Math.abs(rnd()), zc = 6 + 24 * Math.abs(rnd()), y = sandAt(x, zc), lit = hyp(x - HX, zc - HZ);
+    if (off(x, zc) || y < WY + .04 || lit > 11.5 || Fg(x, y + .4, zc) > -.05 || Fg(x, y + .05, zc) > .05 || sites.some(s => hyp(s[0] - x, s[2] - zc) < 1.3)) continue;
+    const wall = Fg(x, y + .4, zc) > -.7, shore = y < WY + .25; if (!wall && !shore) continue; sites.push([x, y, zc]); }
+  for (const [cx, , cz] of sites) for (let k = 0, m = 3 + Math.floor(4 * Math.abs(rnd())); k < m; k++) { const x = cx + .6 * rnd(), zc = cz + .6 * rnd(), y = sandAt(x, zc);
+    if (!off(x, zc) && Fg(x, y + .3, zc) < -.08 && y > WY + .02) fern(x, y - .03, zc, 12 + Math.floor(7 * Math.abs(rnd())), (k ? .55 : .8) + .5 * Math.abs(rnd())); } }
 // ---------- the talus: fallen roof slabs, modelled (the 25 cm field cannot hold a fracture's arris). Each its own small field meshed on a 3-6 cm grid: a box of
 // broken planes (its faces tilted, its edges and corners knocked off), its beds in steps along the slab (the roof's bedding, it fell flat), softer beds worn
 // back, chips and pits; the grid's own bevel is the arris's chipped edge. Big ones on the rubble bank and half in the water, rubble between ----------
 const TAL = [...TALUS.filter(b => b[0] > 6).map(b => [b[0], b[2], b[3] * .8, b[4] * .72, b[5] * .8, b[6]]), ...BOULD.map(([x, , zc, ax, ay, az], i) => [x, zc, ax * .85, ay * .7, az * .8, .7 + 1.3 * i, 1]), // the three big blocks on the floor (a lumpy field before: a crumpled bag up close)
   [8.3, 12.6, .32, .25, .4, .9], [10.9, 13, .38, .3, .3, 2.2], [6.3, 18.9, .35, .28, .42, 1.3], [9.6, 20.2, .45, .32, .35, .4], [12.1, 17.4, .4, .35, .5, 1.8], [7.9, 15.2, .28, .22, .3, .2]];
+{ let n = 0; for (let i = 0; i < 900 && n < 90; i++) { const x = -14.5 + 29 * Math.abs(rnd()), zc = -1 + 32.5 * Math.abs(rnd()), y = sandAt(x, zc), wall = Fg(x, y + .3, zc), op = hyp(x - HX, zc - HZ); // chips and stones: at the rock's foot, and fallen under the opening
+  if (y < WY + .03 || x > -6.9 && x < .4 && zc < 19.4 || segD(x, zc, ROUTE) < .5 || Fg(x, y + .12, zc) > -.03 || !(wall > -.9 || op < HR + .5 && Math.abs(rnd()) < .5)) continue;
+  const q = .022 + .06 * rnd() ** 2; TAL.push([x, zc, q * (1 + .4 * Math.abs(rnd())), q * (.45 + .3 * Math.abs(rnd())), q * (1 + .4 * Math.abs(rnd())), rnd() * PI, 2]); n++; } }
+seed = -492938015; // the draw the shore's ferns before this round left off at: the rubble stays as it was
 for (let i = 0; i < 46; i++) { const a = rnd() * 2 * PI, r = Math.sqrt(rnd()), s = .07 + .14 * rnd() ** 2; TAL.push([9.2 + 3.6 * r * Math.cos(a), 16.2 + 6.4 * r * Math.sin(a), s * (1 + .5 * rnd()), s * (.5 + .4 * rnd()), s * (1 + .5 * rnd()), rnd() * PI]); } // rubble
 const slab = (hx, hy, hz, sd) => { // the slab's field, < 0 inside: [value, cavity]
   const pl = [], R = () => rnd() - .5, h = [hx, hy, hz];
@@ -416,9 +444,9 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     if (s0 !== F[I3(i, j, k + 1)] < 0) quad(vid[I3(i - 1, j - 1, k)], vid[I3(i, j - 1, k)], vid[I3(i, j, k)], vid[I3(i - 1, j, k)], !s0); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('cav', new THREE.Float32BufferAttribute(cav, 1)); g.setIndex(idx); return g; };
 { const gs = [], tops = [];
-  TAL.forEach(([bx, bz, hx, hy, hz, ry, fl], bn) => { const g0 = fl ? sandAt(bx, bz) - .25 : groundY(bx, bz, 4); if (g0 === null) return; // a block on the floor: from the sand (an overhang above it is not its ground)
+  TAL.forEach(([bx, bz, hx, hy, hz, ry, fl], bn) => { const g0 = fl ? sandAt(bx, bz) - (fl > 1 ? hy * .9 : .25) : groundY(bx, bz, 4); if (g0 === null) return; // a block on the floor: from the sand (an overhang above it is not its ground)
  const big = hy > .2, sz = Math.min(hx, hy, hz);
-    const g = nets(slab(hx, hy, hz, bn + 1), hx, hy, hz, big ? Math.min(.08, Math.max(.055, sz / 6)) : Math.max(.04, sz / 2.5));
+    const g = nets(slab(hx, hy, hz, bn + 1), hx, hy, hz, big ? Math.min(.08, Math.max(.055, sz / 6)) : Math.max(.018, sz / 2.5));
     const tx = (rnd() - .5) * .6, tz = (rnd() - .5) * .6, y = Math.max(g0, WY - 1.6) + hy * (.45 + .3 * rnd()); // tipped, sunk a quarter to a half
     g.rotateX(tx).rotateZ(tz).rotateY(ry).translate(bx, y, bz); g.computeVertexNormals(); g.computeBoundingBox(); gs.push(g);
     if (big) { const q = g.boundingBox; solid(X0 + q.min.x, q.min.y, Z0 + q.min.z, X0 + q.max.x, q.max.y, Z0 + q.max.z); if (hy > .4 && q.max.y > WY + .3) tops.push([bx, y + hy * .92, bz]); } });
@@ -429,6 +457,16 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     const mo = .85 * moss; c.push(t[0] * k * (1 - mo) + .2 * mo, t[1] * k * (1 - mo) + .27 * mo, t[2] * k * (1 - mo) + .09 * mo); } // moss a deep green, not a tint
   g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); add(Rk, g.translate(X0, 0, Z0), true); z.skin.talus = g.index.count / 3;
   for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); } // on the fallen blocks
+// litter: fallen leaves, dry and tired, flat on the sand and a little curled; twigs; thickest under the opening and against the rock, none on the trodden way
+for (let i = 0, n = 0; i < 3000 && n < 320; i++) { const x = -14.5 + 29 * Math.abs(rnd()), zc = -1 + 32.5 * Math.abs(rnd()), y = sandAt(x, zc), op = hyp(x - HX, zc - HZ), wall = Fg(x, y + .3, zc);
+  if (y < WY + .03 || x > -6.9 && x < .4 && zc < 19.4 || Fg(x, y + .1, zc) > -.03 || Math.abs(rnd()) > .08 + .8 * ss(HR + 4, HR - 1, op) + .5 * ss(-1.2, -.2, wall) - .6 * ss(.8, .3, segD(x, zc, ROUTE))) continue; n++;
+  if (n % 9 === 0) { const a = rnd() * PI, l = .1 + .25 * Math.abs(rnd()), d = V(Math.cos(a), 0, Math.sin(a)), p0 = V(X0 + x, y + .006, Z0 + zc); strand(T, [p0, p0.clone().addScaledVector(d, l * .5).add(V(0, .012, 0)), p0.clone().addScaledVector(d, l)], .006, .003, .1); continue; }
+  const a = rnd() * PI, S = .1 + .1 * Math.abs(rnd()), cu = rnd() < .45 ? .5 : .75, ax = V(Math.cos(a), 0, Math.sin(a)), sd = V(-ax.z, 0, ax.x), b0 = Fn.pos.length / 3, curl = .04 * Math.abs(rnd());
+  for (const [u, w] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { Fn.pos.push(X0 + x + ax.x * S * u + sd.x * w * S * .5, y + .008 + curl * S * Math.abs(w) + .01 * u * u, Z0 + zc + ax.z * S * u + sd.z * w * S * .5); Fn.uv.push(cu + .25 * (.005 + .99 * u), .25 + .25 * (.5 + .49 * w)); }
+  Fn.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); }
 add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); add(Lf, leafG(Lv.pos, Lv.uv, Lv.idx), true);
-{ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(Lc.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Lc.nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Lc.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(Lc.pos.length / 3 * 2, 2)); g.setIndex(Lc.idx);
-  add(M(z, 'plaster', { color: 0xffffff, roughness: .55, macro: 0, grime: 0, detail: .1, back: 2, side: THREE.DoubleSide, fixR: 4, crown: true, vertexColors: true }), g, true); z.skin.broad = Lc.idx.length / 3; } z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;
+const cards = (m, o, nrm) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2)); g.setIndex(o.idx);
+  if (nrm) { g.setAttribute('normal', new THREE.Float32BufferAttribute(o.nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3)); } else g.computeVertexNormals();
+  const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; me.customDepthMaterial = m.userData.depth; seeThrough.push(me); scene.add(me); return o.idx.length / 3; };
+z.skin.broad = cards(M(z, 'caveLeaf', { roughness: .55, fixR: 4, crown: true, vertexColors: true, leafSoft: 3 }), Lc, true); // the crowns, vines and the rim's plants: lit as their crowns, their shadow soft (leaves metres up)
+z.skin.ferns = cards(M(z, 'caveLeaf', {}), Fn); z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;

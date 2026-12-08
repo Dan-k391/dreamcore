@@ -43,3 +43,4 @@ set('caveRock', 2, 2048, 1024, .85, .8, `
   col *= 1. - .22 * frac - .12 * cup - .1 * cup2 - .2 * pore;
   c = col; r = .9 - .1 * crust - .08 * hard * lip + .05 * crumb; t = 1. - .5 * cup - .3 * pore - .3 * frac;`);
 mat('caveRock', 'caveRock', { detail: .55, macro: .05, grime: .04, dirt: 0, vary: 0, fine: .003 });
+
