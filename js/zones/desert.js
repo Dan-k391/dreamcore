@@ -116,7 +116,7 @@ stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
 const GOLD = new THREE.Color(1, .6, .25), AMBER = new THREE.Color(1, .52, .17); // AMBER: the uplights' warmer core (their cores read pale, near white) // the pier lights a warm gold (about 2700 K): honey on the stone, not orange
 // ---------- light: each pier's foot an uplight in the deck washing its face up from the deck, its head a lamp hidden behind the impost's lip washing the soffit above (32 fixtures) ----------
 const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (HW - .25), SP - .06, Z0 + fz, 12, [0, 0, ID - .1], GOLD, { dir: [-.3 * sx, 1, 0], cone: 1.2, p: 1.6 }); // a line behind the lip, aimed up the soffit: a soft wash fading up the arch, no emitter seen
-  fixture(z, AX + sx * (HW - 1.4), .03, Z0 + fz, 11, undefined, AMBER, { dir: [.28 * sx, 1, 0], cone: 1.1, p: 1.6, back: 0 }); }; // a broad soft beam half a metre off the face: no cone's edge on the stone, a warm wash brightest low that climbs the pier and fades
+  fixture(z, AX + sx * (HW - 1.4), .03, Z0 + fz, 14, undefined, AMBER, { dir: [.28 * sx, 1, 0], cone: 1.1, p: 1.6, back: 0 }); }; // a broad soft beam half a metre off the face: no cone's edge on the stone, a warm wash brightest low that climbs the pier and fades
 const Gl = M(null, 'opalPanel', { emit: [0xffa24a, .45] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
 for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
   A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (HW - 1.4), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (HW - 1.4), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
