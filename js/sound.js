@@ -9,7 +9,7 @@ import { footstep, door, chime, liftDoor, click, splash, drip, knock, cricket, i
 const surfaceOf = { loopCarpet: 'carpet', blackoutCarpet: 'carpet', hotelCarpet: 'carpet', velvet: 'carpet', damask: 'carpet', poolTile: 'tile', poolMosaic: 'tile', marble: 'tile', terrazzo: 'tile',
   gelcoat: 'tile', glass: 'tile', frostedGlass: 'tile', limestone: 'stone', travertine: 'stone', stoneWall: 'stone', concreteFloor: 'concrete', concreteWall: 'concrete', plaster: 'concrete', stucco: 'concrete',
   asphalt: 'concrete', roadPaint: 'concrete', courtAcrylic: 'concrete', wallpaper: 'concrete', ceilingTile: 'concrete', sand: 'gravel', mulch: 'gravel', rubberCrumb: 'rubber', vinylFoam: 'rubber', rubber: 'rubber', hardPlastic: 'rubber', pvc: 'rubber',
-  grassGround: 'grass', hardwood: 'wood', benchWood: 'wood', weatheredWood: 'wood', palmTrunk: 'wood', galvanised: 'metal', paintedSteel: 'metal', castIron: 'metal', brushedSteel: 'metal', anodised: 'metal', chrome: 'metal', brass: 'metal' };
+  grassGround: 'grass', hardwood: 'wood', benchWood: 'wood', weatheredWood: 'wood', caveRock: 'stone', palmTrunk: 'wood', galvanised: 'metal', paintedSteel: 'metal', castIron: 'metal', brushedSteel: 'metal', anodised: 'metal', chrome: 'metal', brass: 'metal' };
 const CAP = { shots: 14, steps: 6 }; // live one-shot voices placed in space; live footstep voices
 const WY = -.12; // the water level every pool shares (core.js)
 
