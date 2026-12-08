@@ -78,7 +78,7 @@ const rock = (x, y, zc, C = rockCol(x, zc)) => {
   return f; };
 
 // ---------- the grid, then the shell (one vertex a cell) ----------
-const t0 = performance.now(), S = .25, nx = 127, ny = 89, nz = 153, ox = -15.75, oy = -3, oz = -5, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
+const CUT = 8, t0 = performance.now(), S = .25, nx = 127, ny = 89, nz = 153, ox = -15.75, oy = -3, oz = -5, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
 { const lo = q => q - (q & 1), hi = (q, n) => Math.min(q - (q & 1) + 2, n - 1), on = (q, n) => !(q & 1) || q === n - 1, done = new Uint8Array(nx * ny * nz);
   const cols = [], at = (i, j, k) => { const w = I(i, j, k); if (!done[w]) { F[w] = rock(ox + i * S, oy + j * S, oz + k * S, cols[i + nx * k] ||= rockCol(ox + i * S, oz + k * S)); done[w] = 1; } return F[w]; };
   for (let k = 0; k < nz; k++) if (on(k, nz)) for (let j = 0; j < ny; j++) if (on(j, ny)) for (let i = 0; i < nx; i++) if (on(i, nx)) at(i, j, k); // every other node first
@@ -221,7 +221,11 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
     for (const sd of [1, -1]) for (const q of sd > 0 ? v : [v[0], v[2], v[1]]) { const s0 = [0, 1, 2].map(s => gn.array[3 * q + s]), ok = s0[0] * fn[0] + s0[1] * fn[1] + s0[2] * fn[2] > .1;
       p2.push(gp[3 * q], gp[3 * q + 1], gp[3 * q + 2]); n2.push(...(sd > 0 && ok ? s0 : fn.map(x => x * sd))); c2.push(B[3 * q], B[3 * q + 1], B[3 * q + 2]); } }
   const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(n2, 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(p2.length / 3 * 2, 2));
-  g.setIndex(OI); add(Rk, g, true); add(Rk, g2, true); z.shellTris = I0.length / 3; }
+  // the roof above CUT casts no sun shadow of its own: its relief, cast 15 m down onto the sunlit wall through a 2.5 cm filter, drew a fringe of teeth
+  // where the sun's disc gives 15 cm. An unseen smoothed stand-in casts it instead (after the talus, below)
+  const byCut = (geo, tr) => { const y = geo.attributes.position.array, lo = [], hi = []; for (let t = 0; t < tr.length; t += 3) (y[3 * tr[t] + 1] + y[3 * tr[t + 1] + 1] + y[3 * tr[t + 2] + 1] > 3 * CUT ? hi : lo).push(tr[t], tr[t + 1], tr[t + 2]); return [lo, hi]; };
+  const up = []; for (const [geo, tr] of [[g, OI], [g2, [...Array(p2.length / 3).keys()]]]) { const [lo, hi] = byCut(geo, tr); geo.setIndex(lo); add(Rk, geo, true); geo.setIndex(hi); up.push(geo.toNonIndexed()); }
+  const um = new THREE.Mesh(mergeGeometries(up), Rk); um.receiveShadow = true; scene.add(um); z.shellTris = I0.length / 3; }
 
 // ---------- the sand: one height field over the floor, the beach and the lagoon's bed; under the rock's edge it runs on hidden ----------
 const Sd = tileFX(M(z, 'caveSand', { color: 0xf0e2c8, macro: .15, grime: .05, vertexColors: true }), z); // pale limestone sand, sheltered (no wind ripples); under the water it takes the caustics
@@ -351,7 +355,7 @@ const strand = (T, pts, r0, r1, seg = .12) => { // a tube tapering from r0 to r1
       T.pos.push(p.x + nn.x * r, p.y + nn.y * r, p.z + nn.z * r); T.nrm.push(nn.x, nn.y, nn.z); T.uv.push(k / 5 * .15, t * len); } }
   for (let i = 0; i < m; i++) for (let k = 0; k < 5; k++) { const a = b0 + i * 6 + k; T.idx.push(a, a + 1, a + 6, a + 1, a + 7, a + 6); }
   return cv; };
-const T = { pos: [], nrm: [], uv: [], idx: [] }, Lv = { pos: [], uv: [], idx: [] };
+const T = { pos: [], nrm: [], uv: [], idx: [] }, T2 = { pos: [], nrm: [], uv: [], idx: [] }, Lv = { pos: [], uv: [], idx: [] };
 const wallR = (th, y, r0 = HR - 3) => { for (let r = r0; r < HR + 2.6; r += .05) if (Fg(HX + r * Math.cos(th), y, HZ + r * Math.sin(th)) > 0) return r; return null; }; // the shaft's face at height y, out from the middle
 const groundY = (x, zc, y0 = TOP + 4) => { for (let y = y0; y > -3; y -= .04) if (Fg(x, y, zc) > 0) return y; return null; };
 const Lc = { pos: [], nrm: [], col: [], uv: [], idx: [] }; // sprays of leaves on cut-out cards (caveLeaf), drawn with the crown option: each lit partly as its own plane, mostly as part of its crown's rounded mass
@@ -374,12 +378,12 @@ for (let i = 0; i < 72; i++) { const th = i * 2.39996 + .3 * rnd(), r1 = wallR(t
   const reach = i % 6 === 1, p = pts[pts.length - 1].clone(), L = reach ? 14 : .8 + 7.5 * rnd() ** 2.2, dx = (rnd() - .5) * .1, dz = (rnd() - .5) * .1; // free: straight down, swaying a little
   for (let d = .4; d <= L; d += .4) { const q = V(p.x + dx * d + .05 * Math.sin(d * 1.7 + i), p.y - d, p.z + dz * d + .05 * Math.cos(d * 1.3 + i)); if (q.y < Math.max(sandAt(q.x - X0, q.z - Z0), WY) + (reach ? .03 : .9)) break; pts.push(q); } // a few reach the water
   if (pts.length < 3) continue;
-  const r0 = .065 + .03 * rnd(), cv = strand(T, pts, r0, .014, .22), tg = V(-s, 0, c), inw = V(-c, 0, -s); // a woody bundle: two or three strands braided round the main one, thinning as they go down
+  const r0 = .065 + .03 * rnd(), cv = strand(T2, pts, r0, .014, .22), tg = V(-s, 0, c), inw = V(-c, 0, -s); // a woody bundle: two or three strands braided round the main one, thinning as they go down
   for (let b = 0, nb = 2 + (rnd() < .5); b < nb; b++) { const rr = r0 * (.9 + .5 * rnd()), ph = b * 2.4 + rnd() * 6, bt = r0 * (.45 + .25 * rnd());
-    strand(T, pts.map((q, k) => { const f = 1 - .6 * k / pts.length, a = ph + k * .8; return q.clone().addScaledVector(tg, Math.cos(a) * rr * f).addScaledVector(inw, (.5 + .5 * Math.sin(a)) * rr * f); }), bt, .008, .22); }
+    strand(T2, pts.map((q, k) => { const f = 1 - .6 * k / pts.length, a = ph + k * .8; return q.clone().addScaledVector(tg, Math.cos(a) * rr * f).addScaledVector(inw, (.5 + .5 * Math.sin(a)) * rr * f); }), bt, .008, .22); }
   if (pts.length > 6) for (let fk = 0; fk < 1 + (rnd() < .4); fk++) { const m = Math.max(1, Math.floor(pts.length * (.3 + .4 * Math.abs(rnd())))), sd = (rnd() < .5 ? -1 : 1) * (.25 + .35 * rnd()), q0 = pts[m], fp = [q0]; // forks: rootlets leaving the bundle
     for (let d = .35; d < 2 + 4 * rnd(); d += .35) { const q = V(q0.x + tg.x * sd * Math.min(d, 1.2) - c * .06 * d, q0.y - d, q0.z + tg.z * sd * Math.min(d, 1.2) - s * .06 * d); if (q.y < Math.max(sandAt(q.x - X0, q.z - Z0), WY) + .9) break; fp.push(q); }
-    if (fp.length > 2) strand(T, fp, .022, .006, .22); }
+    if (fp.length > 2) strand(T2, fp, .022, .006, .22); }
   if (i % 3 === 0) { const back = V(c, 0, s); for (let t = .04; t < .5; t += .025 + .03 * rnd()) { const P0 = cv.getPointAt(t), mid = P0.clone().addScaledVector(back, .6); // a few carry small leaves where the light reaches them
     leaf(P0.clone().addScaledVector(inw, .03), V(rnd() - .5, -.6 - .4 * rnd(), rnd() - .5).addScaledVector(inw, .6).normalize(), V(0, 1, 0).addScaledVector(inw, .8).normalize(), .05 + .04 * rnd(), mid, rnd() * .8, (vn3(t * 40, i, 3) > .1) * .2); } } }
 const Fn = { pos: [], uv: [], col: [], idx: [] }; // fern fronds and fallen leaves, cut-out cards (their colour: each frond its own green, darker toward the crown)
@@ -420,7 +424,7 @@ for (let i = 0; i < 150; i++) { const th = i * 2.39996 + .4, at = rimAt(th, -.1 
   else { const mid = B.clone().add(V(0, .2, 0)); for (let k = 0; k < 9; k++) { const az = Math.atan2(iz, ix) + (rnd() - .5) * 2.6, l = .35 + .45 * rnd(), D = V(Math.cos(az), .7 + .5 * rnd(), Math.sin(az)).normalize(), E = B.clone().addScaledVector(D, l).add(V(0, -.1, 0)); // a broad-leaved plant: stalks arching out, each a big drooping leaf
       strand(T, [B, B.clone().addScaledVector(D, l * .6).add(V(0, .08, 0)), E], .009, .006, .15); leaf(E, V(D.x, -.6 - .5 * rnd(), D.z).normalize(), V(-D.x * .3, 1, -D.z * .3).normalize(), .32 + .3 * rnd(), mid, .3 + .7 * rnd(), .5 + .3 * hash(i, k, 7)); } }
   if (kind !== 1 && rnd() < .7) { const c = -ix, s = -iz, pv = [], len = 2.5 + 4.5 * rnd(); let r = wallR(th, TOP - .4); for (let yy = TOP - .4; yy > TOP - .4 - len && r !== null; yy -= .3) { pv.push(V(X0 + HX + (r - .05) * c, yy, Z0 + HZ + (r - .05) * s)); r = wallR(th + .03 * Math.sin(yy * 3), yy - .3, r - 1) ?? r; } // a vine down the face
-    if (pv.length > 2) { const vc = strand(T, pv, .013, .006, .15), back = V(c, 0, s); for (let t = 0; t < 1; t += .012 + .012 * rnd()) { const P0 = vc.getPointAt(t).addScaledVector(V(rnd() - .5, 0, rnd() - .5), .25); leaf(P0, V(rnd() - .5, -.5, rnd() - .5).addScaledVector(back, -.5).normalize(), V(0, .5, 0).addScaledVector(back, -1).normalize(), .09 + .07 * rnd(), P0.clone().addScaledVector(back, .5), rnd(), hash(i, t * 1e3 | 0, 9) > .2 ? .3 : 0); } } } }
+    if (pv.length > 2) { const vc = strand(T2, pv, .013, .006, .15), back = V(c, 0, s); for (let t = 0; t < 1; t += .012 + .012 * rnd()) { const P0 = vc.getPointAt(t).addScaledVector(V(rnd() - .5, 0, rnd() - .5), .25); leaf(P0, V(rnd() - .5, -.5, rnd() - .5).addScaledVector(back, -.5).normalize(), V(0, .5, 0).addScaledVector(back, -1).normalize(), .09 + .07 * rnd(), P0.clone().addScaledVector(back, .5), rnd(), hash(i, t * 1e3 | 0, 9) > .2 ? .3 : 0); } } } }
 sunGap = 0; seed = -1940604113; // the draw the rim's growth before this round left off at: the shore's ferns and the talus after it stay as they were
 // ferns in clumps of mixed size where they would root: against the rock's foot, in its crevices and at the damp shore, in the daylight; never on open sand
 { const sites = [], off = (x, zc) => x > -6.9 && x < .4 && zc < 19.4; // the timber's footprint
@@ -488,7 +492,15 @@ for (let i = 0, n = 0; i < 3000 && n < 320; i++) { const x = -14.5 + 29 * Math.a
   const a = rnd() * PI, S = .1 + .1 * Math.abs(rnd()), cu = rnd() < .45 ? .5 : .75, ax = V(Math.cos(a), 0, Math.sin(a)), sd = V(-ax.z, 0, ax.x), b0 = Fn.pos.length / 3, curl = .04 * Math.abs(rnd());
   for (const [u, w] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { Fn.pos.push(X0 + x + ax.x * S * u + sd.x * w * S * .5, y + .008 + curl * S * Math.abs(w) + .01 * u * u, Z0 + zc + ax.z * S * u + sd.z * w * S * .5); Fn.uv.push(cu + .25 * (.005 + .99 * u), .25 + .25 * (.5 + .49 * w)); Fn.col.push(.9, .9, .9); }
   Fn.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); }
-add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); add(Lf, leafG(Lv.pos, Lv.uv, Lv.idx), true);
+add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); { const me = new THREE.Mesh(leafG(T2.pos, T2.uv, T2.idx, T2.nrm), Rt); me.receiveShadow = true; scene.add(me); } // the roots and vines: no sun shadow (thin strands 10 m up drew hard stripes in the beam's edge)
+{ // the roof's stand-in for the sun: the field above CUT blurred over 75 cm (a box of three nodes each way), sunk 15 cm into the rock, meshed on a 50 cm grid; drawn only into the shadow maps
+  const A = new Float32Array(F), Bf = new Float32Array(F.length), dims = [[1, nx, 0], [nx, ny, 1], [nx * ny, nz, 2]];
+  for (const [d, n, ax] of dims) { const [src, dst] = ax === 1 ? [Bf, A] : [A, Bf]; for (let w = 0; w < src.length; w++) { const c = ax === 0 ? w % nx : ax === 1 ? Math.floor(w / nx) % ny : Math.floor(w / (nx * ny)); dst[w] = (src[c > 0 ? w - d : w] + src[w] + src[c < n - 1 ? w + d : w]) / 3; } }
+  const fb = (x, y, zc) => { const gx = (x - ox) / S, gy = (y - oy) / S, gz = (zc - oz) / S, i = cl(Math.floor(gx), nx - 2), j = cl(Math.floor(gy), ny - 2), k = cl(Math.floor(gz), nz - 2), a = gx - i, b = gy - j, c = gz - k; let f = 0;
+    for (let q = 0; q < 8; q++) f += (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c) * Bf[I(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))]; return f; };
+  const cy = (CUT - .5 + 19) / 2, cz = 14, pg = nets((x, y, zc) => [Math.max(.15 - fb(x, y + cy, zc + cz), CUT - y - cy), 0], 15.75, 19 - cy, 19, .5);
+  pg.deleteAttribute('cav'); pg.translate(X0, cy, Z0 + cz); const pm = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide })); pm.castShadow = true; seeThrough.push(pm); scene.add(pm); z.skin.proxy = pg.index.count / 3; }
+add(Lf, leafG(Lv.pos, Lv.uv, Lv.idx), true);
 const cards = (m, o, nrm) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2)); g.setIndex(o.idx);
   if (nrm) g.setAttribute('normal', new THREE.Float32BufferAttribute(o.nrm, 3)); else g.computeVertexNormals(); if (o.col) g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3));
   const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; me.customDepthMaterial = m.userData.depth; seeThrough.push(me); scene.add(me); return o.idx.length / 3; };
