@@ -437,7 +437,7 @@ if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (a
 if (on('move')) { const f = run(base + '?dev&bare', `(() => { const X0 = -2000, Z0 = 2000, out = [];
     const to = (x, z) => { for (let i = 0; i < 1200; i++) { const q = dev.state(), ex = X0 + x - q.x, ez = Z0 + z - q.z; if (Math.hypot(ex, ez) < .15) break; dev.camera.rotation.set(0, Math.atan2(-ex, -ez), 0, 'YXZ'); dev.key('KeyW', true); dev.step(1); }
       dev.key('KeyW', false); dev.step(5); const e = dev.state(); if (Math.hypot(e.x - X0 - x, e.z - Z0 - z) > .3 || e.zone !== 'cP') out.push([x, z, +(e.x - X0).toFixed(2), +(e.z - Z0).toFixed(2), e.zone]); };
-    dev.go(X0, Z0 - 3, Math.PI); for (const [x, z] of [[-.6, .3], [-1.5, 13.6], [-3.4, 16.5], [-7.3, 16.5], [-6, 22], [3, 26.5], [-6, 22], [-7, 10], [-5, 4], [.8, 9], [3, 16], [.8, 9], [-4, 6], [-3.3, 1], [0, -3]]) to(x, z); return out; })()`);
+    dev.go(X0, Z0 - 3, Math.PI); for (const [x, z] of [[-.6, .3], [-1.5, 13.6], [-3.4, 16.5], [-7.3, 16.5], [-6, 22], [3, 26.5], [-6, 22], [-7, 10], [-5, 4], [.8, 9], [3, 16], [.8, 9], [1.5, 2.2], [-.6, .3], [-4, 6], [-3.3, 1], [0, -3]]) to(x, z); return out; })()`);
   check('the cenote: boardwalk, deck, steps, beach and shallows all passable on foot, there and back', Array.isArray(f.result) && !f.result.length && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
 
 // eye never moving more than 4 cm in a frame (the climb itself is 3). Then, at the bottom, off it turned away, left and right, and back up.
