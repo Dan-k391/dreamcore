@@ -46,13 +46,13 @@ const swell = (x, zl) => { const ps = (x * WU[0] + zl * WU[1]) / 260 + .9 * (fb(
   return (1.5 + 2.5 * fb(x / 450 + 7, zl / 450 + 2)) * (ts < .65 ? S3(ts / .65) : S3((1 - ts) / .35)); };
 // Round 15, for openness: within about 70 m of the door and the pool (hm) every dune a low one, 1 to 3 m, so the eye runs out over them to
 // the horizon; past it the dunes 2 to 5 m, and only in scattered patches (tall) rising to 8 to 10 m, landmarks with open sand between
-const hm = (x, zl) => .3 + .7 * sm(70, 150, Math.hypot(x, zl - Math.min(Math.max(zl, DL), PCZ))) + .4 * Math.exp(-((Math.atan2(x - 20, zl - PCZ) / .5) ** 2)) * sm(35, 70, Math.hypot(x, zl - PCZ)); // and behind the pool, left of the axis, seen from the door, a backdrop of a few lit crests
+const hm = (x, zl) => (.75 + .7 * sm(70, 170, Math.hypot(x, zl - Math.min(Math.max(zl, DL), PCZ)))) * (.45 + .55 * sm(.32, .62, fb(x / 85 + 21, zl / 85 + 13))) + .4 * Math.exp(-((Math.atan2(x - 20, zl - PCZ) / .5) ** 2)) * sm(35, 70, Math.hypot(x, zl - PCZ)); // and behind the pool, left of the axis, seen from the door, a backdrop of a few lit crests
 function sea1(x, zl, m = 1) {
   const sw = m * swell(x, zl), lee = (swell(x - WU[0], zl - WU[1]) - swell(x + WU[0], zl + WU[1])) / 2, k = Math.max(.42, .62 - Math.max(lee, 0));
   const A = pa(x, zl), B = pb(x, zl), ga = Math.hypot(pa(x + .5, zl) - pa(x - .5, zl), pa(x, zl + .5) - pa(x, zl - .5)) * PA1, gb = Math.hypot(pb(x + .5, zl) - pb(x - .5, zl), pb(x, zl + .5) - pb(x, zl - .5)) * PB1;
   const c = -x * WU[1] + zl * WU[0], tg = 1 + .12 * (fb(c / 9 + A * .3, A * .5 + 3) - .5) + .05 * (vn(c / 3.5, A * .8) - .5); // avalanche tongues: the slip face's slope wandering along the crest (slowly: on a 10 m face a fast wander tipped the toe past 45 degrees)
   const ca = .6 + .8 * fb(c / 40 + 3 * Math.floor(A), Math.floor(A) * 1.7 + 2), cb = .6 + .8 * fb(c / 50 + 5 * Math.floor(B), Math.floor(B) * 2.3 + 6); // each crest rising and falling along its length
-  const tall = sm(.52, .74, fb(x / 240 + 11, zl / 240 + 3)) * sm(.25, .6, ca - .6); // the landmarks: a patch of the noise, and only where the crest itself is high
+  const tall = sm(.52, .74, fb(x / 240 + 11, zl / 240 + 3)) * sm(.25, .6, ca - .6) * sm(90, 150, Math.hypot(x, zl - PCZ)); // the landmarks: a patch of the noise, and only where the crest itself is high
   return sw + Math.max(dune(A, m * Math.min(10, ca * (2.2 + 3 * fb(x / 160 + 5, zl / 160 + 2)) * (.6 + .4 * sm(.2, .6, fb(x / 90 + 2, zl / 90 + 7))) * (1 + 1.6 * tall)), PA1, k * tg / ga),
     dune(B, m * cb * (1.2 + 2.6 * fb(x / 180 + 6, zl / 180 + 8)) * (.4 + .6 * sm(.25, .65, fb(x / 110 + 9, zl / 110 + 1))), PB1, k * tg / gb)); // the second family lower: smaller dunes crossing the first's troughs
 }
@@ -66,11 +66,18 @@ const SUN = new THREE.Vector3(-.8203, .2079, .5327).normalize().toArray(); // sk
 // the sand with no door: the dip's level floor; round it, from 16 m out, a gentle rise of 1.4 m to the open desert (sea), calmer toward the
 // door and taller behind the pool (a backdrop of lit crests from the door); the door on a low rise 2 m over the water, so the pool shows from it
 const ang = a => Math.atan2(Math.sin(a), Math.cos(a));
+// the landmark framing the first view: one dune behind and left of the oasis seen from the door, its crest across the wind bending
+// downwind at its horns and wandering in height, a long windward face lit toward the door, a slip face at repose behind
+const LM = [55, 50, 8, 40];
+function land(x, zl) { const dx = x - LM[0], dz = zl - LM[1], u = dx * WU[0] + dz * WU[1], v = -dx * WU[1] + dz * WU[0];
+  const H = LM[2] * Math.exp(-((v / LM[3]) ** 2)) * (1 + .3 * (vn(v / 14 + 3, 1.7) - .5)) * sm(30, 52, Math.hypot(x, zl - PCZ)); if (H < .05) return 0;
+  const s = u - .005 * v * v - 3 * (vn(v / 18 + 8, 4.1) - .5), Lw = H / .17, a = H * Math.max(0, 1 + s / Lw) ** 1.3, b = H - .54 * s, r = Math.min(1.1, .45 * H), q = Math.max(r - Math.abs(a - b), 0) / r;
+  return Math.max(0, Math.min(a, b) - r * q * q / 4); }
 function ground0(x, zl) {
   const r = Math.hypot(x, zl - PCZ), th = Math.atan2(x, zl - PCZ);
   let h = .08 + .1 * (vn(x / 7 + 3, zl / 7) - .5) + .05 * (vn(x / 2.5, zl / 2.5 + 7) - .5);
   if (r > 16) { const lane = Math.exp(-((ang(th - PI) / .55) ** 2)) * (1 - sm(40, 85, r)), back = Math.exp(-((ang(th) / .9) ** 2)) * sm(30, 70, r) * (1 - sm(120, 170, r));
-    h += 1.4 * sm(16, 50, r) + sea(x, zl, sm(18, 60, r) * (1 - .8 * lane) * (1 - .25 * back)) +1.8 * Math.exp(-((x / 13) ** 2 + ((zl - DL) / 15) ** 2)) * sm(16, 26, r); }
+    h += 1.4 * sm(16, 50, r) + 1.8 * Math.exp(-((x / 13) ** 2 + ((zl - DL) / 15) ** 2)) * sm(16, 26, r); h = Math.max(h + sea(x, zl, sm(18, 60, r) * (1 - .55 * lane) * (1 - .25 * back)), h + land(x, zl)); }
   const d = edge(x, zl), sh = d >= 0 ? WY + .16 * (1 - (1 - Math.min(d / 1.8, 1)) ** 2) : WY + .15 * d - 1.09 * sm(0, 3.4, -d), k = sm(1.4, 3.6, d); // the pool: a sand beach shelving to 1.6 m, crossing the water's plane at a slope of .15 (level there, the water cut the 0.5 m facets into a jagged polygon)
   return sh * (1 - k) + h * k;
 }
@@ -247,6 +254,7 @@ const STARS = [[-1.05, 2500, 105, 560], [.42, 2900, 80, 470], [2.5, 2300, 90, 52
 const big = (x, zl, r) => { const w = 1.3 * (fb(x / 900 + 7, zl / 900) - .5) + .7 * (fb(x / 260 + 2, zl / 260 + 6) - .5);
   let h = dune((x * .88 - zl * .47) / 420 + w + .3 + .3 * (fb(x / 110 + 1, zl / 110 + 3) - .5), (10 + 16 * fb(x / 700, zl / 700 + 5)) * (.55 + .9 * fb(x / 170 + 4, zl / 170 + 8)), 420, .6) * sm(.28, .6, fb(x / 450 + 3, zl / 450 + 9)) * sm(RJ, RJ + 280, r)
     + dune((x * .93 - zl * .37) / 1100 + .8 * w + .6 + .2 * (fb(x / 240 + 5, zl / 240 + 1) - .5), (18 + 26 * fb(x / 1600 + 9, zl / 1600)) * (.6 + .8 * fb(x / 380 + 2, zl / 380 + 6)), 1100, .55) * sm(700, 1600, r) * sm(.25, .6, vn(x / 2100 + 1, zl / 2100 + 4));
+  h += dune((x * .9 - zl * .43) / 190 + .8 * w + .2 * (fb(x / 80 + 3, zl / 80 + 7) - .5), (4 + 7 * fb(x / 300 + 2, zl / 300 + 4)) * (.6 + .8 * fb(zl / 60 + 2 * x / 190, x / 260 + 5)), 190, .6) * sm(RJ - 10, RJ + 170, r) * sm(.3, .62, fb(x / 350 + 8, zl / 350 + 2)); // a middle range 190 m apart, so ridge stands behind ridge from the walk's rim to the great ranges
   for (const [a, d, H, R] of STARS) { const dx = x - d * Math.sin(a), dz = zl - PCZ - d * Math.cos(a), q = Math.hypot(dx, dz) / R; // three sharp arms, concave flanks
     if (q < 1.2) h += H * Math.max(0, 1 - q * (1 + .6 * (1 - Math.abs(Math.cos(1.5 * Math.atan2(dx, dz) + a)) ** 3))) ** 1.9; }
   return h; };
@@ -271,7 +279,7 @@ for (const [NA, gr, mine] of [[1536, 1.013, true], [512, 1.035, false]]) { const
     pos.set([AX + x, r === rings.length - 1 ? Math.max(h, 30) : h, F0 + zl], (r * NA + i) * 3); } });
   for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < NA; i++) { const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, d = b + NA; idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true, shade, amb: [1, 3.2, 21], ambLit: [.4, .4, .25], air: [1600, .72, 1, .86, .7], knee: [.2, 2.5] }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0); // amb: its shade's sky light toward the near sand's (sky.js gave it a redder brown); under: behind the near sand where they overlap
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true, shade, amb: [1, 3.2, 21], ambLit: [.4, .4, .25], air: [2000, .64, 1, .86, .7], knee: [.2, 2.5] }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0); // amb: its shade's sky light toward the near sand's (sky.js gave it a redder brown); under: behind the near sand where they overlap
   scene.add(m); skyOnly.oasis.push(m); }
 noLamps(z); // no lamp reaches the oasis (it has none; the nearest are far off): its materials drop the lamps' loop (mat.js)
 export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP };
