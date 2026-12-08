@@ -133,8 +133,8 @@ const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, be
   const A = (.035 + .065 * (.5 + .5 * hash(bi, 8, 1))) * (.35 + .65 * ss(-.5, .2, vn3(x / 3.5 + bi, bi * .7, zc / 3.5))); // how far a soft bed is worn back, dying out along the wall
   let d, cav = 0;
   if (hard) { d = -.02 * ss(.8, 1, bf) - (hd(bi - 1) ? .022 * (1 - ss(0, .07, bf)) : 0); // a rounded top shoulder, a parting from the hard bed under it
-    if (Math.abs(ny) < .65) { const tz = Math.abs(nx) > Math.abs(nz), s = tz ? zc : x, Lj = .9 + 1.3 * (.5 + .5 * hash(bi, 9, 2)), u = (s + 3 * hash(bi, 10, 3)) / Lj, f = u - Math.floor(u), dist = Math.min(f, 1 - f) * Lj; // vertical joints, staggered bed to bed
-      if (hash(bi, Math.round(u), 4) > -.25) { const j = 1 - ss(.012, .055, dist); d -= .065 * j; cav = Math.max(cav, j); } } }
+    if (Math.abs(ny) < .65) { const b3 = Math.floor(bi / 3), tz = Math.abs(nx) > Math.abs(nz), s = tz ? zc : x, Lj = 1.2 + 2.2 * (.5 + .5 * hash(b3, 9, 2)), u = (s + .1 * vn3(x * 2, y * 2, zc * 2) + 3 * hash(b3, 10, 3)) / Lj, f = u - Math.floor(u), dist = Math.min(f, 1 - f) * Lj; // vertical joints through a few beds at a time, wandering a little
+      if (hash(b3, Math.round(u), 4) > .2) { const j = 1 - ss(.012, .055, dist); d -= .065 * j; cav = Math.max(cav, j); } } }
   else { d = -A * (.45 + .55 * ss(.15, .95, bf)) - .028 * ss(.3, .7, vn3(x / .13, y / .13, zc / .13)); cav = ss(.4, .95, bf) * A / .1; } // worn back deepest under the hard lip above, pitted
   const pk = ss(.5, .85, vn3(x / .5 + 3, y / .5, zc / .5)); d -= .08 * pk; cav = Math.max(cav, pk); // solution pockets
   return [d, Math.min(cav, 1), hard ? 1 : 0, bi]; };
@@ -166,7 +166,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   const hang = [], line = new Set();
   for (let pass = 1; pass <= 2; pass++) { const keep = new Set(), mids = new Map(), I1 = [], l1 = [], split = [];
     for (let t = 0; t < lv.length; t++) { const a = I0[3 * t], b = I0[3 * t + 1], c = I0[3 * t + 2]; // split only where the relief bends between the corners: the steps, joints, pockets and breaks
-      split[t] = lv[t] >= pass && Math.max(candOf(a, b).err, candOf(b, c).err, candOf(c, a).err) > .01;
+      split[t] = lv[t] >= pass && Math.max(candOf(a, b).err, candOf(b, c).err, candOf(c, a).err) > .018;
       if (!split[t]) for (const [u, v] of [[a, b], [b, c], [c, a]]) keep.add(key(u, v)); }
     const mid = (a, b) => { const k = key(a, b); let m = mids.get(k); if (m !== undefined) return m; m = P.length / 3; mids.set(k, m); const c = candOf(a, b);
       P.push(...c.p); N.push(...c.n); Dv[m] = c.d; for (let t = 0; t < 3; t++) B.push((B[3 * a + t] + B[3 * b + t]) / 2);
@@ -275,14 +275,16 @@ for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[3], [-6.32, 18.92]]) { if (x <
   lantern(z, X0 + x, YB + 1.012, Z0 + zc, 0, LAMP); }
 
 // ---------- what grows in the light: roots and vines hung from the rim (some reaching toward the water), ferns along the rim, on the talus and on the far shore ----------
-const Rt = M(z, 'palmTrunk', { color: 0xbca07c }), Lf = M(z, 'palmLeaf', { color: 0xa8b484 }), V = (a = 0, b = 0, c = 0) => new THREE.Vector3(a, b, c);
+const Rt = M(z, 'palmTrunk', { color: 0xd6bc94 }), Lf = M(z, 'palmLeaf', { color: 0xa8b484 }), V = (a = 0, b = 0, c = 0) => new THREE.Vector3(a, b, c);
 const leafG = (pos, uv, idx, nrm) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); if (nrm) g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); else g.computeVertexNormals(); return g; };
 const blade = (L, B, D, N, ln, wd, dr, fold, li) => { const Wv = V().crossVectors(D, N).normalize(), b0 = L.pos.length / 3; // a leaflet of the palm's set from B along D, its face N, drooping dr, folded by fold; row li
+  if (wd < .012) { const W = wd * Math.cos(fold); for (const [t, a] of [[0, 0], [.45, -1], [.45, 1], [1, 0]]) { const q = B.clone().addScaledVector(D, ln * t).addScaledVector(V(0, 1, 0), -dr * t * t).addScaledVector(Wv, a * W).addScaledVector(N, Math.abs(a) * wd * Math.sin(fold)); L.pos.push(q.x, q.y, q.z); L.uv.push(ln * t + rnd(), (li + .01 + .49 * (a + 1)) / 24); }
+    L.idx.push(b0, b0 + 1, b0 + 3, b0, b0 + 3, b0 + 2); return; } // a small pinna: a two-triangle lozenge (eight triangles each made the ferns a fifth of the place)
   for (let k = 0; k <= 2; k++) { const t = k / 2, hw = wd * Math.min(1, .3 + 3 * t) * Math.pow(1 - t, .6), c = B.clone().addScaledVector(D, ln * t).addScaledVector(V(0, 1, 0), -dr * t * t);
     for (const a of [-1, 0, 1]) { const q = c.clone().addScaledVector(Wv, a * hw * Math.cos(fold)).addScaledVector(N, Math.abs(a) * hw * Math.sin(fold)); L.pos.push(q.x, q.y, q.z); L.uv.push(ln * t + rnd(), (li + .01 + .49 * (a + 1)) / 24); } }
   for (let k = 0; k < 2; k++) for (let a = 0; a < 2; a++) { const v = b0 + k * 3 + a; L.idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4); } };
-const strand = (T, pts, r0, r1) => { // a tube tapering from r0 to r1 along pts (world), five sides, UVs in metres
-  const cv = new THREE.CatmullRomCurve3(pts), len = cv.getLength(), m = Math.max(4, Math.round(len / .12)), fr = cv.computeFrenetFrames(m, false), b0 = T.pos.length / 3;
+const strand = (T, pts, r0, r1, seg = .12) => { // a tube tapering from r0 to r1 along pts (world), five sides, UVs in metres
+  const cv = new THREE.CatmullRomCurve3(pts), len = cv.getLength(), m = Math.max(4, Math.round(len / seg)), fr = cv.computeFrenetFrames(m, false), b0 = T.pos.length / 3;
   for (let i = 0; i <= m; i++) { const t = i / m, p = cv.getPointAt(t), r = r0 + (r1 - r0) * t ** 1.6;
     for (let k = 0; k <= 5; k++) { const a = k / 5 * 2 * PI, nn = fr.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(fr.binormals[i], Math.sin(a));
       T.pos.push(p.x + nn.x * r, p.y + nn.y * r, p.z + nn.z * r); T.nrm.push(nn.x, nn.y, nn.z); T.uv.push(k / 5 * .15, t * len); } }
@@ -291,20 +293,31 @@ const strand = (T, pts, r0, r1) => { // a tube tapering from r0 to r1 along pts 
 const T = { pos: [], nrm: [], uv: [], idx: [] }, Lv = { pos: [], uv: [], idx: [] };
 const wallR = (th, y, r0 = HR - 3) => { for (let r = r0; r < HR + 2.6; r += .05) if (Fg(HX + r * Math.cos(th), y, HZ + r * Math.sin(th)) > 0) return r; return null; }; // the shaft's face at height y, out from the middle
 const groundY = (x, zc, y0 = TOP + 4) => { for (let y = y0; y > -3; y -= .04) if (Fg(x, y, zc) > 0) return y; return null; };
-for (let i = 0; i < 80; i++) { const th = i * 2.39996 + .3 * rnd(), r1 = wallR(th, TOP - .5); if (r1 === null || Math.sin(th) < -.3 && rnd() < .75) continue; // most on the far and side faces, in the sun // each root comes over the rim from the ground outside, down the shaft's face, then hangs free
+const Lc = { pos: [], nrm: [], col: [], idx: [] }; // broad leaves, drawn with the crown option: each lit partly as its own plane, mostly as part of its crown's rounded mass (a face normal alone left black flecks against the sky)
+const leaf = (c, ax0, up, L, mid, tone) => { const ax = V(ax0.x, ax0.y * .35 - .08, ax0.z).normalize(), sd = V().crossVectors(ax, up).normalize(), fu = V().crossVectors(sd, ax).normalize(), W = L * (.34 + .1 * rnd()), b0 = Lc.pos.length / 3, on = c.clone().sub(mid).normalize();
+  if (fu.dot(on) < 0) fu.negate(); const n = fu.clone().multiplyScalar(.35).addScaledVector(on, .65).normalize(), g = .8 + .4 * rnd(), col = tone > .7 ? [.2, .29, .07] : tone > .3 ? [.11, .2, .05] : [.07, .14, .04]; // young yellow-green, mid, deep
+  for (const p of [c, c.clone().addScaledVector(ax, L * .42).addScaledVector(sd, W), c.clone().addScaledVector(ax, L * .45).addScaledVector(fu, L * .05), c.clone().addScaledVector(ax, L).addScaledVector(fu, -L * .1), c.clone().addScaledVector(ax, L * .42).addScaledVector(sd, -W)]) {
+    Lc.pos.push(p.x, p.y, p.z); Lc.nrm.push(n.x, n.y, n.z); Lc.col.push(col[0] * g, col[1] * g, col[2] * g); } // an oval leaf, its midrib raised, its tip curled under
+  Lc.idx.push(b0, b0 + 1, b0 + 2, b0 + 2, b0 + 1, b0 + 3, b0, b0 + 2, b0 + 4, b0 + 2, b0 + 3, b0 + 4); };
+const foliage = (tips, mid, n, Lm, spread) => { const per = Math.ceil(n / tips.length), sp0 = V(), spd = V(), spp = V(); // sprays of six leaves in pairs along a hidden twiglet round each twig's end
+  for (const [e] of tips) for (let j = 0; j < per; j++) { if (j % 6 === 0) { sp0.copy(e).add(V(rnd() - .5, rnd() - .4, rnd() - .5).multiplyScalar(2 * spread)); spd.copy(sp0).sub(mid).normalize().multiplyScalar(.8).add(V(rnd() - .5, rnd() * .6 - .2, rnd() - .5)).normalize(); spp.crossVectors(spd, V(rnd() - .5, 1, rnd() - .5)).normalize(); }
+    const c = sp0.clone().addScaledVector(spd, (j % 6 >> 1) * Lm * .45), ax = spd.clone().multiplyScalar(.7).addScaledVector(spp, j & 1 ? .7 : -.7).add(V(0, -.25 * rnd(), 0)).normalize();
+    leaf(c, ax, V(rnd() - .5, 1.5, rnd() - .5).addScaledVector(c.clone().sub(mid).normalize(), .6).normalize(), Lm * (.75 + .5 * rnd()), mid, rnd()); } };
+for (let i = 0; i < 72; i++) { const th = i * 2.39996 + .3 * rnd(), r1 = wallR(th, TOP - .5); if (r1 === null || Math.sin(th) < -.3 && rnd() < .75) continue; // most on the far and side faces, in the sun // each root comes over the rim from the ground outside, down the shaft's face, then hangs free
   const c = Math.cos(th), s = Math.sin(th), pts = [], o = (r, y) => V(X0 + HX + r * c, y, Z0 + HZ + r * s), gy = groundY(HX + (r1 + .5) * c, HZ + (r1 + .5) * s);
   if (gy !== null) pts.push(o(r1 + .7, gy - .05), o(r1 + .25, gy + .06));
-  let y = TOP - .5, r = r1; for (; y > 5; y -= .35) { const w = wallR(th, y, r - 1.2); if (w === null) break; r = w; pts.push(o(r - .05 - .04 * rnd(), y)); }
+  let y = TOP - .5, r = r1; for (; y > 5; y -= .35) { const w = wallR(th, y, r - 1.2); if (w === null) break; r = w; pts.push(o(r - .07 - .04 * rnd(), y)); }
   const reach = i % 6 === 1, p = pts[pts.length - 1].clone(), L = reach ? 14 : .8 + 7.5 * rnd() ** 2.2, dx = (rnd() - .5) * .1, dz = (rnd() - .5) * .1; // free: straight down, swaying a little
   for (let d = .4; d <= L; d += .4) { const q = V(p.x + dx * d + .05 * Math.sin(d * 1.7 + i), p.y - d, p.z + dz * d + .05 * Math.cos(d * 1.3 + i)); if (q.y < Math.max(sandAt(q.x - X0, q.z - Z0), WY) + (reach ? .03 : .9)) break; pts.push(q); } // a few reach the water
   if (pts.length < 3) continue;
-  const cv = strand(T, pts, .04 + .05 * rnd(), .012), tg = V(-s, 0, c); // a bundle: two or three strands laid side by side, one forking off partway down
-  for (let b = 0, nb = 1 + (rnd() < .6); b < nb; b++) { const off = (b ? -1 : 1) * (.05 + .05 * rnd()), sw = rnd() * 3; strand(T, pts.map((q, k) => q.clone().addScaledVector(tg, off * (1 + .4 * Math.sin(k * .7 + sw))).addScaledVector(V(c, 0, s), -.02 * b)), .02 + .025 * rnd(), .008); }
-  if (pts.length > 6) { const m = Math.floor(pts.length * (.35 + .3 * rnd())), sd = (rnd() < .5 ? -1 : 1) * (.25 + .35 * rnd()), q0 = pts[m], fk = [q0];
-    for (let d = .35; d < 3 + 4 * rnd(); d += .35) { const q = V(q0.x + tg.x * sd * Math.min(d, 1.2) + c * .08 * d, q0.y - d, q0.z + tg.z * sd * Math.min(d, 1.2) + s * .08 * d); if (q.y < Math.max(sandAt(q.x - X0, q.z - Z0), WY) + .9) break; fk.push(q); }
-    if (fk.length > 2) strand(T, fk, .025, .007); }
-  if (i % 3 === 0) for (let t = .1; t < .75; t += .03 + .04 * rnd()) { const P0 = cv.getPointAt(t), az = rnd() * 2 * PI, D = V(Math.cos(az), -.2 - .5 * rnd(), Math.sin(az)).normalize(), N0 = V(0, 1, 0).addScaledVector(D, -D.y).normalize(); // a vine: small leaves along it
-    blade(Lv, P0, D, N0, .08 + .07 * rnd(), .025 + .015 * rnd(), .02, .3, 8 + Math.floor(rnd() * 4)); } }
+  const r0 = .065 + .03 * rnd(), cv = strand(T, pts, r0, .014, .22), tg = V(-s, 0, c), inw = V(-c, 0, -s); // a woody bundle: two or three strands braided round the main one, thinning as they go down
+  for (let b = 0, nb = 2 + (rnd() < .5); b < nb; b++) { const rr = r0 * (.9 + .5 * rnd()), ph = b * 2.4 + rnd() * 6, bt = r0 * (.45 + .25 * rnd());
+    strand(T, pts.map((q, k) => { const f = 1 - .6 * k / pts.length, a = ph + k * .8; return q.clone().addScaledVector(tg, Math.cos(a) * rr * f).addScaledVector(inw, (.5 + .5 * Math.sin(a)) * rr * f); }), bt, .008, .22); }
+  if (pts.length > 6) for (let fk = 0; fk < 1 + (rnd() < .4); fk++) { const m = Math.max(1, Math.floor(pts.length * (.3 + .4 * Math.abs(rnd())))), sd = (rnd() < .5 ? -1 : 1) * (.25 + .35 * rnd()), q0 = pts[m], fp = [q0]; // forks: rootlets leaving the bundle
+    for (let d = .35; d < 2 + 4 * rnd(); d += .35) { const q = V(q0.x + tg.x * sd * Math.min(d, 1.2) - c * .06 * d, q0.y - d, q0.z + tg.z * sd * Math.min(d, 1.2) - s * .06 * d); if (q.y < Math.max(sandAt(q.x - X0, q.z - Z0), WY) + .9) break; fp.push(q); }
+    if (fp.length > 2) strand(T, fp, .022, .006, .22); }
+  if (i % 3 === 0) { const back = V(c, 0, s); for (let t = .04; t < .5; t += .025 + .03 * rnd()) { const P0 = cv.getPointAt(t), mid = P0.clone().addScaledVector(back, .6); // a few carry small leaves where the light reaches them
+    leaf(P0.clone().addScaledVector(inw, .03), V(rnd() - .5, -.6 - .4 * rnd(), rnd() - .5).addScaledVector(inw, .6).normalize(), V(0, 1, 0).addScaledVector(inw, .8).normalize(), .05 + .04 * rnd(), mid, rnd() * .8); } } }
 const fern = (x, y, zc, n = 13, Lm = .7) => { // arching fronds of paired pinnae from one crown (local x, y, z)
   for (let k = 0; k < n; k++) { const az = k * 2.39996 + rnd() * .4, a = k / n, hz = V(Math.sin(az), 0, Math.cos(az)), ln = Lm * (.65 + .35 * rnd()), el = 1.2 - .75 * a + (rnd() - .5) * .2, bend = .9 + a;
     const pts = []; let p = V(X0 + x, y, Z0 + zc).addScaledVector(hz, .02);
@@ -315,38 +328,70 @@ const fern = (x, y, zc, n = 13, Lm = .7) => { // arching fronds of paired pinnae
       for (const sg of [-1, 1]) blade(Lv, P0, Tn.clone().multiplyScalar(.45).addScaledVector(sd, sg).addScaledVector(N0, .1).normalize(), N0, pl, pl * .2, pl * .25, .35, li); } } };
 for (let i = 0; i < 26; i++) { const th = i * 2.39996 + 1, r0 = wallR(th, TOP - .3); if (r0 === null) continue; const r = r0 + .35 + 1.1 * rnd(), x = HX + r * Math.cos(th), zc = HZ + r * Math.sin(th), y = groundY(x, zc); // along the rim, hanging over its edge against the sky
   if (y !== null && y > TOP - 1) fern(x, y - .02, zc, 12, .6 + .4 * rnd()); }
-// the rim's growth seen from below against the sky: three small trees leaning out over the opening, shrubs and long grass hanging over its lip (all in the two shared meshes)
-const leafy = (P0, rad, n, sz) => { for (let k = 0; k < n; k++) { const q = V(rnd() - .5, rnd() - .5, rnd() - .5).multiplyScalar(2 * rad).add(P0), az = rnd() * 2 * PI, D = V(Math.cos(az), -.1 - .6 * rnd(), Math.sin(az)).normalize();
-  blade(Lv, q, D, V(0, 1, 0).addScaledVector(D, -D.y).normalize(), sz * (.7 + .6 * rnd()), sz * (.3 + .1 * rnd()), sz * .2, .35, 8 + Math.floor(rnd() * 4)); } };
+// the rim's growth seen from below against the sky: three small trees leaning out over the opening (a trunk, limbs, twigs, full crowns of oval leaves),
+// shrubs and long grass hanging over the lip, leafy vines down the shaft's face
 const rimAt = (th, out = .5) => { const r0 = wallR(th, TOP - .3); if (r0 === null) return null; const x = HX + (r0 + out) * Math.cos(th), zc = HZ + (r0 + out) * Math.sin(th), y = groundY(x, zc); return y !== null && y > TOP - 1 ? [x, y, zc, r0] : null; };
-for (const [th, Ln, lean] of [[-2.25, 5, .95], [1.35, 4.4, .8], [.25, 3.8, 1.05]]) { const at = rimAt(th, .9); if (!at) continue; // a slim trunk leaning out over the hole, curving back up toward the light
+for (const [th, Ln, lean] of [[-2.25, 6.2, .95], [1.35, 6, .75], [.25, 5, 1]]) { const at = rimAt(th, .9); if (!at) continue; // a slim trunk leaning out over the hole, curving back up toward the light
   const [x, y, zc] = at, ix = -Math.cos(th), iz = -Math.sin(th), pts = []; let p = V(X0 + x, y - .1, Z0 + zc);
   for (let k = 0; k <= 10; k++) { pts.push(p.clone()); const a = lean * (1 - .55 * k / 10); p = p.clone().add(V(ix * Math.sin(a), Math.cos(a), iz * Math.sin(a)).multiplyScalar(Ln / 10)); }
-  const cv = strand(T, pts, .1, .035);
-  for (let b = 0; b < 5; b++) { const t = .45 + .5 * b / 4, B0 = cv.getPointAt(t), az = rnd() * 2 * PI, bl = .6 + .7 * rnd(), D = V(Math.cos(az) + ix * .6, .5 + .4 * rnd(), Math.sin(az) + iz * .6).normalize(), E = B0.clone().addScaledVector(D, bl);
-    strand(T, [B0, B0.clone().addScaledVector(D, bl * .5).add(V(0, .08, 0)), E], .035, .012); leafy(E, .7, 160, .3); leafy(B0.clone().addScaledVector(D, bl * .5), .45, 60, .26); }
-  leafy(cv.getPointAt(1), .9, 220, .32); }
+  const cv = strand(T, pts, .11, .035, .2), tips = [[cv.getPointAt(1)]];
+  for (let b = 0; b < 7; b++) { const t = .38 + .62 * b / 6, B0 = cv.getPointAt(t), az = b * 2.4 + rnd(), bl = (1 + .5 * rnd()) * (1.2 - .4 * t), D = V(Math.cos(az) + ix * .5, .5 + .4 * rnd(), Math.sin(az) + iz * .5).normalize(), E = B0.clone().addScaledVector(D, bl);
+    strand(T, [B0, B0.clone().addScaledVector(D, bl * .5).add(V(0, .06, 0)), E], .045 * (1.2 - .5 * t), .016, .2);
+    for (let k = 0; k < 3; k++) { const D2 = D.clone().add(V(rnd() - .5, rnd() * .6, rnd() - .5)).normalize(), E2 = E.clone().addScaledVector(D2, .55 + .3 * rnd()); strand(T, [E, E.clone().lerp(E2, .5).add(V(0, .03, 0)), E2], .016, .006, .2); tips.push([E2]); } }
+  const mid = V(); for (const [e] of tips) mid.addScaledVector(e, 1 / tips.length); mid.y -= .3; foliage(tips, mid, 4800, .14, .42); }
 for (let i = 0; i < 34; i++) { const th = i * 2.39996 + .4, at = rimAt(th, -.05 + .3 * rnd()); if (!at) continue; const [x, y, zc] = at, ix = -Math.cos(th), iz = -Math.sin(th), B = V(X0 + x, y, Z0 + zc);
-  if (i % 2) { for (let k = 0; k < 5; k++) { const D = V(ix + (rnd() - .5) * 1.2, .3 + .5 * rnd(), iz + (rnd() - .5) * 1.2).normalize(), l = .4 + .5 * rnd(), E = B.clone().addScaledVector(D, l).add(V(0, -.15 * l, 0)); // a shrub: twigs out over the lip, leaves along them
-    strand(T, [B, B.clone().addScaledVector(D, l * .5), E], .012, .004); leafy(E, .3, 30, .2); leafy(B.clone().addScaledVector(D, l * .5), .2, 12, .18); } }
-  else for (let k = 0; k < 22; k++) { const az = Math.atan2(iz, ix) + (rnd() - .5) * 2.2, D = V(Math.cos(az), .9 + .6 * rnd(), Math.sin(az)).normalize(); // long grass: blades up, then over and down past the lip
-    blade(Lv, B.clone().add(V((rnd() - .5) * .15, 0, (rnd() - .5) * .15)), D, V(-D.x * D.y, 1 - D.y * D.y, -D.z * D.y).normalize(), .9 + .9 * rnd(), .025 + .01 * rnd(), 1.1 + .8 * rnd(), .25, 8 + Math.floor(rnd() * 4)); } }
+  if (i % 2) { const tips = []; for (let k = 0; k < 6; k++) { const D = V(ix + (rnd() - .5) * 1.4, .35 + .5 * rnd(), iz + (rnd() - .5) * 1.4).normalize(), l = .4 + .5 * rnd(), E = B.clone().addScaledVector(D, l).add(V(0, -.15 * l, 0)); // a shrub: stems out over the lip, a leafy mound
+      strand(T, [B, B.clone().addScaledVector(D, l * .5), E], .014, .005, .15); tips.push([E], [B.clone().addScaledVector(D, l * .55)]); }
+    foliage(tips, B.clone().add(V(ix * .25, .15, iz * .25)), 300, .085, .16);
+    if (i % 4 === 1) { const c = -ix, s = -iz, pv = []; let r = wallR(th, TOP - .4); for (let yy = TOP - .4; yy > TOP - 2.5 - 3 * rnd() && r !== null; yy -= .3) { pv.push(V(X0 + HX + (r - .04) * c, yy, Z0 + HZ + (r - .04) * s)); r = wallR(th + .02 * Math.sin(yy * 3), yy - .3, r - 1) ?? r; } // a vine down the face
+      if (pv.length > 2) { const vc = strand(T, pv, .012, .006, .15), back = V(c, 0, s); for (let t = 0; t < 1; t += .04 + .03 * rnd()) { const P0 = vc.getPointAt(t); leaf(P0, V(rnd() - .5, -.5, rnd() - .5).addScaledVector(back, -.5).normalize(), V(0, .5, 0).addScaledVector(back, -1).normalize(), .06 + .04 * rnd(), P0.clone().addScaledVector(back, .5), rnd()); } } } }
+  else for (let k = 0; k < 30; k++) { const az = Math.atan2(iz, ix) + (rnd() - .5) * 2.2, D = V(Math.cos(az), .9 + .6 * rnd(), Math.sin(az)).normalize(); // long grass: blades up, then over and down past the lip
+    blade(Lv, B.clone().add(V((rnd() - .5) * .2, 0, (rnd() - .5) * .2)), D, V(-D.x * D.y, 1 - D.y * D.y, -D.z * D.y).normalize(), .9 + 1.1 * rnd(), .02 + .012 * rnd(), 1.1 + 1 * rnd(), .25, 8 + Math.floor(Math.abs(rnd()) * 4)); } }
 for (let i = 0; i < 70; i++) { const x = -1.5 + 10 * rnd(), zc = 22 + 5 * rnd(), y = sandAt(x, zc); // the far shore under the patch's far edge, thickest by the water
   if (y > WY + .05 && Fg(x, y + .5, zc) < -.1 && Fg(x, y + .05, zc) < .05 && rnd() < 1.4 - (y - WY) * 2.5) fern(x, y - .02, zc, 12 + (i % 4), .65 + .5 * rnd()); }
-// ---------- the talus: fallen roof blocks, modelled (the 25 cm field cannot hold a fracture's arris): each a box of broken faces, its corners knocked off and
-// its faces jittered, flat-shaded so every facet catches the sun on its own; big ones on the rubble bank and half in the water, rubble between ----------
+// ---------- the talus: fallen roof slabs, modelled (the 25 cm field cannot hold a fracture's arris). Each its own small field meshed on a 3-6 cm grid: a box of
+// broken planes (its faces tilted, its edges and corners knocked off), its beds in steps along the slab (the roof's bedding, it fell flat), softer beds worn
+// back, chips and pits; the grid's own bevel is the arris's chipped edge. Big ones on the rubble bank and half in the water, rubble between ----------
 const TAL = [...TALUS.filter(b => b[0] > 6).map(b => [b[0], b[2], b[3] * .8, b[4] * .72, b[5] * .8, b[6]]), [8.3, 12.6, .32, .25, .4, .9], [10.9, 13, .38, .3, .3, 2.2], [6.3, 18.9, .35, .28, .42, 1.3], [9.6, 20.2, .45, .32, .35, .4], [12.1, 17.4, .4, .35, .5, 1.8], [7.9, 15.2, .28, .22, .3, .2]];
 for (let i = 0; i < 46; i++) { const a = rnd() * 2 * PI, r = Math.sqrt(rnd()), s = .07 + .14 * rnd() ** 2; TAL.push([9.2 + 3.6 * r * Math.cos(a), 16.2 + 6.4 * r * Math.sin(a), s * (1 + .5 * rnd()), s * (.5 + .4 * rnd()), s * (1 + .5 * rnd()), rnd() * PI]); } // rubble
+const slab = (hx, hy, hz, sd) => { // the slab's field, < 0 inside: [value, cavity]
+  const pl = [], R = () => rnd() - .5, h = [hx, hy, hz];
+  for (let t = 0; t < 3; t++) for (const s of [-1, 1]) { const n = [R() * .22, R() * .22, R() * .22]; n[t] = s; const l = hyp(...n); pl.push([n[0] / l, n[1] / l, n[2] / l, h[t] * (.9 + .1 * rnd())]); } // the faces, each a little off square
+  for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) { const n = [a / hx, b / hy, c / hz], l = hyp(...n); pl.push([n[0] / l, n[1] / l, n[2] / l, (.72 + .14 * rnd()) * 3 / l]); } // corners knocked off
+  for (let t = 0; t < 3; t++) for (const a of [-1, 1]) for (const b of [-1, 1]) if (rnd() < .7) { const n = [0, 0, 0], u = (t + 1) % 3, v = (t + 2) % 3; n[u] = a / h[u]; n[v] = b / h[v]; const l = hyp(...n); pl.push([n[0] / l, n[1] / l, n[2] / l, (.86 + .1 * rnd()) * 2 / l]); } // edges broken
+  const lt = .12 + .14 * rnd(), lo = rnd() * 3, chip = Math.min(hx, hy, hz);
+  return (x, y, zc) => { let f = -1e9; for (const [a, b, c, o] of pl) f = Math.max(f, a * x + b * y + c * zc - o);
+    const bv = (y + lo + .03 * vn3(x * 3 + sd, 1, zc * 3)) / lt, bi = Math.floor(bv), bf = bv - bi, soft = hash(bi, sd, 31) > .1 ? 1 : 0;
+    const wear = soft * Math.min(.035, chip * .15) * ss(.1, .5, bf) * (1 - ss(.8, 1, bf)), pit = ss(.5, .85, vn3(x / .07 + sd, y / .07, zc / .07)), ch = ss(.55, .9, vn3(x / .3 + sd, y / .3, zc / .3));
+    return [f + wear + Math.min(.022, chip * .1) * pit + Math.min(.05, chip * .2) * ch, Math.min(1, wear / .02 + .7 * pit)]; }; };
+const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one vertex a cell at its crossings' mean, quads round each crossed edge turned to face out
+  const m = [hx, hy, hz].map(v => Math.ceil(v * 1.15 / cs) + 1), n = m.map(v => 2 * v + 1), F = new Float32Array(n[0] * n[1] * n[2]), Cv = new Float32Array(F.length), I3 = (i, j, k) => i + n[0] * (j + n[1] * k);
+  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) { const [f, c] = fn((i - m[0]) * cs, (j - m[1]) * cs, (k - m[2]) * cs); F[I3(i, j, k)] = f; Cv[I3(i, j, k)] = c; }
+  const vid = new Int32Array(F.length).fill(-1), pos = [], cav = [], idx = [];
+  for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) { let p = [0, 0, 0], c = 0, q = 0, ins = 0;
+    for (let e = 0; e < 8; e++) if (F[I3(i + (e & 1), j + (e >> 1 & 1), k + (e >> 2))] < 0) ins++; if (!ins || ins === 8) continue;
+    for (const [a, b] of EDGES) { const A = [i + (a & 1), j + (a >> 1 & 1), k + (a >> 2)], Bq = [i + (b & 1), j + (b >> 1 & 1), k + (b >> 2)], fa = F[I3(...A)], fb = F[I3(...Bq)]; if (fa < 0 === fb < 0) continue;
+      const t = fa / (fa - fb); for (let s = 0; s < 3; s++) p[s] += (A[s] + (Bq[s] - A[s]) * t - m[s]) * cs; c += Cv[I3(...A)] + (Cv[I3(...Bq)] - Cv[I3(...A)]) * t; q++; }
+    vid[I3(i, j, k)] = pos.length / 3; pos.push(p[0] / q, p[1] / q, p[2] / q); cav.push(c / q); }
+  const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) idx.push(a, c, b, a, d, c); else idx.push(a, b, c, a, c, d); };
+  for (let k = 1; k < n[2] - 1; k++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) { const s0 = F[I3(i, j, k)] < 0;
+    if (s0 !== F[I3(i + 1, j, k)] < 0) quad(vid[I3(i, j - 1, k - 1)], vid[I3(i, j, k - 1)], vid[I3(i, j, k)], vid[I3(i, j - 1, k)], !s0);
+    if (s0 !== F[I3(i, j + 1, k)] < 0) quad(vid[I3(i - 1, j, k - 1)], vid[I3(i, j, k - 1)], vid[I3(i, j, k)], vid[I3(i - 1, j, k)], s0);
+    if (s0 !== F[I3(i, j, k + 1)] < 0) quad(vid[I3(i - 1, j - 1, k)], vid[I3(i, j - 1, k)], vid[I3(i, j, k)], vid[I3(i - 1, j, k)], !s0); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('cav', new THREE.Float32BufferAttribute(cav, 1)); g.setIndex(idx); return g; };
 { const gs = [], tops = [];
-  for (const [bx, bz, hx, hy, hz, ry] of TAL) { const g0 = groundY(bx, bz, 4); if (g0 === null) continue; const big = hy > .2, sz = Math.min(hx, hy, hz), J = new Map();
-    const g = new THREE.BoxGeometry(2 * hx, 2 * hy, 2 * hz, 2, 2, 2), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const v = [p.getX(i) / hx, p.getY(i) / hy, p.getZ(i) / hz], key = v.map(Math.round).join();
-      if (!J.has(key)) { const c = v.filter(q => Math.abs(q) > .99).length, k = c === 3 ? .72 + .12 * rnd() : c === 2 ? .9 + .08 * rnd() : 1.03 + .06 * rnd(); J.set(key, [k, (rnd() - .5) * .3 * sz, (rnd() - .5) * .3 * sz, (rnd() - .5) * .3 * sz]); } // corners knocked off, edges a little in, faces bulged
-      const [k, a, b, c] = J.get(key); p.setXYZ(i, v[0] * hx * k + a, v[1] * hy * k + b, v[2] * hz * k + c); }
+  TAL.forEach(([bx, bz, hx, hy, hz, ry], bn) => { const g0 = groundY(bx, bz, 4); if (g0 === null) return; const big = hy > .2, sz = Math.min(hx, hy, hz);
+    const g = nets(slab(hx, hy, hz, bn + 1), hx, hy, hz, big ? Math.min(.08, Math.max(.055, sz / 6)) : Math.max(.04, sz / 2.5));
     const tx = (rnd() - .5) * .6, tz = (rnd() - .5) * .6, y = Math.max(g0, WY - 1.6) + hy * (.45 + .3 * rnd()); // tipped, sunk a quarter to a half
-    g.rotateX(tx).rotateZ(tz).rotateY(ry).translate(bx, y, bz); const ng = g.toNonIndexed(); ng.computeVertexNormals(); ng.computeBoundingBox(); gs.push(ng);
-    if (big) { const q = ng.boundingBox; solid(X0 + q.min.x, q.min.y, Z0 + q.min.z, X0 + q.max.x, q.max.y, Z0 + q.max.z); if (hy > .4 && q.max.y > WY + .3) tops.push([bx, y + hy * .92, bz]); } }
-  const g = mergeGeometries(gs), p = g.attributes.position, n = g.attributes.normal, c = []; for (let i = 0; i < p.count; i++) c.push(...tint(p.getX(i), p.getY(i), p.getZ(i), n.getY(i)));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); add(Rk, g.translate(X0, 0, Z0), true);
+    g.rotateX(tx).rotateZ(tz).rotateY(ry).translate(bx, y, bz); g.computeVertexNormals(); g.computeBoundingBox(); gs.push(g);
+    if (big) { const q = g.boundingBox; solid(X0 + q.min.x, q.min.y, Z0 + q.min.z, X0 + q.max.x, q.max.y, Z0 + q.max.z); if (hy > .4 && q.max.y > WY + .3) tops.push([bx, y + hy * .92, bz]); } });
+  const g = mergeGeometries(gs), p = g.attributes.position, n = g.attributes.normal, cv = g.attributes.cav, c = [];
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), zc = p.getZ(i), ny = n.getY(i), t = tint(x, y, zc, ny), wl = y - WY; // the walls' colour, then the slab's own: pits and worn beds grimy,
+    const fresh = ss(-.2, .5, vn3(x * 2.2, y * 2.2, zc * 2.2)), moss = ss(.65, .9, ny) * ss(.1, .5, vn3(x * 3 + 5, y, zc * 3)) * ss(.2, .6, wl); // a fresh face pale, moss on the tops,
+    let k = (1 - .4 * cv.getX(i)) * (1 + .12 * fresh) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .25 * ss(.6, .05, wl)); // a dark wet foot where the water reaches
+    const mo = .85 * moss; c.push(t[0] * k * (1 - mo) + .2 * mo, t[1] * k * (1 - mo) + .27 * mo, t[2] * k * (1 - mo) + .09 * mo); } // moss a deep green, not a tint
+  g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); add(Rk, g.translate(X0, 0, Z0), true); z.skin.talus = g.index.count / 3;
   for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); } // on the fallen blocks
-add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); add(Lf, leafG(Lv.pos, Lv.uv, Lv.idx), true); z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;
+add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); add(Lf, leafG(Lv.pos, Lv.uv, Lv.idx), true);
+{ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(Lc.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Lc.nrm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Lc.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(Lc.pos.length / 3 * 2, 2)); g.setIndex(Lc.idx);
+  add(M(z, 'plaster', { color: 0xffffff, roughness: .55, macro: 0, grime: 0, detail: .1, back: 2, side: THREE.DoubleSide, fixR: 4, crown: true, vertexColors: true }), g, true); z.skin.broad = Lc.idx.length / 3; } z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;
