@@ -231,7 +231,7 @@ const fixPT = new THREE.DataTexture(fixP, 4, Math.max(1, nFix), THREE.RGBAFormat
   base += z.fix.length; }
   for (const z of agZ) { const { lo, n, per, y0 } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / AG_H) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: 1 } }; // uAGk: look.js light.bounce
     for (const m of z.mats) if (m.userData.envU) setU(m, u); }
-  for (const z of bnZ) { const { lo, n, per, y0, h } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / h) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: 1 }, uAGb: { value: 1 } }; // uAGb: mat.js reads it as the room's diffuse indirect light
+  for (const z of bnZ) { const { lo, n, per, y0, h } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / h) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: z.bounce === true ? 1 : z.bounce }, uAGb: { value: 1 } }; // uAGk: a number for bounce scales the grid (the zone's own share); uAGb: mat.js reads it as the room's diffuse indirect light
     for (const m of z.mats) if (m.userData.envU) setU(m, u); } }
 // What the grids' workers need from the main thread: what is solid in each grid (the level's colliders), what each solid cell face is made of
 // (a material id, from the drawn triangles), what glows (emissive surfaces), and what lights the room. The bounces then run in workers while the

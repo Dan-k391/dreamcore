@@ -14,16 +14,16 @@ set('caveRock', 3, 2048, 1024, .8, .55, `
   float scp = ss(.38, .62, fbm(uv * 3., vec2(3), 3, 49)); // scalloped in broad patches, smoother rock between
   float grain = .6 * (vn(uv * 1400., vec2(1400), 55) - .5) + .9 * (fbm(uv * 220., vec2(220), 3, 57) - .5);
   float porous = ss(.42, .6, fbm(uv * 7., vec2(7), 3, 61)), pr = pits(w, 90., 3.5, .45, 59) * porous;
-  float vug = pits(w, 8., 30., .3, 63), fis = cracks(uv, 5., 1.2, .45, 65);
-  float knob = 6. * (fbm(uv * 14., vec2(14), 4, 51) - .5) + 3. * (fbm(uv * 40., vec2(40), 3, 53) - .5);
+  float vug = pits(w, 8., 30., .3, 63), fis = max(cracks(uv, 5., 1.2, .45, 65), cracks(uv + .37, 2., 2.2, .5, 66));
+  float knob = 14. * (fbm(uv * 5., vec2(5), 4, 50) - .5) + 7. * (fbm(uv * 14., vec2(14), 4, 51) - .5) + 3. * (fbm(uv * 40., vec2(40), 3, 53) - .5); // lumps a hand to a forearm across, so the face reads from 10 m
   h = knob + mix(.3 * dish2, dish + dish2, scp) + grain - 3. * pr - 22. * vug - 4. * fis;
   float m1 = fbm(uv * 9., vec2(9), 4, 67), m2 = fbm(uv * 60., vec2(60), 3, 69);
-  vec3 col = mix(vec3(.66, .62, .55), vec3(.55, .53, .5), ss(.45, .65, m1)); // cream to warm grey
+  vec3 col = mix(vec3(.7, .65, .56), vec3(.52, .49, .45), ss(.42, .68, m1)); // cream to warm grey
   col = mix(col, vec3(.7, .63, .5), .35 * ss(.55, .75, fbm(uv * 4. + 3., vec2(4), 3, 71))); // a buff bed here and there
   col *= .86 + .28 * st(m2, 2.) + .12 * (vn(uv * 600., vec2(600), 77) - .5);
   col = mix(col, vec3(.8, .77, .7), .5 * scp * max(rid, .6 * rid2)); // calcite on the ridges
   vec2 fe = stain(uv + .3, 6., .25, 73); col = mix(col, col * vec3(.92, .78, .6), .45 * fe.x); // iron soaked in, here and there
   float mn = pits(uv, 40., 2., .25, 75) * ss(.5, .65, fbm(uv * 5. + 5., vec2(5), 3, 79)); col = mix(col, vec3(.12, .1, .09), .75 * mn); // manganese specks
-  col *= 1. - .45 * pr - .7 * vug - .55 * fis;
+  col *= (1. - .45 * pr - .7 * vug - .6 * fis) * (.9 + .2 * ss(-4., 5., knob)); // the lumps' tops paler, their hollows grimier
   c = col; r = .88 - .12 * rid * scp + .06 * pr; t = 1. - .6 * mn - .5 * vug;`);
 mat('caveRock', 'caveRock', { detail: .4, macro: .08, grime: .1, dirt: 0, vary: 1, fine: .003 });
