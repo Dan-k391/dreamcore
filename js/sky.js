@@ -147,13 +147,15 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
     void main() { vec3 n = normalize(vN), v = vW - cameraPosition; float dist = length(v); v /= dist; vec2 q = vW.xz - uB0.xz; // local metres: no precision lost in the phases
       // wind ripples parallel to the dunes' own crests, so they run along the contours of the slopes: decimetre ripples near, half-metre ones
       // further, both wandering and broken into patches; lit on their stoss, shaded in their troughs by the low sun
-      vec2 wd = vec2(.68, -.73), wp = vec2(-wd.y, wd.x); float pat = smoothstep(.25, .7, dvn(q * .09)), w1 = dvn(q * .35), w2 = dvn(q * 1.6 + 7.), w3 = dvn(q * .05 + 3.);
-      float h1, h2, s1 = rip(q, normalize(wd + .25 * (w3 - .5) * wp), 55. + 12. * w1, 14. * w1 + 4. * w2, h1), s2 = rip(q, normalize(wd + .3 * (w1 - .5) * wp), 11. + 3. * w3, 9. * w3 + 3. * w1, h2);
-      float flt = smoothstep(.75, .95, n.y) * .6 + .4; // ripples on the gentler slopes, less on the slip faces
+      float h1 = 1., h2 = 1., gr = 0., sp = .5, pat = 0., flt = 1.;
+      if (dist < 90.) { // past 60 m the ripples and grain have faded out: the far sand (and its mirror in the pool) skips their noise
+      vec2 wd = vec2(.68, -.73), wp = vec2(-wd.y, wd.x); pat = smoothstep(.25, .7, dvn(q * .09)); float w1 = dvn(q * .35), w2 = dvn(q * 1.6 + 7.), w3 = dvn(q * .05 + 3.);
+      float s1 = rip(q, normalize(wd + .25 * (w3 - .5) * wp), 55. + 12. * w1, 14. * w1 + 4. * w2, h1), s2 = rip(q, normalize(wd + .3 * (w1 - .5) * wp), 11. + 3. * w3, 9. * w3 + 3. * w1, h2);
+      flt = smoothstep(.75, .95, n.y) * .6 + .4; // ripples on the gentler slopes, less on the slip faces
       vec2 g = -wd * (.012 * s1 * pat * (1. - smoothstep(6., 18., dist)) + .009 * s2 * (.3 + .7 * pat) * (1. - smoothstep(15., 60., dist))) * flt;
       n = normalize(n + vec3(g.x, 0., g.y));
-      float gr = (dvn(q * 260.) - .5) * (1. - smoothstep(.15, .5, fwidth(q.x * 260.))), sp = dvn(q * 90. + 3.); // the sand's grain close by
-      n = normalize(n + .06 * gr * vec3(1., 0., 1.));
+      gr = (dvn(q * 260.) - .5) * (1. - smoothstep(.15, .5, fwidth(q.x * 260.))); sp = dvn(q * 90. + 3.); // the sand's grain close by
+      n = normalize(n + .06 * gr * vec3(1., 0., 1.)); }
       vec3 iv = 1. / (uSun + 1e-6), t0 = (uB0 - vW) * iv, t1 = (uB1 - vW) * iv, a = min(t0, t1), b = max(t0, t1);
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
       lit *= 1. - .35 * (1. - h1) * pat * (1. - smoothstep(6., 18., dist)) - .12 * (1. - h2) * (.3 + .7 * pat) * (1. - smoothstep(15., 60., dist)) * flt; // the troughs in the ripples' own shade

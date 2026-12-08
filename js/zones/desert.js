@@ -127,7 +127,7 @@ for (const sx of [-1, 1]) fixture(z, AX + sx * 2.8, 3.86, Z0 + .3, 6, undefined,
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { const m = a + 2.15, u = a + .65, lz = b - 1.1; // the lantern 1.1 m off the pier: nearer, its pierced cage printed a dark smear on the pier's corner
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 7.75, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: i < 3 ? 8000 : 3700, urn: 1.1, girth: 1.2, trunk: 2.3, spread: .56, leaf: i < 3 ? 1.9 : 2.7, // the farther bays' crowns fewer, larger leaves: the same mass, a third fewer triangles
+    oliveUrn(z, AX + sx * 7.75, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: i < 3 ? 5600 : 2600, urn: 1.1, girth: 1.2, trunk: 2.3, spread: .56, leaf: i < 3 ? 2.2 : 3.1, // the farther bays' crowns fewer, larger leaves: the same mass, a third fewer triangles
       urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2, carved: true, silver: true }); // a dense rounded silver-green crown on a sturdy trunk, in a big round pale stone urn
     daybed(z, AX + sx * 7.75, 0, Z0 + m, 0, { throw: i % 2 === 0, soft: true, wood: 0xe2cfae }); // pale limed oak under the cream cushions
     const lx = sx * 6.95; // at the daybed's foot by the farther pier's corner
