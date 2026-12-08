@@ -20,7 +20,7 @@ Everything is generated; nothing is downloaded. Textures are GPU-baked once at l
 | `plastic.js` | gelcoat, hardPlastic, pvc, rubber, glass, frostedGlass (`glass`) |
 | `wood.js` | hardwood, veneer (book-matched walnut door faces, grain along u: `swap: 1` on a door), benchWood, weatheredWood, palmTrunk, palmLeaf |
 | `light.js` | troffer, trofferOff (`troffer`), opalPanel, ledTube, frostedGlobe (`opal`), backlitPanel (`opal`) |
-| `sandstone.js` | sandstone: the sunset arcade's own honey ashlar (2.4 m, 2048 px both maps, about 45 MB with mips): 600 mm courses of 1.2 m blocks, each course's joints offset by its own fraction, soft bedding, pits and vugs in porous beds, worn and chipped arrises, 9 mm joints raked 6 mm in a sandy mortar. Imported last so no showroom station moves. `js/zones/desert.js` maps one block to each voussoir of its arches (the band's own UVs in the set's metres). |
+| `earth.js` | dateTrunk (a date palm's stem: the diamond lattice of old frond bases, 9 round, six a metre up, as `datePalms()` carves it), rammedEarth (lifts of 50 cm rammed in thin ochre-to-buff layers, lift lines, bedded stones), reedMat (whole reeds side by side, nodes, bound across with cord): the oasis's own sets (`js/zones/desert.js`). Imported last so no showroom station moves. |
 
 Materials sharing a set are in the same family. Changing a shared set changes all of them.
 

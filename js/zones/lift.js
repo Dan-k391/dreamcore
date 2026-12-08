@@ -1,5 +1,5 @@
 // The lift: one cabin, 200 m down like every portal room, joined by a portal to the landing doorway of each stop (build.js stops: the
-// cathedral pool is "B", js/zones/cathedral.js, the hotel's lift lobby "L"; bottom to top). One portal pair a stop, all sharing the cabin's doorway plane; only the pair of the
+// cathedral pool is "B", js/zones/cathedral.js, the hotel's lift lobby "L", the oasis "T", js/zones/desert.js; bottom to top). One portal pair a stop, all sharing the cabin's doorway plane; only the pair of the
 // floor the cabin stands at is ever live (its doors' open fraction), none while it travels, so drawing, walking, sound, mood and the lamps'
 // reach all follow it through build.js live(). Walnut panelling inlaid with brass, a brass handrail round three walls, a dark terrazzo floor
 // with a travertine field, a coved ceiling with one warm opal laylight, a floor dial over the door and a button for each stop beside it.

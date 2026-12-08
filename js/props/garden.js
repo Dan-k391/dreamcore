@@ -2,6 +2,8 @@
 // Materials: js/tex/wood.js. Convention, the yard and the inventory: docs/props.md.
 import * as THREE from 'three';
 import { M } from '../mat.js';
+import { scene } from '../core.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { add, put, solidAt, round, onMerged, RoundedBoxGeometry } from '../build.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
@@ -126,9 +128,10 @@ function frond(Lf, P, base, az, el, bend, len, R, o = {}) {
   for (let i = 0; i < nPt; i++) { pts.push(_p.clone()); const s = i / (nPt - 1), th = el - bend * Math.pow(s, 1.4); _h.copy(_hz).applyAxisAngle(UP, twist * s);
     _p.addScaledVector(_h, Math.cos(th) * len / (nPt - 1)).addScaledVector(UP, Math.sin(th) * len / (nPt - 1)); }
   const midV = (Math.floor(R() * 12) + .5) / 24; _sd.crossVectors(_hz, UP).normalize();
-  add(Lf, P(sweep(pts, i => { const s = i / (nPt - 1), w = sc * lerp(.05, .006, Math.pow(s, .6)) * (1 + (o.flare ?? 1.6) * (1 - ss(0, .12, s))); return ellipse(w / 2, w * .32, 7); }, _sd,
+  const put2 = o.add ?? add; // o.add: collect the geometry instead (an instanced crown, datePalms)
+  put2(Lf, P(sweep(pts, i => { const s = i / (nPt - 1), w = sc * lerp(.05, .006, Math.pow(s, .6)) * (1 + (o.flare ?? 1.6) * (1 - ss(0, .12, s))); return ellipse(w / 2, w * .32, 7); }, _sd,
     { uvf: (i, L, f) => [L, midV + f * .002] })), true); // the rachis takes the colour of a leaflet's midrib
-  const pos = [], uv = [], idx = [], s0 = o.bare ?? .3, step = (o.pitch ?? .042) / len, e = o.vee ?? .5, age = o.age ?? .5, nk = 6;
+  const pos = [], uv = [], idx = [], s0 = o.bare ?? .3, step = (o.pitch ?? .042) / len, e = o.vee ?? .5, age = o.age ?? .5, nk = o.nk ?? 6;
   for (let s = s0, side2 = 1; s < .985; s += step / 2, side2 = -side2) {
     const fi = s * (nPt - 1), i0 = Math.floor(fi), iPrev = i0 > 0 ? i0 - 1 : 0, iNext = i0 + 1 < nPt ? i0 + 1 : nPt - 1;
     _T.subVectors(pts[iNext], pts[iPrev]).normalize(); _Sd.crossVectors(_T, UP).normalize(); _N.crossVectors(_Sd, _T);
@@ -156,7 +159,7 @@ function frond(Lf, P, base, az, el, bend, len, R, o = {}) {
     for (let k = 0; k < nk; k++) for (let a = 0; a < 2; a++) { const v = b0 + k * 3 + a; idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx); g.computeVertexNormals(); add(Lf, P(g), true);
+  g.setIndex(idx); g.computeVertexNormals(); put2(Lf, P(g), true);
 }
 
 // The leaf-scar ring profile the palmTrunk set draws (wood.js), so the stem's silhouette carries the same rings: groove, lip, swell.
@@ -384,6 +387,45 @@ function daybed(z, x, y, zc, ry = 0, o = {}) {
   solidAt(x, y, zc, ry, 0, .21, 0, .86, .42, 2.04); solidAt(x, y, zc, ry, 0, .6, -.82, .8, .4, .3);
 }
 
+// ---- date palms, instanced (one InstancedMesh a shape and material for every palm in the list): list [[x, y, zc, height, leanX, leanZ]],
+// 6-11 m, leaning toward (leanX, leanZ) by its length in radians. Three trunk shapes (6, 8.2, 10.4 m, stretched to the height asked): a
+// stem about 25 cm in radius, flared at the foot, clad in the diamond lattice of old frond bases (each stub proud at its cut top, deep
+// crevices between; in the silhouette and in the dateTrunk set alike), curving a little. The crown: 44-51 fronds from the youngest, a
+// spear nearly upright, to the oldest arched down below the crown, picked from 14 shapes (7 ages, 2 each), each turned to its own
+// azimuth on the golden angle; long stiff fronds of narrow leaflets in a steep V. o.bark, o.leaf: material options.
+const bootH = (u, L) => { const s1 = u * 9 + L * 6, s2 = u * 9 - L * 6, f1 = s1 - Math.floor(s1) - .5, f2 = s2 - Math.floor(s2) - .5, d = 1 - 2 * Math.max(Math.abs(f1), Math.abs(f2));
+  return Math.sqrt(Math.max(d, 0)) * (.55 + .45 * (f1 - f2)) - .35; }; // dateTrunk (js/tex/wood.js) draws the same lattice: 9 diamonds round, six a metre up
+function datePalms(z, list, o = {}) {
+  const Tm = M(z, 'dateTrunk', o.bark ?? {}), Lf = M(z, 'palmLeaf', o.leaf ?? {}), R = rng(o.seed ?? 31), HV = [6, 8.2, 10.4], tops = [];
+  const trunks = HV.map(H => { const N = Math.round(H / .04), pts = [], Lt = [];
+    for (let i = 0; i <= N; i++) { const t = i / N; pts.push(V(H * (.035 * Math.sin(Math.PI * t) - .02 * t), H * t, 0)); }
+    for (let i = 0, L = 0; i <= N; i++) { if (i) L += pts[i].distanceTo(pts[i - 1]); Lt.push(L); }
+    tops.push(pts[N]);
+    return sweep(pts, i => { const t = i / N, r0 = .23 + .09 * Math.pow(1 - t, 6) + .035 * ss(.85, 1, t), A = .045 * ss(.02, .12, t);
+      return Array.from({ length: 36 }, (_, j) => { const u = j / 36, r = r0 + A * bootH(u, Lt[i]); return [r * Math.cos(u * 6.2832), r * Math.sin(u * 6.2832)]; }); },
+      V(1, 0, 0), { uvf: (i, L, f) => [f, Lt[i]] }); });
+  const fronds = []; for (let c = 0; c < 7; c++) for (let v = 0; v < 2; v++) { const a = c / 6, parts = [], Rf = rng(c * 7 + v * 131 + 5);
+    frond(Lf, g => g, V(0, 0, 0), 0, c === 0 ? 1.45 : lerp(1.2, -.25, a), c === 0 ? .2 : lerp(.4, 1.55, a), (c === 0 ? 2.6 : 3.3 + .7 * Math.sin(Math.PI * Math.min(1, a * 1.2))) * (.92 + .16 * Rf()), Rf,
+      { add: (m, g) => parts.push(g), nk: 4, pitch: .06, vee: .95 - .35 * a, droop: .1 + .2 * a, fwd0: .7, fwd1: .42, age: .2 + .8 * a * a, scale: .78, bare: .26, flare: 2.2 });
+    fronds.push(mergeGeometries(parts)); }
+  const mt = trunks.map(() => []), mf = fronds.map(() => []), up = V(0, 1, 0), X = V(1, 0, 0), Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a);
+  for (const [x, y, zc, H, lx, lz] of list) {
+    const v = H < 7.1 ? 0 : H < 9.3 ? 1 : 2, ln = Math.hypot(lx, lz), lean = Q(ln > 1e-6 ? V(lz / ln, 0, -lx / ln) : X, ln);
+    const T = new THREE.Matrix4().compose(V(x, y - .15, zc), lean.clone().multiply(Q(up, R() * 6.2832)), V(1, H / HV[v], 1)); mt[v].push(T);
+    const top = tops[v].clone().applyMatrix4(T), nf = 44 + Math.floor(R() * 8);
+    for (let k = 0; k < nf; k++) { const a = k / (nf - 1), c = Math.min(6, Math.max(0, Math.round(a * 6 + (R() - .5) * 1.2))), fa = k * 2.39996 + R() * .3;
+      const off = V(Math.sin(fa) * (.05 + .14 * a), .12 - .55 * a, Math.cos(fa) * (.05 + .14 * a)).applyQuaternion(lean);
+      mf[c * 2 + (R() < .5 ? 0 : 1)].push(new THREE.Matrix4().compose(top.clone().add(off), lean.clone().multiply(Q(up, fa)).multiply(Q(X, (R() - .5) * .12)), V(1, 1, 1).multiplyScalar(.9 + .22 * R()))); }
+    round(x + lx * .9, zc + lz * .9, .36, y, y + 3.2); // the stem, leaning: round its middle over the first 3 m
+  }
+  const meshes = [], inst = (g, m, ms) => { if (!ms.length) return; const im = new THREE.InstancedMesh(g, m, ms.length); ms.forEach((M4, i) => im.setMatrixAt(i, M4));
+    im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); meshes.push(im); };
+  trunks.forEach((g, i) => inst(g, Tm, mt[i])); fronds.forEach((g, i) => inst(g, Lf, mf[i]));
+  onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !c.isInstancedMesh); // drawn only from where its place is seen, as its merged meshes are
+    if (own) for (const m of meshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
+  return meshes;
+}
+
 function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
   const { zone, x, z } = plot;
   parkBench(zone, x + 5, 0, z + 5.5);
@@ -397,4 +439,4 @@ function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
   fence(zone, [[x + 4, 0, z + .7], [x + 9.4, 0, z + .7]]);
 }
 
-export { parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, fence, yard };
+export { parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, datePalms, fence, yard };

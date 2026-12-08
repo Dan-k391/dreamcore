@@ -1,176 +1,131 @@
-// The sunset arcade: a broad still pool down the axis of a row of free-standing sandstone arches open to the sky, ending in an endless desert at
-// sunset. Eight round-shouldered, pointed rings on massive square piers, 5.5 m apart, one behind another, tied lengthwise by a lower side
-// arcade from pier to pier; no vault or roof: the sky lights it all. The far ring frames the sun, half set on the dunes, on the nave's axis.
-// Pale stone decks each side, the water flush to a vanishing edge at the far opening. The lift (js/zones/lift.js, stop T) opens on the axis
-// in a deep pointed recess in a free-standing gate. It stands at ground level far out at x 0, z -2400 (local x -10.7..10.7 about the axis,
-// z -1.5..45 from the gate's face), under its own sky ('desert'): every pool lies on the one plane WY. The dunes are one mesh to the
-// horizon (skyOnly, lit in sky.js dunes()).
+// The oasis at golden hour: a hollow among high dunes, a spring pool ringed by date palms, and a small rammed-earth rest house whose deep
+// shaded veranda looks out over it. The lift (js/zones/lift.js, stop T) opens in the middle of the house's back wall; from its door you look
+// out between the veranda's posts down a flagstone path to a stone landing on the pool's near shore. It stands at ground level far out at
+// x 0, z -2400, under its own sky ('oasis'): the pool lies on the one plane WY. Local frame: x across (+x is the left seen from the door),
+// z forward from the back wall's face. The walkable sand is one height function, ground(), drawn by one mesh and walked on as a flat; the
+// dunes past 92 m and the far ranges and mesas to the horizon are one skyOnly mesh lit in sky.js dunes().
 import * as THREE from 'three';
 import { WY, zones, defZone, scene } from '../core.js';
-import { M, poolMats, tileFX } from '../mat.js';
-import { flats, pools, skyOnly, add, box, solid, fixture, stop } from '../build.js';
+import { M, tileFX } from '../mat.js';
+import { flats, pools, skyOnly, add, box, block, solid, round, turned, fixture, stop } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
-import { oliveUrn, daybed } from '../props/garden.js';
+import { daybed, datePalms } from '../props/garden.js';
 import { lantern } from '../props/lights.js';
 
-const PI = Math.PI, AX = 0, Z0 = -2400; // the nave's axis (x) and the near wall's face (z); the nave runs toward +z, the sun ahead
-// The proportions: the 14 m nave of the fifth pass (the reference's drawing measured, art/scenes/sunset-arcade.md), the rings taller and more
-// of them (a blind critic: the repetition of tall arches is what the reference shows), judged at the level first sight from the lift's door.
-const HW = 7, OW = 9.2, BW = 8.6, WT = OW - BW, RX = 10.7, PD = .8; // half-widths: the piers' faces (14 m of nave), their outer faces (2.2 m piers), the side arcades' inner faces (60 cm walls flush with the piers' backs), the ledge outside; the rings' half-depth (1.6 m: sky between them from the door)
-const SP = 8.5, CR = SP + 1.25 * HW, XT = 3.4; // the rings spring at 8.5 m and rise 1.25 their half-span to 17.25 m: round shoulders, a clear point; from the crown to the cornice's top
-const NF = 8, FZ = k => 5 + 5.5 * k, ZE = FZ(NF - 1) + PD; // eight free-standing rings 5.5 m apart, the first 5 m off the end wall; the far face (44.3)
-const PW = 5, PZ = 1, PF = -1.7, CW = .3; // the pool: half-width (10 m of water), near end (2.5 m from the lift's door), floor; the coping's width
-const WS = .45, SS = 5.2, SWT = SP - .36; // the side arcades between the piers: a parapet to the sill, a pointed arch springing at 5.2 m pier to pier, the wall's top under the rings' impost
-defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sky: 'desert', grp: 'dA', curve: 'neutral', lampBase: 'neutral', bounce: true, k: 1, exp: 1.65, fog: [.5, .32, .2, .00002], bloom: .05,
-  shaft: 0 /* the shafts are a grey airlight: round the setting sun they washed the far sky pale */, hum: 0, water: 1, air: 1, wet: .7, box: [AX - RX - .1, Z0 - 1.6, AX + RX + .1, Z0 + ZE + 1.1], probe: [AX, 2, Z0 + ZE / 2], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
-  env: [[AX - BW, PF - .2, Z0], [AX + BW, CR + XT, Z0 + ZE]] });
+const PI = Math.PI, AX = 0, DZ = -2401.5, F0 = DZ + .3; // the lift's doorway plane; the back wall's face (local z 0)
+const FL = .3, HW = 7, WT = .6, VD = 6, WH = 4.5, CH = 3.5, PCZ = 24; // the veranda's floor; the house's half-width, walls' thickness, the veranda's depth, the walls' top, the beam's underside (3.2 m clear); the pool's middle (local z)
+defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', k: 1, exp: .5, fog: [.95, .72, .5, .0012], bloom: .06,
+  shaft: 0, hum: 0, water: 1, air: 1, wet: .2, box: [AX - 33, DZ - .1, AX + 33, F0 + 56], probe: [AX, 2, F0 + 16], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
+  nook: { probe: new THREE.Vector3(AX, 1.9, F0 + 3), k: .35, mats: [] } }); // the veranda's own materials take their ambient from under its roof
 const z = zones.dA;
-poolMats(z); const Bs = tileFX(M(z, 'honed', { color: 0xa2dcdc, roughness: .45, macro: .1, grime: 0 }), z); // the basin: large honed slabs in a pale turquoise finish, as such a reflecting pool is lined: the near water reads turquoise, the slabs' joints visible but quiet (a small tile grid showed through the mirror as a contrasting net)
-const As = M(z, 'sandstone', { dirt: .1, macro: .14, grime: 0 }); As.color.setRGB(1.36, 1.2, .84); // the place's own sandstone, a golden ochre honey (redder, it read brick-red in shade; paler, cream under the lamps): ashlar courses of 600 mm, blocks 1.2 m (world metres on the piers and walls; one block a voussoir on the arches)
-const Dk = M(z, 'honed', { uv: [.8, 1.2], roughness: .4, dirt: .04, wear: 0, macro: .16, grime: 0 }); Dk.color.setRGB(1.12, 1, .82); // the decks: honed slabs 1.5 x 1 m, each its own tone, a soft polish that carries the lamps // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
-const Kb = M(z, 'travertine', { uv: [.5, .75], roughness: .4, dirt: .05, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.15); // the coping: pale honed travertine, flush with the deck
-const Hs = M(z, 'honed', { color: 0xf0d6a8, roughness: .5, macro: .1, grime: 0 }); // the side openings' sills: one large honed slab each (the travertine's bands read as planks there)
-const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
-const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
-// a two-centred arch, softly pointed when its rise is a little over its half-span (centres close to the middle: broad shoulders, a small point), from (-a, ys) over the crown at yc to (a, ys), n points a side
-const arch = (a, ys, yc, n = 32) => { const h = yc - ys, R = (a + h * h / a) / 2, c = R - a, t1 = Math.acos(c / R), p = [];
-  for (let i = 0; i <= n; i++) { const t = t1 * i / n; p.push([-(-c + R * Math.cos(t)), ys + R * Math.sin(t)]); }
-  for (let i = n - 1; i >= 0; i--) { const t = t1 * i / n; p.push([-c + R * Math.cos(t), ys + R * Math.sin(t)]); } return p; };
-const shape = pts => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); return s; };
-const ext = (s, d) => new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false });
-// an outline open at the bottom (an arch through a wall): the wall [-w, w] x [y0, y1] with the opening's points run in from its foot
-const portalWall = (w, y0, y1, open) => shape([[-w, y0], [open[0][0], y0], ...open, [open.at(-1)[0], y0], [w, y0], [w, y1], [-w, y1]]);
+const B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, F0 + z1, AX + x2, y2, F0 + z2), Bk = (m, x1, y1, z1, x2, y2, z2) => block(m, AX + x1, y1, F0 + z1, AX + x2, y2, F0 + z2);
+const A = (m, g, own) => add(m, g.translate(AX, 0, F0), own);
 
-// ---------- the platform, the decks, the pool ----------
-B(As, -RX, -2.2, -1.5, -BW, -.2, ZE + 1); B(As, BW, -2.2, -1.5, RX, -.2, ZE + 1); // the platform's sides under the bay walls and the ledges outside
-B(Dk, -RX, -.2, -1.5, -BW - WT, 0, ZE + 1); B(Dk, BW + WT, -.2, -1.5, RX, 0, ZE + 1); // the ledges outside the side openings
-B(T, -BW, PF - .2, -1.5, BW, -.2, PZ); B(T, -BW, PF - .2, PZ, -PW, -.2, ZE); B(T, PW, PF - .2, PZ, BW, -.2, ZE); // the masses under the decks: their faces are the basin's walls
-B(T, -PW, PF - .3, PZ, PW, PF, ZE + .3); // the basin's floor
-{ const st = [-.28, -.56, -.84, -1.12, -1.4]; st.forEach((y, i) => B(T, -PW, PF, PZ + .4 * i, PW, y, PZ + .4 * (i + 1))); // steps down across the near end, under water from the coping down
-  flats.push([AX - PW, Z0 + PZ, AX + PW, Z0 + ZE + .3, (x, zz) => st[Math.floor((zz - Z0 - PZ) / .4)] ?? PF]); }
-pools.push([AX - PW, Z0 + PZ, AX + PW, Z0 + ZE + .3, PF, 'dA', ['dA']]);
-B(Dk, -BW, -.2, -1.5, BW, 0, PZ - CW); B(Dk, -BW, -.2, PZ - CW, -PW - CW, 0, ZE); B(Dk, PW + CW, -.2, PZ - CW, BW, 0, ZE); // the decks
-B(Kb, -PW - CW, -.2, PZ - CW, PW + CW, 0, PZ); B(Kb, -PW - CW, -.2, PZ, -PW, 0, ZE); B(Kb, PW, -.2, PZ, PW + CW, 0, ZE); // the coping round the water, flush with the deck
-// the vanishing edge: a stone weir across the far end 5 mm under the surface, the water running over it into a dark trough below
-B(As, -PW, PF, ZE, PW, WY - .005, ZE + .3); B(As, -PW, -2.2, ZE + .3, PW, -.75, ZE + 1); B(As, -BW, -2.2, ZE, -PW, -.2, ZE + 1); B(As, PW, -2.2, ZE, BW, -.2, ZE + 1);
-// the decks end at the far opening: the terrace beyond under the paving
-B(Dk, -BW - WT, -.2, ZE, -PW, 0, ZE + 1); B(Dk, PW, -.2, ZE, BW + WT, 0, ZE + 1);
-
-// ---------- the arcade: eight free-standing arched walls over the open nave, a side arcade from pier to pier, open to the sky ----------
-// Each ring is a wall of stone 1.6 m deep with a pointed arch through it in two orders: an inner order 1.1 m deep springing from a shaft on the
-// pier's face, and an outer order the wall's full depth stepping back over it (a shadow line up the soffit); solid spandrels from the piers to
-// a projecting cornice. The arch stones are voussoirs: wedges radiating from the arch's centres, about 50 cm at the soffit, the joints across
-// the soffit, a keystone on the point.
-// a curved band of masonry between two arch outlines (2n + 1 points each, n odd: a voussoir every two segments, the keystone over the crown) from
-// z0 to z1: its two faces, its soffit and its back; each voussoir one block of the sandstone set (UVs in the set's metres, js/tex/sandstone.js)
-const OFF = [0, .5, .18, .68]; // the set's courses' joint offsets, in blocks
-const band = (inn, out, z0, z1, seed) => { const pos = [], uv = [], idx = [], quad = (P, U) => { const o = pos.length / 3; P.forEach(p => pos.push(...p)); U.forEach(u => uv.push(...u)); idx.push(o, o + 2, o + 1, o, o + 3, o + 2); };
-  for (let i = 0; i < inn.length - 1; i++) { const j = i + 1, P = (p, zz) => [p[0], p[1], zz], b = (Math.floor(i / 2) * 3 + seed * 5) % 8, row = b % 4;
-    const u0 = ((b >> 2) - OFF[row]) * 1.2 + .06, u1 = u0 + 1.08, v0 = row * .6 + (i % 2) * .3, v1 = v0 + .3; // inside one block: its joints at the voussoir's ends
-    quad([P(inn[i], z0), P(inn[j], z0), P(out[j], z0), P(out[i], z0)], [[u0, v0], [u0, v1], [u1, v1], [u1, v0]]); // the face toward the lift
-    quad([P(inn[j], z1), P(inn[i], z1), P(out[i], z1), P(out[j], z1)], [[u0, v1], [u0, v0], [u1, v0], [u1, v1]]); // the face toward the sun
-    quad([P(inn[i], z1), P(inn[j], z1), P(inn[j], z0), P(inn[i], z0)], [[u1, v0], [u1, v1], [u0, v1], [u0, v0]]); // the soffit
-    quad([P(out[i], z0), P(out[j], z0), P(out[j], z1), P(out[i], z1)], [[u0, v0], [u0, v1], [u1, v1], [u1, v0]]); } // the back
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g; };
-const Ws = M(z, 'sandstone', { wear: .6, dirt: .25, macro: .25, grime: 0 }); Ws.color.setRGB(1.26, 1.13, .82); // the cornices and copings: the same stone weathered where the rain and sand strike
-const IO = .7, ID = .55, NV = 47, HS = SP + 2.4, HC = SP + 1.25 * (OW - .4) + .55; // the inner order's width and half-depth; segments a side (23.5 voussoirs); the haunch's top: plumb from the pier's outer corner to 2.4 m over the springing, then on the arch's curve to 55 cm over the outer order's crown
-const intra = arch(HW, SP, CR, NV), mid = arch(HW + IO, SP, SP + 1.25 * (HW + IO), NV), extra = arch(OW - .4, SP, SP + 1.25 * (OW - .4), NV); // inner order 70-88 cm, outer 1.1-1.4 m
-const back = arch(OW, HS, HC, 32), haunch = ext(shape([[-OW, SP], ...back, [OW, SP], ...extra.slice().reverse()]), 2 * PD), cop = [back, arch(OW + .02, HS - .02, HC + .3, 32)]; // the open top (the owner: "only the arches"): a modest haunch seats the two orders, the sky pours in between the rings
-const Bx = (m, sx, d1, d2, y1, y2, z1, z2) => B(m, Math.min(sx * (HW - d1), sx * (HW - d2)), y1, z1, Math.max(sx * (HW - d1), sx * (HW - d2)), y2, z2); // a box by its distance d out from the pier's face
-for (let k = 0; k < NF; k++) { const z1 = FZ(k) - PD, z2 = FZ(k) + PD;
-  A(As, band(intra, mid, FZ(k) - ID, FZ(k) + ID, k), true); A(As, band(mid, extra, z1, z2, k + 3), true); A(As, haunch.clone().translate(0, 0, z1)); A(Ws, band(cop[0], cop[1], z1 - .24, z2 + .24, k), true); // a coping 30 cm thick on the arch's curve, 24 cm proud both faces: the shadow line seen from below
-  for (const sx of [-1, 1]) { const o = sx > 0 ? [HW + IO, OW] : [-OW, -HW - IO];
-    B(As, o[0], -.2, z1, o[1], SP, z2); S(o[0], -.2, z1, o[1], CR, z2); Bx(As, sx, -IO, 0, -.2, SP, FZ(k) - ID, FZ(k) + ID); // the pier: its outer part the wall's depth, a shaft on its face carrying the inner order
-    S(Math.min(sx * HW, sx * (HW + IO)), -.2, FZ(k) - ID, Math.max(sx * HW, sx * (HW + IO)), CR, FZ(k) + ID);
-    Bx(As, sx, -.05, .22, SP - .62, SP - .4, FZ(k) - ID - .06, FZ(k) + ID + .06); Bx(As, sx, -.05, .5, SP - .4, SP - .12, FZ(k) - ID - .12, FZ(k) + ID + .12); // the impost: a necking and a slab 50 cm proud
-    Bx(As, sx, .42, .5, SP - .12, SP + .03, FZ(k) - ID - .12, FZ(k) + ID + .12); // its lip, hiding the springing's lamp from the decks
-    B(As, sx > 0 ? HW - .12 : -OW - .12, -.2, z1 - .12, sx > 0 ? OW + .12 : .12 - HW, .35, z2 + .12); } } // a plinth course at its foot
-// the bays: between the piers each side a side arcade 60 cm thick, a parapet to the sill, a tall pointed lancet in the middle of the bay rising to
-// just under the imposts, the wall to a coping under the rings' imposts: the row tied lengthwise, the desert framed from the decks
-const bays = [[0, FZ(0) - PD]]; for (let k = 1; k < NF; k++) bays.push([FZ(k - 1) + PD, FZ(k) - PD]);
-const LW = 1, LS = 5.9; // the lancets: 2 m wide, springing at 5.9 m, a crown at 7.4
-bays.forEach(([a, b]) => { const w = (b - a) / 2, m = (a + b) / 2, op = arch(LW, LS, LS + 1.5 * LW);
-  const s = portalWall(w, WS - .02, SWT, op);
-  for (const sx of [-1, 1]) { const x1 = sx > 0 ? BW : -OW, x2 = sx > 0 ? OW : -BW;
-    A(As, ext(s, WT).rotateY(-PI / 2).translate(sx > 0 ? OW : -BW, 0, m)); B(As, x1, -.2, a, x2, WS - .02, b); // the wall, the parapet
-    B(Hs, x1 - .04, WS - .02, m - LW - .1, x2 + .04, WS + .01, m + LW + .1); // a honed stone sill slab with a nosing each side, its ends in the jambs
-    B(Ws, x1 - .08, SWT, a, x2 + .08, SWT + .16, b); } }); // the wall's coping
-// keeping you in: an unseen wall the length of each side arcade, in the middle of its depth, from the deck to far over any jump, and an unseen pane across the far opening
-for (const sx of [-1, 1]) S(sx * (BW + WT / 2) - .05, -.2, -1.5, sx * (BW + WT / 2) + .05, 40, ZE + 1);
-S(-OW, PF - .2, ZE - .05, OW, 40, ZE);
-
-// ---------- the near wall: a free-standing stone gate with a deep pointed recess, the lift's doorway at its back ----------
-const EH = 11.4, rec = arch(1.3, 3, 4.4); // the gate's height: under the first ring's springing seen from the far end, over the archivolt
-A(As, ext(portalWall(OW, -.2, EH, rec), 1.2).translate(0, 0, -1.2));
-A(As, ext(portalWall(1.32, -.2, 4.5, [[-.55, 2.25], [.55, 2.25]]), .3).translate(0, 0, -1.5));
-B(As, -OW - .12, -.2, -1.62, OW + .12, .35, .12); // its plinth
-B(As, -OW - .1, EH - .2, -1.3, OW + .1, EH, .1); B(Ws, -OW - .4, EH, -1.6, OW + .4, EH + .34, .4); B(Ws, -OW - .25, EH + .34, -1.45, OW + .25, EH + .46, .25); // its cornice: a bed course, a corona 40 cm proud, a cap
-for (const sx of [-1, 1]) B(As, sx > 0 ? OW - .75 : -OW - .1, -.2, -1.3, sx > 0 ? OW + .1 : .75 - OW, EH - .2, .3); // a pilaster at each corner, the wall's ends thickened
-S(-OW, -.2, -1.5, -1.3, 40, 0); S(1.3, -.2, -1.5, OW, 40, 0); S(-1.3, 2.9, -1.5, 1.3, 40, 0); S(-1.3, -.2, -1.5, -.55, 2.9, -1.2); S(.55, -.2, -1.5, 1.3, 2.9, -1.2);
-// a pointed archivolt round the recess in three orders, each stepping forward, as the rings' arches: the doorway framed in depth
-{ const ring = (a0, s0, c0, a1, s1, c1, d) => { const o = arch(a0, s0, c0); A(As, ext(shape([[-a1, -.2], [-a0, -.2], ...o, [a0, -.2], [a1, -.2], ...arch(a1, s1, c1).reverse()]), d)); S(-a1, -.2, 0, -a0, c1, d); S(a0, -.2, 0, a1, c1, d); };
-  ring(1.75, 3.2, 5.1, 2.6, 3.4, 6.8, .3); ring(2.6, 3.4, 6.8, 3.25, 3.6, 8.1, .55); ring(3.25, 3.6, 8.1, 3.9, 3.8, 9.4, .8);
-  B(Ws, -3.95, 3.6, 0, -1.7, 3.8, .85); B(Ws, 1.7, 3.6, 0, 3.95, 3.8, .85); } // the orders' impost band, a line of shadow at the springing
-stop('T', 'dA', liftDoor(z, AX, 0, Z0 - 1.5, 0));
-
-const GOLD = new THREE.Color(1, .6, .25), AMBER = new THREE.Color(1, .52, .17); // AMBER: the uplights' warmer core (their cores read pale, near white) // the pier lights a warm gold (about 2700 K): honey on the stone, not orange
-// ---------- light: each pier's foot an uplight in the deck washing its face up from the deck, its head a lamp hidden behind the impost's lip washing the soffit above (32 fixtures) ----------
-const pierLights = (z, sx, fz) => { fixture(z, AX + sx * (HW - .25), SP - .06, Z0 + fz, 12, [0, 0, ID - .1], GOLD, { dir: [-.3 * sx, 1, 0], cone: 1.2, p: 1.6 }); // a line behind the lip, aimed up the soffit: a soft wash fading up the arch, no emitter seen
-  fixture(z, AX + sx * (HW - 1.4), .03, Z0 + fz, 20, undefined, AMBER, { dir: [.28 * sx, 1, 0], cone: 1.1, p: 1.6, back: 0 }); }; // a broad soft beam half a metre off the face: no cone's edge on the stone, a warm wash brightest low that climbs the pier and fades
-const Gl = M(null, 'opalPanel', { emit: [0xffa24a, .45] }), Br = M(z, 'brass', { roughness: .4, dirt: .5 });
-for (let k = 0; k < NF; k++) for (const sx of [-1, 1]) { pierLights(z, sx, FZ(k));
-  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (HW - 1.4), .003, FZ(k))); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (HW - 1.4), .0035, FZ(k))); } // the uplight's lens in its brass ring, flush in the deck
-for (const sx of [-1, 1]) fixture(z, AX + sx * 2.8, 3.86, Z0 + .3, 6, undefined, new THREE.Color(1, .62, .27), { dir: [-.6 * sx, .45, -.4], cone: 1.4, p: 1.4 }); // the gate's recess: a lamp on each side's impost band behind its front edge, washing the orders and the recess warm
-
-// ---------- on the decks, in symmetry, one group in each bay against its side arcade, the walk along the water clear: an olive in a
-// stone urn by the nearer pier, a daybed before the opening (its head toward the lift), a pierced lantern on a stone block at its foot ----------
-const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
-bays.forEach(([a, b], i) => { const m = a + 2.15, u = a + .65, lz = b - 1.1; // the lantern 1.1 m off the pier: nearer, its pierced cage printed a dark smear on the pier's corner
-  for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 7.75, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: i < 3 ? 5600 : 2600, urn: 1.1, girth: 1.2, trunk: 2.3, spread: .56, leaf: i < 3 ? 2.2 : 3.1, // the farther bays' crowns fewer, larger leaves: the same mass, a third fewer triangles
-      urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2, carved: true, silver: true, fixR: 5.5 }); // a dense rounded silver-green crown on a sturdy trunk, in a big round pale stone urn
-    daybed(z, AX + sx * 7.75, 0, Z0 + m, 0, { throw: i % 2 === 0, soft: true, wood: 0xe2cfae }); // pale limed oak under the cream cushions
-    const lx = sx * 6.95; // at the daybed's foot by the farther pier's corner
-    B(Bl, lx - .22, 0, lz - .22, lx + .22, .34, lz + .22); B(Bl, lx - .25, .34, lz - .25, lx + .25, .42, lz + .25); // a dressed block, its cap proud
-    lantern(z, AX + lx, .42, Z0 + lz, sx * .3, { power: i < 2 ? 6 : 0, size: 1.5 }); } }); // the nearer two bays' lanterns light the deck round them (4 of the zone's 40 fixtures), the farther ones glow
-// the far deck beyond the last ring: a lens in the deck each side washing the last piers' backs and the terrace (2 fixtures: it read unlit and dark)
-for (const sx of [-1, 1]) { fixture(z, AX + sx * (HW - .6), .03, Z0 + ZE + .55, 9, undefined, AMBER, { dir: [.2 * sx, 1, -.35], cone: 1.3, p: 1.4, back: 0 });
-  A(Br, new THREE.CylinderGeometry(.075, .075, .006, 32).translate(sx * (HW - .6), .003, ZE + .55)); A(Gl, new THREE.CylinderGeometry(.052, .052, .006, 32).translate(sx * (HW - .6), .0035, ZE + .55)); }
-
-// ---------- the desert: dunes from the platform's foot to the horizon ----------
-// Heights in the place's own frame (x about the axis, z from the near wall). Soft asymmetric ridges at three sizes, rising with the
-// distance from the platform; inside a low valley along the axis ahead their crests stay under the sun's line from the deck, so the
-// sun sits half set on the far crests. The mesh: rings round the platform's rectangle, close-set near it, a few km out to the rim.
+// ---------- the ground ----------
 const hs = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
 const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), w = g * g * (3 - 2 * g);
   return (hs(i, j) * (1 - u) + hs(i + 1, j) * u) * (1 - w) + (hs(i, j + 1) * (1 - u) + hs(i + 1, j + 1) * u) * w; };
-const ridge = t => { const f = t - Math.floor(t); if (f < .72) return (f / .72) ** 1.4; const u = (1 - f) / .28; return u * u * (1.6 - .6 * u); }; // a long windward slope rising to a sharp brink, a straight steep slip face easing into its toe (a smoothstep both sides made rounded shelves)
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const RZ1 = -1.5, RZ2 = ZE + 1, CZ = (RZ1 + RZ2) / 2, HZ = (RZ2 - RZ1) / 2, SY = -.8; // the platform's rectangle; the sand at its foot
-const SUN = .0155; // the valley's crests stay under this line from the deck's eye (0.9 degrees; the sun itself, sky.js, stands 2.5 degrees up, its disc on the crests)
-function dune(x, zz, s) { // s: distance from the platform
-  const w = 18 * (vn(x / 140, zz / 140) - .5) + 22 * (vn(x / 55 + 4, zz / 55 + 2) - .5), w2 = 60 * (vn(x / 500 + 7, zz / 500) - .5); // warped: no two crests alike
-  // the long windward slopes face the sun (+z), so from the side openings they are lit and the short lee faces shaded; crests run on the diagonal, stacked to either side
-  let h0 = 3.2 * ridge((x * .68 - zz * .73 + w) / 26) * (.25 + 1.1 * vn(x / 40 + 6, zz / 40));
-  const h1 = 11 * ridge((x * .62 - zz * .78 + w) / 70) * (.5 + vn(x / 90 + 3, zz / 90)), h2 = 16 * ridge((x * .55 - zz * .83 + w2) / 260) * (.4 + .8 * vn(x / 400, zz / 400 + 5));
-  const h3 = 20 * ridge((x * .95 + zz * .3 + 2 * w2) / 900) * (.5 + .7 * vn(x / 1400 + 9, zz / 1400));
-  const h4 = 26 * ridge((x * .99 + zz * .15 + 3 * w2) / 1900 + .3) * (.4 + .8 * vn(x / 2600 + 2, zz / 2600 + 4)); // the great far ranges, overlapping along the skyline
-  let h = SY + .25 * (vn(x / 9, zz / 9) - .5) + h1 * sm(20, 140, s) + 1.4 * h2 * sm(20, 200, s) + h3 * sm(200, 1300, s) + h4 * sm(900, 2800, s);
-  const dz = zz - ZE; if (dz > 0) { const c = 1 - sm(.05, .3, Math.abs(x) / (dz + 30)), cap = (1.2 + SUN * (dz + ZE) * (.55 + .45 * sm(40, 1600, dz))) * (1 - .75 * vn(x / (40 + dz * .12) + 1, dz / 90) * sm(.006, .03, Math.abs(x) / (dz + 30))); // the skyline rolls: crests dip across the opening (never over the sun's line, seen from either end), full height only on the axis where the sun sets
-    const hv = 1.05 * cap * ridge((x * .3 + w) / 40 - 4 * Math.log(1 + dz / 120)) * (.45 + .55 * vn(x / 70 + 3, zz / 70)); // layered swells across the line of sight, their period growing with distance (30 m near, 4 times that 360 m out) as a phase in z alone: divided by the distance it turned angular, rays toward the sun
-    const v = .3 * Math.max(h - SY, 0) + hv, k = .25 * cap, q = Math.min(1, Math.max(0, .5 + .5 * (cap - v) / k));
-    h = h * (1 - c) + (SY + cap + (v - cap) * q - k * q * (1 - q)) * c; h0 *= 1 - .6 * c; } // the valley toward the sun: its own swells under the sun's line, the near crests further under it than the far, so they stand in layers (a min() to the line made a plain)
-  return h + h0 * sm(1.5, 9, s); }
-{
-  const NA = 512, rings = [0]; for (let s = .6; s < 3600; s = s * 1.04 + .5) rings.push(s); // close enough that a swell of 30 m is not faceted into rays
-  const corners = [[RX, HZ], [-RX, HZ], [-RX, -HZ], [RX, -HZ]].map(([x, y]) => Math.atan2(y, x));
-  const angs = Array.from({ length: NA }, (_, i) => -PI + 2 * PI * i / NA).concat(corners).sort((a, b) => a - b);
-  const n = angs.length, pos = new Float32Array(rings.length * n * 3), idx = [];
-  rings.forEach((s, r) => angs.forEach((a, i) => { const c = Math.cos(a), sn = Math.sin(a), e = Math.min(RX / Math.abs(c || 1e-9), HZ / Math.abs(sn || 1e-9)); // to the rectangle's edge along a
-    const x = (e + s) * c, zz = CZ + (e + s) * sn, last = r === rings.length - 1;
-    pos.set([AX + x, last ? Math.max(dune(x, zz, s), 30) : dune(x, zz, s), Z0 + zz], (r * n + i) * 3); }));
-  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + (i + 1) % n, c = a + n, d = b + n; idx.push(a, b, c, b, d, c); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - OW, -2.2, Z0 - 1.5, AX + OW, CR + XT + .2, Z0 + ZE + 1] }; m.frustumCulled = false;
-  scene.add(m); skyOnly.desert.push(m);
+const ridge = t => { const f = t - Math.floor(t); if (f < .72) return (f / .72) ** 1.4; const u = (1 - f) / .28; return u * u * (1.6 - .6 * u); }; // a long windward slope to a sharp brink, a straight slip face easing into its toe
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
+// the pool's outline, metres from its edge (under 0 inside): a kidney about 16 x 10 m, two lobes with a waist on the far side and the near
+// shore filled out round the landing
+const edge = (x, zl) => smin(smin(Math.hypot(x + 3.5, zl - 24.6) - 4.7, Math.hypot(x - 3.9, zl - 23.8) - 4.2, 2.2), (Math.hypot(x / 5.4, (zl - 21.4) / 2.6) - 1) * 2.6, 1.2);
+const SUNA = Math.atan2(-.8203, .5327); // the sun's azimuth from ahead (sky.js oasis): the dunes that side stay low, so their shadows end at the hollow's rim
+function ground(x, zl) { // the sand's height at local (x, zl)
+  const r = Math.hypot(x, zl - PCZ), th = Math.atan2(x, zl - PCZ);
+  let h = .08 + .1 * (vn(x / 7 + 3, zl / 7) - .5) + .05 * (vn(x / 2.5, zl / 2.5 + 7) - .5); // the hollow's floor, level to within 15 cm
+  const sad = Math.exp(-((th / .42) ** 2)) * (1 - sm(150, 260, r)), sun = Math.exp(-(((th - SUNA) / .7) ** 2)) * (1 - sm(120, 200, r)); // a low saddle ahead; lower crests toward the sun
+  const w = 14 * (vn(x / 60 + 4, zl / 60) - .5) + 9 * (vn(x / 23 + 1, zl / 23 + 8) - .5);
+  const rise = 1.1 * sm(21, 29, r) + 6.5 * Math.pow(sm(27, 62, r), 1.4); // the hollow's rim: a gentle rise to the unseen barrier at 28.6 m, then the dunes' feet
+  const rid = 9 * ridge((x * .9 + zl * .44 + w) / 64) * (.55 + .7 * vn(x / 90 + 2, zl / 90)) * sm(30, 56, r) + 5 * ridge((x * .8 - zl * .6 + 1.3 * w) / 41 + .3) * sm(36, 70, r) * (.4 + .8 * vn(x / 50, zl / 50 + 3));
+  h += (rise + rid) * (1 - .7 * sad) * (1 - .75 * sun);
+  const hx = Math.max(Math.abs(x) - HW - .2, 0), hz = Math.max(-WT - .2 - zl, zl - VD - 1, 0); h *= sm(0, 4, Math.hypot(hx, hz)); // level sand round the house
+  const d = edge(x, zl), sh = d >= 0 ? WY + .16 * sm(0, 1.8, d) : WY - 1.6 * sm(0, 3.4, -d), k = sm(1.4, 3.6, d); // the pool: a sand beach shelving to 1.6 m
+  return sh * (1 - k) + h * k;
 }
+// the walkable sand: the same function, everywhere inside the barrier (the house's floors, steps, flags and landing are solids standing on it)
+flats.push([AX - 32, F0 - 6, AX + 32, F0 + 56, (x, zz) => ground(x - AX, zz - F0)]);
+// the mesh: rings round the pool's middle, 30 cm apart to 30 m (the walk), then widening to 92 m; damp sand darker in a band above the water
+const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z); // the pool's light falls on it (water.js) Sd.color.setRGB(1.75, 1.62, 1.5);
+{ const rings = [0]; for (let s = .3; s < 30; s += .3) rings.push(s); for (let s = 30; s < 92; s *= 1.035) rings.push(s); rings.push(92);
+  const NA = 512, pos = [], col = [], idx = [];
+  for (const s of rings) for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = PCZ + s * Math.cos(a), d = edge(x, zl);
+    const damp = .28 * sm(-.5, .05, d) * (1 - sm(.3, 1.8, d)); pos.push(AX + x, ground(x, zl), F0 + zl); col.push(1 - damp, 1 - damp * 1.1, 1 - damp * 1.25); }
+  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < NA; i++) { const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, e = b + NA; idx.push(a, c, b, b, c, e); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx); g.computeVertexNormals(); add(Sd, g); }
+pools.push([AX - 8.6, F0 + 18.4, AX + 8.6, F0 + 29.8, WY - 1.62, 'dA', ['dA']]);
+
+// ---------- the unseen barrier: a ring 28.6 m round the pool's middle where the slopes steepen, closed along the back wall's line ----------
+{ const R = 28.6, t1 = Math.acos(-(PCZ + WT) / R), n = 64;
+  for (let i = 0; i < n; i++) { const a0 = -t1 + 2 * t1 * i / n, a1 = a0 + 2 * t1 / n, am = (a0 + a1) / 2, hl = R * Math.sin(t1 / n) + .1;
+    turned(AX + R * Math.sin(am), F0 + PCZ + R * Math.cos(am), hl, .05, am, -3, 40); }
+  const xe = R * Math.sin(t1) + .2; for (const s of [-1, 1]) solid(AX + Math.min(s * HW, s * xe), -3, F0 - WT - .05, AX + Math.max(s * HW, s * xe), 40, F0 - WT + .05); }
+
+// ---------- the rest house: rammed-earth walls, a deep veranda on timber posts ----------
+const Eo = M(z, 'rammedEarth', { macro: .2 }), Ei = M(z, 'rammedEarth', { macro: .2, nook: 1 }); // the walls outside, and their faces under the roof (lit from under it)
+const Ft = M(z, 'limestone', { color: 0xd8c4a0, dirt: .5 }), Fl = M(z, 'honed', { color: 0xefe2c8, nook: 1 }), St = M(z, 'honed', { color: 0xefe2c8 });
+const Tb = M(z, 'weatheredWood', { color: 0x9a7a5a, nook: 1 }), Rd = M(z, 'reedMat', { nook: 1 });
+// the back wall: its outer half full width, its inner half (under the roof) between the side walls, both cut by the lift's doorway (1.1 x 2.25 m)
+for (const [m, z1, z2, x1] of [[Eo, -WT, -.28, -HW], [Ei, -.3, 0, -HW + WT]]) { const x2 = -x1;
+  B(m, x1, -.3, z1, -.55, WH, z2); B(m, .55, -.3, z1, x2, WH, z2); B(m, -.55, FL + 2.25, z1, .55, WH, z2); B(m, -.55, -.3, z1, .55, FL, z2); }
+for (const s of [-1, 1]) { const xo = s * HW, xi = s * (HW - WT), xm = s * (HW - .28); // the side walls: outer half, inner half (overlapping 2 cm, no face shared), the front end
+  B(Eo, Math.min(xo, xm), -.3, -.3, Math.max(xo, xm), WH, VD); B(Ei, Math.min(xi, s * (HW - .3)), -.3, 0, Math.max(xi, s * (HW - .3)), WH, VD - .3); B(Eo, Math.min(xi, s * (HW - .27)), -.3, VD - .3, Math.max(xi, s * (HW - .27)), WH, VD); }
+// the footing course: dressed stone 3 cm proud of the walls' outer faces, to 35 cm
+B(Ft, -HW - .03, -.3, -WT - .03, HW + .03, .35, -.31); for (const s of [-1, 1]) B(Ft, Math.min(s * (HW + .03), s * (HW - .33)), -.3, -.31, Math.max(s * (HW + .03), s * (HW - .33)), .35, VD + .03);
+// the veranda's floor and the two broad steps along its front
+B(Fl, -HW + WT, -.3, 0, HW - WT, FL, VD); B(St, -HW - .03, -.3, VD - .05, HW + .03, .2, VD + .45); B(St, -HW - .03, -.3, VD + .45, HW + .03, .1, VD + .9);
+// the roof: four round posts on stone pads (a wide middle bay: the view from the door), a bolster on each under the front beam, rafters on
+// the beam from the back wall, a reed mat over them, a rammed-earth roof over that, its parapets the walls' tops
+const PX = [-4.35, -2.3, 2.3, 4.35], PZ = VD - .4;
+const cyl = (r, h, n = 24) => { const g = new THREE.CylinderGeometry(r, r, h, n, 1, true), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2 * PI * r, uv.getY(i) * h); return g; };
+for (const px of PX) { A(Tb, cyl(.14, CH - .22 - FL).translate(px, (CH - .22 + FL) / 2, PZ), true); B(Ft, px - .22, FL, PZ - .22, px + .22, FL + .07, PZ + .22); B(Tb, px - .3, CH - .22, PZ - .13, px + .3, CH, PZ + .13);
+  round(AX + px, F0 + PZ, .16, FL, CH); }
+B(Tb, -HW + .1, CH, PZ - .15, HW - .1, CH + .28, PZ + .15); // the front beam
+for (let i = 0; i < 24; i++) { const x = -HW + WT + .27 + i * (2 * (HW - WT) - .54) / 23; A(Tb, cyl(.065, VD + .35, 12).rotateX(PI / 2).translate(x, CH + .28 + .065, (VD + .35) / 2 - .05), true); }
+B(Rd, -HW + WT, CH + .41, -.02, HW - WT, CH + .44, VD + .3); B(Eo, -HW, CH + .44, -.3, HW, CH + .74, VD + .3); // the reed mat; the roof
+// ---------- the lift's doorway ----------
+stop('T', 'dA', liftDoor(z, AX, FL, DZ, 0));
+
+// ---------- the path, the landing and its steps into the water ----------
+const Ps = M(z, 'limestone', { color: 0xf2e6cc, dirt: .3, macro: .15 });
+{ let zz = VD + .95, row = 0; const R = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(7);
+  while (zz < 15.2) { const len = Math.min(.55 + .35 * R(), 15.25 - zz); let x = -1.25; const cuts = row % 2 ? [.9 + .3 * R()] : [.6 + .3 * R(), 1.5 + .3 * R()];
+    for (const c of [...cuts.map(c => c - 1.25), 1.25]) { const x2 = c, gx = x2 < 1.2 ? .025 : 0, y = ground((x + x2) / 2, zz + len / 2) + .04;
+      B(Ps, x + .012, y - .12, zz + .012, x2 - gx / 2, y, zz + len - .013); x = x2 + gx / 2; }
+    zz += len; row++; } }
+const LT = .14; B(Ps, -2.5, -1.9, 15.3, 2.5, LT, 18.5); B(Ps, -2.5, -1.9, 18.45, 2.5, -.04, 18.95); B(Ps, -2.5, -1.9, 18.9, 2.5, -.32, 19.4); // the landing, a step at the water's edge, one under it
+
+// ---------- the palms: eleven date palms in three groups, leaning a little toward the water ----------
+const palms = [[11.4, 20, 9.4], [12.6, 24.2, 7.2], [10.6, 27.6, 10.6], [13.9, 29.8, 6.4], // the left bank
+  [-3.2, 33.1, 8.6], [1.4, 31.6, 10.9], [5.3, 33.4, 7.6], [-.6, 36.2, 6.8], // the far bank, in the kidney's waist
+  [-11.6, 21, 8.1], [-12.9, 25.6, 10.1], [-10.4, 28.9, 6.3]]; // the right
+datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }));
+
+// ---------- the veranda: a daybed, a rug and a low brass table at each side, the middle clear; lanterns hanging and on the floor ----------
+const Rg = M(z, 'hotelCarpet', { color: 0xb0603a, nook: 1 }), Br = M(z, 'brass', { color: 0xb08a4a, roughness: .35, nook: 1 });
+for (const s of [-1, 1]) { const xs = s * 5.7;
+  daybed(z, AX + xs, FL, F0 + 3.1, 0, { soft: true, throw: s > 0, wood: 0x8a6440 });
+  Bk(Rg, Math.min(s * 3.1, s * 5.1), FL - .005, 1.6, Math.max(s * 3.1, s * 5.1), FL + .012, 4.6); // the rug
+  const tx = s * 4.1; A(Br, new THREE.CylinderGeometry(.36, .36, .02, 48).translate(tx, FL + .42, 3.1)); A(Br, new THREE.TorusGeometry(.355, .012, 8, 64).rotateX(PI / 2).translate(tx, FL + .43, 3.1));
+  for (let k = 0; k < 3; k++) { const a = k * 2 * PI / 3; A(Br, new THREE.CylinderGeometry(.012, .016, .42, 10).translate(tx + .24 * Math.cos(a), FL + .21, 3.1 + .24 * Math.sin(a))); }
+  round(AX + tx, F0 + 3.1, .37, FL, FL + .44);
+  for (const lx of [s * 2.93, s * 5.06]) { lantern(z, AX + lx, CH - .75, F0 + 2.6, 0, { power: 3, size: 1.3 }); A(Br, new THREE.CylinderGeometry(.005, .005, .4, 8).translate(lx, CH + .085, 2.6), true); } // hanging from a rafter on a brass rod
+  lantern(z, AX + s * 6.05, FL, F0 + .75, 0, { power: 2.5, size: 1.5 }); }
+for (const m of [Rg, Br]) if (!z.nook.mats.includes(m)) z.nook.mats.push(m);
+
+// ---------- the dunes past the walk to the horizon: the far ranges, and pale mesas ahead ----------
+const far = (x, zl, r) => { let h = ground(x, zl); const w2 = 60 * (vn(x / 500 + 7, zl / 500) - .5), th = Math.atan2(x, zl - PCZ);
+  h += 14 * ridge((x * .9 + zl * .44 + w2) / 260) * (.5 + .7 * vn(x / 400, zl / 400 + 5)) * sm(80, 300, r) + 26 * ridge((x * .95 + zl * .3 + 2 * w2) / 900) * (.5 + .7 * vn(x / 1400 + 9, zl / 1400)) * sm(300, 1400, r);
+  const mesa = sm(.48, .53, vn(x / 600 + 2, zl / 600 + 1)) * Math.exp(-((th / .5) ** 2)) * sm(2200, 2600, r) * (1 - sm(3300, 3500, r)); // flat tops on cliffs
+  return h + 150 * mesa; };
+{ const NA = 512, rings = [86, 89, 92.5]; for (let s = 96; s < 3600; s = s * 1.04 + .5) rings.push(s); rings.push(3600);
+  const pos = new Float32Array(rings.length * NA * 3), idx = [];
+  rings.forEach((s, r) => { for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = PCZ + s * Math.cos(a);
+    pos.set([AX + x, r < 2 ? ground(x, zl) - .3 : r === rings.length - 1 ? Math.max(far(x, zl, s), 30) : far(x, zl, s), F0 + zl], (r * NA + i) * 3); } });
+  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < NA; i++) { const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, d = b + NA; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - HW, -.3, F0 - WT, AX + HW, WH, F0 + VD + .3] }; m.frustumCulled = false;
+  scene.add(m); skyOnly.oasis.push(m); }
+export { ground, edge, palms, PCZ, F0, AX };
