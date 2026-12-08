@@ -27,7 +27,7 @@ defZone('dA', { music: 'pool', step: 'stone', amb: { wind: .35, water: .15 }, sk
 const z = zones.dA;
 poolMats(z); const Bs = tileFX(M(z, 'honed', { color: 0xa2dcdc, roughness: .45, macro: .1, grime: 0 }), z); // the basin: large honed slabs in a pale turquoise finish, as such a reflecting pool is lined: the near water reads turquoise, the slabs' joints visible but quiet (a small tile grid showed through the mirror as a contrasting net)
 const As = M(z, 'sandstone', { dirt: .1, macro: .14, grime: 0 }); As.color.setRGB(1.36, 1.24, .9); // the place's own sandstone, a golden ochre honey (redder, it read brick-red in shade): ashlar courses of 600 mm, blocks 1.2 m (world metres on the piers and walls; one block a voussoir on the arches)
-const Dk = M(z, 'limestone', { uv: [.27, .4], roughness: .42, dirt: .04, wear: 0, macro: .06, grime: 0 }); Dk.color.setRGB(1.75, 1.55, 1.24); // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
+const Dk = M(z, 'honed', { uv: [.8, 1.2], roughness: .3, dirt: .04, wear: 0, macro: .16, grime: 0 }); Dk.color.setRGB(1.12, 1, .82); // the decks: honed slabs 1.5 x 1 m, each its own tone, a soft polish that carries the lamps // the decks: big honed pale slabs, 1.5 x .75 m, softly glossy (the travertine set's bands read as planks along the decks)
 const Kb = M(z, 'travertine', { uv: [.5, .75], roughness: .4, dirt: .05, wear: 0, macro: .05, grime: 0 }); Kb.color.setRGB(1.32, 1.27, 1.15); // the coping: pale honed travertine, flush with the deck
 const Hs = M(z, 'honed', { color: 0xf0d6a8, roughness: .5, macro: .1, grime: 0 }); // the side openings' sills: one large honed slab each (the travertine's bands read as planks there)
 const T = Bs, A = (m, g, own) => add(m, g.translate(AX, 0, Z0), own), B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, Z0 + z1, AX + x2, y2, Z0 + z2);
@@ -127,7 +127,7 @@ for (const sx of [-1, 1]) fixture(z, AX + sx * 2.8, 3.86, Z0 + .3, 6, undefined,
 const Bl = M(z, 'travertine', { uv: [.5, .5], wear: .4, roughness: .7 }); Bl.color.setRGB(1.3, 1.18, 1);
 bays.forEach(([a, b], i) => { const m = a + 2.15, u = a + .65, lz = b - 1.1; // the lantern 1.1 m off the pier: nearer, its pierced cage printed a dark smear on the pier's corner
   for (const sx of [-1, 1]) {
-    oliveUrn(z, AX + sx * 7.75, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: i < 3 ? 7000 : 4400, urn: 1.1, girth: 1.2, trunk: 1.8, spread: .72, leaf: i < 3 ? 2.8 : 3.4, // the farther bays' crowns fewer, larger leaves: the same mass, a third fewer triangles
+    oliveUrn(z, AX + sx * 7.75, 0, Z0 + u, sx * 1.1, { height: 3.2, leaves: i < 3 ? 8000 : 3700, urn: 1.1, girth: 1.2, trunk: 2.3, spread: .56, leaf: i < 3 ? 1.9 : 2.7, // the farther bays' crowns fewer, larger leaves: the same mass, a third fewer triangles
       urnStone: 'limestone', bark: 0xb3ab9c, urnColor: 0xf3e7d2, dirt: .2, carved: true, silver: true }); // a dense rounded silver-green crown on a sturdy trunk, in a big round pale stone urn
     daybed(z, AX + sx * 7.75, 0, Z0 + m, 0, { throw: i % 2 === 0, soft: true, wood: 0xe2cfae }); // pale limed oak under the cream cushions
     const lx = sx * 6.95; // at the daybed's foot by the farther pier's corner

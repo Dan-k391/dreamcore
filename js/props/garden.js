@@ -314,7 +314,7 @@ function fence(z, pts, o = {}) {
 function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const R = rng(seed(x, zc) + 11), P = g => put(g, x, y, zc, ry), uh = o.urn ?? .95;
   const St = M(z, o.urnStone ?? 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: o.dirt ?? .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: o.bark ?? 0x8c877c, roughness: .85 });
-  const Lf = o.silver ? [M(z, 'plaster', { color: 0x8e9a72, roughness: .55, macro: 0, grime: 0 }), M(z, 'plaster', { color: 0xc3c9b0, roughness: .5, macro: 0, grime: 0 })] // (o.silver) true olive leaves: a pale grey-green top, a silver underside, no darker palm green under them
+  const LS = { macro: 0, grime: 0, detail: .1, back: 1.6, side: THREE.DoubleSide }, Lf = o.silver ? [M(z, 'plaster', { color: 0x7d8a62, roughness: .55, ...LS }), M(z, 'plaster', { color: 0xc6ccb4, roughness: .5, ...LS }), M(z, 'plaster', { color: 0x9ba586, roughness: .55, ...LS })] // (o.silver) true olive leaves, both sides drawn (single-sided, half the crown was missing): a grey-green top in two tones, a silver underside
     : [M(z, 'palmLeaf', { color: 0xc4cba6, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe8ecdc, roughness: .5 })]; // silver-green tops, silvery undersides: a light crown that the low sun lights through
   // the urn: an egg on a short foot, chiselled (each vertex pushed in by a few mm of tool marks and broad dents)
   // (o.carved) a turned urn: a moulded foot, a necked base, gadroons round the lower body, a raised band at the shoulder, a fillet and a rolled rim
@@ -341,7 +341,7 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
     const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8, a = s * 1.6 * t + lean; pts.push(base.clone().addScaledVector(up, H * .34 * t).add(V(Math.cos(a) * .035 * s, 0, Math.sin(a) * .035 * s))); }
     tube(pts, .085, .06); if (s > 0) grow(pts[8], up.clone().add(V(.3, 0, .1)).normalize(), H * .36, .05, 0); else grow(pts[8], up.clone().add(V(-.3, 0, -.15)).normalize(), H * .3, .045, 1); }
   // the leaves: narrow lances 6-10 cm in a rounded cloud round the last 35 cm of every twig, turned every way: a full crown, still broken by gaps
-  const pos = [[], []], uvs = [[], []], nrm = [[], []], nl = o.leaves ?? 4200, per = Math.ceil(nl / tips.length), mid = V();
+  const pos = [[], [], []], uvs = [[], [], []], nrm = [[], [], []], nl = o.leaves ?? 4200, per = Math.ceil(nl / tips.length), mid = V();
   for (const [e] of tips) mid.addScaledVector(e, 1 / tips.length); mid.y -= .25; // the crown's middle, a little low: its leaves are shaded as one rounded mass
   for (const [e, d] of tips) for (let i = 0; i < per; i++) {
     const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() * .8 - .35, R() - .5).multiplyScalar(o.spread ?? .46)); // a full rounded crown: each twig's cloud overlapping its neighbours'
@@ -349,11 +349,12 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
     const L = (.06 + .04 * R()) * (o.leaf ?? 1), W = (.009 + .005 * R()) * (o.leaf ?? 1), ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize();
     const a = c, b = c.clone().addScaledVector(ax, L), m1 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, W), m2 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, -W);
     m1.y -= .004; m2.y -= .004; // a little fold along the midrib
-    const s = R() < .62 ? 0 : 1, u = .3 + .2 * R(), v = (8.5 + 2 * R()) / 12; // a deep green leaflet's middle in the palm set
+    const s = o.silver ? (R() < .3 ? 1 : R() < .5 ? 0 : 2) : R() < .62 ? 0 : 1, u = .3 + .2 * R(), v = (8.5 + 2 * R()) / 12; // a deep green leaflet's middle in the palm set
+    if (o.silver && V().crossVectors(m1.clone().sub(a), b.clone().sub(a)).dot(on) < 0) { const t = m1.clone(); m1.copy(m2); m2.copy(t); } // drawn both sides: its front face outward, so a leaf seen through the crown from behind takes the crown's inner shade
     const fn = V().crossVectors(b.clone().sub(a), m1.clone().sub(a)).normalize(); if (fn.dot(on) < 0) fn.negate();
     const n = fn.multiplyScalar(.4).addScaledVector(on, .6).normalize(); // each leaf lit partly as its own plane, mostly as part of the crown's rounded mass (a face normal alone left a crown of random dark facets)
     for (const q of [a, m1, b, a, b, m2]) { pos[s].push(q.x, q.y, q.z); uvs[s].push(u + .02 * (q === b ? 1 : 0), v); nrm[s].push(n.x, n.y, n.z); } }
-  for (const s of [0, 1]) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos[s], 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs[s], 2)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm[s], 3)); add(Lf[s], P(lg), true); }
+  for (const s of o.silver ? [0, 1, 2] : [0, 1]) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos[s], 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs[s], 2)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm[s], 3)); add(Lf[s], P(lg), true); }
   round(x, zc, .42 * gi, y, y + uh); round(x, zc, .09, y + uh, y + uh + H * .4);
 }
 
