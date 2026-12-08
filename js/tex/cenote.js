@@ -53,8 +53,8 @@ mat('caveTimber', 'caveTimber', { detail: .12, macro: .06, fine: .002, dirt: .35
 // grains, shell bits and limestone crumbs; damp mottling. The place's own vertex colours (wet by the water, trodden paths) lie over it.
 set('caveSand', 2, 1024, 1024, .93, .2, `
   float lump = fbm(uv * 3., vec2(3), 4, 41), dimp = fbm(uv * 14., vec2(14), 3, 43);
-  vec4 dp = vor(uv * 9., vec2(9.), 44, 1.); float pit = step(.8, dp.z) * (1. - ss(.15, .35, dp.x)); // soft dents a hand across: feet, drips
-  h = 7. * lump + 1.6 * dimp - 2.5 * pit * pit + .35 * vn(uv * 500., vec2(500), 45);
+  float pit = ss(.6, .78, fbm(uv * 7. + 3., vec2(7), 4, 44)) * ss(.4, .6, fbm(uv * 2.5, vec2(2.5), 3, 42)); // soft dents of no one shape, in some stretches only: feet, drips (a cellular set of round ones repeated as rings)
+  h = 7. * lump + 1.6 * dimp + 1.4 * fbm(uv * 45., vec2(45), 3, 40) - 2.5 * pit * pit + .35 * vn(uv * 500., vec2(500), 45);
   vec4 g = hr(floor(uv * NPX), 46); float dark = step(g.x, .05), lite = step(.95, g.x);
   c = vec3(.5, .43, .3) * (.9 + .14 * fbm(uv * 12., vec2(12), 3, 47)) * (.92 + .16 * g.z);
   c = mix(c, vec3(.16, .14, .11), dark * .7); c = mix(c, vec3(.76, .72, .63), lite * .5);

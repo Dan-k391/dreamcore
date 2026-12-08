@@ -229,8 +229,8 @@ const ROUTE = [[-6.9, 17.3], [-6.5, 20.5], [-4.6, 23.4], [-1.5, 24.8], [1.5, 25.
 const segD = (x, zc, P) => { let d = 9; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], ux = bx - ax, uz = bz - az, t = Math.min(Math.max(((x - ax) * ux + (zc - az) * uz) / (ux * ux + uz * uz), 0), 1); d = Math.min(d, hyp(x - ax - t * ux, zc - az - t * uz)); } return d; };
 const sandCol = (x, y, zc) => { const wl = y - WY, damp = wl > 0 ? ss(.5, .04, wl) : .35 * ss(-.3, 0, wl), tr = ss(.9, .25, segD(x, zc, ROUTE) + .25 * vn3(x * 2, 1, zc * 2)) * (wl > .03), wall = ss(-.9, -.15, Fg(x, y + .3, zc)); // the water's damp, a trodden way, grit at the rock's foot
   let drip = 0; for (const [cx, cz] of TITES) drip = Math.max(drip, ss(.5, .12, hyp(x - cx, zc - cz) + .15 * vn3(x * 3, 2, zc * 3))); // wet spots under the drips
-  const k = (1 - .3 * damp) * (1 - .1 * tr) * (1 - .14 * wall) * (1 - .2 * drip * (wl > 0)) * (1 + .04 * ss(HR + 1, HR - 2, hyp(x - HX, zc - HZ))) * (1 + .05 * vn3(x * .8, 4, zc * .8));
-  return [k * (1 + .02 * tr), k * (1 - .01 * damp), k * (1 - .05 * damp - .03 * wall)]; };
+  const k = (1 - .45 * damp) * (1 - .1 * tr) * (1 - .14 * wall) * (1 - .2 * drip * (wl > 0)) * (1 + .04 * ss(HR + 1, HR - 2, hyp(x - HX, zc - HZ))) * (1 + .05 * vn3(x * .8, 4, zc * .8));
+  return [k * (1 + .02 * tr), k * (1 - .05 * damp), k * (1 - .14 * damp - .03 * wall)]; }; // damp sand a deeper warm brown
 { const sx = .25, x1 = -15.5, z1 = -4.25, cx = 124, cz = 147, h = [], nm = [], keep = [], cl = [];
   for (let k = 0; k <= cz; k++) for (let i = 0; i <= cx; i++) { const x = x1 + i * sx, zc = z1 + k * sx, y = sandAt(x, zc), e = .05;
     h.push(x, y, zc); cl.push(...sandCol(x, y, zc)); const gx = (sandAt(x + e, zc) - sandAt(x - e, zc)) / (2 * e), gz = (sandAt(x, zc + e) - sandAt(x, zc - e)) / (2 * e), l = hyp(gx, 1, gz); nm.push(-gx / l, 1 / l, -gz / l); keep.push(Fg(x, y + .05, zc) < .35); }
@@ -425,8 +425,8 @@ sunGap = 0; seed = -1940604113; // the draw the rim's growth before this round l
 // back, chips and pits; the grid's own bevel is the arris's chipped edge. Big ones on the rubble bank and half in the water, rubble between ----------
 const TAL = [...TALUS.filter(b => b[0] > 6).map(b => [b[0], b[2], b[3] * .8, b[4] * .72, b[5] * .8, b[6]]), ...BOULD.map(([x, , zc, ax, ay, az], i) => [x, zc, ax * .85, ay * .7, az * .8, .7 + 1.3 * i, 1]), // the three big blocks on the floor (a lumpy field before: a crumpled bag up close)
   [8.3, 12.6, .32, .25, .4, .9], [10.9, 13, .38, .3, .3, 2.2], [6.3, 18.9, .35, .28, .42, 1.3], [9.6, 20.2, .45, .32, .35, .4], [12.1, 17.4, .4, .35, .5, 1.8], [7.9, 15.2, .28, .22, .3, .2]];
-{ let n = 0; for (let i = 0; i < 900 && n < 90; i++) { const x = -14.5 + 29 * Math.abs(rnd()), zc = -1 + 32.5 * Math.abs(rnd()), y = sandAt(x, zc), wall = Fg(x, y + .3, zc), op = hyp(x - HX, zc - HZ); // chips and stones: at the rock's foot, and fallen under the opening
-  if (y < WY + .03 || x > -6.9 && x < .4 && zc < 19.4 || segD(x, zc, ROUTE) < .5 || Fg(x, y + .12, zc) > -.03 || !(wall > -.9 || op < HR + .5 && Math.abs(rnd()) < .5)) continue;
+{ let n = 0; for (let i = 0; i < 2400 && n < 170; i++) { const x = -14.5 + 29 * Math.abs(rnd()), zc = -1 + 32.5 * Math.abs(rnd()), y = sandAt(x, zc), wall = Fg(x, y + .3, zc), op = hyp(x - HX, zc - HZ); // chips and stones: at the rock's foot, and fallen under the opening
+  if (y < WY + .03 || x > -6.9 && x < .4 && zc < 19.4 || segD(x, zc, ROUTE) < .5 || Fg(x, y + .12, zc) > -.03 || !(wall > -.9 || op < HR + .5 && Math.abs(rnd()) < .5 || Math.abs(rnd()) < .12)) continue; // and a few strewn over the open floor, off the ways
   const q = .022 + .06 * rnd() ** 2; TAL.push([x, zc, q * (1 + .4 * Math.abs(rnd())), q * (.45 + .3 * Math.abs(rnd())), q * (1 + .4 * Math.abs(rnd())), rnd() * PI, 2]); n++; } }
 seed = -492938015; // the draw the shore's ferns before this round left off at: the rubble stays as it was
 for (let i = 0; i < 46; i++) { const a = rnd() * 2 * PI, r = Math.sqrt(rnd()), s = .07 + .14 * rnd() ** 2; TAL.push([9.2 + 3.6 * r * Math.cos(a), 16.2 + 6.4 * r * Math.sin(a), s * (1 + .5 * rnd()), s * (.5 + .4 * rnd()), s * (1 + .5 * rnd()), rnd() * PI]); } // rubble
