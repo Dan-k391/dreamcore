@@ -294,7 +294,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
 // a log scale; the fog is not mixed as numbers but as pictures (post.js), up to the three largest shares.
 const tint = new THREE.Vector3(), nearIds = [];
 function mood(wts, a) {
-  const m = look.w; let sum = 0, e = 0, sh = 0, sa = 0, bl = 0, con = 0, vig = 0, sn = 0, cv = 0, wh = 0, fr = 0, gk = 0;
+  const m = look.w; let sum = 0, e = 0, sh = 0, sa = 0, bl = 0, con = 0, vig = 0, sn = 0, cv = 0, wh = 0, fr = 0, gk = 0, sg = 0;
   for (let i = 0; i < wts.length; i++) { const z = wts[i][0]; if (!m.has(z)) m.set(z, 0); }
   for (const [z, v] of m) {
     let t = 0; for (let i = 0; i < wts.length; i++) if (wts[i][0] === z) { t = wts[i][1]; break; }
@@ -305,7 +305,7 @@ function mood(wts, a) {
   for (const [zq, val] of m) {
     const v = val / sum, z = zq.lk || zq;
     e += v * Math.log(z.exp); sh += v * z.shaft; sa += v * z.sat; bl += v * z.bloom;
-    tint.addScaledVector(z.tint, v); con += v * (z.con ?? .4); vig += v * (z.vig ?? .7); sn += v * (z.sun ?? 1); cv += v * z.cv; wh += v * (zq.white ?? 1); fr += v * (zq.fringe ?? 1); gk += v * (zq.grain ?? 1); // wh: the neutral curve's run to white past its shoulder (a zone's white, 1 if not given); cv: the neutral curve's share (core.js defZone) // lk: the zone with the look laid over it (look.js)
+    tint.addScaledVector(z.tint, v); con += v * (z.con ?? .4); vig += v * (z.vig ?? .7); sn += v * (z.sun ?? 1); cv += v * z.cv; wh += v * (zq.white ?? 1); fr += v * (zq.fringe ?? 1); gk += v * (zq.grain ?? 1); sg += v * (zq.shaftG ?? .05); // wh: the neutral curve's run to white past its shoulder (a zone's white, 1 if not given); cv: the neutral curve's share (core.js defZone) // lk: the zone with the look laid over it (look.js)
     if (v > v0) { z2 = z1; v2 = v1; z1 = z0; v1 = v0; z0 = zq; v0 = v; }
     else if (v > v1) { z2 = z1; v2 = v1; z1 = zq; v1 = v; }
     else if (v > v2) { z2 = zq; v2 = v; }
@@ -314,7 +314,7 @@ function mood(wts, a) {
   const F = atmos.uniforms.uFog.value, s3 = v0 + v1 + v2 || 1;
   atmos.uniforms.uFogW.value.set(z0 ? v0 / s3 : 0, z1 ? v1 / s3 : 0, z2 ? v2 / s3 : 0);
   if (z0) F[0].copy((z0.lk || z0).fog); if (z1) F[1].copy((z1.lk || z1).fog); if (z2) F[2].copy((z2.lk || z2).fog);
-  renderer.toneMappingExposure = look.exp; bloom.strength = look.bloom; atmos.uniforms.uShaft.value = look.shaft; atmos.uniforms.uShaftG.value = z0?.shaftG ?? .05; film.uniforms.uSat.value = look.sat;
+  renderer.toneMappingExposure = look.exp; bloom.strength = look.bloom; atmos.uniforms.uShaft.value = look.shaft; atmos.uniforms.uShaftG.value = sg; film.uniforms.uSat.value = look.sat;
   film.uniforms.uCon.value = look.on || cv > 0 ? con : .4; film.uniforms.uCurve.value = Math.min(1, cv); film.uniforms.uWhite.value = wh; film.uniforms.uFringe.value = fr; film.uniforms.uGrainK.value = gk; film.uniforms.uVig.value = look.on ? vig : .7; sun.intensity = sun.userData.light * (look.on ? sn : 1);
 }
 { const w0 = weights(camera.position.x, camera.position.z, zone); mood(w0, 1); relight(camera.position, zone, 1, w0); relight(camera.position, zone, 1, w0); } // the start: as if standing there a while
