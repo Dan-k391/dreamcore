@@ -27,7 +27,7 @@ const S = o => new THREE.MeshStandardMaterial(o);
 // (dirtCol multiplies); wear: lightening toward edgeCol on rounded convex edges; vary: break up the repeat (isotropic sets
 // only); sheen: velvet-like grazing light; back: back-face albedo factor; emit: emissive colour and level (the set's pattern
 // modulates it); everything else is a material property.
-const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'grid', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook'];
+const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'grid', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook', 'fixR', 'crown'];
 // The shader every library material shares (one program, whatever the material): maps sampled by the geometry's UVs in metres
 // (build.js box-projects them) or triplanar in world space, a micro detail, macro variation, dirt and edge wear from the geometry.
 const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; uniform float uLGrid, uLod; varying vec3 vLN; varying vec2 vLUv;
@@ -135,7 +135,11 @@ const fixPars = `
       return s.a > .001 ? vec4(s.rgb / s.a * uAGk, 1. - clamp(e - 1., 0., 1.)) : vec4(0.); }
   #endif
   #ifdef NL
-    uniform highp sampler2D tFixP; uniform vec3 uLampCol; uniform float uFixBase, uFixMin, uFixK; uniform int uNL; // tFixP: every fixture's four texels in a row (lights.js), not uniform arrays a draw would upload
+    uniform highp sampler2D tFixP; uniform vec3 uLampCol; uniform float uFixBase, uFixMin, uFixK; uniform int uNL;
+    #ifdef FIXR
+      uniform float uFixR; // (M's fixR) only the fixtures within this distance, squared: a leaf's crown takes its own lamps, not the whole zone's
+    #endif
+    // tFixP: every fixture's four texels in a row (lights.js), not uniform arrays a draw would upload
     // How much of the fixture reaches here (x), and of the glow through its own shade (y: blockers within .25 m of it, its shade, passed).
     // Its distance map read as four bilinear 2x2 compares spread r texels apart: r from 1 (the texel grid hidden) up to 3, growing with how far
     // behind its nearest blocker the point lies (a soft edge far from the caster, a sharp one at contact; the blocker: the nearest of 4 texels round, which,
@@ -171,7 +175,11 @@ const fixMain = `
           vec3 wt = vec3(1.);
         #endif
         float fw = fm / max(wt.g, wt.b); // its range for what passes the water: a pool lamp's light above the surface is mostly absorbed, so it reaches less far
-        vec3 dW = vEW - FP.xyz; vec4 T = texelFetch(tFixP, ivec2(1, fi), 0); float a = dot(dW, T.xyz);
+        vec3 dW = vEW - FP.xyz;
+        #ifdef FIXR
+          if (dot(dW, dW) > uFixR) continue;
+        #endif
+        vec4 T = texelFetch(tFixP, ivec2(1, fi), 0); float a = dot(dW, T.xyz);
         vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (tFixP texel 1: its direction, half length); a point: dW
         #ifdef USE_CLEARCOAT
           if (dot(nW, dL) >= 0. && dot(inverseTransformDirection(geometryClearcoatNormal, viewMatrix), dL) >= 0.) continue;
@@ -248,6 +256,7 @@ function libCompile(s) {
       #include <clearcoat_normal_fragment_begin>`);
   s.fragmentShader = libPars + s.fragmentShader
     .replace('#include <map_fragment>', libMain)
+    .replace('#include <normal_fragment_maps>', '#ifdef CROWN\n  normal = normalize(vNormal); nonPerturbedNormal = normal; // (M\'s crown) both faces keep the vertex normal: a leaf seen from behind is lit as its crown, not turned into it\n#endif\n#include <normal_fragment_maps>')
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= lR;')
     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= lMet;')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -293,7 +302,9 @@ function libMat(name, o = {}) {
     uL2: { value: new THREE.Vector4(1, o.floor, o.uv[0], o.uv[1]) }, uL3: { value: new THREE.Vector4(o.emit ? 1 : 0, o.back, o.macro, o.swap ? 1 : 0) },
     uL4: { value: new THREE.Vector4(o.grime, o.fine, o.mesh ? o.mesh[0] : 0, o.mesh ? o.mesh[1] : 0) }, uLDirt: { value: col3(o.dirtCol) }, uLEdge: { value: col3(o.edgeCol) }, uLGrid: { value: o.grid } };
   m.onBeforeCompile = libCompile; m.userData.lib = name; m.userData.envU = envBoxU();
-  if (o.shade) { m.userData.envU.uShade = { value: V(...o.shade) }; m.defines = { SHADE: '' }; } // its own program (three keys programs by defines)
+  if (o.shade) { m.userData.envU.uShade = { value: V(...o.shade) }; m.defines = { SHADE: '' }; }
+  if (o.fixR) { m.userData.envU.uFixR = { value: o.fixR * o.fixR }; m.defines = { ...m.defines, FIXR: '' }; }
+  if (o.crown) m.defines = { ...m.defines, CROWN: '' }; // its own program: only the fixtures within fixR metres (a crown of thousands of small leaves ran all forty) // its own program (three keys programs by defines)
   if (o.mesh) { m.defines = { ...m.defines, MESH: '' }; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; // one more program, for every wire mesh; blended, not by coverage (its 4 steps beat against the wires in arcs)
     // its shadow: the same wires at the shadow map's own footprint, the share of each 4 x 4 block of texels set by an ordered dither, so a
     // map too coarse for the wires (most of them) casts an even part shadow through its filter, and one fine enough casts the diamonds.

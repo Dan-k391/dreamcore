@@ -1,6 +1,6 @@
 # The sunset arcade (lift floor T)
 
-Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **open to the sky, seventh pass (stone, sky, arch walls), not yet blind-reviewed.**
+Reference: [../references/sunset-arcade.jpg](../references/sunset-arcade.jpg). Zone `dA`, `js/zones/desert.js`, at x 0, z -2400, sky `desert`. State: **open to the sky, eighth pass (sky, dunes, light, olives), not yet blind-reviewed.** The seventh pass beat the sixth about 70 to 30 with a blind critic ("the architecture clearly better"), still "halfway".
 
 ## The idea
 
@@ -273,6 +273,31 @@ repetition is the main thing the reference shows". So the open arcade has more, 
 3. The dunes' ripples read as streaks down the near slopes seen from the lancets; the near sand is still smooth at a few metres.
 4. Close up under an uplight the stone still goes pale peach at its foot.
 
+## As built (2026-12-08, eighth pass: `feat/arcade-open3`)
+
+- Sky: one gradient from an orange band (horizon .34, .105, .007) through a middle (.4, .13, .04) at .32, a dusky rose veil 8-58 degrees and a
+  violet veil over a soft zenith (.065, .062, .15). Cirrus all over (thinner overhead), each wisp lit gold-pink on its sunward side, a soft
+  grey-violet on the far side. Sun glow (.075, .016, .0004): a hot core, a wide soft halo and a hot band under it drawn in the clouds'
+  panorama; the stratus kept off the disc and off the first 2-5 degrees (straight bars), more warped.
+- Dunes: ripples parallel to the dunes' crests (along the slopes' contours), 12 cm near and half a metre to 60 m, asymmetric, troughs in
+  their own shade, a fine grain near; the dune profile a long windward slope to a sharp brink and a straight slip face.
+- The top opened: the spandrels to 20 m replaced by haunches (plumb from each pier's outer corner to 2.4 m over the springing, then on the
+  arch's curve to 55 cm over the outer order's crown) under a coping on the curve 24 cm proud.
+- Stone tint (1.36, 1.24, .9): golden ochre, not brick-red. Uplights amber (1, .52, .17) at 22, 1.1 m off the face, tilted into it, cone 1.1.
+  Exposure 1.65. Decks the `honed` set at 1.5 x 1 m slabs, roughness .4.
+- Olives: the silver leaves drawn both sides (single-sided, half of each crown was missing), fronts outward, three tones; 5600 leaves near
+  (size 2.2), 2600 far (3.1), spread .56, trunks 2.3. Drawn both sides they cost about 1 ms more than the single-sided crowns did.
+- First sight 1280x720: frame Y 82.4 (91; seventh pass 68.9), S .70 (.68); lit stone 72.9 / .81 (92 / .75; 51); far sky 181 / .48 (173 / .71;
+  174 / .55). 0.62 M triangles in the main pass (0.67); GPU at 1920x1080 9.8 ms against the seventh pass's 9.1 measured alternately on a
+  shared GPU (the double-sided leaves; the far sand skips its ripple noise past 90 m).
+
+## Open defects (2026-12-08, after the eighth pass)
+
+1. The far sky round the sun is pale (S .48 against .71): the disc, its halo and the lit stratus go toward peach in the display curve.
+2. Close up under an uplight the pier's foot is a pale cream; the sunward pier faces near the far end too.
+3. The half-metre ripples read a little like contour lines at mid distance.
+4. Frame and lit stone still under the reference (83 and 73 against 91 and 92).
+
 ## Keep
 
 Strict symmetry; the receding arches with the sun in the far opening; the water filling the first sight; the arch mirrored in the pool; the rhythm of urn, tree and daybed; the glowing lift doorway seen from the far end; the sealing.
@@ -290,3 +315,5 @@ Strict symmetry; the receding arches with the sun in the far opening; the water 
 - 2026-12-07: fifth pass (`feat/arcade-light5`): the form measured from the reference's drawing and overlaid (a 14 m nave, five rings 5.5 m apart springing at 6 m to a 13.6 m crown, deep flat soffits, a recessed low vault, lancets in thin bay walls), soft pier washes and springing glows in warm gold, a warm horizon all round, a 3.3 degree orange sun between dunes, smoother stone, a brighter deck, sturdier olives. Not blind-reviewed.
 - 2026-12-08: open arcade (`feat/arcade-open`): vault and roof removed, eight taller free-standing rings with voussoir bands and copings, side arcades pier to pier, a free-standing gate, lit by the open sky; lamps as accents, fuller olives. Not blind-reviewed.
 - 2026-12-08: seventh pass (`feat/arcade-open2`): the place's own sandstone, voussoir arches in two orders with spandrels and cornices, lancet side arcades, a moulded gate, hidden springing lamps, a cleaner sky with a hotter sun 2.5 degrees up, dunes with lee shade, silver olives, carved urns, soft daybeds. Not blind-reviewed.
+- 2026-12-08: eighth pass (`feat/arcade-open3`): a continuous sunset gradient to a soft zenith with lit cirrus, a hot sun with a halo, rippled dunes with slip faces, the top opened to haunches, golden ochre stone, amber uplights, exposure 1.65, double-sided denser olives, honed deck slabs. Not blind-reviewed.
+- 2026-12-08: ninth pass (`feat/arcade-open4`), the cost and five named defects: the olive leaves take only the fixtures within 5.5 m (`M` option `fixR`) and keep their crown normal on both faces (`crown`), so undersides read silvery, not black; the arrival view back under main's cost. Leaves narrow lances in sprays of opposite pairs, bark grain along the stems, stems rising from the soil. Wind ripples across one steady wind, half the contrast, gone by 35 m. A dusky mauve-rose zenith, cirrus combed into streaks and kept off the zenith, a softer sun limb, warmer deeper haze on the far ranges. Uplights 14 and 1.4 m off the piers: lit stone stays ochre. Sandstone with stronger block tones, bedding bands, weathering under courses, sparser pits. Two deck lenses light the far deck (the third bay's lanterns glow only; still 40 fixtures). Not blind-reviewed.

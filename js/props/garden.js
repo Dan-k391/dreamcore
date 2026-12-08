@@ -314,7 +314,7 @@ function fence(z, pts, o = {}) {
 function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   const R = rng(seed(x, zc) + 11), P = g => put(g, x, y, zc, ry), uh = o.urn ?? .95;
   const St = M(z, o.urnStone ?? 'travertine', { tri: 1, color: o.urnColor ?? 0xeedcbc, roughness: 1, wear: .6, dirt: o.dirt ?? .7, macro: .3, grime: .3 }), So = M(z, 'mulch'), Bk = M(z, 'weatheredWood', { color: o.bark ?? 0x8c877c, roughness: .85 });
-  const Lf = o.silver ? [M(z, 'plaster', { color: 0x8e9a72, roughness: .55, macro: 0, grime: 0 }), M(z, 'plaster', { color: 0xc3c9b0, roughness: .5, macro: 0, grime: 0 })] // (o.silver) true olive leaves: a pale grey-green top, a silver underside, no darker palm green under them
+  const LS = { macro: 0, grime: 0, detail: .1, back: 2, side: THREE.DoubleSide, fixR: o.fixR, crown: true }, Lf = o.silver ? [M(z, 'plaster', { color: 0x7d8a62, roughness: .55, ...LS }), M(z, 'plaster', { color: 0xc6ccb4, roughness: .5, ...LS }), M(z, 'plaster', { color: 0x9ba586, roughness: .55, ...LS })] // (o.silver) true olive leaves, both sides drawn (single-sided, half the crown was missing): a grey-green top in two tones, a silver underside
     : [M(z, 'palmLeaf', { color: 0xc4cba6, roughness: .6 }), M(z, 'palmLeaf', { color: 0xe8ecdc, roughness: .5 })]; // silver-green tops, silvery undersides: a light crown that the low sun lights through
   // the urn: an egg on a short foot, chiselled (each vertex pushed in by a few mm of tool marks and broad dents)
   // (o.carved) a turned urn: a moulded foot, a necked base, gadroons round the lower body, a raised band at the shoulder, a fillet and a rolled rim
@@ -328,7 +328,8 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
   add(So, P(lathe([[.26 * gi, uh - .06], [.12 * gi, uh - .045], [0, uh - .04]], 32)));
   // the tree: a trunk of two twisting stems fused, then limbs, then twigs; each a swept tube
   const H = o.height ?? 2.1, tk = o.trunk ?? 1, lean = R() * 6.28, tips = [], tube = (pts, r0, r1, sides = 9) => { const n = pts.length - 1; r0 *= tk; r1 *= tk;
-    add(Bk, P(sweep(pts, i => { const t = i / n, r = lerp(r0, r1, t); return ellipse(r * (1 + .12 * Math.sin(i * 1.3)), r * (1 - .1 * Math.sin(i * 1.3)), sides); }, V(1, 0, 0).applyAxisAngle(UP, R() * 3), { uvf: (i, L, f) => [f * .3, L] })), true); };
+    const lu = Array.from({ length: n + 1 }, () => [R() - .5, R() - .5]); // gnarled: each section its own bulge and flattening (a sine of the index made even bands)
+    add(Bk, P(sweep(pts, i => { const t = i / n, r = lerp(r0, r1, t); return ellipse(r * (1 + .26 * lu[i][0]), r * (1 + .22 * lu[i][1]), sides); }, V(1, 0, 0).applyAxisAngle(UP, R() * 3), { uvf: (i, L, f) => [L, f * .3] })), true); }; // the wood's grain along the stem: fissured bark, not rings
   const grow = (a, dir, len, r0, depth) => { const pts = [a.clone()], n = depth >= 3 ? 3 : 6, d = dir.clone(); // the fine twigs, hidden in the leaves, cheaper
     for (let i = 1; i <= n; i++) { d.add(V(R() - .5, R() * .3 - .1, R() - .5).multiplyScalar(.35)).normalize(); pts.push(pts[i - 1].clone().addScaledVector(d, len / n)); }
     const r1 = r0 * (depth ? .45 : .6); tube(pts, r0, r1, depth >= 3 ? 5 : depth >= 2 ? 7 : 9); const e = pts[n];
@@ -336,24 +337,30 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
     const k = depth === 0 ? 3 : 2 + (R() < .5 ? 1 : 0);
     for (let j = 0; j < k; j++) { const az = j / k * 6.28 + R(), nd = d.clone().multiplyScalar(.9).add(V(Math.cos(az), .15, Math.sin(az)).multiplyScalar(.7 + .3 * depth)).normalize(); nd.y = Math.max(nd.y, .1 + .15 * (3 - depth)); nd.normalize();
       grow(e.clone().addScaledVector(d, -.01), nd, len * (depth ? .72 : .6), r1, depth + 1); } };
-  const base = V(0, uh - .05, 0), up = V(Math.cos(lean) * .18, 1, Math.sin(lean) * .18).normalize();
+  const base = V(0, uh - .14, 0), up = V(Math.cos(lean) * .18, 1, Math.sin(lean) * .18).normalize(); // the stems rise out of the soil (at its surface their open ends showed as dark dashes)
   for (const s of [-1, 1]) { // the two stems, winding round each other
     const pts = []; for (let i = 0; i <= 8; i++) { const t = i / 8, a = s * 1.6 * t + lean; pts.push(base.clone().addScaledVector(up, H * .34 * t).add(V(Math.cos(a) * .035 * s, 0, Math.sin(a) * .035 * s))); }
     tube(pts, .085, .06); if (s > 0) grow(pts[8], up.clone().add(V(.3, 0, .1)).normalize(), H * .36, .05, 0); else grow(pts[8], up.clone().add(V(-.3, 0, -.15)).normalize(), H * .3, .045, 1); }
   // the leaves: narrow lances 6-10 cm in a rounded cloud round the last 35 cm of every twig, turned every way: a full crown, still broken by gaps
-  const pos = [[], []], uvs = [[], []], nrm = [[], []], nl = o.leaves ?? 4200, per = Math.ceil(nl / tips.length), mid = V();
+  const pos = [[], [], []], uvs = [[], [], []], nrm = [[], [], []], nl = o.leaves ?? 4200, per = Math.ceil(nl / tips.length), mid = V();
   for (const [e] of tips) mid.addScaledVector(e, 1 / tips.length); mid.y -= .25; // the crown's middle, a little low: its leaves are shaded as one rounded mass
+  const sp0 = V(), spd = V(), spp = V(); // (o.silver) the current spray: its start, its twiglet's direction, its side
   for (const [e, d] of tips) for (let i = 0; i < per; i++) {
-    const c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() * .8 - .35, R() - .5).multiplyScalar(o.spread ?? .46)); // a full rounded crown: each twig's cloud overlapping its neighbours'
+    let c, ax;
+    if (o.silver) { const j = i % 8, ls = o.leaf ?? 1; // sprays of eight leaves in opposite pairs along a twiglet, each angled forward from it
+      if (!j) { sp0.copy(e).addScaledVector(d, -R() * .3).add(V(R() - .5, R() * .8 - .35, R() - .5).multiplyScalar(o.spread ?? .46)); spd.copy(sp0).sub(mid).normalize().multiplyScalar(.7).add(V(R() - .5, R() * .5 - .35, R() - .5)).normalize(); spp.crossVectors(spd, V(R() - .5, 1, R() - .5)).normalize(); }
+      c = sp0.clone().addScaledVector(spd, (j >> 1) * .028 * ls); ax = spd.clone().multiplyScalar(.75).addScaledVector(spp, j & 1 ? .65 : -.65).add(V(0, -.15 - .2 * R(), 0)).normalize();
+    } else { c = e.clone().addScaledVector(d, -R() * .3).add(V(R() - .5, R() * .8 - .35, R() - .5).multiplyScalar(o.spread ?? .46)); ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(); } // a full rounded crown: each twig's cloud overlapping its neighbours'
     const on = c.clone().sub(mid).normalize();
-    const L = (.06 + .04 * R()) * (o.leaf ?? 1), W = (.009 + .005 * R()) * (o.leaf ?? 1), ax = V(R() - .5, R() * .6 - .45, R() - .5).normalize(), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize();
+    const L = (.06 + .04 * R()) * (o.leaf ?? 1), W = (o.silver ? .007 + .0035 * R() : .009 + .005 * R()) * (o.leaf ?? 1), sd = V().crossVectors(ax, V(R() - .5, 1, R() - .5)).normalize(); // olive leaves lances, six times as long as wide
     const a = c, b = c.clone().addScaledVector(ax, L), m1 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, W), m2 = c.clone().addScaledVector(ax, L * .45).addScaledVector(sd, -W);
     m1.y -= .004; m2.y -= .004; // a little fold along the midrib
-    const s = R() < .62 ? 0 : 1, u = .3 + .2 * R(), v = (8.5 + 2 * R()) / 12; // a deep green leaflet's middle in the palm set
+    const s = o.silver ? (R() < .3 ? 1 : R() < .5 ? 0 : 2) : R() < .62 ? 0 : 1, u = .3 + .2 * R(), v = (8.5 + 2 * R()) / 12; // a deep green leaflet's middle in the palm set
+    if (o.silver && V().crossVectors(m1.clone().sub(a), b.clone().sub(a)).dot(on) < 0) { const t = m1.clone(); m1.copy(m2); m2.copy(t); } // drawn both sides: its front face outward, so a leaf seen through the crown from behind takes the crown's inner shade
     const fn = V().crossVectors(b.clone().sub(a), m1.clone().sub(a)).normalize(); if (fn.dot(on) < 0) fn.negate();
     const n = fn.multiplyScalar(.4).addScaledVector(on, .6).normalize(); // each leaf lit partly as its own plane, mostly as part of the crown's rounded mass (a face normal alone left a crown of random dark facets)
     for (const q of [a, m1, b, a, b, m2]) { pos[s].push(q.x, q.y, q.z); uvs[s].push(u + .02 * (q === b ? 1 : 0), v); nrm[s].push(n.x, n.y, n.z); } }
-  for (const s of [0, 1]) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos[s], 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs[s], 2)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm[s], 3)); add(Lf[s], P(lg), true); }
+  for (const s of o.silver ? [0, 1, 2] : [0, 1]) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos[s], 3)); lg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs[s], 2)); lg.setAttribute('normal', new THREE.Float32BufferAttribute(nrm[s], 3)); add(Lf[s], P(lg), true); }
   round(x, zc, .42 * gi, y, y + uh); round(x, zc, .09, y + uh, y + uh + H * .4);
 }
 
