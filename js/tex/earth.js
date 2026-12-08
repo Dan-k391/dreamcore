@@ -16,12 +16,12 @@ set('dateBoot', .25, 512, 512, .85, .35, `
   // sheath, grey-brown, bleached paler where the weather has had it longest, run with long fibres, its margins torn into fibre; above,
   // the sawn top: the frond's cut end, pale grey-tan, full of fibre ends, weathered darker at its rim
   float cut = ss(.79, .81, uv.y), fl = vn(vec2(uv.x * 160., uv.y * 6.), vec2(160., 6.), 3), fs = ridged(vec2(uv.x * 90., uv.y * 3.), vec2(90., 3.), 3, 4);
-  float bl = fbm(uv * vec2(6., 4.), vec2(6., 4.), 4, 5), ed = abs(fract(uv.x * 3.) * 2. - 1.), rag = ss(.78, .98, ed + .15 * (fl - .5));
+  float bl = fbm(uv * vec2(6., 4.), vec2(6., 4.), 4, 5), ed = abs(fract(uv.x * 3.) * 2. - 1.), rag = ss(.62, .95, ed + .25 * (fl - .5));
   vec4 v = vor(uv * vec2(70., 70.), vec2(70.), 6, 1.); float dot0 = 1. - ss(.15, .35, v.x);
-  vec3 sh = mix(vec3(.2, .16, .12), vec3(.36, .32, .27), ss(.3, .8, bl) * ss(.1, .75, uv.y)) * (.8 + .35 * fl) * (.85 + .25 * fs);
+  vec3 sh = mix(vec3(.17, .13, .095), vec3(.31, .29, .26), ss(.3, .8, bl) * ss(.1, .75, uv.y)) * (.62 + .6 * fl) * (.7 + .5 * fs) * (.7 + .3 * ss(0., .5, uv.y)); // darker down in the crevice under the next boot
   sh = mix(sh, vec3(.12, .09, .07) * (.8 + .4 * fl), rag * .7);
-  vec3 ct = vec3(.3, .27, .22) * (.85 + .25 * bl) * (1. - .12 * dot0 * v.w); ct = mix(ct, sh * .8, ss(.86, .8, uv.y) * .6);
-  c = mix(sh, ct, cut); h = mix(2. * fs + 1.2 * fl - 2.5 * rag, 1.5 * (1. - dot0) + .6 * bl, cut); r = mix(.82, .92, cut); t = 1.;`);
+  float cf = vn(vec2(uv.x * 220., uv.y * 220.), vec2(220.), 7); vec3 ct = vec3(.24, .18, .12) * (.75 + .4 * bl) * (.8 + .4 * cf) * (1. - .1 * dot0 * v.w); // the cut: dark fibre ends, no pale face ct = mix(ct, sh * .8, ss(.86, .8, uv.y) * .6);
+  c = mix(sh, ct, cut); h = mix(2. * fs + 1.2 * fl - 2.5 * rag, .6 * cf + .5 * bl - .2 * dot0, cut); r = mix(.82, .92, cut); t = 1.;`);
 
 set('rammedEarth', 2.4, 1024, 2048, .93, .3, `
   // rammed earth: lifts 60 cm high (the formwork's height), each rammed in six nearly level layers of 8-15 cm that differ only a little in
@@ -88,7 +88,7 @@ set('dateFrond', 1, 2048, 1024, .5, .08, `
       float ll = (.1 + .5 * sin(3.1416 * min(pow(qb, .62), 1.)) * (1. - .25 * qb)) * (.85 + .3 * r.z) * (r2.x < .05 ? .45 + .3 * r2.y : 1.);
       vec2 p = vec2(X - xb, ay - rw * .5); float a = dot(p, vec2(cos(th), sin(th))), b = dot(p, vec2(-sin(th), cos(th))) + (.3 + .3 * r2.z) * a * a, t = a / ll;
       if (t < 0. || t > 1.) continue;
-      float hw = .012 * (.8 + .4 * r.w) * min(1., .35 + 7. * t) * pow(1. - t, .5), e = 1. - ss(hw - .0011, hw + .0004, abs(b));
+      float hw = .019 * (.8 + .4 * r.w) * min(1., .35 + 7. * t) * pow(1. - t, .5), e = 1. - ss(hw - .0011, hw + .0004, abs(b));
       if (e > cov) { cov = e; hl = 2. * abs(b) / max(hw, 1e-4); tl = t; tn = r2.w; dr = r2.y < .2 ? ss(1. - .5 * r2.z - .05, 1. - .5 * r2.z + .05, t) : 0.; }
     }
     if (X > .3 && X < X0 + .1) for (int j = -1; j <= 1; j++) { // the spines on the petiole: stiff, yellow, needle-pointed
@@ -100,14 +100,14 @@ set('dateFrond', 1, 2048, 1024, .5, .08, `
     }
   }
   float fib = vn(vec2(X * 300., Y * 20.), vec2(600., 18.), 9), mot = vn(vec2(X * 6., Y * 30.), vec2(12., 27.), 11);
-  vec3 leaf = vec3(.15, .2, .1) * (.8 + .4 * tn) * (.86 + .28 * mot) * (.93 + .14 * fib) * mix(vec3(1.05, 1.02, .85), vec3(1.), ss(0., .25, tl)); // grey-green, waxy, paler at the base
-  leaf = mix(leaf, leaf * vec3(1.18, 1.15, 1.05), (1. - ss(.1, .35, hl)) * .6); // the fold's crease a paler line
+  vec3 leaf = vec3(.12, .155, .135) * (.8 + .4 * tn) * (.86 + .28 * mot) * (.93 + .14 * fib) * mix(vec3(1.1, 1.06, .9), vec3(1.), ss(0., .25, tl)); // dusty blue-grey-green, waxy, a little warmer at the base
+  leaf = mix(leaf, leaf * vec3(1.45, 1.3, .9), (1. - ss(.1, .35, hl)) * .7); // the midrib along the fold a paler, warmer line (gold in low sun)
   vec3 dry = vec3(.36, .28, .16) * (.8 + .4 * fib);
   vec3 rach = vec3(.42, .4, .24) * (.85 + .25 * fib) * mix(vec3(1.), vec3(.85, .95, .75), ss(.5, 3., X)); // the rachis: straw-yellow at the base, greener out along it
   c = sp > 1.5 ? rach : sp > .5 ? vec3(.5, .42, .22) * (.7 + .5 * tl) : mix(leaf, dry, dr);
   t = cov; h = hl + .3 * fib; r = sp > .5 ? .6 : mix(.46 + .08 * mot, .75, dr); m = sp > 1.5 ? .12 : sp > .5 ? .25 : mix(.9 - .3 * tl, .3, dr);`);
 
-mat('dateFrond', 'dateFrond', { detail: .02, fine: .002, leaf: .7 });
+mat('dateFrond', 'dateFrond', { detail: .02, fine: .002, leaf: .35 });
 mat('dateBoot', 'dateBoot', { detail: .2, macro: .08, fine: .002 });
 mat('dateTrunk', 'dateTrunk', { detail: .2, macro: .1, fine: .003 });
 mat('rammedEarth', 'rammedEarth', { detail: .3, macro: .12, dirt: .5, dirtCol: [.5, .4, .3], fine: .002 });

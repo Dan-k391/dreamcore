@@ -249,8 +249,8 @@ function libCompile(s) {
     #endif
     vLN = normalize(mat3(modelMatrix) * ln); vLUv = uv; }`);
   if (this.defines?.LEAF !== undefined) s.fragmentShader = 'float lLeaf = 0.;\n' + s.fragmentShader // a leaf card: the set's t is its cut-out, its metalness how thin it is: light from behind comes through, warmed
-    .replace('#include <alphatest_fragment>', 'diffuseColor.a = la.a; lLeaf = lb.a; lMet = 0.;\n#include <alphatest_fragment>')
-    .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = dotNL * directLight.color;\nreflectedLight.directDiffuse += LEAF * lLeaf * saturate(-dot(geometryNormal, directLight.direction)) * directLight.color * material.diffuseColor * vec3(1.1, 1.25, .55);'));
+    .replace('#include <alphatest_fragment>', 'diffuseColor.a = la.a * (1. + .3 * max(0., log2(max(length(dFdx(lT)), length(dFdy(lT))) * float(textureSize(tLA, 0).x)))); lLeaf = lb.a; lMet = 0.;\n#include <alphatest_fragment>')
+    .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = dotNL * directLight.color;\nreflectedLight.directDiffuse += LEAF * lLeaf * saturate(-dot(geometryNormal, directLight.direction)) * directLight.color * material.diffuseColor * vec3(1., 1.12, .7);'));
   if (this.defines?.MESH !== undefined) s.fragmentShader = meshGLSL + s.fragmentShader // the wires' share is the alpha; their round section bends the normal
     .replace('#include <alphatest_fragment>', `vec2 mQ = vLUv * uL2.zw; vec3 mC = meshCov(mQ, uL4.z, uL4.w, 1.5); diffuseColor.a = mC.x;`)
     .replace('#include <clearcoat_normal_fragment_begin>', `{ vec2 r = meshR(mQ, uL4.z), o = (fract(r) - .5) / (.5 * mC.z); bool ax = abs(o.x) < abs(o.y); float sx = clamp(ax ? o.x : o.y, -1., 1.), rr = ax ? r.x : r.y;
@@ -307,15 +307,16 @@ function libMat(name, o = {}) {
   m.onBeforeCompile = libCompile; m.userData.lib = name; m.userData.envU = envBoxU();
   if (o.shade) { m.userData.envU.uShade = { value: V(...o.shade) }; m.defines = { SHADE: '' }; }
   if (o.fixR) { m.userData.envU.uFixR = { value: o.fixR * o.fixR }; m.defines = { ...m.defines, FIXR: '' }; }
+  // leaf: its alpha scaled up with the mip level (in all three pictures), so the averaged mips keep a crown's density far off instead of thinning its leaflets to threads
   if (o.leaf) { m.defines = { ...m.defines, LEAF: o.leaf.toFixed(3) }; m.alphaTest = .3; m.alphaToCoverage = true; m.side = THREE.DoubleSide; // leaf: the light let through (1 about as much as a thin leaf)
     const d = m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); // its shadow cut out as it is (three gives a custom depth material no map)
     d.onBeforeCompile = s => { s.uniforms.tCut = { value: t.A.texture }; s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = uv;');
-      s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', 'if (texture2D(tCut, vCut).a < .3) discard;'); };
+      s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', 'if (texture2D(tCut, vCut).a * (1. + .3 * max(0., log2(max(length(dFdx(vCut)), length(dFdy(vCut))) * float(textureSize(tCut, 0).x)))) < .3) discard;'); };
     d.customProgramCacheKey = () => 'leafDepth';
     // and its picture in the AO pass's normals and depth, cut out the same way (post.js draws it there), so the fog, AO and temporal pass use its own depth
     const n = m.userData.normal = new THREE.MeshNormalMaterial({ blending: THREE.NoBlending, side: THREE.DoubleSide });
     n.onBeforeCompile = s => { s.uniforms.tCut = { value: t.A.texture }; s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = uv;');
-      s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <logdepthbuf_fragment>', 'if (texture2D(tCut, vCut).a < .3) discard;\n#include <logdepthbuf_fragment>'); };
+      s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <logdepthbuf_fragment>', 'if (texture2D(tCut, vCut).a * (1. + .3 * max(0., log2(max(length(dFdx(vCut)), length(dFdy(vCut))) * float(textureSize(tCut, 0).x)))) < .3) discard;\n#include <logdepthbuf_fragment>'); };
     n.customProgramCacheKey = () => 'leafNormal'; }
   if (o.crown) m.defines = { ...m.defines, CROWN: '' }; // its own program: only the fixtures within fixR metres (a crown of thousands of small leaves ran all forty) // its own program (three keys programs by defines)
   if (o.mesh) { m.defines = { ...m.defines, MESH: '' }; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; // one more program, for every wire mesh; blended, not by coverage (its 4 steps beat against the wires in arcs)
