@@ -114,9 +114,9 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's he
     const r = Math.hypot(x, zl - PCZ); if (r > RJ) { far[v] = 1; x *= RJ / r; zl = PCZ + (zl - PCZ) * RJ / r; y = ground(x, zl); } // past the cut: onto its circle
     const nx = -(hg[c + 1] - hg[c - 1]) / (2 * st), nz = -(hg[c + N] - hg[c - N]) / (2 * st), l = Math.hypot(nx, 1, nz), dd = edge(x, zl);
     pos.set([AX + x, y, F0 + zl], v * 3); nrm.set([nx / l, 1 / l, nz / l], v * 3); const dC = dCas(x, zl); uv.set(ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] + .6 * y + .7 * Math.exp(-dC / 1.1)), v * 2); // the ripples swing round the casing
-    // damp sand darker in a band above the water; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
+    // damp sand darker in a band 30 to 60 cm wide above the water, its edge soft and wandering; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
     // top of the curve instead of clipping to cream
-    const damp = .28 * sm(-.5, .05, dd) * (1 - sm(.3, 1.8, dd)), f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
+    const damp = .42 * sm(-.5, .05, dd) * (1 - sm(.3, .75 + .25 * vn(x * .7, zl * .7), dd)), f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
     const lee = sm(.12, -.25, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l); // the faces turned from the sun a deeper ochre: the blue sky that lights them would grey the sand's own
     col.set([(1 - damp) * (1 - .4 * f) * (1 + .12 * lee), (1 - damp * 1.1) * (1 - .45 * f) * (1 - .04 * lee), (1 - damp * 1.25) * (1 - .56 * f) * (1 - .32 * lee)].map(c => c * (1 - .38 * (1 - sm(0, .5, dC)))), v * 3); // darker where the casing shuts out the sky
     rip[v] = (1 - sm(.3, .5, Math.hypot(nx, nz))) * sm(.1, .9, dC); } // the drift at its foot smooth
@@ -187,7 +187,7 @@ for (const [px, pz] of palms) for (let i = 0, n = 1 + Math.floor(Rs() * 3); i < 
   if (edge(x, zl) < 1 || edge(x + 2.9 * Math.sin(a), zl + 2.9 * Math.cos(a)) < 1) continue; // off the water's edge
   fallen.push([...W(x, zl), a + (Rs() - .5) * .6]); }
 fallen.length = 0; // shortcut: the dry fronds read as flat dark patches on the sand; none until the kit gives them shape
-datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true });
+datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0xd4d0b2, leaf: .9 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky), the low sun let through them golden-green
 spring(z, reeds, tufts);
 
 // ---------- past the cut to the horizon: the same sand sea (sea(), its swells and dunes) running on, and from RJ out ranges of greater
