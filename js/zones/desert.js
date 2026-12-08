@@ -150,7 +150,8 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's he
     // damp sand darker in a band 30 to 60 cm wide above the water, its edge soft and wandering; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
     // top of the curve instead of clipping to cream
     col.set(sandCol(x, zl, nx, nz, l, dd, dC, w === TS && st >= .5), v * 3);
-    rip[v] = ripK(nx, nz) * sm(.05, .45, dC); } // the drift at its foot smooth
+    const lap = (hg[c + 1] + hg[c - 1] + hg[c + N] + hg[c - N] - 4 * hg[c]) / (st * st); // a crest's rounding: the ripples soften over it, as wind-scoured sand does
+    rip[v] = ripK(nx, nz) * sm(.05, .45, dC) * (1 - .75 * sm(.1, .5, -lap)); } // the drift at its foot smooth
   for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, c = a + n + 1, e = c + 1; if (far[a] && far[b] && far[c] && far[e]) continue; const cx = x0 + (k + .5) * st, cz = z0 + (i + .5) * st; if (w === TS && Math.abs(cx) < 4 && Math.abs(cz - DL) < 4 || w === 8 && Math.abs(cx) < .7 && cz > DL - .1 && cz < DL + 1.3) continue; idx.push(a, c, b, b, c, e); } // the casing's ground: its own finer patch
   let P = [...pos], Nn = [...nrm], C = [...col], U = [...uv], Rp = [...rip];
   if (coarse) { const ring = []; for (let k = 0; k < n; k++) ring.push(k); for (let i = 0; i < n; i++) ring.push(i * (n + 1) + n); for (let k = n; k > 0; k--) ring.push(n * (n + 1) + k); for (let i = n; i > 0; i--) ring.push(i * (n + 1));
