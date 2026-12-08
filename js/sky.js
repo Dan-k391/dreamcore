@@ -161,6 +161,14 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       n = normalize(n + vec3(g.x, 0., g.y));
       gr = (dvn(q * 260.) - .5) * (1. - smoothstep(.15, .5, fwidth(q.x * 260.))); sp = dvn(q * 90. + 3.); // the sand's grain close by
       n = normalize(n + .06 * gr * vec3(1., 0., 1.)); }
+      // at any distance: the slip faces' avalanche chutes and slumps, streaks down the fall line a few metres apart, and broad wind-scoured
+      // mottling on every face, so no face is a flat fill; each faded where the pixel can no longer hold it
+      { vec2 fl = length(n.xz) > 1e-3 ? normalize(n.xz) : vec2(1., 0.), ac = vec2(-fl.y, fl.x); float u = dot(q, ac), w = dot(q, fl), st = smoothstep(.25, .55, length(n.xz));
+        float ch = dvn(vec2(u * .45, w * .06)) * .65 + dvn(vec2(u * 1.3 + 7., w * .15)) * .35, ch2 = dvn(vec2((u + .4) * .45, w * .06)) * .65 + dvn(vec2((u + .4) * 1.3 + 7., w * .15)) * .35;
+        float fc = 1. - smoothstep(.15, .45, fwidth(u * 1.3)), fb2 = 1. - smoothstep(.15, .45, fwidth(u * .45));
+        n = normalize(n + vec3(ac.x, 0., ac.y) * (ch2 - ch) / .4 * .35 * st * mix(fb2 * .6, 1., fc));
+        float sc = dvn(q * .045 + 2.) * .6 + dvn(q * .16 + 9.) * .4, sx = dvn((q + vec2(.8, 0.)) * .045 + 2.) * .6 + dvn((q + vec2(.8, 0.)) * .16 + 9.) * .4, sz = dvn((q + vec2(0., .8)) * .045 + 2.) * .6 + dvn((q + vec2(0., .8)) * .16 + 9.) * .4;
+        n = normalize(n - vec3(sx - sc, 0., sz - sc) / .8 * 1.6 * (1. - smoothstep(.1, .4, fwidth(q.x * .16)))); }
       vec3 iv = 1. / (uSun + 1e-6), t0 = (uB0 - vW) * iv, t1 = (uB1 - vW) * iv, a = min(t0, t1), b = max(t0, t1);
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
       lit *= 1. - .16 * (1. - h1) * f1 * flt - .06 * (1. - h2) * f2 * flt; // the troughs in the ripples' own shade
@@ -168,9 +176,12 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       vec3 alb = vec3(.7, .5, .24) * (.92 + .16 * sin(vW.x * .013 + vW.z * .009) * sin(vW.z * .004 - vW.x * .007)) * (1. + .03 * (h2 - .5) * f2 + .14 * gr + .05 * (sp - .5)) * (1. - vec3(.4, .45, .56) * smoothstep(.25, .85, dot(normalize(vN), uSun))); // the faces full to the sun deeper ochre, as the near sand's (desert.js): no cream // golden sand (the near sand's ochre, js/zones/desert.js), wind-sorted streaks
       vec3 hg = mix(vec3(dot(uHor, vec3(.4, .5, .1))), uHor, .8); // the low sky's light, less saturated than the band at the horizon itself: it comes from the whole lit sky
       vec3 amb = .75 * mix(hg * vec3(.66, .42, .25) + uZen * .04, hg * vec3(.66, .46, .28) + uZen * .04, .5 + .5 * n.y); // the sky's light on the sand: the shade a darker ochre with a little cool from the zenith, never grey-lilac
-      vec3 c = alb * (uSunC * (ndl * 1.05 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * .42) + alb * uSunC * .05 * pow(1. - max(dot(n, -v), 0.), 12.) * pow(max(dot(v, uSun), 0.), 3.) * lit; // backlit crests: the grazing sun through the sand's edge draws each ridge's rim in gold against the one behind // and a golden sheen on the sand looking into the sun
+      vec3 c = alb * (uSunC * (ndl * 1.05 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * .42); // and a golden sheen on the sand looking into the sun (no backlit rim term: it drew every far crest as a thin hard bright line)
       vec3 hz = skyCol(normalize(vec3(v.x, max(v.y, .002), v.z))); hz = mix(hz, vec3(.46, .27, .22) * (.6 + dot(hz, vec3(.6))), .2 * (1. - pow(max(dot(v, uSun), 0.), 12.))); // far off the haze turns a warm rose, round the sun it keeps the glow's gold
-      gl_FragColor = vec4(mix(c, hz, (1. - exp(-dist / 1500.)) * .82), 1.); }` }); // the far ranges lighter and warmer with distance, ridge behind ridge
+      // aerial perspective: the air between scatters the sky's light in and veils what is behind; the shade lifts toward a soft blue-violet
+      // (the sky's own colour in the air), the lit faces pale toward the warm horizon
+      float fa = 1. - exp(-dist / 1100.); vec3 air = mix(hz, vec3(.62, .64, .86) * dot(hz, vec3(.3, .5, .2)), .4 * (1. - smoothstep(.1, .9, ndl * lit)));
+      gl_FragColor = vec4(mix(c, air, fa * .85), 1.); }` }); // the far ranges lighter and warmer with distance, ridge behind ridge
   if (o.under) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }); // o.under: drawn behind a near mesh where the two overlap
   m.userData.tick = () => { m.uniforms.uCl.value.copy(domeU.uCl.value).setX(0).setW(0); m.uniforms.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity * .45); }; return m; }; // the sun at .45 (the library's lambert is albedo / pi): the far sand meets the near at the rim
 for (const o of Object.values(skyOnly).flat()) if (o.userData.sand) { o.material = dunes(o.userData.sand); const own = o.onBeforeRender, t = o.material.userData.tick; o.onBeforeRender = function (...a) { t(); own.apply(this, a); }; seeThrough.push(o); } // own: the mesh's hook kept (desert.js: which eye draws it)
@@ -184,9 +195,10 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   courts: { dir: [-.86, -.2, -.5], light: 0, color: 0x8090c0, at: [1408, -1420], r: [36, 28], sky: [[.008, .04, .26], [.07, .1, .3], [2.4, .95, .3], .35, [0, .99955, .9998, 0]], show: [dome, ...skyOnly.courts] }, // the floodlit courts at blue hour: the sun just under the west horizon (no sunlight, its afterglow a band), deep blue overhead, the first stars
   lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, 1409.7], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
   cenote: { dir: [-.928, 1.428, -.371], light: 18, color: 0xffd09a, at: [-1992, 2017], r: [11, 11], sky: [[.2, .42, 1.15], [.8, .9, 1.1], [.55, .4, .24], 0], show: [dome, ...skyOnly.cenote] }, // the cenote (js/zones/cave.js): a warm sun 55 degrees up from the right and a little behind the door, its shaft crossing the view down to the left onto the lagoon, the talus and the left wall; its map covers the shaft and the sunlit patch (outside counts as shade)
-  oasis: { dir: [-.8203, .2079, .5327], light: 19, color: 0xffcc8a, at: [0, -2382.7], r: [232, 56], sky: [[.03, .15, .78], [1.3, 1.0, .62], [4, 2.3, .8], 0], mid: [.34, .55, 1.1, .42], nearM: 112, show: [dome, ...skyOnly.oasis] }, // the oasis (js/zones/desert.js) at golden hour: the sun 12 degrees up, 57 to the right of the view from the lift (out of its first view), a warm low light; a cloudless sky pale gold at the horizon deepening to blue overhead through a soft pale stop; its map covers the near sand to 226 m round the pool, all of it the player can see drawn by the library (outside a sun's map counts as shade); its near map 112 m across (2.7 cm texels: palm fronds' and the door's shadows crisp to 40 m)
+  oasis: { dir: [-.8203, .2079, .5327], light: 19, color: 0xffcc8a, at: [0, -2382.7], r: [232, 56], sky: [[.07, .19, .68], [1.6, .95, .7], [4.4, 2.0, .5], 0], mid: [.5, .74, 1.05, .3], disc: [.9999, .99998, 2.2], nearM: 112, show: [dome, ...skyOnly.oasis] }, // the oasis (js/zones/desert.js) at golden hour: the sun 12 degrees up, 57 to the right of the view from the lift (out of its first view), a warm low light; a cloudless sky pale gold at the horizon deepening to blue overhead through a soft pale stop; its map covers the near sand to 226 m round the pool, all of it the player can see drawn by the library (outside a sun's map counts as shade); its near map 112 m across (2.7 cm texels: palm fronds' and the door's shadows crisp to 40 m)
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
 };
+// (a sky's disc: a cloudless sky's own sun disc, its edges as cosines and its strength, setSky)
 // Optional enclosed reference room: its own native sun/shadow volume and sky.
 // No changes to the ordinary skies or their shadow coverage.
 if (zones.prism) skies.prism = { dir: [.34, .28, -1], light: 22, color: 0xfff3df,
@@ -213,7 +225,7 @@ const spotOf = (k, p) => p && spots.find(q => q[0] === k && inR(p.x, p.z, q[1], 
 function aim(k, o = null) { // the sun, its shadow camera and the dome as sky k has them (o: a spot of k's)
   const s = skies[k], at = o ? o[5] : s.at, r = o ? o[6] : s.r, d = Math.max(40, 1.6 * r[0]); aimed = o;
   sunDir.set(...s.dir).normalize();
-  if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; v.uHaze.value.set(...(s.haze || [0, 0, 0, 0])); v.uMid.value.set(...(s.mid || [0, 0, 0, 0])); v.uCl.value.set(...(s.sky[4] || [0, .99955, .9998, 9])); v.tCl.value = s.clouds || null; }
+  if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; v.uHaze.value.set(...(s.haze || [0, 0, 0, 0])); v.uMid.value.set(...(s.mid || [0, 0, 0, 0])); v.uCl.value.set(...(s.sky[4] || [0, ...(s.disc || [.99955, .9998, 9])])); v.tCl.value = s.clouds || null; }
   sun.color.set(s.color); sun.position.copy(sunDir).multiplyScalar(d).add(sun.target.position.set(at[0], 2, at[1]));
   Object.assign(sun.shadow.camera, { left: -r[0], right: r[0], top: r[1], bottom: -r[1], near: 1, far: Math.max(90, 2.2 * d) }); sun.shadow.camera.updateProjectionMatrix();
 }

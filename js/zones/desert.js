@@ -20,10 +20,10 @@ const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // a dune across the wind, t in periods of about P metres: a long windward slope to a knife-edge crest, then a slip face of slope k (the angle
 // of repose, tan .65, less where it lies on a swell's lee, so the two never sum past it) easing into its toe; H its height
-// The two sides meet in a smooth minimum over about a metre: a crest sharp at ten metres, soft-edged at one (a knife edge drew the lit
-// rim as a dashed line in the shadow map)
+// The two sides meet in a smooth minimum over a metre or two: a crest sharp at ten metres, soft-edged at one (a knife edge drew the lit
+// rim as a dashed line in the shadow map, and far off every crest as a thin hard bright line)
 const dune = (t, H, P, k = .65) => { if (!(H > 0)) return 0; const s = (t - Math.floor(t)) * P, Ls = Math.min(H / k, P * .45), Lw = P - Ls, u = (P - s) / Ls;
-  const a = H * (s / Lw) ** 1.3, b = H * (u < .15 ? u * u / .3 : u - .075) / .925, r = Math.min(.45, .3 * H) + 1e-6, q = Math.max(r - Math.abs(a - b), 0) / r;
+  const a = H * (s / Lw) ** 1.3, b = H * (u < .15 ? u * u / .3 : u - .075) / .925, r = Math.min(1.1, .45 * H) + 1e-6, q = Math.max(r - Math.abs(a - b), 0) / r;
   return Math.min(a, b) - r * q * q / 4; };
 const S3 = t => t * t * (3 - 2 * t), fb = (x, y) => .62 * vn(x, y) + .38 * vn(2.1 * x + 13.7, 2.1 * y + 5.3);
 // the open desert: broad swells 100 to 200 m apart and 3 to 8 m high, soft, a little steeper downwind, carrying dunes 20 to 40 m apart and 1
@@ -83,7 +83,7 @@ function ground(x, zl) {
   const lane = (1 - sm(.5, .75, Math.abs(x))) * sm(DL - .1, DL, zl), bank = .006 + .0024 * (2 * vn(x * 6 + 2, zl * 2.5) - 1) + .02 * sm(SL[2], DL + CF + .5, zl);
   return Y0 + (h - Y0) * sm(1.5, 5, dC) + drift * (1 - open) + bank * lane;
 }
-defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', white: 0, fringe: .25, k: 1.6, exp: .4, fog: [.95, .72, .5, .0012], bloom: .06,
+defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', white: 0, fringe: .25, grain: .5, k: 1.6, exp: .4, fog: [.95, .72, .5, .0012], bloom: .06,
   shaft: 0, hum: 0, water: 1, air: 1, wet: .2, box: [AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172], probe: [AX, 6, F0 + DL + 2.5], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   wrap: [AX, F0 + PCZ, WRAP, 135] }); // js/player.js: past 150 m from the pool's middle, a fade to haze and back in 135 m out the far side
 const z = zones.dA;
@@ -172,7 +172,7 @@ stop('T', 'dA', liftDoor(z, AX, Y0, DZ, 0, { brass: [bb(0xb48c5c, .2), bb(0x9c76
 const palms = [[8.4, 8.2, 8.8], [-9.3, 7.4, 10.4], // framing the view from the door
   [15.4, 13.3, 9.6], [16.8, 18.1, 7.2], [15.8, 22.9, 10.9], [12.6, 28.1, 6.6], // the left bank
   [5.8, 30.1, 9.3], [9.2, 28.6, 7.6], [-5.6, 30.9, 8.4], // the far bank, either side of the axis
-  [-15.6, 15.9, 8.2], [-14.8, 23.1, 9.9]]; // the right
+  [-15.6, 15.9, 8.2], [-15.6, 21.8, 9.9]]; // the right (this last one off the first's shadow line: their trunks' shadows lay one on the other)
 // ---------- the spring's growth: reeds in clusters along the far and left banks, grass tufts behind them and at some palms' feet, dry
 // fronds fallen under the palms; none on the near shore, nothing solid
 const reeds = [], tufts = [], fallen = [], Rs = rng(23), W = (x, zl) => [AX + x, ground(x, zl), F0 + zl];
