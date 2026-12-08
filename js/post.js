@@ -151,9 +151,9 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .85, .95);
 for (const rt of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) { rt.depthBuffer = false; rt.stencilBuffer = false; } // full-screen blur targets need no depth buffer
 composer.addPass(bloom);
 const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged OutputPass), lens fringing, per-zone grade, vignette, grain, TPDF dither
-  uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, t: uTime, uTint: { value: look.tint }, uSat: { value: 1 }, uCon: { value: .4 }, uVig: { value: .7 }, uGrain: { value: .035 }, uCurve: { value: 0 }, uWhite: { value: 1 } }, // uCurve: the share of the neutral curve (0 legacy); uWhite: its run to white (a zone's white)
+  uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, t: uTime, uTint: { value: look.tint }, uSat: { value: 1 }, uCon: { value: .4 }, uVig: { value: .7 }, uGrain: { value: .035 }, uCurve: { value: 0 }, uWhite: { value: 1 }, uFringe: { value: 1 } }, // uCurve: the share of the neutral curve (0 legacy); uWhite: its run to white (a zone's white)
   vertexShader: quadVS,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float t, uSat, uCon, uVig, uGrain, uCurve, uWhite; uniform vec3 uTint; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float t, uSat, uCon, uVig, uGrain, uCurve, uWhite, uFringe; uniform vec3 uTint; varying vec2 vUv;
     float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); } // no sine: fract(sin(dot)) at pixel coordinates in the thousands came out as a regular lattice on the GPU, and sliding it each frame made fringes that crawled over the picture
     float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
     vec3 agxTone(vec3 x) {
@@ -194,7 +194,7 @@ const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged Ou
       vec3 y = x * (Ld / max(m, 1e-10)); float ym = max(y.r, max(y.g, y.b));
       if (ym > 1.) y = Ld + (y - Ld) * (1. - Ld) / max(ym - Ld, 1e-6);
       return mix(sRGBTransferOETF(vec4(y, 1.)).rgb, vec3(s), uWhite * smoothstep(.78, 1., (log2(max(m * 1.55, 1e-10)) + 9.2) / 11.9)); }
-    void main() { vec2 d = vUv - .5; float r = dot(d, d); vec2 o = d * r * .014;
+    void main() { vec2 d = vUv - .5; float r = dot(d, d); vec2 o = d * r * .014 * uFringe; // uFringe: a zone's fringe (1 if not given, js/player.js)
       vec3 x = vec3(texture2D(tDiffuse, vUv - o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + o).b);
       // the dark end keeps the ACES curve: under about a tenth of full brightness the AgX curve crushed the weaker channels, and dim warm rooms turned orange-red (a warm 55 35 17 came out 66 32 5)
       vec3 c;

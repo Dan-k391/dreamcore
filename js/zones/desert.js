@@ -20,8 +20,11 @@ const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // a dune across the wind, t in periods of about P metres: a long windward slope to a knife-edge crest, then a slip face of slope k (the angle
 // of repose, tan .65, less where it lies on a swell's lee, so the two never sum past it) easing into its toe; H its height
-const dune = (t, H, P, k = .65) => { const s = (t - Math.floor(t)) * P, Ls = Math.min(H / k, P * .45), Lw = P - Ls;
-  if (s < Lw) return H * (s / Lw) ** 1.3; const u = (P - s) / Ls; return H * (u < .15 ? u * u / .3 : u - .075) / .925; };
+// The two sides meet in a smooth minimum over about a metre: a crest sharp at ten metres, soft-edged at one (a knife edge drew the lit
+// rim as a dashed line in the shadow map)
+const dune = (t, H, P, k = .65) => { if (!(H > 0)) return 0; const s = (t - Math.floor(t)) * P, Ls = Math.min(H / k, P * .45), Lw = P - Ls, u = (P - s) / Ls;
+  const a = H * (s / Lw) ** 1.3, b = H * (u < .15 ? u * u / .3 : u - .075) / .925, r = Math.min(.45, .3 * H) + 1e-6, q = Math.max(r - Math.abs(a - b), 0) / r;
+  return Math.min(a, b) - r * q * q / 4; };
 const S3 = t => t * t * (3 - 2 * t), fb = (x, y) => .62 * vn(x, y) + .38 * vn(2.1 * x + 13.7, 2.1 * y + 5.3);
 // the open desert: broad swells 100 to 200 m apart and 3 to 8 m high, soft, a little steeper downwind, carrying dunes 20 to 40 m apart and 1
 // to 3 m high, the wind (toward +WU) from the sun's side so every crest splits into a lit windward face and a slip face in shade. Two families
@@ -29,15 +32,17 @@ const S3 = t => t * t * (3 - 2 * t), fb = (x, y) => .62 * vn(x, y) + .38 * vn(2.
 // slow noise so no crest runs straight, their height by more so crests fade out into flat firm pans
 const WU = [.88, -.47];
 // each family's phase (in periods), warped; the slip face's slope divided by how much the warp crowds the crests there, so it stays at k
-const pa = (x, zl) => (x * WU[0] + zl * WU[1]) / 27 + 2.2 * (fb(x / 170 + 4, zl / 170 + 2) - .5) + .9 * (fb(x / 60 + 1, zl / 60 + 9) - .5) + .35 * (vn(x / 24 + 4, zl / 24) - .5);
+// the period itself stretched and squeezed by a quarter over a couple of hundred metres, so neighbouring crests never run at one spacing
+const pa = (x, zl) => (x * WU[0] + zl * WU[1]) / 27 * (1 + .5 * (fb(x / 230 + 9, zl / 230 + 4) - .5)) + 2.2 * (fb(x / 170 + 4, zl / 170 + 2) - .5) + 1.2 * (fb(x / 60 + 1, zl / 60 + 9) - .5) + .45 * (vn(x / 24 + 4, zl / 24) - .5);
 const pb = (x, zl) => (x * .996 + zl * .087) / 34 + 2 * (fb(x / 190 + 6, zl / 190 + 7) - .5) + 1 * (fb(x / 70 + 8, zl / 70 + 3) - .5) + .37;
 const swell = (x, zl) => { const ps = (x * WU[0] + zl * WU[1]) / 150 + .9 * (fb(x / 330 + 3, zl / 330 + 1) - .5) + 2.5, ts = ps - Math.floor(ps);
   return (3 + 5 * fb(x / 450 + 7, zl / 450 + 2)) * (ts < .7 ? S3(ts / .7) : S3((1 - ts) / .3)); };
 function sea(x, zl, m = 1) { // m: all its heights scaled (the slopes of its slip faces kept)
   const sw = m * swell(x, zl), lee = m * (swell(x - WU[0], zl - WU[1]) - swell(x + WU[0], zl + WU[1])) / 2, k = Math.max(.35, .62 - Math.max(lee, 0));
   const A = pa(x, zl), B = pb(x, zl), ga = Math.hypot(pa(x + .5, zl) - pa(x - .5, zl), pa(x, zl + .5) - pa(x, zl - .5)) * 27, gb = Math.hypot(pb(x + .5, zl) - pb(x - .5, zl), pb(x, zl + .5) - pb(x, zl - .5)) * 34;
-  return sw + Math.max(dune(A, m * (.7 + 2.5 * fb(x / 120 + 5, zl / 120 + 2)) * sm(.25, .6, fb(x / 65 + 2, zl / 65 + 7)), 27, k / ga),
-    dune(B, m * (.5 + 1.9 * fb(x / 140 + 6, zl / 140 + 8)) * sm(.3, .65, fb(x / 80 + 9, zl / 80 + 1)), 34, k / gb));
+  const c = -x * WU[1] + zl * WU[0], tg = 1 + .22 * (fb(c / 3.2 + A * .6, A * 1.7 + 3) - .5) + .12 * (vn(c / 1.3, A * 3) - .5); // avalanche tongues: the slip face's slope wandering along the crest
+  return sw + Math.max(dune(A, m * (.7 + 2.5 * fb(x / 120 + 5, zl / 120 + 2)) * sm(.25, .6, fb(x / 65 + 2, zl / 65 + 7)), 27, k * tg / ga),
+    dune(B, m * (.5 + 1.9 * fb(x / 140 + 6, zl / 140 + 8)) * sm(.3, .65, fb(x / 80 + 9, zl / 80 + 1)), 34, k * tg / gb));
 }
 // the pool's outline, metres from its edge (under 0 inside): an oval about 24 x 15 m, its shore wandering a little
 const edge = (x, zl) => { const u = x / PA, w = (zl - PCZ) / PB, q = Math.hypot(u, w), a = Math.atan2(u, w); if (q < 1e-6) return -PB;
@@ -58,15 +63,19 @@ function ground0(x, zl) {
 }
 // the casing (local, round the doorway's plane DL): 2.3 m wide, 2.65 high, its front 0.3 m before the plane, its back 6.5 cm behind
 const CW = 1.15, CT = 2.65, CF = .3, CK = -.015, CBK = -.065, Y0 = ground0(0, DL + .6);
-// the sand: level round the casing so its sill is the sand's height, a little drifted against its foot (none before the opening) with a
-// short tail in its lee
+// the sand: level round the casing so its threshold plate sits on it, drifted against its foot (none before the opening, where sand blown
+// up to the plate's edge), scoured into hollows at the two corners the wind (WU) meets first, and a tail drifted out in its lee
+const dCas = (x, zl) => Math.hypot(Math.max(Math.abs(x) - CW, 0), Math.max(DL + CBK - zl, zl - DL - CF, 0)); // metres from the casing's foot
+const TP = [.62, DL - .02, DL + CF + .2, .008]; // the threshold plate: half width, back and front (local z), height of its top over Y0
 function ground(x, zl) {
-  const h = ground0(x, zl), dC = Math.hypot(Math.max(Math.abs(x) - CW, 0), Math.max(DL + CBK - zl, zl - DL - CF, 0)); if (dC > 5) return h;
-  const open = (1 - sm(.62, 1, Math.abs(x))) * sm(DL - .2, DL + .15, zl), u = (x * .9 + (zl - DL) * .44) / 1.004, v = (-x * .44 + (zl - DL) * .9) / 1.004;
-  const drift = .15 * (1 - sm(0, .55 + .35 * vn(x * 2.3, zl * 2.3), dC)) + .07 * sm(.8, 1.6, u) * (1 - sm(1.6, 4.5, u)) * Math.exp(-((v / 1.4) ** 2));
-  return Y0 + (h - Y0) * sm(1.5, 5, dC) + drift * (1 - open);
+  const h = ground0(x, zl), dC = dCas(x, zl); if (dC > 5) return h;
+  const open = (1 - sm(.62, 1, Math.abs(x))) * sm(DL - .35, DL - .1, zl), u = x * WU[0] + (zl - DL - .12) * WU[1], v = -x * WU[1] + (zl - DL - .12) * WU[0];
+  let drift = .13 * (1 - sm(0, .5 + .4 * vn(x * 2.3, zl * 2.3), dC)) + .13 * sm(.9, 1.7, u) * (1 - sm(1.7, 6, u)) * Math.exp(-((v / (1.1 + .25 * u)) ** 2));
+  for (const cz of [DL + CF + .2, DL + CBK - .2]) drift -= .09 * Math.exp(-(((x + CW + .35) ** 2 + (zl - cz) ** 2) / .6)); // the scour at the upwind corners
+  const lane = Math.max(0, 1 - Math.abs(x) / (TP[0] + .25)) * sm(TP[2] + .5, TP[2], zl) * sm(DL - .2, DL + .15, zl); // the sand banked up to the plate's front
+  return Y0 + (h - Y0) * sm(1.5, 5, dC) + drift * (1 - open) + .007 * Math.min(1, lane * 1.6);
 }
-defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', white: 0, k: 1.6, exp: .4, fog: [.95, .72, .5, .0012], bloom: .06,
+defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', white: 0, fringe: .25, k: 1.6, exp: .4, fog: [.95, .72, .5, .0012], bloom: .06,
   shaft: 0, hum: 0, water: 1, air: 1, wet: .2, box: [AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172], probe: [AX, 2.5, F0 + 4], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   wrap: [AX, F0 + PCZ, WRAP, 135] }); // js/player.js: past 150 m from the pool's middle, a fade to haze and back in 135 m out the far side
 const z = zones.dA;
@@ -78,41 +87,51 @@ flats.push([AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172, (x, zz) => groun
 // direction and spacing and never shows its tile, and by the height itself, so the ripples swing round a dune's flanks as real ones do.
 // The pool's pictures (water.js mirror and lens) draw a copy at a 2 to 4 m step of each tile away from the pool, the eye only the fine one.
 const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z); Sd.color.setRGB(1.64, 1.28, .62); // the pool's light falls on it (water.js); desert sand, golden ochre, never cream
+// rip (a vertex attribute, 1 on the gentle sand, 0 on a slip face): the ripples' and grain's relief there faded, since avalanching sand lies smooth
+{ const fx = Sd.onBeforeCompile; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); const XY = 'xy *= min(1., .98 / max(length(xy), 1e-4));';
+  const LC = 'vec3 lC = la.rgb *'; if (!sh.fragmentShader.includes(XY) || !sh.fragmentShader.includes(LC)) throw new Error('desert sand: the library normal changed');
+  sh.vertexShader = 'attribute float rip; varying float vRip;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vRip = rip;');
+  sh.fragmentShader = 'varying float vRip;' + String.fromCharCode(10) + sh.fragmentShader.replace(XY, XY + ' xy *= mix(.12, 1., vRip);').replace(LC, 'vec3 lC = mix(vec3(.43, .36, .24), la.rgb, mix(.2, 1., vRip)) *').replace('roughnessFactor *= lR;', 'roughnessFactor *= lR; roughnessFactor = max(roughnessFactor, .93);'); }; } // and their dark troughs eased to the sand's mean; dry sand everywhere
+// (the set's damp patches and shell bits caught the low sun as white blobs, like spilled paint)
 const ruv = (x, zl) => [x + 2.2 * (vn(x / 17 + 5, zl / 17) - .5) + .8 * (vn(x / 5.5 + 9, zl / 5.5 + 2) - .5) + .25 * (vn(x / 1.9, zl / 1.9 + 4) - .5),
   zl + 2.6 * (vn(x / 14 + 1, zl / 14 + 6) - .5) + .9 * (vn(x / 4.5 + 3, zl / 4.5 + 8) - .5) + .3 * (vn(x / 1.7 + 6, zl / 1.7) - .5)];
 const sandMeshes = [], TS = 48, eye = c => c === camera || !!c.userData.portal;
-function tile(x0, z0, st, coarse) {
-  const n = Math.round(TS / st), N = n + 3, hg = new Float32Array(N * N);
+function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
+  const n = Math.round(w / st), N = n + 3, hg = new Float32Array(N * N);
   for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) hg[i * N + k] = ground(x0 + (k - 1) * st, z0 + (i - 1) * st);
-  const nv = (n + 1) ** 2, pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), far = new Uint8Array(nv), idx = [];
+  const nv = (n + 1) ** 2, pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), rip = new Float32Array(nv), far = new Uint8Array(nv), idx = [];
   for (let i = 0; i <= n; i++) for (let k = 0; k <= n; k++) { const v = i * (n + 1) + k, c = (i + 1) * N + k + 1; let x = x0 + k * st, zl = z0 + i * st, y = hg[c];
+    if (snap && (i === 0 || k === 0 || i === n || k === n)) { const t = (i === 0 || i === n ? x : zl) / snap, a = Math.floor(t + 1e-6), f = t - a;
+      y = i === 0 || i === n ? ground(a * snap, zl) * (1 - f) + ground((a + 1) * snap, zl) * f : ground(x, a * snap) * (1 - f) + ground(x, (a + 1) * snap) * f; }
     const r = Math.hypot(x, zl - PCZ); if (r > RJ) { far[v] = 1; x *= RJ / r; zl = PCZ + (zl - PCZ) * RJ / r; y = ground(x, zl); } // past the cut: onto its circle
     const nx = -(hg[c + 1] - hg[c - 1]) / (2 * st), nz = -(hg[c + N] - hg[c - N]) / (2 * st), l = Math.hypot(nx, 1, nz), dd = edge(x, zl);
-    pos.set([AX + x, y, F0 + zl], v * 3); nrm.set([nx / l, 1 / l, nz / l], v * 3); uv.set(ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] + .6 * y), v * 2);
+    pos.set([AX + x, y, F0 + zl], v * 3); nrm.set([nx / l, 1 / l, nz / l], v * 3); const dC = dCas(x, zl); uv.set(ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] + .6 * y + .7 * Math.exp(-dC / 1.1)), v * 2); // the ripples swing round the casing
     // damp sand darker in a band above the water; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
     // top of the curve instead of clipping to cream
     const damp = .28 * sm(-.5, .05, dd) * (1 - sm(.3, 1.8, dd)), f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
-    const lee = sm(.12, -.25, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l); // the faces turned from the sun a dusty violet-rose, as the sky lights them
-    col.set([(1 - damp) * (1 - .4 * f) * (1 + .06 * lee), (1 - damp * 1.1) * (1 - .45 * f) * (1 - .07 * lee), (1 - damp * 1.25) * (1 - .56 * f) * (1 + .02 * lee)], v * 3); }
-  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, c = a + n + 1, e = c + 1; if (far[a] && far[b] && far[c] && far[e]) continue; idx.push(a, c, b, b, c, e); }
-  let P = [...pos], Nn = [...nrm], C = [...col], U = [...uv];
+    const lee = sm(.12, -.25, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l); // the faces turned from the sun a deeper ochre: the blue sky that lights them would grey the sand's own
+    col.set([(1 - damp) * (1 - .4 * f) * (1 + .12 * lee), (1 - damp * 1.1) * (1 - .45 * f) * (1 - .04 * lee), (1 - damp * 1.25) * (1 - .56 * f) * (1 - .32 * lee)].map(c => c * (1 - .38 * (1 - sm(0, .5, dC)))), v * 3); // darker where the casing shuts out the sky
+    rip[v] = (1 - sm(.3, .5, Math.hypot(nx, nz))) * sm(.1, .9, dC); } // the drift at its foot smooth
+  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, c = a + n + 1, e = c + 1; if (far[a] && far[b] && far[c] && far[e]) continue; if (w === TS && Math.abs(x0 + (k + .5) * st) < 4 && Math.abs(z0 + (i + .5) * st - DL) < 4) continue; idx.push(a, c, b, b, c, e); } // the casing's ground: its own finer patch
+  let P = [...pos], Nn = [...nrm], C = [...col], U = [...uv], Rp = [...rip];
   if (coarse) { const ring = []; for (let k = 0; k < n; k++) ring.push(k); for (let i = 0; i < n; i++) ring.push(i * (n + 1) + n); for (let k = n; k > 0; k--) ring.push(n * (n + 1) + k); for (let i = n; i > 0; i--) ring.push(i * (n + 1));
-    const b0 = P.length / 3; ring.forEach(v => { P.push(pos[v * 3], pos[v * 3 + 1] - .6, pos[v * 3 + 2]); Nn.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]); C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]); U.push(uv[v * 2], uv[v * 2 + 1]); });
+    const b0 = P.length / 3; ring.forEach(v => { P.push(pos[v * 3], pos[v * 3 + 1] - .6, pos[v * 3 + 2]); Nn.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]); C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]); U.push(uv[v * 2], uv[v * 2 + 1]); Rp.push(rip[v]); });
     ring.forEach((v, j) => { const w = ring[(j + 1) % ring.length], bv = b0 + j, bw = b0 + (j + 1) % ring.length; idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv); }); } // both ways round
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(idx); g.computeBoundingSphere();
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('rip', new THREE.Float32BufferAttribute(Rp, 1)); g.setIndex(idx); g.computeBoundingSphere();
   const m = new THREE.Mesh(g, Sd); m.receiveShadow = true; scene.add(m); sandMeshes.push(m); return m; }
 for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
   const x0 = ti * TS, z0 = PCZ + tk * TS, dmin = Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); if (dmin > RJ) continue;
   const m = tile(x0, z0, dmin > 172 ? 1.5 : .5, dmin > 172); m.castShadow = true; if (dmin < 30) continue; // the pool's own tiles: in its pictures as they are
   const c = tile(x0, z0, dmin > 100 ? 4 : 2, true); // the eye draws the fine tile, the pool's pictures the coarse (a zero draw range otherwise, the fine one whole again after: shadow maps call neither hook)
   m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? Infinity : 0); m.onAfterRender = (r, s, cam, g) => g.setDrawRange(0, Infinity); c.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? 0 : Infinity); }
+tile(-4, DL - 4, .1, false, 8, .5).castShadow = true; // round the casing a vertex every 10 cm, for the drift, scour and shade at its foot
 onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !sandMeshes.includes(c)); if (own) for (const m of sandMeshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
 pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, WY - 1.62, 'dA', ['dA']]);
 
 // ---------- the lift's doorway, alone in the sand: a slim brushed-steel casing round the doors, its front one piece folded round the
 // opening (its edges softly rounded), a plain back panel of two sheets meeting in one seam; 30 cm of it under the sand ----------
-const St = M(z, 'brushedSteel', { color: 0xc9c8c4, roughness: .2 }), BV = .006, DZ = F0 + DL;
+const St = M(z, 'brushedSteel', { color: 0xc9c8c4, roughness: .26, macro: .12 }), BV = .006, DZ = F0 + DL;
 { const s = new THREE.Shape(), o = CW - BV; s.moveTo(-o, -.3); s.lineTo(o, -.3); s.lineTo(o, CT - BV); s.lineTo(-o, CT - BV); s.lineTo(-o, -.3);
   const hl = new THREE.Path(), w = .55 + BV, t = 2.25 + BV; hl.moveTo(-w, -.1); hl.lineTo(-w, t); hl.lineTo(w, t); hl.lineTo(w, -.1); hl.lineTo(-w, -.1); s.holes.push(hl);
   add(St, new THREE.ExtrudeGeometry(s, { depth: CF - CK - 2 * BV, bevelEnabled: true, bevelThickness: BV, bevelSize: BV, bevelSegments: 2, curveSegments: 1 }).translate(AX, Y0, DZ + CK + BV));
@@ -130,12 +149,18 @@ solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55
   const bz = DZ + CBK - .0004; // the back: each sheet's joint across at 1.32 m, fixings round its edges and along the middle seam
   add(K, new THREE.PlaneGeometry(2 * CW - .02, .003).rotateY(PI).translate(AX, Y0 + 1.32, bz));
   for (const x of [-1.07, -.05, .05, 1.07]) for (const y of [.16, 1.2, 1.44, 2.5]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateX(PI / 2).translate(AX + x, Y0 + y, bz - .0008));
-  const g = new THREE.PlaneGeometry(1.14, .09, 48, 6).rotateX(-PI / 2), p = g.attributes.position, R = rng(5);
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), w = p.getZ(i) / .09 + .5, e = 1 - Math.abs(x) / .57; // w 0 at the back, 1 at the lip
-    p.setY(i, .004 + Math.max(0, .011 * Math.sin(w * PI) * (.35 + .65 * vn(x * 9 + 3, 2)) * Math.min(1, e * 6) - .002 * R())); }
-  g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.count * 3).fill(.97), 3));
-  const m = new THREE.Mesh(g.translate(AX, Y0, DZ + CF - .04), Sd); m.receiveShadow = true; scene.add(m); sandMeshes.push(m); }
-stop('T', 'dA', liftDoor(z, AX, Y0, DZ, 0));
+  // the threshold plate: brushed stainless, 8 mm, its edges eased, from under the doors to 20 cm past the casing's face; sand blown across
+  // its front half in thin wind-drawn tongues that thin out to nothing toward the doors
+  add(M(z, 'brushedSteel', { color: 0xa9a59c, roughness: .7, macro: .2, dirt: .5, dirtCol: [.55, .45, .32], floor: Y0 }), new RoundedBoxGeometry(2 * TP[0], .02, TP[2] - TP[1], 2, .004).translate(AX, Y0 + TP[3] - .01, F0 + (TP[1] + TP[2]) / 2));
+  const g = new THREE.PlaneGeometry(2 * TP[0] - .01, .26, 96, 20).rotateX(-PI / 2), p = g.attributes.position, R = rng(5);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), w = .5 - p.getZ(i) / .26, e = 1 - Math.abs(x) / TP[0]; // w 0 at the front edge, 1 toward the doors
+    const tongue = sm(.25, .75, vn(x * 7 + 3, 2) + .35 * vn(x * 23, 5)) * (1 - sm(.15, .95, w + .3 * (vn(x * 4, 8) - .5)));
+    p.setY(i, TP[3] - .0025 + .007 * tongue * Math.min(1, e * 8) + .0015 * (1 - w) - .0006 * R()); }
+  g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.count * 3).fill(.97), 3)); g.setAttribute('rip', new THREE.Float32BufferAttribute(new Float32Array(p.count), 1)); // a film too thin for ripples
+  const m = new THREE.Mesh(g.translate(AX, Y0, F0 + TP[2] - .13), Sd); m.receiveShadow = true; scene.add(m); sandMeshes.push(m); }
+// the doors' brass brushed fine and even, upright, as the casing: a soft smear of sky and sand in it, dulled only low in the corners
+const bb = (color, roughness) => M(z, 'brushedSteel', { color, roughness, swap: 1, macro: .06, dirt: .35, dirtCol: [.5, .4, .28], floor: Y0 });
+stop('T', 'dA', liftDoor(z, AX, Y0, DZ, 0, { brass: [bb(0xf0cd84, .24), bb(0xcaa36a, .22)] }));
 
 // ---------- the palms: eleven date palms: two either side of the view from the door, groups on the left and far banks, the axis open ----------
 const palms = [[8.4, 8.2, 8.8], [-9.3, 7.4, 10.4], // framing the view from the door
@@ -148,14 +173,15 @@ const reeds = [], tufts = [], fallen = [], Rs = rng(23), W = (x, zl) => [AX + x,
 for (const a of [-.62, -.33, .27, .5, 1.12, 1.38, -.95, .82]) { let s = 0; while (edge(s * Math.sin(a), PCZ + s * Math.cos(a)) < 0) s += .05; // the shore along a
   const n = 10 + Math.floor(Rs() * 5), tx = Math.cos(a), tz = -Math.sin(a);
   for (let i = 0; i < n; i++) { const t = (Rs() - .5) * 3, r = s + .15 + 1.4 * Rs() * Rs(), x = r * Math.sin(a) + t * tx, zl = PCZ + r * Math.cos(a) + t * tz;
-    reeds.push([...W(x, zl), .75 + .55 * Rs(), Rs() * 6.28]); if (Rs() < .5) tufts.push([...W(x + Rs() - .5, zl + Rs() - .5), .6 + .4 * Rs(), Rs() * 6.28]); }
+    reeds.push([...W(x, zl), .75 + .55 * Rs(), Rs() * 6.28]); for (let e = 0; e < 2; e++) { const t2 = t * 1.3 + (Rs() - .5) * 2.4, r2 = r + (Rs() - .4) * 2; // thinning to single stems at the clump's edge
+      reeds.push([...W(r2 * Math.sin(a) + t2 * tx, PCZ + r2 * Math.cos(a) + t2 * tz), .25 + .3 * Rs(), Rs() * 6.28]); } if (Rs() < .5) tufts.push([...W(x + Rs() - .5, zl + Rs() - .5), .6 + .4 * Rs(), Rs() * 6.28]); }
   for (let i = 0; i < 4; i++) { const t = (Rs() - .5) * 4, r = s + .9 + 1.6 * Rs(); tufts.push([...W(r * Math.sin(a) + t * tx, PCZ + r * Math.cos(a) + t * tz), .6 + .5 * Rs(), Rs() * 6.28]); } }
 for (const k of [0, 1, 3, 6, 9]) { const [px, pz] = palms[k]; for (let i = 0; i < 5; i++) { const a = Rs() * 6.28, r = .55 + .6 * Rs(); tufts.push([...W(px + r * Math.sin(a), pz + r * Math.cos(a)), .5 + .4 * Rs(), Rs() * 6.28]); } }
 for (const [px, pz] of palms) for (let i = 0, n = 1 + Math.floor(Rs() * 3); i < n; i++) { const a = Rs() * 6.28, r = .8 + 1.2 * Rs(), x = px + r * Math.sin(a), zl = pz + r * Math.cos(a);
   if (edge(x, zl) < 1 || edge(x + 2.9 * Math.sin(a), zl + 2.9 * Math.cos(a)) < 1) continue; // off the water's edge
   fallen.push([...W(x, zl), a + (Rs() - .5) * .6]); }
 fallen.length = 0; // shortcut: the dry fronds read as flat dark patches on the sand; none until the kit gives them shape
-datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen });
+datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true });
 spring(z, reeds, tufts);
 
 // ---------- past the cut to the horizon: the same sand sea (sea(), its swells and dunes) running on, and from RJ out ranges of greater
