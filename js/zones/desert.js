@@ -92,7 +92,7 @@ pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, 
   const xe = R * Math.sin(t1) + .2; for (const s of [-1, 1]) solid(AX + Math.min(s * HW, s * xe), -3, F0 - WT - .05, AX + Math.max(s * HW, s * xe), 40, F0 - WT + .05); }
 
 // ---------- the rest house: a dressed stone plinth, rammed-earth walls, a deep veranda on timber posts ----------
-const Eo = M(z, 'rammedEarth', { macro: .2, color: 0xf2cfa4 }), Ei = M(z, 'rammedEarth', { macro: .2, color: 0xf2cfa4, nook: 1 }); // the walls outside, and their faces under the roof (lit from under it)
+const Eo = M(z, 'rammedEarth', { macro: .2, color: 0xe6ceb0 }), Ei = M(z, 'rammedEarth', { macro: .2, color: 0xe6ceb0, nook: 1 }); // the walls outside, and their faces under the roof (lit from under it)
 const Ps = M(z, 'flagstone', { vertexColors: true, color: 0xd8c09c }), Fl = M(z, 'flagstone', { vertexColors: true, color: 0xe6d8c0, nook: 1 }); // pale stone in the sun; the veranda's flags
 const Cp = M(z, 'flagstone', { color: 0xcdb592 }), Jt = M(z, 'sand', { color: 0xc8a878, nook: 1 }); // copings, pads, cheeks; the sand in the floor's joints
 const Tb = M(z, 'weatheredWood', { color: 0xa08468, nook: 1 }), To = M(z, 'weatheredWood', { color: 0xa08468 }), Rd = M(z, 'reedMat', { nook: 1 });
