@@ -3,26 +3,31 @@ import { set, mat } from './registry.js';
 
 set('dateTrunk', 3, 1024, 2048, .9, .4, `
   // a date palm's stem (u once round, 3 m up): clad all over in the cut-off bases of old fronds (boots), 13 round, a row every 10 cm,
-  // each row turned 13/30 of a boot on the last (the leaves' spiral). The same lattice as stubH() in js/props/garden.js, whose geometry
-  // carries the boots' shape (notched silhouette); this draws what they are: grey-brown weathered flanks run with fibres, their margins
-  // torn into fibre; the sawn top a pale fibrous face; between them, deep down, the dark fibre mat
+  // each row turned 13/30 of a boot on the last (the leaves' spiral), every boot nudged, sized, slanted, snapped or gone its own way and
+  // the spiral wandering: the same field as stubH() in js/props/garden.js, whose geometry carries the boots' shape; this draws what they
+  // are: weathered grey-brown flanks run with fibres, their margins torn into fibre; the cut top a fibrous face, ragged at its edge;
+  // between them, deep down, the brown fibre mat, its strands hanging out from under the boots
   const float NS = 13., SH = 13. / 30.;
-  float yr = uv.y * 30., uc = uv.x * NS, bh = 0., bx = 0., by = -2., ba = 0.; vec2 bid = vec2(0.);
-  for (int jj = 0; jj < 3; jj++) { float j = ceil(yr - .4) + float(jj), dy = yr - j; if (dy < -1.7) continue;
-    for (int ii = -1; ii <= 1; ii++) { float i = floor(uc - j * SH + .5) + float(ii), dx = uc - j * SH - i, jm = mod(j, 30.), im = mod(i, 13.);
-      float hw = .22 + .32 * clamp((dy + 1.7) / 1.7, 0., 1.), ac = 1. - dx * dx / (hw * hw); if (ac <= 0.) continue;
-      float a = dy < 0. ? pow((dy + 1.7) / 1.7, .9) : max(0., 1. - dy / .4), hh = (.75 + .5 * fract((im * .6180339887 + jm * .7548776662) * 7.31)) * a * sqrt(ac);
-      if (hh > bh) { bh = hh; bx = dx / hw; by = dy; ba = a; bid = vec2(im, jm); } } }
+  float yr = uv.y * 30., uc = uv.x * NS + .35 * sin(6.2832 * yr / 15. + 1.3) + .2 * sin(6.2832 * yr / 6. + .4), bh = 0., bx = 0., by = -2., ba = 0., bl = 1.; vec2 bid = vec2(0.);
+  for (int jj = 0; jj < 5; jj++) { float j = ceil(yr - 1.) + float(jj); if (j > yr + 2.9) continue;
+    for (int ii = -1; ii <= 1; ii++) { float i = floor(uc - j * SH + .5) + float(ii), jm = mod(j, 30.), im = mod(i, 13.);
+      float dx = uc - j * SH - i - .64 * (bh3(im, jm, 1.) - .5), lf = .65 + .7 * bh3(im, jm, 4.), dy = yr - j - .7 * (bh3(im, jm, 2.) - .5) - .9 * (bh3(im, jm, 7.) - .5) * dx, L = 1.7 * lf;
+      float hw = (.22 + .32 * clamp((dy + L) / L, 0., 1.)) * (.7 + .6 * bh3(im, jm, 3.)), ac = 1. - dx * dx / (hw * hw); if (ac <= 0. || dy <= -L) continue;
+      float a = dy < 0. ? pow((dy + L) / L, .9) : max(0., 1. - dy / .4), st = bh3(im, jm, 6.), hh = (.45 + .85 * bh3(im, jm, 5.)) * (st < .12 ? 0. : st < .37 ? .25 + .25 * bh3(im, jm, 8.) : 1.) * a * sqrt(ac);
+      if (hh > bh) { bh = hh; bx = dx / hw; by = dy; ba = a; bl = L; bid = vec2(im, jm); } } }
   vec4 rr = hr(bid, 3);
   float fl = vn(vec2(uv.x * 900., uv.y * 60.), vec2(900., 60.), 5), fl2 = vn(vec2(uv.x * 2600., uv.y * 150.), vec2(2600., 150.), 6);
   float cf = vn(uv * vec2(1400., 2800.), vec2(1400., 2800.), 7), cf2 = vn(uv * vec2(300., 600.), vec2(300., 600.), 4), hair = vn(vec2(uv.x * 1800. + uv.y * 400., uv.y * 300.), vec2(1800., 300.), 8);
-  float gap = 1. - ss(.05, .2, bh), cut = ss(.0, .03, by) * (1. - gap), rag = ss(.72, 1., abs(bx) + .3 * (fl - .5)), wth = ss(.25, .9, rr.x);
-  vec3 side = mix(vec3(.095, .07, .052), vec3(.17, .155, .14), wth) * (.82 + .3 * fl) * (.9 + .16 * fl2) * (.35 + .65 * ss(0., .8, ba)); // darker low down, where it leaves the boot below
-  side = mix(side, vec3(.12, .085, .06) * (.8 + .5 * fl2), rag * .65);
-  vec3 cutc = mix(vec3(.25, .205, .15), vec3(.17, .14, .1), rr.y) * (.7 + .45 * cf) * (.85 + .25 * cf2) * (1. - .4 * ss(.55, .95, abs(bx))) * (1. - .3 * ss(.12, .3, by));
-  vec3 mt = vec3(.12, .085, .06) * (.55 + .8 * hair);
-  c = mix(mix(side, cutc, cut), mt, gap) * (.4 + .6 * ss(.1, .85, bh)); // deep in the crevices between the boots, shade
-  h = mix(mix(.6 * fl + .4 * fl2 - 1.2 * rag, .7 * cf + .4 * cf2, cut), 1. * hair - 1.5, gap); r = mix(.88, .95, cut); t = 1.;`);
+  float strand = vn(vec2(uv.x * 2200., uv.y * 90.), vec2(2200., 90.), 10), fr2 = vn(vec2(uv.x * 700., uv.y * 700.), vec2(700.), 11);
+  float gap = 1. - ss(.05, .2, bh), cut = ss(.0, .05, by + .12 * (fr2 - .5) + .06 * (fl - .5)) * (1. - gap), rag = ss(.65, 1., abs(bx) + .35 * (fl - .5)), wth = ss(.05, .75, rr.x);
+  vec3 side = mix(vec3(.11, .078, .055), vec3(.19, .175, .16), wth) * (.8 + .32 * fl) * (.88 + .2 * fl2) * (.35 + .65 * ss(0., .8, ba)); // darker low down, where it leaves the boot below
+  side = mix(side, vec3(.16, .11, .07) * (.75 + .6 * fl2), rag * .75); // the margins frayed to brown fibre
+  vec3 cutc = mix(vec3(.24, .19, .135), vec3(.15, .12, .085), rr.y) * (.7 + .45 * cf) * (.85 + .25 * cf2) * (1. - .45 * ss(.5, .95, abs(bx))) * (1. - .3 * ss(.12, .3, by));
+  float hang = ss(.55, .8, strand) * (1. - ss(.0, .6, -by / bl)) * ss(.0, .1, bh); // fibre strands hanging from under a boot's lower part
+  vec3 mt = mix(vec3(.15, .1, .065), vec3(.09, .062, .045), rr.z) * (.5 + .9 * hair);
+  c = mix(mix(side, cutc, cut), mt, max(gap, hang * .8 * (1. - cut))) * (.4 + .6 * ss(.1, .85, bh)); // deep in the crevices between the boots, shade
+  h = mix(mix(.6 * fl + .4 * fl2 - 1.2 * rag, .7 * cf + .4 * cf2 + .8 * fr2, cut), 1. * hair - 1.5, gap); r = mix(.88, .95, cut); t = 1.;`, `
+  float bh3(float a, float b, float k) { vec3 p = fract(vec3(a, b, k) * vec3(.1031, .103, .0973)); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); } // = garden.js bh3`);
 
 set('dateFrond', 1, 2048, 1024, .5, .08, `
   // one date palm frond drawn flat for the crown's cards (datePalms() in js/props/garden.js): 4 m long and .9 m across, in two rows (its
@@ -56,7 +61,7 @@ set('dateFrond', 1, 2048, 1024, .5, .08, `
     }
   }
   float fib = vn(vec2(X * 300., Y * 20.), vec2(600., 18.), 9), mot = vn(vec2(X * 6., Y * 30.), vec2(12., 27.), 11);
-  vec3 leaf = vec3(.12, .155, .135) * (.8 + .4 * tn) * (.86 + .28 * mot) * (.93 + .14 * fib) * mix(vec3(1.1, 1.06, .9), vec3(1.), ss(0., .25, tl)); // dusty blue-grey-green, waxy, a little warmer at the base
+  vec3 leaf = vec3(.13, .152, .1) * (.8 + .4 * tn) * (.86 + .28 * mot) * (.93 + .14 * fib) * mix(vec3(1.1, 1.06, .9), vec3(1.), ss(0., .25, tl)); // dusty grey-olive (bluer went slate in the crown's shade), waxy, a little warmer at the base
   leaf = mix(leaf, leaf * vec3(1.45, 1.3, .9), (1. - ss(.1, .35, hl)) * .7); // the midrib along the fold a paler, warmer line (gold in low sun)
   vec3 dry = vec3(.36, .28, .16) * (.8 + .4 * fib);
   vec3 rach = vec3(.42, .4, .24) * (.85 + .25 * fib) * mix(vec3(1.), vec3(.85, .95, .75), ss(.5, 3., X)); // the rachis: straw-yellow at the base, greener out along it
@@ -95,13 +100,28 @@ set('reeds', 1, 2048, 512, .6, .05, `
       if (e > cov) { cov = e; sv = s; ton = r2.x; dry = step(.55, r2.y); hl = d / max(w, 1e-4); pl = 0.; } }
   }
   float fib = vn(vec2(X * 30., Y * 400.), vec2(30., 400.), 9);
-  vec3 g = vec3(.12, .155, .07) * (.75 + .5 * ton) * (.9 + .2 * fib) * mix(vec3(1.2, 1.15, 1.), vec3(1.), ss(0., .2, sv)); // olive, paler where it sheathes the base
+  vec3 g = vec3(.1, .15, .065) * (.75 + .5 * ton) * (.9 + .2 * fib) * mix(vec3(1.2, 1.15, 1.), vec3(1.), ss(0., .2, sv)); // olive, paler where it sheathes the base
   vec3 st = vec3(.4, .33, .2) * (.8 + .35 * ton) * (.9 + .2 * fib); // dry straw
   vec3 col = mix(g, st, max(min(dry, 1.), ss(.78 + .15 * ton, 1., sv)));
   col *= mix(.35, 1., ss(.0, .07, Y)); // dark and wet at the foot
   c = pl > .5 ? vec3(.44, .37, .28) * (.75 + .45 * ton) : col * (1. + .25 * (1. - ss(.0, .4, hl)));
   t = cov; h = 1.5 * (1. - min(hl, 1.)) + .3 * fib; r = .55 + .25 * min(dry, 1.); m = pl > .5 ? .55 : mix(.85, .35, min(dry, 1.));`);
 
+set('driedMud', 2, 1024, 1024, .9, .5, `
+  // mud drying out on a spring's bank (js/zones/desert.js), 2 m square: shrinkage plates 10 to 20 cm across, their rims curled up and
+  // paler, the cracks between them dark and open; t keeps whole plates only where a slow field says the patch reaches, so its edge is
+  // broken plate by plate, the sand showing between
+  vec2 p = uv * 14., ip = floor(p), fp = fract(p), cid = vec2(0.); float d1 = 9., d2 = 9.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(float(i), float(j)), id = mod(ip + o, 14.), q = o + .15 + .7 * hr(id, 12).xy - fp; float d = dot(q, q);
+    if (d < d1) { d2 = d1; d1 = d; cid = id; } else if (d < d2) d2 = d; }
+  float e = sqrt(d2) - sqrt(d1), rp = hr(cid, 13).x, fine = vn(uv * 300., vec2(300.), 14), mo = vn(uv * 20., vec2(20.), 15);
+  float cov = .65 * vn((cid + .5) / 14. * 3., vec2(3.), 16) + .35 * vn((cid + .5) / 14. * 7., vec2(7.), 17) + .12 * (rp - .5);
+  float ck = 1. - ss(.018, .045 + .025 * rp, e), rim = 1. - ss(.04, .3, e);
+  vec3 mud = mix(vec3(.5, .39, .26), vec3(.6, .48, .33), rp) * (.85 + .25 * mo) * (.9 + .2 * fine); // dried silt, a little greyer and darker than the sand round it
+  c = mix(mud * (1. + .15 * rim), vec3(.15, .11, .075), ck);
+  h = .9 * rim + .25 * fine - 2. * ck; r = .92; t = step(.5, cov);`);
+
+mat('driedMud', 'driedMud', { detail: .1, fine: .003, leaf: .001 });
 mat('reeds', 'reeds', { detail: .02, fine: .002, leaf: .35 });
 mat('dateFrond', 'dateFrond', { detail: .02, fine: .002, leaf: .6 });
 mat('dateTrunk', 'dateTrunk', { detail: .2, macro: .1, fine: .003 });
