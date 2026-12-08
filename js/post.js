@@ -74,9 +74,9 @@ const shaftRT = new THREE.WebGLRenderTarget(1, 1, { format: THREE.RGFormat, type
 const shaftMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending,
   uniforms: { tDepth: { value: ao.depthTexture }, tShadow: { value: sun.shadow.map.depthTexture }, tShadowF: { value: sun.shadow.map.depthTexture }, uPI: { value: camera.projectionMatrixInverse }, uCW: { value: camera.matrixWorld },
               uSM: { value: sun.shadow.matrix }, uSMF: { value: new THREE.Matrix4() }, uCam: { value: camera.position }, uSun: { value: sunDir }, uSunF: { value: new THREE.Vector3() },
-              uShaft: { value: 0 }, uPM: { value: new THREE.Matrix4() }, uPP: { value: new THREE.Vector4() }, uPN: { value: new THREE.Vector4() }, uPR: { value: new THREE.Vector4() }, t: uTime },
+              uShaft: { value: 0 }, uShaftG: { value: .05 }, uPM: { value: new THREE.Matrix4() }, uPP: { value: new THREE.Vector4() }, uPN: { value: new THREE.Vector4() }, uPR: { value: new THREE.Vector4() }, t: uTime },
   vertexShader: quadVS,
-  fragmentShader: `uniform highp sampler2D tDepth, tShadow, tShadowF; uniform mat4 uPI, uCW, uSM, uPM, uSMF; uniform vec3 uCam, uSun, uSunF; uniform vec4 uPP, uPN, uPR; uniform float uShaft, t; varying vec2 vUv;
+  fragmentShader: `uniform highp sampler2D tDepth, tShadow, tShadowF; uniform mat4 uPI, uCW, uSM, uPM, uSMF; uniform vec3 uCam, uSun, uSunF; uniform vec4 uPP, uPN, uPR; uniform float uShaft, uShaftG, t; varying vec2 vUv;
     void main() {
       vec4 v = uPI * vec4(vUv * 2. - 1., texture2D(tDepth, vUv).x * 2. - 1., 1.);
       vec3 ray = (uCW * vec4(v.xyz / v.w, 1.)).xyz - uCam; float rlen = length(ray), len = min(rlen, 60.); vec3 dir = ray / max(rlen, 1e-6);
@@ -85,14 +85,14 @@ const shaftMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
         if (dn < 0. && tt > -1e-4 && tt < rlen + .01 && abs(dot(q, uPR.xyz)) < uPP.w * .5 && q.y > 0. && q.y < uPN.w) { tc = tt; o2 = (uPM * vec4(uCam, 1.)).xyz; d2 = mat3(uPM) * dir; } }
       for (int i = 0; i < 32; i++) { float x = len * (float(i) + n) / 32.; bool f = x >= tc; vec4 s = f ? uSMF * vec4(o2 + d2 * x, 1.) : uSM * vec4(uCam + dir * x, 1.);
         if (s.x > 0. && s.x < 1. && s.y > 0. && s.y < 1. && s.z < 1.) lit += step(s.z, (f ? textureLod(tShadowF, s.xy, 0.0).r : textureLod(tShadow, s.xy, 0.0).r) + .002); }
-      float sh = uShaft * (lit / 32.) * len * (.003 + .05 * pow(max(tc < 1e9 ? dot(d2, uSunF) : dot(dir, uSun), 0.), 6.));
+      float sh = uShaft * (lit / 32.) * len * (.003 + uShaftG * pow(max(tc < 1e9 ? dot(d2, uSunF) : dot(dir, uSun), 0.), 6.));
       gl_FragColor = vec4(sh, len, 0., 1.);
     }`,
 });
 const shaftQuad = new FullScreenQuad(shaftMat);
 const atmos = new THREE.ShaderMaterial({ // multi-bounce AO, distance fog per zone + bilateral upsample of quarter-res sun shafts
   uniforms: { tDiffuse: { value: null }, tAO: { value: null }, tDepth: { value: ao.depthTexture }, tShaft: { value: shaftRT.texture }, uPI: { value: camera.projectionMatrixInverse }, uCW: { value: camera.matrixWorld },
-              uCam: { value: camera.position }, uFog: { value: [zone.fog.clone(), zone.fog.clone(), zone.fog.clone()] }, uFogW: { value: new THREE.Vector3(1, 0, 0) }, uShaft: shaftMat.uniforms.uShaft },
+              uCam: { value: camera.position }, uFog: { value: [zone.fog.clone(), zone.fog.clone(), zone.fog.clone()] }, uFogW: { value: new THREE.Vector3(1, 0, 0) }, uShaft: shaftMat.uniforms.uShaft, uShaftG: shaftMat.uniforms.uShaftG }, // uShaftG: the forward glare toward the sun (a zone's shaftG, else .05; only the shaft pass reads it)
   vertexShader: quadVS,
   fragmentShader: `uniform sampler2D tDiffuse, tAO, tShaft; uniform highp sampler2D tDepth; uniform mat4 uPI, uCW; uniform vec3 uCam, uFogW; uniform vec4 uFog[3]; uniform float uShaft; varying vec2 vUv;
     void main() {

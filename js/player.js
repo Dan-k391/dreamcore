@@ -304,7 +304,7 @@ function mood(wts, a) {
   const F = atmos.uniforms.uFog.value, s3 = v0 + v1 + v2 || 1;
   atmos.uniforms.uFogW.value.set(z0 ? v0 / s3 : 0, z1 ? v1 / s3 : 0, z2 ? v2 / s3 : 0);
   if (z0) F[0].copy((z0.lk || z0).fog); if (z1) F[1].copy((z1.lk || z1).fog); if (z2) F[2].copy((z2.lk || z2).fog);
-  renderer.toneMappingExposure = look.exp; bloom.strength = look.bloom; atmos.uniforms.uShaft.value = look.shaft; film.uniforms.uSat.value = look.sat;
+  renderer.toneMappingExposure = look.exp; bloom.strength = look.bloom; atmos.uniforms.uShaft.value = look.shaft; atmos.uniforms.uShaftG.value = z0?.shaftG ?? .05; film.uniforms.uSat.value = look.sat;
   film.uniforms.uCon.value = look.on || cv > 0 ? con : .4; film.uniforms.uCurve.value = Math.min(1, cv); film.uniforms.uVig.value = look.on ? vig : .7; sun.intensity = sun.userData.light * (look.on ? sn : 1);
 }
 { const w0 = weights(camera.position.x, camera.position.z, zone); mood(w0, 1); relight(camera.position, zone, 1, w0); relight(camera.position, zone, 1, w0); } // the start: as if standing there a while

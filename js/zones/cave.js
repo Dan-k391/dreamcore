@@ -19,8 +19,8 @@ import { lantern } from '../props/lights.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const PI = Math.PI, X0 = -2000, Z0 = 2000, VZ = -3.9, YB = .4; // the lift's doorway plane, the timber's top (the door's sill)
-defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', lampBase: 'neutral', bounce: .4 /* its grid at .4 (the bake gathers with it too): the shade falls deep away from the sunlit patch */, k: .15, exp: .5, bloom: .12,
-  fog: [.05, .038, .026, .003], shaft: 2.5, wet: .8, water: .25, band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
+defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', lampBase: 'neutral', bounce: .8 /* its grid at .8 (the bake gathers with it too): the sunlit patch's light falls off across the room, warm, never black */, k: .15, exp: .5, bloom: .12,
+  fog: [.05, .038, .026, .003], shaft: 7, shaftG: .01 /* a strong beam seen side-on without the glare toward the sun clipping the sky */, wet: .8, water: .25, band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   box: [X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33], probe: [X0 - 2, 2.5, Z0 + 8], env: [[X0 - 14, -2.4, Z0 + VZ], [X0 + 14, 15, Z0 + 32]] });
 const z = zones.cP;
 poolMats(z);
@@ -49,7 +49,7 @@ const rock = (x, y, zc) => {
   const n = door * (.7 * vn3(x / 6.5, y / 5, zc / 6.5) + .3 * vn3(x / 2.4 + 7, y / 2.4, zc / 2.4) + .12 * vn3(x / 1.1, y / 1.1 + 3, zc / 1.1) - .2 * Math.abs(vn3(x / 1.7 + 4, y / 3.4, zc / 1.7)) // broad forms, runnels worn down the rock,
     - .2 * ss(.2, .75, vn3(x / 1.2 + 2, y / 1.3, zc / 1.2))); // solution hollows a metre or two across
   const yb = (y + .9 * vn3(x / 9, 0, zc / 9) + .25 * vn3(x / 3, 2, zc / 3)) / (1.55 + .5 * vn3(x / 14, 7, zc / 14)), l = Math.floor(yb), fr = yb - l; // the bedding: beds 1.55 m thick, each standing out 0.3-1 m from the one above, overhung below and shelving on top
-  const ledge = (1.2 * ss(-.15, .5, vn3(x / 4.5 + l * 1.7, l * 3.1, zc / 4.5))) * ss(0, .18, fr) * (1 - ss(.58, .88, fr)) * ss(WY + .6, WY + 1.5, y) * door;
+  const ledge = (1.2 * ss(-.15, .5, vn3(x / 4.5 + l * 1.7, l * 3.1, zc / 4.5))) * ss(0, .1, fr) * (1 - ss(.7, .86, fr)) * ss(WY + .6, WY + 1.5, y) * door;
   let wall = (q - 1) * 13 + ledge;
   if (shore(x, zc) > -2) wall -= .45 * Math.exp(-(((y - WY - .1) / .35) ** 2)); // a notch worn at the water's line
   let a = smax(wall, y - ceilAt(x, zc), 3); // air < 0: the chamber, its vault rounding into the walls
@@ -62,7 +62,6 @@ const rock = (x, y, zc) => {
   let f = a + n;
   for (const [cx, cz, cr] of COLS) { const d = hyp(x - cx, zc - cz); if (d < cr + 5) f = smax(f, Math.min(cr + .2 * Math.sin(y * .9 + cx) - d + .4 * n, ceilAt(x, zc) + 2 - y), 2.4); } // flaring into floor and roof, ending in the roof's body
   for (const [cx, cy, cz, ax, ay, az] of BOULD) { const d = hyp((x - cx) / ax, (y - cy) / ay, (zc - cz) / az); if (d < 3) f = smax(f, (1 - d) * Math.min(ax, ay, az) + .25 * n, .5); }
-  for (const b of TALUS) if (hyp(x - b[0], zc - b[2]) < 4) f = smax(f, -rbox(x, y, zc, b) + .3 * n + .16 * vn3(x * 1.4 + b[0], y * 1.4, zc * 1.4), .3); // broken faces, not dressed stone
   { const d = hyp((x - 9.2) / 3.4, (zc - 16.2) / 6.5); if (d < 2.6) f = smax(f, -.9 + 1.9 * (1 - d) - y, 1); } // the rubble bank under them, sinking under the lagoon's bed by its edge
   for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) { const u = al ? x - cx : zc - cz, o = al ? zc - cz : x - cx, d = hyp(u / hw, (y - cy) / hh, o / dp);
     if (d < 2.5) f = smax(f, (1 - d) * dp + .09 * Math.cos(u * 6.5) * Math.max(1 - d, 0), .7); } // fluted curtains
@@ -164,7 +163,7 @@ add(Lt, new RoundedBoxGeometry(2.6, .5, .28, 4, .035).translate(X0, YB + 2.86, Z
 solid(X0 - 1.18, YB, Z0 + VZ + .3, X0 - .66, YB + 2.62, Z0 + VZ + .52); solid(X0 + .66, YB, Z0 + VZ + .3, X0 + 1.18, YB + 2.62, Z0 + VZ + .52); solid(X0 - 1.3, YB + 2.61, Z0 + VZ + .3, X0 + 1.3, YB + 3.11, Z0 + VZ + .56);
 stop('B', 'cP', liftDoor(z, X0, YB, Z0 + VZ, 0));
 for (const s of [-1, 1]) { add(Lt, new RoundedBoxGeometry(.34, .16, .32, 3, .03).translate(X0 + s * 1.75, YB + 1.72, Z0 + VZ + .44)); solid(X0 + s * 1.75 - .17, YB + 1.64, Z0 + VZ + .3, X0 + s * 1.75 + .17, YB + 1.8, Z0 + VZ + .6);
-  lantern(z, X0 + s * 1.75, YB + 1.8, Z0 + VZ + .46, 0, { power: 20 }); }
+  lantern(z, X0 + s * 1.75, YB + 1.8, Z0 + VZ + .46, 0, { power: 42 }); }
 
 
 // ---------- the timber: a framed landing at the door, the boardwalk, the deck; weathered boards nailed to joists, rim boards round the edges, posts ----------
@@ -217,7 +216,7 @@ for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[3], [-6.32, 18.92]]) { if (x <
   lantern(z, X0 + x, YB + 1.012, Z0 + zc, 0, LAMP); }
 
 // ---------- what grows in the light: roots and vines hung from the rim (some reaching toward the water), ferns along the rim, on the talus and on the far shore ----------
-const Rt = M(z, 'palmTrunk', { color: 0xa08a6c }), Lf = M(z, 'palmLeaf', { color: 0xa8b484 }), V = (a = 0, b = 0, c = 0) => new THREE.Vector3(a, b, c);
+const Rt = M(z, 'palmTrunk', { color: 0xbca07c }), Lf = M(z, 'palmLeaf', { color: 0xa8b484 }), V = (a = 0, b = 0, c = 0) => new THREE.Vector3(a, b, c);
 const leafG = (pos, uv, idx, nrm) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); if (nrm) g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); else g.computeVertexNormals(); return g; };
 const blade = (L, B, D, N, ln, wd, dr, fold, li) => { const Wv = V().crossVectors(D, N).normalize(), b0 = L.pos.length / 3; // a leaflet of the palm's set from B along D, its face N, drooping dr, folded by fold; row li
   for (let k = 0; k <= 2; k++) { const t = k / 2, hw = wd * Math.min(1, .3 + 3 * t) * Math.pow(1 - t, .6), c = B.clone().addScaledVector(D, ln * t).addScaledVector(V(0, 1, 0), -dr * t * t);
@@ -237,10 +236,14 @@ for (let i = 0; i < 80; i++) { const th = i * 2.39996 + .3 * rnd(), r1 = wallR(t
   const c = Math.cos(th), s = Math.sin(th), pts = [], o = (r, y) => V(X0 + HX + r * c, y, Z0 + HZ + r * s), gy = groundY(HX + (r1 + .5) * c, HZ + (r1 + .5) * s);
   if (gy !== null) pts.push(o(r1 + .7, gy - .05), o(r1 + .25, gy + .06));
   let y = TOP - .5, r = r1; for (; y > 5; y -= .35) { const w = wallR(th, y, r - 1.2); if (w === null) break; r = w; pts.push(o(r - .05 - .04 * rnd(), y)); }
-  const p = pts[pts.length - 1].clone(), L = .8 + 7.5 * rnd() ** 2.2, dx = (rnd() - .5) * .1, dz = (rnd() - .5) * .1; // free: straight down, swaying a little
-  for (let d = .4; d <= L; d += .4) { const q = V(p.x + dx * d + .05 * Math.sin(d * 1.7 + i), p.y - d, p.z + dz * d + .05 * Math.cos(d * 1.3 + i)); if (q.y < Math.max(sandAt(q.x - X0, q.z - Z0), WY) + .9) break; pts.push(q); }
+  const reach = i % 6 === 1, p = pts[pts.length - 1].clone(), L = reach ? 14 : .8 + 7.5 * rnd() ** 2.2, dx = (rnd() - .5) * .1, dz = (rnd() - .5) * .1; // free: straight down, swaying a little
+  for (let d = .4; d <= L; d += .4) { const q = V(p.x + dx * d + .05 * Math.sin(d * 1.7 + i), p.y - d, p.z + dz * d + .05 * Math.cos(d * 1.3 + i)); if (q.y < Math.max(sandAt(q.x - X0, q.z - Z0), WY) + (reach ? .03 : .9)) break; pts.push(q); } // a few reach the water
   if (pts.length < 3) continue;
-  const cv = strand(T, pts, .04 + .05 * rnd(), .012);
+  const cv = strand(T, pts, .04 + .05 * rnd(), .012), tg = V(-s, 0, c); // a bundle: two or three strands laid side by side, one forking off partway down
+  for (let b = 0, nb = 1 + (rnd() < .6); b < nb; b++) { const off = (b ? -1 : 1) * (.05 + .05 * rnd()), sw = rnd() * 3; strand(T, pts.map((q, k) => q.clone().addScaledVector(tg, off * (1 + .4 * Math.sin(k * .7 + sw))).addScaledVector(V(c, 0, s), -.02 * b)), .02 + .025 * rnd(), .008); }
+  if (pts.length > 6) { const m = Math.floor(pts.length * (.35 + .3 * rnd())), sd = (rnd() < .5 ? -1 : 1) * (.25 + .35 * rnd()), q0 = pts[m], fk = [q0];
+    for (let d = .35; d < 3 + 4 * rnd(); d += .35) { const q = V(q0.x + tg.x * sd * Math.min(d, 1.2) + c * .08 * d, q0.y - d, q0.z + tg.z * sd * Math.min(d, 1.2) + s * .08 * d); if (q.y < Math.max(sandAt(q.x - X0, q.z - Z0), WY) + .9) break; fk.push(q); }
+    if (fk.length > 2) strand(T, fk, .025, .007); }
   if (i % 3 === 0) for (let t = .1; t < .75; t += .03 + .04 * rnd()) { const P0 = cv.getPointAt(t), az = rnd() * 2 * PI, D = V(Math.cos(az), -.2 - .5 * rnd(), Math.sin(az)).normalize(), N0 = V(0, 1, 0).addScaledVector(D, -D.y).normalize(); // a vine: small leaves along it
     blade(Lv, P0, D, N0, .08 + .07 * rnd(), .025 + .015 * rnd(), .02, .3, 8 + Math.floor(rnd() * 4)); } }
 const fern = (x, y, zc, n = 13, Lm = .7) => { // arching fronds of paired pinnae from one crown (local x, y, z)
@@ -253,7 +256,38 @@ const fern = (x, y, zc, n = 13, Lm = .7) => { // arching fronds of paired pinnae
       for (const sg of [-1, 1]) blade(Lv, P0, Tn.clone().multiplyScalar(.45).addScaledVector(sd, sg).addScaledVector(N0, .1).normalize(), N0, pl, pl * .2, pl * .25, .35, li); } } };
 for (let i = 0; i < 26; i++) { const th = i * 2.39996 + 1, r0 = wallR(th, TOP - .3); if (r0 === null) continue; const r = r0 + .35 + 1.1 * rnd(), x = HX + r * Math.cos(th), zc = HZ + r * Math.sin(th), y = groundY(x, zc); // along the rim, hanging over its edge against the sky
   if (y !== null && y > TOP - 1) fern(x, y - .02, zc, 12, .6 + .4 * rnd()); }
+// the rim's growth seen from below against the sky: three small trees leaning out over the opening, shrubs and long grass hanging over its lip (all in the two shared meshes)
+const leafy = (P0, rad, n, sz) => { for (let k = 0; k < n; k++) { const q = V(rnd() - .5, rnd() - .5, rnd() - .5).multiplyScalar(2 * rad).add(P0), az = rnd() * 2 * PI, D = V(Math.cos(az), -.1 - .6 * rnd(), Math.sin(az)).normalize();
+  blade(Lv, q, D, V(0, 1, 0).addScaledVector(D, -D.y).normalize(), sz * (.7 + .6 * rnd()), sz * (.3 + .1 * rnd()), sz * .2, .35, 8 + Math.floor(rnd() * 4)); } };
+const rimAt = (th, out = .5) => { const r0 = wallR(th, TOP - .3); if (r0 === null) return null; const x = HX + (r0 + out) * Math.cos(th), zc = HZ + (r0 + out) * Math.sin(th), y = groundY(x, zc); return y !== null && y > TOP - 1 ? [x, y, zc, r0] : null; };
+for (const [th, Ln, lean] of [[-2.25, 5, .95], [1.35, 4.4, .8], [.25, 3.8, 1.05]]) { const at = rimAt(th, .9); if (!at) continue; // a slim trunk leaning out over the hole, curving back up toward the light
+  const [x, y, zc] = at, ix = -Math.cos(th), iz = -Math.sin(th), pts = []; let p = V(X0 + x, y - .1, Z0 + zc);
+  for (let k = 0; k <= 10; k++) { pts.push(p.clone()); const a = lean * (1 - .55 * k / 10); p = p.clone().add(V(ix * Math.sin(a), Math.cos(a), iz * Math.sin(a)).multiplyScalar(Ln / 10)); }
+  const cv = strand(T, pts, .1, .035);
+  for (let b = 0; b < 5; b++) { const t = .45 + .5 * b / 4, B0 = cv.getPointAt(t), az = rnd() * 2 * PI, bl = .6 + .7 * rnd(), D = V(Math.cos(az) + ix * .6, .5 + .4 * rnd(), Math.sin(az) + iz * .6).normalize(), E = B0.clone().addScaledVector(D, bl);
+    strand(T, [B0, B0.clone().addScaledVector(D, bl * .5).add(V(0, .08, 0)), E], .035, .012); leafy(E, .7, 160, .3); leafy(B0.clone().addScaledVector(D, bl * .5), .45, 60, .26); }
+  leafy(cv.getPointAt(1), .9, 220, .32); }
+for (let i = 0; i < 34; i++) { const th = i * 2.39996 + .4, at = rimAt(th, -.05 + .3 * rnd()); if (!at) continue; const [x, y, zc] = at, ix = -Math.cos(th), iz = -Math.sin(th), B = V(X0 + x, y, Z0 + zc);
+  if (i % 2) { for (let k = 0; k < 5; k++) { const D = V(ix + (rnd() - .5) * 1.2, .3 + .5 * rnd(), iz + (rnd() - .5) * 1.2).normalize(), l = .4 + .5 * rnd(), E = B.clone().addScaledVector(D, l).add(V(0, -.15 * l, 0)); // a shrub: twigs out over the lip, leaves along them
+    strand(T, [B, B.clone().addScaledVector(D, l * .5), E], .012, .004); leafy(E, .3, 30, .2); leafy(B.clone().addScaledVector(D, l * .5), .2, 12, .18); } }
+  else for (let k = 0; k < 22; k++) { const az = Math.atan2(iz, ix) + (rnd() - .5) * 2.2, D = V(Math.cos(az), .9 + .6 * rnd(), Math.sin(az)).normalize(); // long grass: blades up, then over and down past the lip
+    blade(Lv, B.clone().add(V((rnd() - .5) * .15, 0, (rnd() - .5) * .15)), D, V(-D.x * D.y, 1 - D.y * D.y, -D.z * D.y).normalize(), .9 + .9 * rnd(), .025 + .01 * rnd(), 1.1 + .8 * rnd(), .25, 8 + Math.floor(rnd() * 4)); } }
 for (let i = 0; i < 70; i++) { const x = -1.5 + 10 * rnd(), zc = 22 + 5 * rnd(), y = sandAt(x, zc); // the far shore under the patch's far edge, thickest by the water
   if (y > WY + .05 && Fg(x, y + .5, zc) < -.1 && Fg(x, y + .05, zc) < .05 && rnd() < 1.4 - (y - WY) * 2.5) fern(x, y - .02, zc, 12 + (i % 4), .65 + .5 * rnd()); }
-for (const b of TALUS) { const y = groundY(b[0] + .2, b[2] - .1, b[1] + b[4] + 1); if (y !== null && y > WY + .2) fern(b[0] + .2, y - .03, b[2] - .1, 10, .45 + .2 * rnd()); } // on the fallen blocks
+// ---------- the talus: fallen roof blocks, modelled (the 25 cm field cannot hold a fracture's arris): each a box of broken faces, its corners knocked off and
+// its faces jittered, flat-shaded so every facet catches the sun on its own; big ones on the rubble bank and half in the water, rubble between ----------
+const TAL = [...TALUS.filter(b => b[0] > 6).map(b => [b[0], b[2], b[3] * .8, b[4] * .72, b[5] * .8, b[6]]), [8.3, 12.6, .32, .25, .4, .9], [10.9, 13, .38, .3, .3, 2.2], [6.3, 18.9, .35, .28, .42, 1.3], [9.6, 20.2, .45, .32, .35, .4], [12.1, 17.4, .4, .35, .5, 1.8], [7.9, 15.2, .28, .22, .3, .2]];
+for (let i = 0; i < 46; i++) { const a = rnd() * 2 * PI, r = Math.sqrt(rnd()), s = .07 + .14 * rnd() ** 2; TAL.push([9.2 + 3.6 * r * Math.cos(a), 16.2 + 6.4 * r * Math.sin(a), s * (1 + .5 * rnd()), s * (.5 + .4 * rnd()), s * (1 + .5 * rnd()), rnd() * PI]); } // rubble
+{ const gs = [], tops = [];
+  for (const [bx, bz, hx, hy, hz, ry] of TAL) { const g0 = groundY(bx, bz, 4); if (g0 === null) continue; const big = hy > .2, sz = Math.min(hx, hy, hz), J = new Map();
+    const g = new THREE.BoxGeometry(2 * hx, 2 * hy, 2 * hz, 2, 2, 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const v = [p.getX(i) / hx, p.getY(i) / hy, p.getZ(i) / hz], key = v.map(Math.round).join();
+      if (!J.has(key)) { const c = v.filter(q => Math.abs(q) > .99).length, k = c === 3 ? .72 + .12 * rnd() : c === 2 ? .9 + .08 * rnd() : 1.03 + .06 * rnd(); J.set(key, [k, (rnd() - .5) * .3 * sz, (rnd() - .5) * .3 * sz, (rnd() - .5) * .3 * sz]); } // corners knocked off, edges a little in, faces bulged
+      const [k, a, b, c] = J.get(key); p.setXYZ(i, v[0] * hx * k + a, v[1] * hy * k + b, v[2] * hz * k + c); }
+    const tx = (rnd() - .5) * .6, tz = (rnd() - .5) * .6, y = Math.max(g0, WY - 1.6) + hy * (.45 + .3 * rnd()); // tipped, sunk a quarter to a half
+    g.rotateX(tx).rotateZ(tz).rotateY(ry).translate(bx, y, bz); const ng = g.toNonIndexed(); ng.computeVertexNormals(); ng.computeBoundingBox(); gs.push(ng);
+    if (big) { const q = ng.boundingBox; solid(X0 + q.min.x, q.min.y, Z0 + q.min.z, X0 + q.max.x, q.max.y, Z0 + q.max.z); if (hy > .4 && q.max.y > WY + .3) tops.push([bx, y + hy * .92, bz]); } }
+  const g = mergeGeometries(gs), p = g.attributes.position, n = g.attributes.normal, c = []; for (let i = 0; i < p.count; i++) c.push(...tint(p.getX(i), p.getY(i), p.getZ(i), n.getY(i)));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); add(Rk, g.translate(X0, 0, Z0), true);
+  for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); } // on the fallen blocks
 add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); add(Lf, leafG(Lv.pos, Lv.uv, Lv.idx), true);
