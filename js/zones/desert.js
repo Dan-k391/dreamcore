@@ -42,7 +42,7 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 const dune = (t, H, P) => { const s = (t - Math.floor(t)) * P, Ls = Math.min(H / .65, P * .45), Lw = P - Ls;
   if (s < Lw) return H * (s / Lw) ** 1.3; const u = (P - s) / Ls; return H * (u < .15 ? u * u / .3 : u - .075) / .925; };
 // the pool's outline, metres from its edge (under 0 inside): an oval about 24 x 15 m, its shore wandering a little
-const edge = (x, zl) => { const u = x / PA, w = (zl - PCZ) / PB, q = Math.hypot(u, w), a = Math.atan2(u, w);
+const edge = (x, zl) => { const u = x / PA, w = (zl - PCZ) / PB, q = Math.hypot(u, w), a = Math.atan2(u, w); if (q < 1e-6) return -PB; // the middle itself (0 / 0 gave 0: the sand's centre vertex at the water's level, a spike in the pool)
   const qq = q / (1 + .045 * Math.sin(2 * a + 1.9) + .03 * Math.sin(3 * a - .4) + .02 * Math.sin(5 * a + 2.2));
   return (qq - 1) * q / Math.max(Math.hypot(u / PA, w / PB), 1e-3); };
 let NZ = PCZ - PB; while (edge(0, NZ - .01) < 0) NZ -= .01; while (edge(0, NZ) > 0) NZ += .01; // the near shore on the axis: the landing's front
@@ -96,6 +96,7 @@ pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, 
 // ---------- the rest house: a dressed stone plinth, rammed-earth walls, a deep veranda on timber posts ----------
 const Eo = M(z, 'rammedEarth', { macro: .2, color: 0xe6ceb0 }), Ei = M(z, 'rammedEarth', { macro: .2, color: 0xe6ceb0, nook: 1 }); // the walls outside, and their faces under the roof (lit from under it)
 const Ps = M(z, 'flagstone', { vertexColors: true, color: 0xd8c09c }), Fl = M(z, 'flagstone', { vertexColors: true, color: 0xe6d8c0, nook: 1 }); // pale stone in the sun; the veranda's flags
+const Pf = M(z, 'flagstone', { vertexColors: true }); Pf.color.setRGB(1.16, 1.05, .7); // the apron's and landing's flags: lying flat they take little of the low sun and much blue sky, so warmer to read as the plinth's stone (as the sand is)
 const Cp = M(z, 'flagstone', { color: 0xcdb592 }), Jt = M(z, 'sand', { color: 0xc8a878, nook: 1 }); // copings, pads, cheeks; the sand in the floor's joints
 const Tb = M(z, 'weatheredWood', { color: 0xa08468, nook: 1 }), To = M(z, 'weatheredWood', { color: 0xa08468 }), Rd = M(z, 'reedMat', { nook: 1 });
 const R = rng(11);
@@ -184,15 +185,15 @@ stop('T', 'dA', liftDoor(z, AX, FL, DZ, 0));
     const cx = poly.reduce((s, v) => s + v[0], 0) / poly.length, cz = poly.reduce((s, v) => s + v[1], 0) / poly.length, top = ground(cx, cz) + .03;
     const sh = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, -y)));
     const g = new THREE.ExtrudeGeometry(sh, { depth: .1, bevelEnabled: true, bevelThickness: .018, bevelSize: bv, bevelSegments: 2, curveSegments: 1 }).rotateX(-PI / 2).translate(0, top - .118, 0);
-    A(Ps, tone(g, R, .8, .24)); const xs = poly.map(v => v[0]), zs = poly.map(v => v[1]); S(Math.min(...xs), -.3, Math.min(...zs), Math.max(...xs), top, Math.max(...zs)); } }
+    A(Pf, tone(g, R, .8, .24)); const xs = poly.map(v => v[0]), zs = poly.map(v => v[1]); S(Math.min(...xs), -.3, Math.min(...zs), Math.max(...xs), top, Math.max(...zs)); } }
 // the landing: dressed slabs on a stone platform reaching a metre over the water, a step just above the water and one under it
 const LT = .16, LW = 3.4;
 { let zz = LZ; while (zz < NZ + .95) { let d = .7 + .35 * R(); if (NZ + 1 - zz - d < .5) d = NZ + 1 - zz;
-    for (let x = -LW; x < LW - .02;) { let w = .8 + .5 * R(); if (LW - x - w < .6) w = LW - x; A(Ps, tone(RB(w - .012, .16, d - .012, .02).translate(x + w / 2, LT - .08, zz + d / 2), R)); x += w; }
+    for (let x = -LW; x < LW - .02;) { let w = .8 + .5 * R(); if (LW - x - w < .6) w = LW - x; A(Pf, tone(RB(w - .012, .16, d - .012, .02).translate(x + w / 2, LT - .08, zz + d / 2), R)); x += w; }
     zz += d; }
   Bk(Cp, -LW + .02, -1.9, LZ, LW - .02, LT - .14, NZ + .98); S(-LW, -1.9, LZ, LW, LT, NZ + 1);
   for (const [y, z1] of [[-.02, NZ + 1], [-.34, NZ + 1.45]]) { for (let j = 0; j < 3; j++) { const x1 = -LW + 2 * LW * j / 3, x2 = x1 + 2 * LW / 3;
-      A(Ps, tone(RB(x2 - x1 - .012, .2, .5, .02).translate((x1 + x2) / 2, y - .1, z1 + .2), R)); }
+      A(Pf, tone(RB(x2 - x1 - .012, .2, .5, .02).translate((x1 + x2) / 2, y - .1, z1 + .2), R)); }
     Bk(Cp, -LW + .02, -1.9, z1, LW - .02, y - .18, z1 + .43); S(-LW, -1.9, z1, LW, y, z1 + .45); } }
 
 // ---------- the palms: eleven date palms: one each side of the view near the house, groups on the left and far banks, the axis open ----------

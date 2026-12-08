@@ -31,15 +31,15 @@ set('rammedEarth', 2.4, 1024, 2048, .93, .3, `
   float lay = fy * 6. + .06 * sin(uv.x * P * 3. + lift * 1.7) + .08 * (fbm(vec2(uv.x * 8., lift * 3.), vec2(8., 4096.), 3, 2) - .5);
   float li = floor(lay) + lift * 6., lf = fract(lay); vec4 lr = hr(vec2(mod(li, 24.), 0.), 3);
   float soft = step(.65, lr.x), mott = fbm(uv * vec2(8., 16.), vec2(8., 16.), 4, 7), grain = vn(uv * 900., vec2(900.), 5);
-  vec3 col = mix(vec3(.4, .32, .24), vec3(.43, .33, .22), lr.y); col = mix(col, vec3(.38, .34, .3), .25 * step(.75, lr.z)); // sand to ochre, a grey layer now and then
-  col *= (.94 + .1 * lr.w) * (.9 + .2 * mott) * (.92 + .14 * grain);
-  vec4 g = vor(uv * 380., vec2(380.), 17, 1.); float gs = step(.55, g.z) * aa(g.x * 6.3 - (1. + 1.5 * g.w), .5); // fine gravel, 2-5 mm
-  vec4 v = vor(uv * 60., vec2(60.), 21, 1.); float st = step(.88, v.z) * aa(v.x * 40. - (3. + 6. * v.w), .6); // the odd pebble to 2 cm
+  vec3 col = mix(vec3(.4, .325, .245), vec3(.45, .335, .215), lr.y); col = mix(col, vec3(.37, .335, .3), .35 * step(.75, lr.z)); // sand to ochre, a grey layer now and then
+  col *= (.9 + .17 * lr.w) * (.88 + .24 * mott) * (.92 + .14 * grain);
+  vec4 g = vor(uv * 380., vec2(380.), 17, 1.); float gs = step(.45, g.z) * aa(g.x * 6.3 - (1. + 1.5 * g.w), .5); // fine gravel, 2-5 mm
+  vec4 v = vor(uv * 60., vec2(60.), 21, 1.); float st = step(.83, v.z) * aa(v.x * 40. - (3. + 6. * v.w), .6); // the odd pebble to 2 cm
   float ln = 1. - ss(.0, .012, min(fy, 1. - fy)), lip = ss(.0, .02, fy) * (1. - ss(.02, .06, fy));
   vec2 tp = vec2(fract(uv.x * 3.) - .5, (fy - .12) * .6 / .8) * vec2(.8, .8); float tie = 1. - ss(.011, .016, length(tp)); // a tie hole every 80 cm, 12% up each lift
   h = -1.2 * soft * (.5 + .5 * sin(lf * 3.1416)) + .8 * (mott - .5) + .4 * grain + gs * 1.2 + st * 2. * (1. - v.x * 40. / (3. + 6. * v.w)) - 2. * ln + .8 * lip - 6. * tie;
-  col = mix(col, vec3(.42, .38, .33) * (.7 + .6 * g.w), gs * .6); col = mix(col, vec3(.4, .36, .31) * (.7 + .6 * v.w), st * .85);
-  col *= (1. - .06 * ln) * (1. - .03 * soft); col = mix(col, vec3(.08, .06, .05), tie);
+  col = mix(col, vec3(.44, .39, .33) * (.6 + .8 * g.w), gs * .7); col = mix(col, vec3(.4, .36, .31) * (.7 + .6 * v.w), st * .85);
+  col *= (1. - .1 * ln) * (1. - .05 * soft); col = mix(col, vec3(.08, .06, .05), tie);
   c = col; r = .95 - .04 * st; t = 1.;`);
 
 set('reedMat', 1, 1024, 512, .8, .5, `
