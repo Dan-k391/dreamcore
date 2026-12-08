@@ -75,7 +75,7 @@ const t0 = performance.now(), S = .25, nx = 127, ny = 89, nz = 153, ox = -15.75,
   for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const w = I(i, j, k); if (done[w]) continue; // then the rest only near the surface (the field is about a distance)
     let mn = 1e9, mx = -1e9, sm = 0; for (const c of [lo(k), hi(k, nz)]) for (const b of [lo(j), hi(j, ny)]) for (const a of [lo(i), hi(i, nx)]) { const f = F[I(a, b, c)]; mn = Math.min(mn, f); mx = Math.max(mx, f); sm += f; }
     F[w] = mn > 1 || mx < -1 ? sm / 8 : at(i, j, k); } }
-const cl = (v, n) => Math.min(Math.max(v, 0), n - 1);
+const tA = [performance.now() - t0], cl = (v, n) => Math.min(Math.max(v, 0), n - 1);
 const Fg = (x, y, zc) => { const gx = (x - ox) / S, gy = (y - oy) / S, gz = (zc - oz) / S, i = cl(Math.floor(gx), nx - 2), j = cl(Math.floor(gy), ny - 2), k = cl(Math.floor(gz), nz - 2), a = gx - i, b = gy - j, c = gz - k; // the field, trilinear from the grid
   const l = (p, q, t) => p + (q - p) * t, e = (dj, dk) => l(F[I(i, j + dj, k + dk)], F[I(i + 1, j + dj, k + dk)], a);
   return l(l(e(0, 0), e(1, 0), b), l(e(0, 1), e(1, 1), b), c); };
@@ -121,7 +121,7 @@ for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0
   for (let it = 0; it < 3; it++) { const f = Fg(...p), g = grad(...p).map(q => q / .12), gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; if (gg < 1e-8 || Math.abs(f) < 1e-4) break; // onto the surface
     p = p.map((q, t) => q - f * g[t] / gg); p = [Math.min(Math.max(p[0], x0), x0 + S), Math.min(Math.max(p[1], y0), y0 + S), Math.min(Math.max(p[2], z0), z0 + S)]; }
   const nn = normal(...p), tc = tint(p[0], p[1], p[2], nn[1]), ao = occl(p, nn); vid[C(i, j, k)] = pos.length / 3; pos.push(...p); nor.push(...nn); col.push(tc[0] * ao, tc[1] * ao, tc[2] * ao); }
-const idx = [], quad = (a, b, c, d) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; // four cells' vertices round a crossed edge: two triangles, each turned to face the air, split on the diagonal that keeps both facing it
+tA.push(performance.now() - t0); const idx = [], quad = (a, b, c, d) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; // four cells' vertices round a crossed edge: two triangles, each turned to face the air, split on the diagonal that keeps both facing it
   const P = q => [pos[3 * q], pos[3 * q + 1], pos[3 * q + 2]], fc = (p, q, r) => { const A = P(p), u = P(q).map((x, t) => x - A[t]), w = P(r).map((x, t) => x - A[t]), cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     let dn = 0; for (const vv of [p, q, r]) for (let t = 0; t < 3; t++) dn += cr[t] * nor[3 * vv + t]; return [dn, hyp(...cr) || 1]; };
   const tri = (p, q, r) => { const [dn] = fc(p, q, r); if (dn < 0) idx.push(p, r, q); else idx.push(p, q, r); };
@@ -131,7 +131,7 @@ for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1
   if (s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
   if (s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
   if (s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); }
-const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
+tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A split edge whose other triangle is not split keeps its middle on the line (no crack).
@@ -164,7 +164,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   const amp = (x, y, zc) => ss(2, 5, hyp(x, zc - VZ)) * (1 - ss(TOP - .6, TOP - .3, y)); // the door's dressed niche and the ground up top stay as they are
   const dispAt = (x, y, zc, n) => { const a = amp(x, y, zc); if (a <= 0) return [0, 0, 0, 0]; const [d, cav, hard, bi] = bedD(x, y, zc, ...n), w = Math.max(rimW(x, y, zc), ss(-.35, -.65, n[1]) * ss(4, 5.5, y)); // the roof's breakdown out of reach (on a ledge's underside within it the cut slabs left steps and gaps) // the scar round the opening, the roof's breakdown (flat bedding slabs fallen out), the fallen boulders
     const fr = Math.max(w > 0 ? w * fracD(x, y, zc, n, 1.3) : 0, 0);
-    let th = 9; for (let t = .06; t < .9; t += .06) if (Fg(x - n[0] * t, y - n[1] * t, zc - n[2] * t) < 0) { th = t; break; } // a thin lip pushed in from both faces would pass through itself: at most a third of the rock behind
+    let th = 9; for (let t = .06; t < .69; t += .06) if (Fg(x - n[0] * t, y - n[1] * t, zc - n[2] * t) < 0) { th = t; break; } // a thin lip pushed in from both faces would pass through itself: at most a third of the rock behind
     return [Math.max(a * (d * (1 - .5 * w) - fr), -th / 3), a * cav, a * (hard + 2 * Math.min(fr / .1, 1)), bi]; };
   const Dv = [], dOf = q => Dv[q] || (Dv[q] = dispAt(P[3 * q], P[3 * q + 1], P[3 * q + 2], [N[3 * q], N[3 * q + 1], N[3 * q + 2]]));
   const cand = new Map(), candOf = (a, b) => { const k = key(a, b); let c = cand.get(k); if (c) return c; let p = [0, 1, 2].map(t => (P[3 * a + t] + P[3 * b + t]) / 2);
@@ -182,7 +182,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
       if (!split[t]) { I1.push(a, b, c); l1.push(Math.min(lv[t], pass - 1)); continue; } // not split now, never later: a later split of its edge would part from the middle the other side snapped
       const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); I1.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca); l1.push(lv[t], lv[t], lv[t], lv[t]); }
     I0 = I1; lv = l1; }
-  const nv = P.length / 3, info = new Float32Array(nv * 3), used = new Uint8Array(nv); for (const q of I0) used[q] = 1;
+  tA.push(performance.now() - t0); const nv = P.length / 3, info = new Float32Array(nv * 3), used = new Uint8Array(nv); for (const q of I0) used[q] = 1;
   for (let q = 0; q < nv; q++) { if (!used[q]) continue; const d = dOf(q); for (let t = 0; t < 3; t++) { P[3 * q + t] += N[3 * q + t] * d[0]; info[3 * q + t] = d[t + 1]; } }
   for (const [m, a, b] of hang) for (let t = 0; t < 3; t++) { P[3 * m + t] = (P[3 * a + t] + P[3 * b + t]) / 2; info[3 * m + t] = t === 2 ? info[3 * a + 2] : (info[3 * a + t] + info[3 * b + t]) / 2; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I0); g.computeVertexNormals(); const gn = g.attributes.normal;
@@ -219,6 +219,7 @@ const wallAt = (x, zc) => Fg(x, WY + .3, zc) > 0; // rock at the water's line: d
 flats.push([X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33, (x, zc) => { x -= X0; zc -= Z0; return wallAt(x, zc) ? WY + .5 : sandAt(x, zc); }]);
 pools.push([X0 - 3.2, Z0 + 2.3, X0 + 14.5, Z0 + 25.5, WY - 2.23, 'cP', ['cP']]);
 
+tA.push(performance.now() - t0);
 // ---------- solids from the same grid: over every 10 x 20 cm column where rock stands at body height, to its top ----------
 { const rows = [];
   for (let zc = -3.6; zc < 32.8; zc += .2) { const r = []; let a = null, top = 0;
@@ -236,7 +237,7 @@ for (let y = 3; y < 19; y += .5) { let prev = null, from = -5; const flush = to 
       if (s && a === null) a = x; if (!s && a !== null) { r.push([a, x]); a = null; } }
     if (a !== null) r.push([a, 15.75]); const key = JSON.stringify(r); if (key !== JSON.stringify(prev)) { flush(zc); prev = r; from = zc; } }
   flush(33); }
-z.skin = { tris: z.shellTris, ms: Math.round(performance.now() - t0) }; z.field = { rock, Fg, sandAt }; // for the tools (the eye-in-rock walk in reports)
+z.skin = { tris: z.shellTris, ms: Math.round(performance.now() - t0), at: tA.map(Math.round) }; z.field = { rock, Fg, sandAt }; // for the tools (the eye-in-rock walk in reports)
 
 // ---------- the dressed stone round the lift's door: a smooth ashlar wall in the rock's niche, a lugged surround, a corbel and lantern each side ----------
 const Ls = M(z, 'limestone', { color: 0xe2d2b4, wear: .6 }), Lt = M(z, 'limestone', { color: 0xd6c4a2, wear: .8 });
