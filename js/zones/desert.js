@@ -142,7 +142,7 @@ bays.forEach(([a, b], i) => { const m = a + 2.15, u = a + .65, lz = b - 1.1; // 
 const hs = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
 const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), w = g * g * (3 - 2 * g);
   return (hs(i, j) * (1 - u) + hs(i + 1, j) * u) * (1 - w) + (hs(i, j + 1) * (1 - u) + hs(i + 1, j + 1) * u) * w; };
-const ridge = t => { const f = t - Math.floor(t), g = f < .72 ? f / .72 : (1 - f) / .28; return g * g * (3 - 2 * g); }; // a long windward slope, a short steep lee (a sharp crest staircased on the mesh's facets seen from the lancets)
+const ridge = t => { const f = t - Math.floor(t); if (f < .72) return (f / .72) ** 1.4; const u = (1 - f) / .28; return u * u * (1.6 - .6 * u); }; // a long windward slope rising to a sharp brink, a straight steep slip face easing into its toe (a smoothstep both sides made rounded shelves)
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const RZ1 = -1.5, RZ2 = ZE + 1, CZ = (RZ1 + RZ2) / 2, HZ = (RZ2 - RZ1) / 2, SY = -.8; // the platform's rectangle; the sand at its foot
 const SUN = .0155; // the valley's crests stay under this line from the deck's eye (0.9 degrees; the sun itself, sky.js, stands 2.5 degrees up, its disc on the crests)

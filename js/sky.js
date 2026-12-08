@@ -139,17 +139,26 @@ for (const f of onSun) f(sun); // things built before the sun that use its shado
 const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, uCl: { value: new THREE.Vector4() }, uSunC: { value: new THREE.Color() }, uB0: { value: V(...o.box.slice(0, 3)) }, uB1: { value: V(...o.box.slice(3)) } },
   vertexShader: 'varying vec3 vW, vN; void main() { vW = (modelMatrix * vec4(position, 1.)).xyz; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }',
   fragmentShader: `varying vec3 vW, vN; uniform vec3 uSunC, uB0, uB1; ${SKY}
-    void main() { vec3 n = normalize(vN), v = vW - cameraPosition; float dist = length(v); v /= dist;
-      float pat = smoothstep(.2, .8, .5 + .5 * sin(vW.x * .23 + 1.7 * sin(vW.z * .11)) * sin(vW.z * .19 - 1.3 * sin(vW.x * .07))); // ripples lie in patches
-      float ph = dot(vW.xz, vec2(.34, .94)) * 24. + 9. * sin(vW.x * .13 + vW.z * .21) + 5. * sin(vW.x * .31 + vW.z * .17) + 2.5 * sin(vW.z * .53 - vW.x * .21) + 3. * sin(vW.x * .9 - vW.z * .6) * pat; // wind ripples, about 25 cm, wandering
-      float rk = .07 * pat * (1. - smoothstep(.04, .12, fwidth(ph) / 3.1416)) * (1. - smoothstep(4., 12., dist)) * (1. - smoothstep(.15, .5, abs(n.x * .34 + n.z * .94))); // only close by, where resolved, on the gentler slopes
-      n = normalize(n + rk * vec3(.34, 0., .94) * (sin(ph) + .35 * sin(2. * ph)));
-      float ph2 = dot(vW.xz, vec2(.43, .9)) * 4.1 + 4. * sin(vW.x * .05 + vW.z * .07) + 2. * sin(vW.z * .13 - vW.x * .09), fw2 = 1. - smoothstep(.04, .12, fwidth(ph2) / 3.1416); // larger ripples, about 1.5 m, out to where they stop resolving
-      n = normalize(n + .09 * (.35 + .65 * pat) * fw2 * (1. - smoothstep(25., 90., dist)) * (1. - smoothstep(.15, .5, abs(n.x * .9 + n.z * .43))) * vec3(.9, 0., .43) * sin(ph2));
+    float dh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float dvn(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f); return mix(mix(dh(i), dh(i + vec2(1., 0.)), u.x), mix(dh(i + vec2(0., 1.)), dh(i + 1.), u.x), u.y); }
+    // a wind ripple field along dir (crests across it), k radians a metre: the asymmetric profile's slope (a gentle stoss, a steep lee), faded where a pixel can no longer hold it
+    float rip(vec2 q, vec2 dir, float k, float warp, out float ht) { float ph = dot(q, dir) * k + warp, f = fract(ph / 6.2831853), fw = fwidth(ph) / 6.2831853;
+      ht = f < .72 ? f / .72 : (1. - f) / .28; ht = ht * ht * (3. - 2. * ht); return (f < .72 ? 1. / .72 : -1. / .28) * (1. - smoothstep(.12, .3, fw)); }
+    void main() { vec3 n = normalize(vN), v = vW - cameraPosition; float dist = length(v); v /= dist; vec2 q = vW.xz - uB0.xz; // local metres: no precision lost in the phases
+      // wind ripples parallel to the dunes' own crests, so they run along the contours of the slopes: decimetre ripples near, half-metre ones
+      // further, both wandering and broken into patches; lit on their stoss, shaded in their troughs by the low sun
+      vec2 wd = vec2(.68, -.73), wp = vec2(-wd.y, wd.x); float pat = smoothstep(.25, .7, dvn(q * .09)), w1 = dvn(q * .35), w2 = dvn(q * 1.6 + 7.), w3 = dvn(q * .05 + 3.);
+      float h1, h2, s1 = rip(q, normalize(wd + .25 * (w3 - .5) * wp), 55. + 12. * w1, 14. * w1 + 4. * w2, h1), s2 = rip(q, normalize(wd + .3 * (w1 - .5) * wp), 11. + 3. * w3, 9. * w3 + 3. * w1, h2);
+      float flt = smoothstep(.75, .95, n.y) * .6 + .4; // ripples on the gentler slopes, less on the slip faces
+      vec2 g = -wd * (.012 * s1 * pat * (1. - smoothstep(6., 18., dist)) + .009 * s2 * (.3 + .7 * pat) * (1. - smoothstep(15., 60., dist))) * flt;
+      n = normalize(n + vec3(g.x, 0., g.y));
+      float gr = (dvn(q * 260.) - .5) * (1. - smoothstep(.15, .5, fwidth(q.x * 260.))), sp = dvn(q * 90. + 3.); // the sand's grain close by
+      n = normalize(n + .06 * gr * vec3(1., 0., 1.));
       vec3 iv = 1. / (uSun + 1e-6), t0 = (uB0 - vW) * iv, t1 = (uB1 - vW) * iv, a = min(t0, t1), b = max(t0, t1);
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
-      float ndl = max(dot(n, uSun), 0.) * 1.1 + .08 * max(n.z * sign(uSun.z) + .1, 0.); // a little wrap: the lit faces' glow carries round the crests, the lee faces in shade
-      vec3 alb = vec3(.98, .84, .63) * (.92 + .16 * sin(vW.x * .013 + vW.z * .009) * sin(vW.z * .004 - vW.x * .007)) * (1. + .05 * fw2 * sin(.5 * ph2 + 1.3 * sin(vW.x * .3))); // pale gold sand, wind-sorted streaks
+      lit *= 1. - .35 * (1. - h1) * pat * (1. - smoothstep(6., 18., dist)) - .12 * (1. - h2) * (.3 + .7 * pat) * (1. - smoothstep(15., 60., dist)) * flt; // the troughs in the ripples' own shade
+      float ndl = max(dot(n, uSun), 0.) * 1.1 + .05 * max(n.z * sign(uSun.z) + .1, 0.); // a little wrap round the crests, the lee faces in shade
+      vec3 alb = vec3(.98, .84, .63) * (.92 + .16 * sin(vW.x * .013 + vW.z * .009) * sin(vW.z * .004 - vW.x * .007)) * (1. + .03 * (h2 - .5) * (1. - smoothstep(15., 60., dist)) + .14 * gr + .05 * (sp - .5)); // pale gold sand, wind-sorted streaks
       vec3 hg = mix(vec3(dot(uHor, vec3(.4, .5, .1))), uHor, .8); // the low sky's light, less saturated than the band at the horizon itself: it comes from the whole lit sky
       vec3 amb = .75 * mix(hg * vec3(.55, .4, .27) + uZen * .05, hg * vec3(.66, .5, .34) + uZen * .1, .5 + .5 * n.y); // the sky's light on the sand: the shade a soft warm tan lit by the violet zenith, not brown
       vec3 c = alb * (uSunC * (ndl * 1.05 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * .42) + alb * uSunC * .05 * pow(1. - max(dot(n, -v), 0.), 12.) * pow(max(dot(v, uSun), 0.), 3.) * lit; // backlit crests: the grazing sun through the sand's edge draws each ridge's rim in gold against the one behind // and a golden sheen on the sand looking into the sun
