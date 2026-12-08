@@ -92,7 +92,7 @@ function ground(x, zl) {
   const lane = (1 - sm(.5, .75, Math.abs(x))) * sm(DL - .1, DL, zl), bank = .006 + .0024 * (2 * vn(x * 6 + 2, zl * 2.5) - 1) + .02 * sm(SL[2], DL + CF + .5, zl);
   return Y0 + (h - Y0) * sm(1.5, 5, dC) + drift * (1 - open) + bank * lane;
 }
-defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', white: 0, fringe: .25, grain: .5, k: 1.6, exp: .4, fog: [.95, .72, .5, .0012], bloom: .06,
+defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', white: 0, fringe: .25, grain: .5, k: .7, nook: { probe: new THREE.Vector3(AX, 1.6, F0 + DL + 3), k: 1.5, mats: [] }, exp: .4, fog: [.95, .72, .5, .0012], bloom: .06,
   shaft: 0, hum: 0, water: 1, air: 1, wet: .2, box: [AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172], probe: [AX, 6, F0 + DL + 2.5], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   wrap: [AX, F0 + PCZ, WRAP, 135] }); // js/player.js: past 150 m from the pool's middle, a fade to haze and back in 135 m out the far side
 const z = zones.dA;
@@ -103,11 +103,12 @@ flats.push([AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172, (x, zz) => groun
 // Its UVs (metres) turned to the wind (the ripples run across it), bent by three scales of slow noise so the 2 m ripple set wanders in
 // direction and spacing and never shows its tile, and by the height itself, so the ripples swing round a dune's flanks as real ones do.
 // The pool's pictures (water.js mirror and lens) draw a copy at a 2 to 4 m step of each tile away from the pool, the eye only the fine one.
-const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z); Sd.color.setRGB(1.64, 1.28, .62); // the pool's light falls on it (water.js); desert sand, golden ochre, never cream
+const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z); Sd.color.setRGB(1.64, 1.4, .42); // the pool's light falls on it (water.js); desert sand, golden ochre, never cream
 // rip (a vertex attribute, 1 on the gentle sand, 0 on a slip face): the ripples' and grain's relief there faded, since avalanching sand lies smooth
 { const fx = Sd.onBeforeCompile; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); const XY = 'xy *= min(1., .98 / max(length(xy), 1e-4));';
   const LC = 'vec3 lC = la.rgb *'; if (!sh.fragmentShader.includes(XY) || !sh.fragmentShader.includes(LC)) throw new Error('desert sand: the library normal changed');
-  if (!sh.fragmentShader.includes('#include <color_fragment>')) throw new Error('desert sand: the shader changed');
+  if (!sh.fragmentShader.includes('#include <color_fragment>') || !sh.fragmentShader.includes('#include <aomap_fragment>')) throw new Error('desert sand: the shader changed');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vec3(.68, .88, 1.55);' + String.fromCharCode(10) + '#include <aomap_fragment>'); // the shade lit by the blue sky, not its own warm bounce: cool, not brown
   sh.vertexShader = 'attribute float rip; varying float vRip; varying vec2 vSL;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vRip = rip; vSL = (modelMatrix * vec4(transformed, 1.)).xz - vec2(' + AX.toFixed(2) + ', ' + F0.toFixed(2) + ');');
   sh.fragmentShader = 'varying float vRip; varying vec2 vSL; float kWet = 0.;' + String.fromCharCode(10) + SHORE + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + String.fromCharCode(10) + '{ float a, dd = shoreD(vSL, a), w = .2 + .8 * smoothstep(.15, .85, .5 + .3 * sin(3. * a + 1.) + .2 * sin(7. * a + 2.3) + .12 * sin(17. * a + .4)), dm = .6 * smoothstep(-.5, .05, dd) * (1. - smoothstep(.15 * w, w, dd)); kWet = 1. - smoothstep(.6 * w, w + .1, dd); diffuseColor.rgb *= vec3(1. - dm, 1. - 1.1 * dm, 1. - 1.25 * dm); }')
     .replace(XY, XY + ' xy *= mix(.3, 1., vRip) * (1. - .9 * kWet); ' + XY).replace(LC, 'vec3 lC = mix(vec3(.43, .36, .24), la.rgb, mix(.6, 1., vRip * (1. - kWet))) *').replace('roughnessFactor *= lR;', 'roughnessFactor *= lR; roughnessFactor = max(roughnessFactor, mix(.93, .72, kWet));'); }; } // and their dark troughs eased to the sand's mean; dry sand everywhere but the wet band by the water, darker, smooth, a little glossier
@@ -163,7 +164,7 @@ pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, 
 
 // ---------- the lift's doorway, alone in the sand: a slim brushed-steel casing round the doors, its front one piece folded round the
 // opening (its edges softly rounded), a plain back panel of two sheets meeting in one seam; 30 cm of it under the sand ----------
-const St = M(z, 'brushedSteel', { color: 0xc4c3bf, roughness: .22, macro: .08, swap: 1, uv: [4, 4], dirt: .25, dirtCol: [.6, .48, .32], floor: Y0 + .1 }), BV = .01, DZ = F0 + DL; // grain upright, 4 times the set's fineness
+const St = M(z, 'brushedSteel', { nook: 1, color: 0xc4c3bf, roughness: .22, macro: .08, swap: 1, uv: [4, 4], dirt: .25, dirtCol: [.6, .48, .32], floor: Y0 + .1 }), BV = .01, DZ = F0 + DL; // grain upright, 4 times the set's fineness
 { const s = new THREE.Shape(), o = CW - BV; s.moveTo(-o, -.3); s.lineTo(o, -.3); s.lineTo(o, CT - BV); s.lineTo(-o, CT - BV); s.lineTo(-o, -.3);
   const hl = new THREE.Path(), w = .55 + BV, t = 2.25 + BV; hl.moveTo(-w, -.1); hl.lineTo(-w, t); hl.lineTo(w, t); hl.lineTo(w, -.1); hl.lineTo(-w, -.1); s.holes.push(hl);
   add(St, new THREE.ExtrudeGeometry(s, { depth: CF - CK - 2 * BV, bevelEnabled: true, bevelThickness: BV, bevelSize: BV, bevelSegments: 3, curveSegments: 1 }).translate(AX, Y0, DZ + CK + BV));
@@ -174,7 +175,7 @@ for (const sx of [-1, 1]) solid(AX + Math.min(sx * .55, sx * CW), Y0 - .3, DZ + 
 solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55, Y0 - .3, DZ + CBK, AX + .55, Y0 + 2.25, DZ + CK); // the head; the back, right behind the portal's plane
 // its face in five sheets: a jamb either side of the opening and an outer panel past it, the head over them, their joints 3 mm dark seams;
 // countersunk fixings along the outer panels and the head; a little sand blown onto the sill's front lip
-{ const K = P(z, { color: 0x1c1a17, roughness: .8 }), Fx = M(z, 'brushedSteel', { color: 0xb6b4ae, roughness: .22, swap: 1, uv: [2.5, 2.5] }), fz = DZ + CF + BV, H0 = Y0 - .02;
+{ const K = P(z, { color: 0x1c1a17, roughness: .8 }), Fx = M(z, 'brushedSteel', { nook: 1, color: 0xb6b4ae, roughness: .22, swap: 1, uv: [2.5, 2.5] }), fz = DZ + CF + BV, H0 = Y0 - .02;
   for (const sx of [-1, 1]) { add(K, new THREE.PlaneGeometry(.0015, 2.25 + .02).translate(AX + sx * .86, H0 + 1.135, fz + .0004));
     add(K, new THREE.PlaneGeometry(CW - .86, .0015).translate(AX + sx * (.86 + CW) / 2, Y0 + 1.32, fz + .0004));
     for (const y of [.18, 1.18, 1.46, 2.12]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateX(PI / 2).translate(AX + sx * 1.04, Y0 + y, fz + .0012));
@@ -191,7 +192,7 @@ solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55
   add(Al, boxUV(new RoundedBoxGeometry(sw, .03, sd, 2, .003).translate(AX, Y0 + .004 - .015, F0 + SL[1] + sd / 2))); // metre UVs: the box's own 0-1 a face smeared the grain across 3 mm ribs
   for (let zr = SL[1] + .004; zr < SL[2] - .003; zr += .006) add(Al, boxUV(new RoundedBoxGeometry(sw, .0045, .0026, 1, .0008).translate(AX, Y0 + .0058, F0 + zr))); }
 // the doors' brass brushed fine and even, upright, as the casing: a soft smear of sky and sand in it, dulled only low in the corners
-const bb = (color, roughness) => M(z, 'brushedSteel', { color, roughness, swap: 1, uv: [4, 4], macro: .06, dirt: .35, dirtCol: [.5, .4, .28], floor: Y0 });
+const bb = (color, roughness) => M(z, 'brushedSteel', { nook: 1, color, roughness, swap: 1, uv: [4, 4], macro: .06, dirt: .35, dirtCol: [.5, .4, .28], floor: Y0 });
 stop('T', 'dA', liftDoor(z, AX, Y0, DZ, 0, { brass: [bb(0xb48c5c, .2), bb(0x9c7650, .22)] }));
 
 // ---------- the palms: eleven date palms: two either side of the view from the door, groups on the left and far banks, the axis open ----------
