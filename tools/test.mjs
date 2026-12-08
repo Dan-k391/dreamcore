@@ -427,18 +427,23 @@ if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (a
     const iL = 1, iP = 0, iT = 2; dev.reset(360.3, 301, -P / 2); dev.step(5); L.press(iL, false); dev.step(90); r.in = dev.go(360.3, 301, -P / 2, ['KeyW'], 1.4).zone;
     L.press(iP, true); wait('travel'); r.sealed = dev.go(420, 301.2, 0, ['KeyW'], 1.5); r.ride = L.state().phase;
     wait('idle'); dev.step(90); r.at = L.state().at; r.out = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back = dev.go(-2000, 1997.2, 0, ['KeyW'], 1.4).zone;
-    L.press(iT, true); wait('travel'); wait('idle'); dev.step(90); r.top = L.state().at; r.desert = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back2 = dev.go(0, -2400.6, 0, ['KeyW'], 1.4).zone;
+    L.press(iT, true); wait('travel'); wait('idle'); dev.step(90); r.top = L.state().at; r.desert = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back2 = dev.go(0, -2414.0, 0, ['KeyW'], 1.4).zone;
     L.press(iL, true); wait('travel'); wait('idle'); dev.step(90); r.home = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; return r; })()`);
   const r = f.result || {};
-  { // the oasis (js/zones/desert.js): from the lift's door down the stair and the path to the landing, round the pool on the sand 1.3 m off the water, and
-    // running outward eight ways the unseen ring stops you inside 28.7 m of the pool's middle
-    const g = run(base + '?dev&bare', `(async () => { const { edge, PCZ, F0, AX, NZ } = await import('/js/zones/desert.js'), P = Math.PI, bad = [];
-      const seg = (ax, az, bx, bz) => { const d = Math.hypot(bx - ax, bz - az); dev.go(ax, az, Math.atan2(-(bx - ax), -(bz - az)), ['KeyW'], d / 2.85 + .4); const s = dev.state(), along = ((s.x - ax) * (bx - ax) + (s.z - az) * (bz - az)) / d; if (along < d - .2) bad.push([ax, az, bx, bz]); };
-      seg(AX, F0 - .1, AX, F0 + NZ - .3); const ring = []; for (let i = 0; i <= 24; i++) { const a = 2 * P * i / 24 + .02; let r = 4; while (edge(r * Math.sin(a), PCZ + r * Math.cos(a)) < 1.3) r += .05; ring.push([AX + r * Math.sin(a), F0 + PCZ + r * Math.cos(a)]); }
+  { // the oasis (js/zones/desert.js): from the lift's lone door to the near shore and round the pool on the sand 1.3 m off the water; running
+    // and jumping outward eight ways from 140 m, the wrap (player.js) keeps you within 155 m and brings you back in from the far side, on the
+    // sand, heading for the middle; walking at the casing from eight sides (the lift away, its doors shut) stops you outside it
+    const g = run(base + '?dev&bare', `(async () => { const { edge, ground, PCZ, F0, AX, NZ, DL } = await import('/js/zones/desert.js'), P = Math.PI, bad = [], cx = AX, cz = F0 + PCZ, s = () => dev.state();
+      const seg = (ax, az, bx, bz) => { const d = Math.hypot(bx - ax, bz - az); dev.go(ax, az, Math.atan2(-(bx - ax), -(bz - az)), ['KeyW'], d / 2.85 + .4); const q = s(), along = ((q.x - ax) * (bx - ax) + (q.z - az) * (bz - az)) / d; if (along < d - .2) bad.push([ax, az, bx, bz]); };
+      seg(AX, F0 + DL + .6, AX, F0 + NZ - .3); const ring = []; for (let i = 0; i <= 24; i++) { const a = 2 * P * i / 24 + .02; let r = 4; while (edge(r * Math.sin(a), PCZ + r * Math.cos(a)) < 1.3) r += .05; ring.push([AX + r * Math.sin(a), F0 + PCZ + r * Math.cos(a)]); }
       for (let i = 0; i < 24; i++) seg(...ring[i], ...ring[i + 1]);
-      const push = []; for (let i = 0; i < 8; i++) { const a = i * P / 4, x = AX, zz = F0 + PCZ; const s = dev.go(x + 14.5 * Math.sin(a), zz + 14.5 * Math.cos(a), Math.atan2(-Math.sin(a), -Math.cos(a)), ['KeyW', 'ShiftLeft'], 12); push.push(Math.hypot(s.x - x, s.z - zz)); }
-      return { bad, push: Math.max(...push) }; })()`);
-    check('the oasis: the lift to the landing and round the pool on foot, and the unseen ring holds every way out', g.result && !g.result.bad.length && g.result.push < 28.7 && !g.errors.length, JSON.stringify(g.result ?? g.errors)); }
+      let far = 0; const loop = []; for (let i = 0; i < 8; i++) { const a = i * P / 4 + .1; dev.reset(cx + 140 * Math.sin(a), cz + 140 * Math.cos(a), Math.atan2(-Math.sin(a), -Math.cos(a))); dev.step(5);
+        for (const k of ['KeyW', 'ShiftLeft', 'Space']) dev.key(k, true); let d0 = 0, d1 = 0; for (let f = 0; f < 300; f++) { dev.step(1); const q = s(), d = Math.hypot(q.x - cx, q.z - cz); far = Math.max(far, d); if (f === 270) d0 = d; d1 = d; }
+        for (const k of ['KeyW', 'ShiftLeft', 'Space']) dev.key(k, false); dev.step(60); const q = s(); loop.push([+d1.toFixed(1), d1 < d0 && d1 < 140, Math.abs(q.y - ground(q.x - AX, q.z - F0)) < .03 && Math.abs(dev.camera.position.y - q.y - 1.62) < .06]); }
+      const door = []; for (let i = 0; i < 8; i++) { const a = i * P / 4 + .2, x = AX + 4 * Math.sin(a), zz = F0 + DL + 4 * Math.cos(a), q = dev.go(x, zz, Math.atan2(Math.sin(a), Math.cos(a)), ['KeyW'], 3);
+        door.push(q.zone === 'dA' && (Math.abs(q.x - AX) > 1.3 || q.z - F0 - DL > .2 || q.z - F0 - DL < -.2)); }
+      return { bad, far: +far.toFixed(2), loop, door }; })()`);
+    const q = g.result || {}; check('the oasis: the lift to the pool and round it on foot, the wrap holds every way out, and the lone door is solid from every side', q.bad && !q.bad.length && q.far < 155 && q.loop.every(l => l[1] && l[2]) && q.door.every(Boolean) && !g.errors.length, JSON.stringify(g.result ?? g.errors)); }
   check('the lift: call, ride to the cenote (B), the oasis (T) and back, in and out at each, sealed while it travels', r.in === 'lC' && r.sealed?.zone === 'lC' && r.sealed.z > 300.4 && r.ride === 'travel' && r.at === 'B' && r.out === 'cP' && r.back === 'lC' && r.top === 'T' && r.desert === 'dA' && r.back2 === 'lC' && r.home === 'hL' && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
 
 // The cenote (js/zones/cave.js): on foot from the lift's door along the boardwalk to the deck, down its steps, along the beach, into the
@@ -494,7 +499,7 @@ if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const a = aw
   check('settings: High is the default and draws at the full pixel ratio', r.def?.[0] === 1 && r.def[1] === 2 && r.def[2] === 'true' && r.high === 1, JSON.stringify(r));
   check('settings: the panel sets the master gain and the pixel ratio, and they survive a reload', r.set?.[0] === .25 && r.set[1] === .6 && r.back?.[0] === .25 && r.back[1] === .6 && r.res?.[0] === r.res[1] && r.res[2] === 1080, JSON.stringify(r));
   check('settings: fps readout hidden under ?dev, plausible when on, toggle saved', r.hid === true && r.fps > 5 && r.fps < 1000 && r.off === true && r.saved?.fps === false && !f.errors.length, JSON.stringify(f).slice(0, 600));
-  check('settings: the language switches at once (zh), is saved, and an unknown saved one becomes auto', r.zh?.[0] === 'zh-CN' && r.zh[1] === '静音' && r.zh[2] === 'zh' && r.zhBack === 'mute' && r.lang?.[0] === 'auto' && r.lang[1] === 'auto', JSON.stringify(r));
+  check('settings: the language switches at once (zh), is saved, and an unknown saved one becomes auto', r.zh?.[0] === 'zh-CN' && r.zh[1] === '闈欓煶' && r.zh[2] === 'zh' && r.zhBack === 'mute' && r.lang?.[0] === 'auto' && r.lang[1] === 'auto', JSON.stringify(r));
   check('places: walking into a second place counts it once, and the count survives a reload', r.places?.[0] === 1 && r.places[1] === 2 && r.places[2] === 'fD' && r.places[3] === true, JSON.stringify(r.places)); }
 
 // Music (js/music.js): every zone names a piece or deliberately none; a crossfade between neighbours (backrooms to pool hall) keeps the summed power of its

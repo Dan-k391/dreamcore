@@ -103,6 +103,7 @@ const zoneAt = (x, z) => findZone(x, z, true); // in a portal's reveal: its zone
 const bod = {}; // the body's state for the sound, one object filled each frame
 const cue = document.body.appendChild(document.createElement('div')); cue.hidden = true; cue.textContent = 'noclip';
 cue.style.cssText = 'position:fixed;left:16px;top:14px;font-size:11px;letter-spacing:.3em;color:#f2e4c4;opacity:.6;pointer-events:none';
+const haze = document.body.appendChild(document.createElement('div')); haze.style.cssText = 'position:fixed;inset:0;background:#f6dcb0;opacity:0;pointer-events:none'; let hz = 0, hzDir = 0; // a zone's wrap (frame)
 const inside = (x, z, f) => overlaps(V(x, 0, z), f, R - .002, false);
 const setFly = on => { const p = camera.position;
   if (on) from = { x: p.x, z: p.z, feet };
@@ -116,7 +117,7 @@ const cutBy = M => { const c = camera.userData.cut; if (c !== true) camera.userD
 const place = (x, z, yaw, pitch) => { // teleport: stand at (x, z) facing that way, at rest
   camera.userData.cut = true;
   camera.position.x = x; camera.position.z = z; camera.rotation.set(pitch, yaw, 0, 'YXZ');
-  feet = floorH(x, z); good = { x, z, feet }; camera.position.y = feet + 1.62 + eye.lift; vy = lag = dip = dipV = fvy = duck = 0; vel.set(0, 0); air = grip = fly = false; cue.hidden = true; // the eye height too: the lamps are chosen from it before a frame runs (a room 200 m down got ground level's)
+  hz = hzDir = 0; haze.style.opacity = 0; feet = floorH(x, z); good = { x, z, feet }; camera.position.y = feet + 1.62 + eye.lift; vy = lag = dip = dipV = fvy = duck = 0; vel.set(0, 0); air = grip = fly = false; cue.hidden = true; // the eye height too: the lamps are chosen from it before a frame runs (a room 200 m down got ground level's)
 };
 // ---------- doors (props/metalwork.js door() with o.openable): E swings the one you look at, within reach, open or shut ----------
 // The latch is drawn first (the open sound's latch and hinge lead the motion), then the leaf swings over SWING s, eased in and out like a
@@ -246,6 +247,15 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   if (landed && hit > 2.2) dipV -= Math.min(hit, 13) * (vy > 0 ? .1 : .2); // the same dip for the same drop as under the old gravity (×0.3 at 11); half on a hop, so a chain doesn't thump
   for (let t = dt; t > 1e-6; t -= 1 / 60) { const h = Math.min(t, 1 / 60); dipV += (-150 * dip - 24.5 * dipV) * h; dip += dipV * h; } // critically damped
   if (!air) stride += Math.PI * sp * dt / (.55 + .25 * sp);
+  // A zone's wrap [x, z, out, back] (the oasis, js/zones/desert.js): past `out` m from (x, z) the picture fades into warm haze over 0.45 s,
+  // the body is carried through the middle to `back` m out on the far side (heading, speed and height over the sand kept; the temporal
+  // pictures cut as by a teleport) and it fades back in: no edge to meet, and at a run no farther out than out + 3.3 m
+  const wr = zone.wrap; if (wr && !hzDir && Math.hypot(p.x - wr[0], p.z - wr[1]) > wr[2]) hzDir = 1;
+  if (hzDir) { hz = Math.min(1, Math.max(0, hz + hzDir * dt / .45));
+    if (hz === 1 && hzDir > 0) { hzDir = -1; if (wr) { const dx = p.x - wr[0], dz = p.z - wr[1], k = -wr[3] / Math.hypot(dx, dz), f0 = floorH(p.x, p.z);
+      p.x = wr[0] + dx * k; p.z = wr[1] + dz * k; feet += floorH(p.x, p.z) - f0; good = { x: p.x, z: p.z, feet: floorH(p.x, p.z) }; camera.userData.cut = true; } }
+    else if (!hz) hzDir = 0;
+    haze.style.opacity = hz; }
   // crouching brings the eye down 0.6 m, in a pool no nearer the water than a swimmer's (18 cm). shortcut: the body stays 1.75 m tall for solids, so nothing is ducked under; shrink it, and re-check the level's seal, when a place needs crawling
   duck += ((low ? Math.max(0, Math.min(.6, pools.some(q => inR(p.x, p.z, q[0], q[1], q[2], q[3])) ? feet + 1.62 - WY - .18 : .6)) : 0) - duck) * Math.min(1, dt * 10);
   p.y = feet + 1.62 + eye.lift + (lift.dy || 0) - duck + lag + dip - Math.cos(2 * stride) * .008 * Math.min(1.4, sp / 2.85);

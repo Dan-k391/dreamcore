@@ -20,7 +20,7 @@ Everything is generated; nothing is downloaded. Textures are GPU-baked once at l
 | `plastic.js` | gelcoat, hardPlastic, pvc, rubber, glass, frostedGlass (`glass`) |
 | `wood.js` | hardwood, veneer (book-matched walnut door faces, grain along u: `swap: 1` on a door), benchWood, weatheredWood, palmTrunk, palmLeaf |
 | `light.js` | troffer, trofferOff (`troffer`), opalPanel, ledTube, frostedGlobe (`opal`), backlitPanel (`opal`) |
-| `earth.js` | dateTrunk (a date palm's stem: the diamond lattice of old frond bases, 9 round, six a metre up, as `datePalms()` carves it), rammedEarth (lifts of 50 cm rammed in thin ochre-to-buff layers, lift lines, bedded stones), reedMat (whole reeds side by side, nodes, bound across with cord): the oasis's own sets (`js/zones/desert.js`). Imported last so no showroom station moves. |
+| `earth.js` | dateTrunk (a date palm's stem: the diamond lattice of old frond bases, 9 round, six a metre up, as `datePalms()` carves it): the oasis's own sets (`js/zones/desert.js`). Imported last so no showroom station moves. |
 
 Materials sharing a set are in the same family. Changing a shared set changes all of them.
 
