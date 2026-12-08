@@ -1,8 +1,10 @@
 // Kit: garden and seating (park and mall benches, planters with palms, potted plants, loungers, picnic tables, timber fences).
 // Materials: js/tex/wood.js. Convention, the yard and the inventory: docs/props.md.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { M } from '../mat.js';
-import { add, put, solidAt, round, onMerged, RoundedBoxGeometry } from '../build.js';
+import { scene } from '../core.js';
+import { add, put, solidAt, round, onMerged, seeThrough, RoundedBoxGeometry } from '../build.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -126,14 +128,15 @@ function frond(Lf, P, base, az, el, bend, len, R, o = {}) {
   for (let i = 0; i < nPt; i++) { pts.push(_p.clone()); const s = i / (nPt - 1), th = el - bend * Math.pow(s, 1.4); _h.copy(_hz).applyAxisAngle(UP, twist * s);
     _p.addScaledVector(_h, Math.cos(th) * len / (nPt - 1)).addScaledVector(UP, Math.sin(th) * len / (nPt - 1)); }
   const midV = (Math.floor(R() * 12) + .5) / 24; _sd.crossVectors(_hz, UP).normalize();
-  add(Lf, P(sweep(pts, i => { const s = i / (nPt - 1), w = sc * lerp(.05, .006, Math.pow(s, .6)) * (1 + (o.flare ?? 1.6) * (1 - ss(0, .12, s))); return ellipse(w / 2, w * .32, 7); }, _sd,
+  const put2 = o.add ?? add; // o.add: collect the geometry instead (an instanced crown, datePalms)
+  put2(Lf, P(sweep(pts, i => { const s = i / (nPt - 1), w = sc * lerp(.05, .006, Math.pow(s, .6)) * (1 + (o.flare ?? 1.6) * (1 - ss(0, .12, s))); return ellipse(w / 2, w * .32, 7); }, _sd,
     { uvf: (i, L, f) => [L, midV + f * .002] })), true); // the rachis takes the colour of a leaflet's midrib
-  const pos = [], uv = [], idx = [], s0 = o.bare ?? .3, step = (o.pitch ?? .042) / len, e = o.vee ?? .5, age = o.age ?? .5, nk = 6;
+  const pos = [], uv = [], idx = [], s0 = o.bare ?? .3, step = (o.pitch ?? .042) / len, e = o.vee ?? .5, age = o.age ?? .5, nk = o.nk ?? 6;
   for (let s = s0, side2 = 1; s < .985; s += step / 2, side2 = -side2) {
     const fi = s * (nPt - 1), i0 = Math.floor(fi), iPrev = i0 > 0 ? i0 - 1 : 0, iNext = i0 + 1 < nPt ? i0 + 1 : nPt - 1;
     _T.subVectors(pts[iNext], pts[iPrev]).normalize(); _Sd.crossVectors(_T, UP).normalize(); _N.crossVectors(_Sd, _T);
     _Pp.copy(pts[i0]).lerp(pts[iNext], fi - i0);
-    const q = (s - s0) / (1 - s0), ll = sc * (.14 + .46 * Math.sin(Math.PI * Math.pow(q, .65))) * (.85 + .3 * R()), W = sc * .034 * (.8 + .4 * R());
+    const q = (s - s0) / (1 - s0), ll = sc * (.14 + .46 * Math.sin(Math.PI * Math.pow(q, .65))) * (.85 + .3 * R()), W = sc * .034 * (o.wide ?? 1) * (.8 + .4 * R());
     const A = lerp(o.fwd0 ?? .95, o.fwd1 ?? .5, q) + (R() - .5) * .2, ee = e + (R() - .5) * .25, dr = ll * (o.droop ?? .3) * (.7 + .6 * R());
     _D.copy(_T).multiplyScalar(Math.cos(A)).addScaledVector(_Sd, side2 * Math.sin(A)).multiplyScalar(Math.cos(ee)).addScaledVector(_N, Math.sin(ee)).normalize();
     _Wv.crossVectors(_D, _N).normalize(); _Nl.crossVectors(_Wv, _D).normalize(); if (_Nl.dot(_N) < 0) _Nl.negate();
@@ -156,7 +159,7 @@ function frond(Lf, P, base, az, el, bend, len, R, o = {}) {
     for (let k = 0; k < nk; k++) for (let a = 0; a < 2; a++) { const v = b0 + k * 3 + a; idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx); g.computeVertexNormals(); add(Lf, P(g), true);
+  g.setIndex(idx); g.computeVertexNormals(); put2(Lf, P(g), true);
 }
 
 // The leaf-scar ring profile the palmTrunk set draws (wood.js), so the stem's silhouette carries the same rings: groove, lip, swell.
@@ -366,22 +369,122 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
 
 // ---- daybed: a low teak frame on block feet, a thick cream mattress cushion, a raked back cushion against a low back rail at the
 // head (-z), a small bolster, and (o.throw) a throw folded across the foot with one end hanging over the side. Seat at .42 m.
+// o.cloth: a library material for the cushions (o.nook passed to it), o.wood the frame's colour.
 function daybed(z, x, y, zc, ry = 0, o = {}) {
-  const R = rng(seed(x, zc) + 5), Wd = M(z, 'hardwood', { color: o.wood ?? 0xc9a57a, roughness: .55 }), Cu = o.soft ? M(z, 'velvet', { color: 0xf4e8d4, sheen: .35, macro: .03, grime: 0 }) : M(z, 'plaster', { color: 0xf6eedf, macro: .04, grime: 0, roughness: .95 }), Th = M(z, 'loopCarpet', { color: 0xffeccc, macro: .05, grime: 0 }); // cream canvas cushions (matte, soft), a looped oatmeal throw
+  const R = rng(seed(x, zc) + 5), Wd = M(z, 'hardwood', { color: o.wood ?? 0xc9a57a, roughness: .55 }), Cu = o.cloth ? M(z, o.cloth, o.nook ? { nook: 1 } : {}) : o.soft ? M(z, 'velvet', { color: 0xf4e8d4, sheen: .35, macro: .03, grime: 0 }) : M(z, 'plaster', { color: 0xf6eedf, macro: .04, grime: 0, roughness: .95 }), Th = M(z, 'loopCarpet', { color: 0xffeccc, macro: .05, grime: 0 }); // cream canvas cushions (matte, soft), a looped oatmeal throw
   const P = g => put(g, x, y, zc, ry), Wa = g => add(Wd, P(g), true), C = (m, w, h, d, r, px, py, pz, rx = 0) => add(m, P(new RoundedBoxGeometry(w, h, d, 4, r).rotateX(rx).translate(px, py, pz)));
   for (const sx of [-1, 1]) { Wa(timber(.06, .14, 2, R, 'z', .008).translate(sx * .4, .19, 0)); for (const sz of [-.93, .93]) Wa(timber(.09, .12, .09, R, 'y', .01).translate(sx * .37, .06, sz)); }
   for (const sz of [-.97, .97]) Wa(timber(.74, .14, .06, R, 'x', .008).translate(0, .19, sz));
   Wa(timber(.86, .2, .06, R, 'x', .01).translate(0, .36, -.99)); // the back rail
-  if (o.soft) { const cush = (d, pz) => { const g = new RoundedBoxGeometry(.8, .2, d, 5, .09), q = g.attributes.position; // (o.soft) two seat cushions, their tops crowned where they are filled, a seam between them
-      for (let i = 0; i < q.count; i++) if (q.getY(i) > .03) q.setY(i, q.getY(i) + .035 * (1 - (q.getX(i) / .4) ** 2) * (1 - (q.getZ(i) / (d / 2)) ** 2));
-      g.computeVertexNormals(); add(Cu, P(g.translate(0, .36, pz))); };
+  if (o.soft) { const cush = (d, pz) => { const g = new RoundedBoxGeometry(.8, .2, d, 8, .09), q = g.attributes.position, cx = (R() - .5) * .3, cz = (R() - .5) * d * .4, ph = R() * 6; // (o.soft) two seat cushions, their tops crowned where they are filled, a dip where they were sat on, soft creases running from it; piping round the top
+      for (let i = 0; i < q.count; i++) { const X = q.getX(i), Z = q.getZ(i), Y = q.getY(i); if (Y > .03) { const ex = 1 - (X / .4) ** 2, ez = 1 - (Z / (d / 2)) ** 2;
+        q.setY(i, Y + .035 * ex * ez - .028 * Math.exp(-((X - cx) ** 2 + (Z - cz) ** 2) / .03) + .0035 * ex * ez * Math.sin(X * 31 + Z * 17 + ph) * Math.sin(Z * 23 - X * 9)); }
+        if (Math.abs(Y) < .07) { const k = 1 + .025 * (1 - (Y / .07) ** 2); q.setX(i, X * k); q.setZ(i, Z * (1 + (k - 1) * .4 / d)); } } // the sides bulging
+      g.computeVertexNormals(); add(Cu, P(g.translate(0, .36, pz)));
+      const loop = rrect(.4 - .022, d / 2 - .022, .075, 4).map(([a, b]) => V(a, .434, b + pz)); // the piping along the top seam
+      add(Cu, P(sweep(loop, () => ellipse(.0055, .0055, 6), UP, { loop: true, uvf: (i, L, f) => [L, f * .02] })), true); };
     cush(.97, -.475); cush(.97, .495); C(Cu, .42, .3, .12, .055, -.12 + .1 * (R() - .5), .62, -.42, -.35); } // and a second pillow
   else C(Cu, .8, .2, 1.94, .08, 0, .36, .01); // the mattress, thick, its edges well rounded
   C(Cu, .74, .5, .16, .07, 0, .62, -.78, -.42); // the back cushion, raked
-  add(Cu, P(new THREE.CylinderGeometry(.09, .09, .66, 24, 1).rotateZ(Math.PI / 2).translate(0, .52, -.62))); // the bolster
+  add(Cu, P(lathe([[0, -.33], [.05, -.33], [.078, -.325], [.088, -.31], [.092, -.25], [.094, 0], [.092, .25], [.088, .31], [.078, .325], [.05, .33], [0, .33]], 24).rotateZ(Math.PI / 2).translate(0, .52, -.62))); // the bolster, its ends gathered
   C(Cu, .46, .32, .11, .05, .1 * (R() - .5), .64, -.5, -.5); // a square pillow leant on the back cushion
   if (o.throw) { C(Th, .84, .035, .46, .015, .01, .475, .62); C(Th, .035, .33, .44, .015, .425, .32, .62); C(Th, .8, .02, .4, .01, 0, .502, .62 + .02 * R()); } // folded over the foot, one fold hanging over the side
   solidAt(x, y, zc, ry, 0, .21, 0, .86, .42, 2.04); solidAt(x, y, zc, ry, 0, .6, -.82, .8, .4, .3);
+}
+
+// ---- date palms, instanced (one InstancedMesh a shape and material for every palm in the list): list [[x, y, zc, height, leanX, leanZ]],
+// 6-11 m, leaning toward (leanX, leanZ) by its length in radians. Three stems (6, 8.2, 10.4 m, stretched to the height asked): a core of
+// dark woven fibre about 23 cm in radius, swollen at the foot with root nubs round it, curving a little, clad in the cut-off bases of old
+// fronds (boots): each its own size and tilt, set round it in the leaves' spiral (the golden angle, 4.5 cm up each), overlapping, some
+// broken low or gone, small and worn near the ground. The crown: 92-108 fronds from the spear, nearly upright, to the oldest arched
+// below level, and a skirt of 16-25 dead ones hanging, each a card (the dateFrond set: real leaflets and gaps, cut out, light through
+// them) arched along its rachis, folded up in a V each side, with a thin stalk for its petiole: about 110 triangles a frond.
+// o.bark, o.leaf: material options.
+const _T2 = V(), _S2 = V(), _N2 = V();
+function frondCard(len, el, bend, vee, droop, twist) {
+  const n = 12, pts = [], pos = [], uv = [], idx = [], ao = [], W = .45 * len / 4, p = V();
+  for (let i = 0; i <= n; i++) { pts.push(p.clone()); const th = el - bend * Math.pow(i / n, 1.4); p.z += Math.cos(th) * len / n; p.y += Math.sin(th) * len / n; }
+  const frame = s => { const f = s * n, i = Math.min(n - 1, Math.floor(f)), P = pts[i].clone().lerp(pts[i + 1], f - i);
+    _T2.subVectors(pts[i + 1], pts[i]).normalize(); _S2.crossVectors(_T2, UP).normalize(); _N2.crossVectors(_S2, _T2);
+    _S2.applyAxisAngle(_T2, twist * s); _N2.applyAxisAngle(_T2, twist * s); return P; };
+  for (const [a, b, r0] of [[0, 6, 0], [6, 12, .5]]) { const b0 = pos.length / 3; // the base half on the set's first row, the tip half on its second
+    for (let i = a; i <= b; i++) { const s = i / n, P = frame(s), wf = Math.min(1, .3 + 3.5 * Math.max(0, s - .1), .25 + 3 * (1 - s)), U = Math.min(.999, Math.max(.001, 2 * s - 2 * r0));
+      for (let k = -2; k <= 2; k++) { const q = Math.sign(k), w = W * wf / 2, v2 = vee - droop * (.4 + .6 * s), Q = P.clone();
+        if (k) Q.addScaledVector(_S2, q * w * Math.cos(vee)).addScaledVector(_N2, w * Math.sin(vee));
+        if (Math.abs(k) === 2) Q.addScaledVector(_S2, q * w * Math.cos(v2)).addScaledVector(_N2, w * Math.sin(v2));
+        pos.push(Q.x, Q.y, Q.z); uv.push(U, r0 + (.5 + k / 4 * wf) * .5); ao.push(lerp(.38, 1, ss(0, .6, s)) * (Math.abs(k) === 2 ? 1 : .9)); } }
+    for (let i = 0; i < b - a; i++) for (let k = 0; k < 4; k++) { const v = b0 + i * 5 + k; idx.push(v, v + 5, v + 1, v + 1, v + 5, v + 6); } }
+  { const b0 = pos.length / 3; // the petiole: a thin stalk, flat above, keeled below, over its first metre
+    for (let i = 0; i <= 3; i++) { const s = i * .085, P = frame(s), w = .026 * len / 4 * (1 - 1.5 * s), d = .016 * len / 4 * (1 - 1.5 * s);
+      for (const [a, b] of [[1, .3], [0, 1], [-1, .3], [0, -1]]) { const Q = P.clone().addScaledVector(_S2, a * w).addScaledVector(_N2, b * d - .004); pos.push(Q.x, Q.y, Q.z); uv.push(Math.max(.001, 2 * s), .25); ao.push(.4 + s); } }
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) { const a = b0 + i * 4 + k, b = b0 + i * 4 + (k + 1) % 4; idx.push(a, b, a + 4, b, b + 4, a + 4); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(ao.flatMap(k => [k, k, k]), 3)); // the crown's own shade: a frond darker toward its base, deep in the crown
+  g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// the boots' lattice, as the dateTrunk set draws it (js/tex/earth.js): 13 round, a row every 10 cm, each row turned 13/30 of a boot.
+// stubH(f, y): how far the boots stand out at f of the way round and y m up: 0 deep between them, to about 1.25 at a big boot's cut
+const md = (a, n) => ((a % n) + n) % n;
+function stubH(f, y) {
+  const yr = y / .1, uc = f * 13; let bh = 0;
+  for (let j = Math.ceil(yr - .4); j <= yr + 1.7; j++) { const dy = yr - j;
+    for (let ii = -1; ii <= 1; ii++) { const i = Math.floor(uc - j * 13 / 30 + .5) + ii, dx = uc - j * 13 / 30 - i, hw = .22 + .32 * Math.min(1, Math.max(0, (dy + 1.7) / 1.7)), ac = 1 - dx * dx / (hw * hw); if (ac <= 0) continue;
+      const a = dy < 0 ? Math.pow((dy + 1.7) / 1.7, .9) : Math.max(0, 1 - dy / .4), q = (md(i, 13) * .6180339887 + md(j, 30) * .7548776662) * 7.31;
+      bh = Math.max(bh, (.75 + .5 * (q - Math.floor(q))) * a * Math.sqrt(ac)); } }
+  return bh;
+}
+function datePalms(z, list, o = {}) {
+  const Tm = M(z, 'dateTrunk', o.bark ?? {}), Lf = M(z, 'dateFrond', { vertexColors: true, ...(o.leaf ?? {}) }), Ld = M(z, 'dateFrond', { vertexColors: true, roughness: .62, ...(o.leaf ?? {}) });
+  const Dt = M(z, 'plaster', { color: 0xd9761c, roughness: .42, macro: 0, grime: 0, detail: .05 }), Ds = M(z, 'plaster', { color: 0xc99a3a, roughness: .7, macro: 0, grime: 0 }); // dates (khalal, orange) and their strands
+  const R = rng(o.seed ?? 31), HV = [6, 8.2, 10.4], tops = [], r0 = t => .23 + .1 * Math.pow(1 - t, 8) + .03 * ss(.85, 1, t);
+  Lf.color.setRGB(.97, 1, 1); Ld.color.setRGB(3.1, 2.05, 1.6); // the dead: pale buff straw over the set's grey-green
+  const curve = (H, t) => V(H * (.035 * Math.sin(Math.PI * t) - .02 * t), H * t, 0);
+  // the stems: a core of fibre with the boots standing out of it (stubH), worn small near the foot, longest under the crown; rings
+  // 2.5 cm apart to 2.2 m (seen at arm's length), 6 cm above; 52 round (4 to a boot)
+  const trunks = HV.map(H => { const ys = []; for (let y = 0; y < H - .01; y += y < 2.2 ? .025 : .06) ys.push(y); ys.push(H); const pts = ys.map(y => curve(H, y / H)); tops.push(pts[pts.length - 1]);
+    return sweep(pts, i => { const y = ys[i], t = y / H, D = .09 * (.25 + .75 * ss(.25, 2.2, y)) * (1 + .3 * ss(H - 2, H - .4, y));
+      return Array.from({ length: 52 }, (_, j) => { const f = j / 52, r = r0(t) - .075 + D * stubH(f, y); return [r * Math.cos(f * 6.2832), r * Math.sin(f * 6.2832)]; }); },
+    V(1, 0, 0), { uvf: (i, L, f) => [3 * f, ys[i]] }); });
+  const nub = new THREE.SphereGeometry(1, 7, 4).scale(.1, .045, .05).translate(.08, 0, 0), mn = [];
+  // a bunch of dates: a stout stalk arching out from under the crown and hanging, a broom of strands from its end, dates along them
+  const dates = [], strands = []; { const Rd = rng(5), e = V(.42, -.75, 0);
+    strands.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(V(0, 0, 0), V(.38, -.05, 0), e), 10, .016, 6));
+    for (let k = 0; k < 22; k++) { const d = V(Rd() - .5, -1 - .4 * Rd(), Rd() - .5).normalize(), L = .3 + .25 * Rd(), b = e.clone().addScaledVector(d, L);
+      strands.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(e.clone(), e.clone().addScaledVector(d, L * .5).add(V(0, .03, 0)), b), 4, .0035, 4));
+      for (let m = 0; m < 6; m++) { const t = .3 + .7 * m / 5, c = e.clone().lerp(b, t).add(V((Rd() - .5) * .04, (Rd() - .5) * .02, (Rd() - .5) * .04));
+        dates.push(new THREE.IcosahedronGeometry(1, 0).scale(.013 + .003 * Rd(), .019 + .004 * Rd(), .013 + .003 * Rd()).rotateX((Rd() - .5) * .6).rotateZ((Rd() - .5) * .6).translate(c.x, c.y - .018, c.z)); } } }
+  const dateG = mergeGeometries(dates), strandG = mergeGeometries(strands), mdt = [];
+  // the crown's fronds: 8 ages, 3 shapes each, from the spear (nearly upright) to the oldest green (arched below level), 3.3-4.5 m; and 3
+  // dead ones for the skirt hanging under the crown, their leaflets still folded up
+  const NC = 8, fronds = [];
+  for (let c = 0; c < NC; c++) for (let v = 0; v < 3; v++) { const a = c / (NC - 1), Rf = rng(c * 7 + v * 131 + 5);
+    fronds.push(frondCard((c === 0 ? 3.3 : 3.6 + .9 * Math.sin(Math.PI * Math.min(1, a * 1.15))) * (.94 + .12 * Rf()), c === 0 ? 1.4 : lerp(1.25, -.6, a) + .25 * (Rf() - .5), c === 0 ? .22 : lerp(.35, 1.25, a) * (.75 + .5 * Rf()),
+      .62 - .25 * a + .1 * (Rf() - .5), .35 + .35 * a, (Rf() - .5) * .5)); }
+  for (let v = 0; v < 3; v++) fronds.push(frondCard(2.6 + .4 * v, -1.25 - .12 * v, .25, .7, .2, (v - 1) * .7));
+  const NF = fronds.length; fronds.push(frondCard(2.9, .07, .14, .06, .25, .4)); // a dry frond fallen flat on the sand (o.fallen: [x, y, z, turn])
+  const mt = trunks.map(() => []), mf = fronds.map(() => []), cf = fronds.map(() => []), up = V(0, 1, 0), X = V(1, 0, 0), Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a), col = new THREE.Color();
+  for (const [x, y, zc, H, lx, lz] of list) {
+    const v = H < 7.1 ? 0 : H < 9.3 ? 1 : 2, ln = Math.hypot(lx, lz), lean = Q(ln > 1e-6 ? V(lz / ln, 0, -lx / ln) : X, ln);
+    const T = new THREE.Matrix4().compose(V(x, y - .15, zc), lean.clone().multiply(Q(up, R() * 6.2832)), V(1, H / HV[v], 1)); mt[v].push(T);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * 6.2832 + R() * .3; mn.push(new THREE.Matrix4().compose(V(x + .22 * Math.cos(a), y - .02 - .03 * R(), zc - .22 * Math.sin(a)), Q(up, a).multiply(Q(V(0, 0, 1), -.25 - .2 * R())), V(1, 1, 1).multiplyScalar(.7 + .6 * R()))); }
+    const top = tops[v].clone().applyMatrix4(T), nf = 112 + Math.floor(R() * 18), nd = 26 + Math.floor(R() * 12), hue = R() - .5;
+    for (let k = 0, n = 2 + Math.floor(R() * 2); k < n; k++) { const a = R() * 6.2832; // the bunches, hanging among the oldest green fronds' stalks
+      mdt.push(new THREE.Matrix4().compose(top.clone().add(V(.26 * Math.cos(a), -.5 - .2 * R(), -.26 * Math.sin(a))), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(1.15 + .3 * R()))); }
+    for (let k = 0; k < nf + nd; k++) { const dead = k >= nf, a = dead ? 1 : k / (nf - 1), fa = k * 2.39996 + R() * .3;
+      const c = dead ? NC * 3 + Math.floor(R() * 3) : Math.min(NC - 1, Math.max(0, Math.round(a * (NC - 1) + (R() - .5) * 1.2))) * 3 + Math.floor(R() * 3);
+      const off = V(Math.sin(fa) * (dead ? .2 : .05 + .17 * a), dead ? -.55 - .75 * R() : .25 - .95 * a, Math.cos(fa) * (dead ? .2 : .05 + .17 * a)).applyQuaternion(lean);
+      mf[c].push(new THREE.Matrix4().compose(top.clone().add(off), lean.clone().multiply(Q(up, fa)).multiply(Q(X, (R() - .5) * .14)), V(1, 1, 1).multiplyScalar(.9 + .2 * R())));
+      const k2 = .88 + .2 * R(), yl = dead ? .3 * (R() - .5) : .06 * a * a + .04 * hue; cf[c].push(col.setRGB(k2 * (1 + yl), k2 * (1 + .4 * yl), k2 * (1 - yl)).clone()); } // older fronds a little yellower; each palm its own cast
+    round(x + lx * .9, zc + lz * .9, .36, y, y + 3.2); // the stem, leaning: round its middle over the first 3 m
+  }
+  for (const [x, y, zc, a] of o.fallen ?? []) { mf[NF].push(new THREE.Matrix4().compose(V(x, y + .015, zc), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(.8 + .3 * R()))); cf[NF].push(col.setRGB(.8 + .3 * R(), .8 + .2 * R(), .75 + .2 * R()).clone()); }
+  const meshes = [], inst = (g, m, ms, cs) => { if (!ms.length) return; const im = new THREE.InstancedMesh(g, m, ms.length); ms.forEach((M4, i) => { im.setMatrixAt(i, M4); if (cs) im.setColorAt(i, cs[i]); });
+    im.castShadow = im.receiveShadow = true; if (m.userData.depth) { im.customDepthMaterial = m.userData.depth; seeThrough.push(im); } // cut-out cards: out of the AO pass's override (it would draw them whole); post.js draws them there cut out
+    im.computeBoundingSphere(); scene.add(im); meshes.push(im); };
+  trunks.forEach((g, i) => inst(g, Tm, mt[i])); inst(nub, Tm, mn); inst(dateG, Dt, mdt); inst(strandG, Ds, mdt); fronds.forEach((g, i) => inst(g, i < NC * 3 ? Lf : Ld, mf[i], cf[i]));
+  onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !c.isInstancedMesh); // drawn only from where its place is seen, as its merged meshes are
+    if (own) for (const m of meshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
+  return meshes;
 }
 
 function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
@@ -397,4 +500,21 @@ function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
   fence(zone, [[x + 4, 0, z + .7], [x + 9.4, 0, z + .7]]);
 }
 
-export { parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, fence, yard };
+// A spring's growth, non-solid (you walk through it): reed clumps, grass tufts. reeds, tufts: lists of [x, y, z, scale, turn]; each three
+// crossed cut-out cards of the reeds set (its left half the reeds, its right the grass), leaning out a little, each instance its own tone.
+function spring(z, reeds, tufts) {
+  const Md = M(z, 'reeds'), R = rng(77), meshes = [], col = new THREE.Color();
+  const clump = u0 => { const gs = []; for (let k = 0; k < 3; k++) { const g = new THREE.PlaneGeometry(1, 1, 2, 6).translate(0, .5, 0), p = g.attributes.position, uv = g.attributes.uv, b = (k & 1 ? 1 : -1) * (.14 + .05 * k);
+      for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setZ(i, b * yy * yy + .03 * Math.sin(p.getX(i) * 5 + k)); uv.setX(i, u0 + .002 + (k === 1 ? 1 - uv.getX(i) : uv.getX(i)) * .496); } // each card bowed out, and the middle one mirrored
+      g.rotateY(k * Math.PI / 3 + .2 * k); g.computeVertexNormals(); gs.push(g); } return mergeGeometries(gs); };
+  for (const [list, g, wh] of [[reeds, clump(0), [1.1, 2.1]], [tufts, clump(.5), [1.1, 1]]]) { if (!list.length) continue;
+    const im = new THREE.InstancedMesh(g, Md, list.length);
+    list.forEach(([x, y, zc, s, a], i) => { im.setMatrixAt(i, new THREE.Matrix4().compose(V(x, y - .03, zc), new THREE.Quaternion().setFromAxisAngle(UP, a), V(wh[0] * s, wh[1] * s * (.85 + .3 * R()), wh[0] * s)));
+      const k = .85 + .3 * R(), y2 = .1 * (R() - .5); im.setColorAt(i, col.setRGB(k * (1 + y2), k, k * (1 - y2))); });
+    im.castShadow = im.receiveShadow = true; im.customDepthMaterial = Md.userData.depth; seeThrough.push(im); im.computeBoundingSphere(); scene.add(im); meshes.push(im); }
+  onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !c.isInstancedMesh);
+    if (own) for (const m of meshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
+  return meshes;
+}
+
+export { spring, timber, rng, parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, datePalms, fence, yard };

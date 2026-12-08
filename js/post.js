@@ -50,6 +50,7 @@ class NormalDepthPass extends Pass { // lightweight replacement for GTAOPass: on
       scene.overrideMaterial = this.normalMaterial;
       r.render(scene, camera);
       scene.overrideMaterial = null;
+      noAO.forEach((w, i) => { const n = on[i] && w.material.userData?.normal; if (n) { const m = w.material; w.visible = true; w.material = n; try { r.render(w, camera); } finally { w.material = m; w.visible = false; } } }); // cut-out cards (mat.js leaf): their own depth, cut out
       if (taaState.on) { noAO.forEach((w, i) => w.visible = on[i]); taaMark(r, camera); for (const w of noAO) w.visible = false; } // what moves on its own, marked in the alpha (js/taa.js)
       r.autoClear = ac; r.setClearColor(this._cc, ca);
       atmos.uniforms.tAO.value = aoTemporal(this);
@@ -64,9 +65,10 @@ composer.addPass(ao);
 const ahead = []; // programs compiling in parallel, awaited together once the passes are set up
 { // the AO pass draws every mesh in its normal material: compile that now in each kind of mesh there is (plain, instanced, instanced
   // with colours), not on the frame the ball pit first comes into view
-  const was = []; scene.traverse(o => { if (o.isMesh) { was.push([o, o.material]); o.material = ao.normalMaterial; } });
+  const was = []; scene.traverse(o => { if (o.isMesh) { was.push([o, o.material]); o.material = o.material.userData?.normal || ao.normalMaterial; } });
   renderer.setRenderTarget(ao.normalRenderTarget);
   ahead.push((async () => renderer.compileAsync?.(scene, camera))()); // the materials are collected now, synchronously
+  for (const [o, m] of was) if (m.userData?.normal) ahead.push((async () => renderer.compileAsync?.(o, camera))()); // and the cut-out cards as NormalDepthPass draws them: alone, no lights (another program)
   renderer.setRenderTarget(null); for (const [o, m] of was) o.material = m; // so put them back before awaiting: other modules run meanwhile and must not see the swap
 }
 const look = { exp: zone.exp, shaft: 0, sat: zone.sat, bloom: zone.bloom, tint: zone.tint.clone(), w: new Map([[zone, 1]]), on: false }; // on: a look (look.js) is set // w: each zone's share of the mood where you stand (player.js mood)
@@ -149,9 +151,9 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .85, .95);
 for (const rt of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) { rt.depthBuffer = false; rt.stencilBuffer = false; } // full-screen blur targets need no depth buffer
 composer.addPass(bloom);
 const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged OutputPass), lens fringing, per-zone grade, vignette, grain, TPDF dither
-  uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, t: uTime, uTint: { value: look.tint }, uSat: { value: 1 }, uCon: { value: .4 }, uVig: { value: .7 }, uGrain: { value: .035 }, uCurve: { value: 0 } }, // uCurve: the share of the neutral curve (0 legacy)
+  uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, t: uTime, uTint: { value: look.tint }, uSat: { value: 1 }, uCon: { value: .4 }, uVig: { value: .7 }, uGrain: { value: .035 }, uCurve: { value: 0 }, uWhite: { value: 1 } }, // uCurve: the share of the neutral curve (0 legacy); uWhite: its run to white (a zone's white)
   vertexShader: quadVS,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float t, uSat, uCon, uVig, uGrain, uCurve; uniform vec3 uTint; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float t, uSat, uCon, uVig, uGrain, uCurve, uWhite; uniform vec3 uTint; varying vec2 vUv;
     float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); } // no sine: fract(sin(dot)) at pixel coordinates in the thousands came out as a regular lattice on the GPU, and sliding it each frame made fringes that crawled over the picture
     float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
     vec3 agxTone(vec3 x) {
@@ -191,7 +193,7 @@ const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged Ou
       float m = dot(x, vec3(.2126, .7152, .0722)), s = tone(m), Ld = s <= .04045 ? s / 12.92 : pow((s + .055) / 1.055, 2.4);
       vec3 y = x * (Ld / max(m, 1e-10)); float ym = max(y.r, max(y.g, y.b));
       if (ym > 1.) y = Ld + (y - Ld) * (1. - Ld) / max(ym - Ld, 1e-6);
-      return mix(sRGBTransferOETF(vec4(y, 1.)).rgb, vec3(s), smoothstep(.78, 1., (log2(max(m * 1.55, 1e-10)) + 9.2) / 11.9)); }
+      return mix(sRGBTransferOETF(vec4(y, 1.)).rgb, vec3(s), uWhite * smoothstep(.78, 1., (log2(max(m * 1.55, 1e-10)) + 9.2) / 11.9)); }
     void main() { vec2 d = vUv - .5; float r = dot(d, d); vec2 o = d * r * .014;
       vec3 x = vec3(texture2D(tDiffuse, vUv - o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + o).b);
       // the dark end keeps the ACES curve: under about a tenth of full brightness the AgX curve crushed the weaker channels, and dim warm rooms turned orange-red (a warm 55 35 17 came out 66 32 5)
