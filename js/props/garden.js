@@ -136,7 +136,7 @@ function frond(Lf, P, base, az, el, bend, len, R, o = {}) {
     const fi = s * (nPt - 1), i0 = Math.floor(fi), iPrev = i0 > 0 ? i0 - 1 : 0, iNext = i0 + 1 < nPt ? i0 + 1 : nPt - 1;
     _T.subVectors(pts[iNext], pts[iPrev]).normalize(); _Sd.crossVectors(_T, UP).normalize(); _N.crossVectors(_Sd, _T);
     _Pp.copy(pts[i0]).lerp(pts[iNext], fi - i0);
-    const q = (s - s0) / (1 - s0), ll = sc * (.14 + .46 * Math.sin(Math.PI * Math.pow(q, .65))) * (.85 + .3 * R()), W = sc * .034 * (.8 + .4 * R());
+    const q = (s - s0) / (1 - s0), ll = sc * (.14 + .46 * Math.sin(Math.PI * Math.pow(q, .65))) * (.85 + .3 * R()), W = sc * .034 * (o.wide ?? 1) * (.8 + .4 * R());
     const A = lerp(o.fwd0 ?? .95, o.fwd1 ?? .5, q) + (R() - .5) * .2, ee = e + (R() - .5) * .25, dr = ll * (o.droop ?? .3) * (.7 + .6 * R());
     _D.copy(_T).multiplyScalar(Math.cos(A)).addScaledVector(_Sd, side2 * Math.sin(A)).multiplyScalar(Math.cos(ee)).addScaledVector(_N, Math.sin(ee)).normalize();
     _Wv.crossVectors(_D, _N).normalize(); _Nl.crossVectors(_Wv, _D).normalize(); if (_Nl.dot(_N) < 0) _Nl.negate();
@@ -393,34 +393,43 @@ function daybed(z, x, y, zc, ry = 0, o = {}) {
 // crevices between; in the silhouette and in the dateTrunk set alike), curving a little. The crown: 44-51 fronds from the youngest, a
 // spear nearly upright, to the oldest arched down below the crown, picked from 14 shapes (7 ages, 2 each), each turned to its own
 // azimuth on the golden angle; long stiff fronds of narrow leaflets in a steep V. o.bark, o.leaf: material options.
-const bootH = (u, L) => { const s1 = u * 9 + L * 6, s2 = u * 9 - L * 6, f1 = s1 - Math.floor(s1) - .5, f2 = s2 - Math.floor(s2) - .5, d = 1 - 2 * Math.max(Math.abs(f1), Math.abs(f2));
-  return Math.sqrt(Math.max(d, 0)) * (.55 + .45 * (f1 - f2)) - .35; }; // dateTrunk (js/tex/wood.js) draws the same lattice: 9 diamonds round, six a metre up
+const bootH = (u, L) => { const v = L / 3, P = 6.2832, s1 = u * 9 + v * 18 + .22 * Math.sin(P * (2 * v + u)) + .12 * Math.sin(P * (5 * v - 2 * u) + 1.3), s2 = u * 9 - v * 18 + .22 * Math.sin(P * (3 * v - u) + 2) + .12 * Math.sin(P * (7 * v + 2 * u) + .4);
+  const c1 = Math.floor(s1), c2 = Math.floor(s2), f1 = s1 - c1 - .5, f2 = s2 - c2 - .5, d = 1 - 2 * Math.max(Math.abs(f1), Math.abs(f2));
+  const a = ((c1 + c2) % 18 + 18) % 18, b = ((c1 - c2) % 36 + 36) % 36, q = a * .61803 + b * .41421 + a * b * .13, k = .6 + .8 * (q - Math.floor(q));
+  return k * Math.sqrt(Math.max(d, 0)) * (.55 + .45 * (f1 - f2)) - .35; }; // dateTrunk (js/tex/earth.js) draws the same warped lattice: 9 stubs round, six a metre up, each its own size
 function datePalms(z, list, o = {}) {
-  const Tm = M(z, 'dateTrunk', o.bark ?? {}), Lf = M(z, 'palmLeaf', o.leaf ?? {}), R = rng(o.seed ?? 31), HV = [6, 8.2, 10.4], tops = [];
+  const Tm = M(z, 'dateTrunk', o.bark ?? {}), Lf = M(z, 'palmLeaf', { ...(o.leaf ?? {}) }), R = rng(o.seed ?? 31), HV = [6, 8.2, 10.4], tops = [];
   const trunks = HV.map(H => { const N = Math.round(H / .04), pts = [], Lt = [];
     for (let i = 0; i <= N; i++) { const t = i / N; pts.push(V(H * (.035 * Math.sin(Math.PI * t) - .02 * t), H * t, 0)); }
     for (let i = 0, L = 0; i <= N; i++) { if (i) L += pts[i].distanceTo(pts[i - 1]); Lt.push(L); }
     tops.push(pts[N]);
     return sweep(pts, i => { const t = i / N, r0 = .23 + .09 * Math.pow(1 - t, 6) + .035 * ss(.85, 1, t), A = .045 * ss(.02, .12, t);
       return Array.from({ length: 36 }, (_, j) => { const u = j / 36, r = r0 + A * bootH(u, Lt[i]); return [r * Math.cos(u * 6.2832), r * Math.sin(u * 6.2832)]; }); },
-      V(1, 0, 0), { uvf: (i, L, f) => [f, Lt[i]] }); });
-  const fronds = []; for (let c = 0; c < 7; c++) for (let v = 0; v < 2; v++) { const a = c / 6, parts = [], Rf = rng(c * 7 + v * 131 + 5);
-    frond(Lf, g => g, V(0, 0, 0), 0, c === 0 ? 1.45 : lerp(1.2, -.25, a), c === 0 ? .2 : lerp(.4, 1.55, a), (c === 0 ? 2.6 : 3.3 + .7 * Math.sin(Math.PI * Math.min(1, a * 1.2))) * (.92 + .16 * Rf()), Rf,
-      { add: (m, g) => parts.push(g), nk: 4, pitch: .06, vee: .95 - .35 * a, droop: .1 + .2 * a, fwd0: .7, fwd1: .42, age: .2 + .8 * a * a, scale: .78, bare: .26, flare: 2.2 });
-    fronds.push(mergeGeometries(parts)); }
+      V(1, 0, 0), { uvf: (i, L, f) => [3 * f, Lt[i]] }); }); // the set covers 3 m: once round its width
+  // the crown's fronds: 8 ages, 3 shapes each, from the spear (nearly upright) to the oldest green (arched below level), 3.5-4.5 m, leaflets
+  // close and overlapping; and 3 dead ones for the skirt hanging under the crown (tan, their leaflets slack)
+  const NC = 8, fronds = [], Ld = M(z, 'palmLeaf', { color: 0xd8b088, ...(o.leaf ?? {}) });
+  if (!o.leaf?.color) Lf.color.setRGB(1.55, 1.7, 1.15); // a date palm's leaflets are grey-green and leathery but let light through: brighter and warmer than the set's deep green, so the crown never goes black in shade
+  const mk = (age, el, bend, len, sd, x) => { const parts = [], Rf = rng(sd); frond(Lf, g => g, V(0, 0, 0), 0, el, bend, len * (.94 + .12 * Rf()), Rf, { add: (m, g) => parts.push(g), nk: 3, scale: .84, bare: .2, flare: 2.2, ...x });
+    return mergeGeometries(parts); };
+  for (let c = 0; c < NC; c++) for (let v = 0; v < 3; v++) { const a = c / (NC - 1);
+    fronds.push(mk(.1 + .75 * a * a, c === 0 ? 1.4 : lerp(1.2, -.1, a), c === 0 ? .22 : lerp(.4, 1.45, a), c === 0 ? 3.3 : 3.6 + .9 * Math.sin(Math.PI * Math.min(1, a * 1.15)), c * 7 + v * 131 + 5,
+      { pitch: .042, nk: 2, wide: 1.3, vee: .95 - .3 * a, droop: .12 + .22 * a, fwd0: .72, fwd1: .45 })); }
+  for (let v = 0; v < 3; v++) fronds.push(mk(1.4, -1.15 - .15 * v, .3, 3 + .3 * v, 900 + v, { pitch: .07, vee: .15, droop: .6, fwd0: .35, fwd1: .2, nk: 2, scale: .7 }));
   const mt = trunks.map(() => []), mf = fronds.map(() => []), up = V(0, 1, 0), X = V(1, 0, 0), Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a);
   for (const [x, y, zc, H, lx, lz] of list) {
     const v = H < 7.1 ? 0 : H < 9.3 ? 1 : 2, ln = Math.hypot(lx, lz), lean = Q(ln > 1e-6 ? V(lz / ln, 0, -lx / ln) : X, ln);
     const T = new THREE.Matrix4().compose(V(x, y - .15, zc), lean.clone().multiply(Q(up, R() * 6.2832)), V(1, H / HV[v], 1)); mt[v].push(T);
-    const top = tops[v].clone().applyMatrix4(T), nf = 44 + Math.floor(R() * 8);
-    for (let k = 0; k < nf; k++) { const a = k / (nf - 1), c = Math.min(6, Math.max(0, Math.round(a * 6 + (R() - .5) * 1.2))), fa = k * 2.39996 + R() * .3;
-      const off = V(Math.sin(fa) * (.05 + .14 * a), .12 - .55 * a, Math.cos(fa) * (.05 + .14 * a)).applyQuaternion(lean);
-      mf[c * 2 + (R() < .5 ? 0 : 1)].push(new THREE.Matrix4().compose(top.clone().add(off), lean.clone().multiply(Q(up, fa)).multiply(Q(X, (R() - .5) * .12)), V(1, 1, 1).multiplyScalar(.9 + .22 * R()))); }
+    const top = tops[v].clone().applyMatrix4(T), nf = 92 + Math.floor(R() * 16), nd = 16 + Math.floor(R() * 10);
+    for (let k = 0; k < nf + nd; k++) { const dead = k >= nf, a = dead ? 1 : k / (nf - 1), fa = k * 2.39996 + R() * .3;
+      const c = dead ? NC * 3 + Math.floor(R() * 3) : Math.min(NC - 1, Math.max(0, Math.round(a * (NC - 1) + (R() - .5) * 1.2))) * 3 + Math.floor(R() * 3);
+      const off = V(Math.sin(fa) * (dead ? .2 : .05 + .17 * a), dead ? -.7 - .6 * R() : .25 - .85 * a, Math.cos(fa) * (dead ? .2 : .05 + .17 * a)).applyQuaternion(lean);
+      mf[c].push(new THREE.Matrix4().compose(top.clone().add(off), lean.clone().multiply(Q(up, fa)).multiply(Q(X, (R() - .5) * .14)), V(1, 1, 1).multiplyScalar(.9 + .2 * R()))); }
     round(x + lx * .9, zc + lz * .9, .36, y, y + 3.2); // the stem, leaning: round its middle over the first 3 m
   }
   const meshes = [], inst = (g, m, ms) => { if (!ms.length) return; const im = new THREE.InstancedMesh(g, m, ms.length); ms.forEach((M4, i) => im.setMatrixAt(i, M4));
     im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); meshes.push(im); };
-  trunks.forEach((g, i) => inst(g, Tm, mt[i])); fronds.forEach((g, i) => inst(g, Lf, mf[i]));
+  trunks.forEach((g, i) => inst(g, Tm, mt[i])); fronds.forEach((g, i) => inst(g, i < NC * 3 ? Lf : Ld, mf[i]));
   onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !c.isInstancedMesh); // drawn only from where its place is seen, as its merged meshes are
     if (own) for (const m of meshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
   return meshes;

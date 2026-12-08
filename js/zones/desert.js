@@ -14,7 +14,7 @@ import { lantern } from '../props/lights.js';
 
 const PI = Math.PI, AX = 0, DZ = -2401.5, F0 = DZ + .3; // the lift's doorway plane; the back wall's face (local z 0)
 const FL = .3, HW = 7, WT = .6, VD = 6, WH = 4.5, CH = 3.5, PCZ = 24; // the veranda's floor; the house's half-width, walls' thickness, the veranda's depth, the walls' top, the beam's underside (3.2 m clear); the pool's middle (local z)
-defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', k: 1, exp: .5, fog: [.95, .72, .5, .0012], bloom: .06,
+defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', k: .75, exp: .5, fog: [.95, .72, .5, .0012], bloom: .06,
   shaft: 0, hum: 0, water: 1, air: 1, wet: .2, box: [AX - 33, DZ - .1, AX + 33, F0 + 56], probe: [AX, 2, F0 + 16], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   nook: { probe: new THREE.Vector3(AX, 1.9, F0 + 3), k: .35, mats: [] } }); // the veranda's own materials take their ambient from under its roof
 const z = zones.dA;
@@ -26,19 +26,23 @@ const hs = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; r
 const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), w = g * g * (3 - 2 * g);
   return (hs(i, j) * (1 - u) + hs(i + 1, j) * u) * (1 - w) + (hs(i, j + 1) * (1 - u) + hs(i + 1, j + 1) * u) * w; };
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const ridge = t => { const f = t - Math.floor(t); if (f < .72) return (f / .72) ** 1.4; const u = (1 - f) / .28; return u * u * (1.6 - .6 * u); }; // a long windward slope to a sharp brink, a straight slip face easing into its toe
+// a dune across the wind, t in periods of P metres: a long windward slope (straight, a little concave at its foot) to a knife-edge crest, then
+// a straight slip face at the angle of repose (tan .65) easing into its toe; H its height
+const dune = (t, H, P) => { const s = (t - Math.floor(t)) * P, Ls = Math.min(H / .65, P * .45), Lw = P - Ls;
+  if (s < Lw) return H * (s / Lw) ** 1.3; const u = (P - s) / Ls; return H * (u < .15 ? u * u / .3 : u - .075) / .925; };
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
 // the pool's outline, metres from its edge (under 0 inside): a kidney about 16 x 10 m, two lobes with a waist on the far side and the near
 // shore filled out round the landing
 const edge = (x, zl) => smin(smin(Math.hypot(x + 3.5, zl - 24.6) - 4.7, Math.hypot(x - 3.9, zl - 23.8) - 4.2, 2.2), (Math.hypot(x / 5.4, (zl - 21.4) / 2.6) - 1) * 2.6, 1.2);
-const SUNA = Math.atan2(-.8203, .5327); // the sun's azimuth from ahead (sky.js oasis): the dunes that side stay low, so their shadows end at the hollow's rim
+const DPH = .95, SUNA = Math.atan2(-.8203, .5327); // the sun's azimuth from ahead (sky.js oasis): the dunes that side stay low, so their shadows end at the hollow's rim
 function ground(x, zl) { // the sand's height at local (x, zl)
   const r = Math.hypot(x, zl - PCZ), th = Math.atan2(x, zl - PCZ);
   let h = .08 + .1 * (vn(x / 7 + 3, zl / 7) - .5) + .05 * (vn(x / 2.5, zl / 2.5 + 7) - .5); // the hollow's floor, level to within 15 cm
   const sad = Math.exp(-((th / .42) ** 2)) * (1 - sm(150, 260, r)), sun = Math.exp(-(((th - SUNA) / .7) ** 2)) * (1 - sm(120, 200, r)); // a low saddle ahead; lower crests toward the sun
-  const w = 14 * (vn(x / 60 + 4, zl / 60) - .5) + 9 * (vn(x / 23 + 1, zl / 23 + 8) - .5);
-  const rise = 1.1 * sm(21, 29, r) + 6.5 * Math.pow(sm(27, 62, r), 1.4); // the hollow's rim: a gentle rise to the unseen barrier at 28.6 m, then the dunes' feet
-  const rid = 9 * ridge((x * .9 + zl * .44 + w) / 64) * (.55 + .7 * vn(x / 90 + 2, zl / 90)) * sm(30, 56, r) + 5 * ridge((x * .8 - zl * .6 + 1.3 * w) / 41 + .3) * sm(36, 70, r) * (.4 + .8 * vn(x / 50, zl / 50 + 3));
+  const w = 16 * (vn(x / 60 + 4, zl / 60) - .5) + 7 * (vn(x / 23 + 1, zl / 23 + 8) - .5); // the crests' meander
+  const rise = 1.1 * sm(21, 29, r) + 3 * sm(29, 60, r); // the hollow's rim: a gentle rise to the unseen barrier at 28.6 m, then the dunes' feet
+  // the dunes: crests across a wind from the sun's side, so each splits into a lit windward face and a slip face in shade; 11-20 m high
+  const rid = dune((x * .9 + zl * .44 + w) / 85 + DPH, 10 + 9 * vn(x / 70 + 2, zl / 70), 85) * sm(29, 44, r);
   h += (rise + rid) * (1 - .7 * sad) * (1 - .75 * sun);
   const hx = Math.max(Math.abs(x) - HW - .2, 0), hz = Math.max(-WT - .2 - zl, zl - VD - 1, 0); h *= sm(0, 4, Math.hypot(hx, hz)); // level sand round the house
   const d = edge(x, zl), sh = d >= 0 ? WY + .16 * sm(0, 1.8, d) : WY - 1.6 * sm(0, 3.4, -d), k = sm(1.4, 3.6, d); // the pool: a sand beach shelving to 1.6 m
@@ -47,7 +51,7 @@ function ground(x, zl) { // the sand's height at local (x, zl)
 // the walkable sand: the same function, everywhere inside the barrier (the house's floors, steps, flags and landing are solids standing on it)
 flats.push([AX - 32, F0 - 6, AX + 32, F0 + 56, (x, zz) => ground(x - AX, zz - F0)]);
 // the mesh: rings round the pool's middle, 30 cm apart to 30 m (the walk), then widening to 92 m; damp sand darker in a band above the water
-const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z); // the pool's light falls on it (water.js) Sd.color.setRGB(1.75, 1.62, 1.5);
+const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z); Sd.color.setRGB(1.8, 1.48, .94); // the pool's light falls on it (water.js); pale desert sand, about twice the set's albedo, golden
 { const rings = [0]; for (let s = .3; s < 30; s += .3) rings.push(s); for (let s = 30; s < 92; s *= 1.035) rings.push(s); rings.push(92);
   const NA = 512, pos = [], col = [], idx = [];
   for (const s of rings) for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = PCZ + s * Math.cos(a), d = edge(x, zl);
@@ -117,7 +121,7 @@ for (const m of [Rg, Br]) if (!z.nook.mats.includes(m)) z.nook.mats.push(m);
 
 // ---------- the dunes past the walk to the horizon: the far ranges, and pale mesas ahead ----------
 const far = (x, zl, r) => { let h = ground(x, zl); const w2 = 60 * (vn(x / 500 + 7, zl / 500) - .5), th = Math.atan2(x, zl - PCZ);
-  h += 14 * ridge((x * .9 + zl * .44 + w2) / 260) * (.5 + .7 * vn(x / 400, zl / 400 + 5)) * sm(80, 300, r) + 26 * ridge((x * .95 + zl * .3 + 2 * w2) / 900) * (.5 + .7 * vn(x / 1400 + 9, zl / 1400)) * sm(300, 1400, r);
+  h += dune((x * .9 + zl * .44 + w2) / 260, 14 * (.5 + .7 * vn(x / 400, zl / 400 + 5)), 260) * sm(80, 300, r) + dune((x * .95 + zl * .3 + 2 * w2) / 900, 26 * (.5 + .7 * vn(x / 1400 + 9, zl / 1400)), 900) * sm(300, 1400, r);
   const mesa = sm(.48, .53, vn(x / 600 + 2, zl / 600 + 1)) * Math.exp(-((th / .5) ** 2)) * sm(2200, 2600, r) * (1 - sm(3300, 3500, r)); // flat tops on cliffs
   return h + 150 * mesa; };
 { const NA = 512, rings = [86, 89, 92.5]; for (let s = 96; s < 3600; s = s * 1.04 + .5) rings.push(s); rings.push(3600);
