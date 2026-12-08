@@ -349,10 +349,10 @@ const blade = (L, B, D, N, ln, wd, dr, fold, li) => { const Wv = V().crossVector
     for (const a of [-1, 0, 1]) { const q = c.clone().addScaledVector(Wv, a * hw * Math.cos(fold)).addScaledVector(N, Math.abs(a) * hw * Math.sin(fold)); L.pos.push(q.x, q.y, q.z); L.uv.push(ln * t + rnd(), (li + .01 + .49 * (a + 1)) / 24); } }
   for (let k = 0; k < 2; k++) for (let a = 0; a < 2; a++) { const v = b0 + k * 3 + a; L.idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4); } };
 const strand = (T, pts, r0, r1, seg = .12) => { // a tube tapering from r0 to r1 along pts (world), five sides, UVs in metres
-  const cv = new THREE.CatmullRomCurve3(pts), len = cv.getLength(), m = Math.max(4, Math.round(len / seg)), fr = cv.computeFrenetFrames(m, false), b0 = T.pos.length / 3;
+  const cv = new THREE.CatmullRomCurve3(pts), len = cv.getLength(), m = Math.max(4, Math.round(len / seg)), fr = cv.computeFrenetFrames(m, false), b0 = T.pos.length / 3, o = b0 * .618 % 1;
   for (let i = 0; i <= m; i++) { const t = i / m, p = cv.getPointAt(t), r = r0 + (r1 - r0) * t ** 1.6;
     for (let k = 0; k <= 5; k++) { const a = k / 5 * 2 * PI, nn = fr.normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(fr.binormals[i], Math.sin(a));
-      T.pos.push(p.x + nn.x * r, p.y + nn.y * r, p.z + nn.z * r); T.nrm.push(nn.x, nn.y, nn.z); T.uv.push(k / 5 * .15, t * len); } }
+      T.pos.push(p.x + nn.x * r, p.y + nn.y * r, p.z + nn.z * r); T.nrm.push(nn.x, nn.y, nn.z); T.uv.push(t * len + o, k / 5 * .15 + o); } } // the bark's set turned: its rings (a palm's, evenly spaced: bamboo) run along the strand as fissures
   for (let i = 0; i < m; i++) for (let k = 0; k < 5; k++) { const a = b0 + i * 6 + k; T.idx.push(a, a + 1, a + 6, a + 1, a + 7, a + 6); }
   return cv; };
 const T = { pos: [], nrm: [], uv: [], idx: [] }, T2 = { pos: [], nrm: [], uv: [], idx: [] }, Lv = { pos: [], uv: [], idx: [] };
