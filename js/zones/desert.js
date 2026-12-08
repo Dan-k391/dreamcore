@@ -105,8 +105,8 @@ function tile(x0, z0, st, coarse) {
 for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
   const x0 = ti * TS, z0 = PCZ + tk * TS, dmin = Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); if (dmin > RJ) continue;
   const m = tile(x0, z0, dmin > 172 ? 1.5 : .5, dmin > 172); m.castShadow = true; if (dmin < 30) continue; // the pool's own tiles: in its pictures as they are
-  const c = tile(x0, z0, dmin > 100 ? 4 : 2, true); // the eye draws the fine tile, the pool's pictures the coarse (a zero draw range otherwise; shadow maps call neither hook)
-  m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? Infinity : 0); c.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? 0 : Infinity); }
+  const c = tile(x0, z0, dmin > 100 ? 4 : 2, true); // the eye draws the fine tile, the pool's pictures the coarse (a zero draw range otherwise, the fine one whole again after: shadow maps call neither hook)
+  m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? Infinity : 0); m.onAfterRender = (r, s, cam, g) => g.setDrawRange(0, Infinity); c.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? 0 : Infinity); }
 onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !sandMeshes.includes(c)); if (own) for (const m of sandMeshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
 pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, WY - 1.62, 'dA', ['dA']]);
 
