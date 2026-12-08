@@ -8,19 +8,21 @@
 import * as THREE from 'three';
 import { WY, zones, defZone, scene } from '../core.js';
 import { M, tileFX } from '../mat.js';
-import { flats, pools, skyOnly, add, box, block, solid, round, turned, stop, RoundedBoxGeometry } from '../build.js';
+import { flats, pools, skyOnly, add, box, block, solid, round, turned, stop, fixture, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { daybed, datePalms, timber, rng } from '../props/garden.js';
 import { lantern } from '../props/lights.js';
 
 const PI = Math.PI, AX = 0, DZ = -2401.5, F0 = DZ + .3; // the lift's doorway plane; the back wall's face (local z 0)
-// the veranda's floor, 1.4 m over the sand; the house's half-width, walls' thickness, the veranda's depth, the beam's underside (3.2 m
-// clear), the walls' top (the parapet's); the pool's middle (local z) and half axes
-const FL = 1.52, HW = 7, WT = .6, VD = 6, CH = FL + 3.2, WH = CH + 1.3, PCZ = 24.8, PA = 12, PB = 7.5;
+// the veranda's floor, 1.4 m over the sand; the house's half-width, walls' thickness, the veranda's depth, the roof's underside at the back
+// wall (3.2 m clear) and at the front beam (3.6 m: a lean-to rising toward the view), the walls' top (the parapet's); the pool's middle
+// (local z) and half axes: its near shore 6 m from the stair's foot
+const FL = 1.52, HW = 7, WT = .6, VD = 4.2, CH = FL + 3.2, CF = FL + 3.6, WH = CF + 1, PCZ = 18.5, PA = 12, PB = 7.5;
+const SL = Math.atan2(CF - CH, VD - .55), rise = zl => (CF - CH) * zl / (VD - .55); // the roof's slope; how far it has risen over the back wall's line at zl
 const RS = .16, RT = .35, NS = 8, SW = 3.4, SZ = VD + NS * RT; // the stair: risers, treads, the treads below the floor (nine risers), its half width, its foot (local z)
 defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', white: 0, k: 1.6, exp: .4, fog: [.95, .72, .5, .0012], bloom: .06,
-  shaft: 0, hum: 0, water: 1, air: 1, wet: .2, box: [AX - 33, DZ - .1, AX + 33, F0 + 56], probe: [AX, 2, F0 + 16], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
-  nook: { probe: new THREE.Vector3(AX, FL + 1.6, F0 + 3), k: .6, mats: [] } }); // the veranda's own materials take their ambient from under its roof
+  shaft: 0, hum: 0, water: 1, air: 1, wet: .2, box: [AX - 33, DZ - .1, AX + 33, F0 + 56], probe: [AX, 2, F0 + 12], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
+  nook: { probe: new THREE.Vector3(AX, FL + 1.6, F0 + 2.2), k: .6, mats: [] } }); // the veranda's own materials take their ambient from under its roof
 const z = zones.dA;
 const B = (m, x1, y1, z1, x2, y2, z2) => box(m, AX + x1, y1, F0 + z1, AX + x2, y2, F0 + z2), Bk = (m, x1, y1, z1, x2, y2, z2) => block(m, AX + x1, y1, F0 + z1, AX + x2, y2, F0 + z2);
 const S = (x1, y1, z1, x2, y2, z2) => solid(AX + x1, y1, F0 + z1, AX + x2, y2, F0 + z2);
@@ -59,7 +61,7 @@ function ground(x, zl) { // the sand's height at local (x, zl)
   // sand drifted against the plinth's foot (none in front of the stair), and over the path's margins in tongues
   const dP = Math.hypot(Math.max(Math.abs(x) - HW - .25, 0), Math.max(-WT - .25 - zl, zl - VD - .15, 0));
   h += .32 * (1 - sm(0, 1.5 + .6 * vn(x / 2, zl / 2), dP)) * sm(SW + .7, SW + 1.8, Math.abs(x));
-  h += .07 * sm(1.05, 1.5, Math.abs(x)) * (1 - sm(1.7, 2.6, Math.abs(x))) * sm(.35, .75, vn(x / 1.3 + 4, zl / 1.1)) * sm(SZ + .3, SZ + 1, zl) * (1 - sm(LZ - .5, LZ, zl));
+  h += .07 * sm(2.95, 3.4, Math.abs(x)) * (1 - sm(3.6, 4.5, Math.abs(x))) * sm(.35, .75, vn(x / 1.3 + 4, zl / 1.1)) * sm(SZ + .3, SZ + 1, zl) * (1 - sm(LZ - .5, LZ, zl));
   const d = edge(x, zl), sh = d >= 0 ? WY + .16 * sm(0, 1.8, d) : WY - 1.6 * sm(0, 3.4, -d), k = sm(1.4, 3.6, d); // the pool: a sand beach shelving to 1.6 m
   return sh * (1 - k) + h * k;
 }
@@ -114,7 +116,7 @@ const R = rng(11);
 // the veranda's floor: pale honed flags in rows of mixed depth, each of its own length and tone, on a bed of sand that shows in the joints
 { let zz = 0; while (zz < VD - .36) { let d = .55 + .4 * R(); if (VD - .35 - zz - d < .4) d = VD - .35 - zz;
     for (let x = -HW + WT; x < HW - WT - .02;) { let w = .6 + .7 * R(); if (HW - WT - x - w < .45) w = HW - WT - x;
-      A(Fl, tone(RB(w - .014, .1, d - .014, .012).translate(x + w / 2, FL - .05 + .003 * (R() - .5), zz + d / 2), R, .86, .2)); x += w; }
+      A(Fl, tone(RB(w - .014, .1, d - .014, .012).translate(x + w / 2, FL - .05 + .003 * (R() - .5), zz + d / 2), R, .74 + .1 * (1 - sm(.6, 2.4, Math.abs(x + w / 2))), .36)); x += w; } // each flag its own tone, wide apart; a paler, smoother worn way down the middle from the lift to the stair
     zz += d; }
   Bk(Jt, -HW + WT, FL - .1, 0, HW - WT, FL - .012, VD - .35); }
 // the stair: nine risers of 16 cm and treads of 35 cm, the full width of the three middle bays, each step three long stones on a core;
@@ -147,22 +149,29 @@ const corbel = new THREE.Shape(); corbel.moveTo(-.5, 0); corbel.lineTo(.5, 0); c
 corbel.quadraticCurveTo(.28, -.13, .26, -.2); corbel.quadraticCurveTo(.24, -.3, .15, -.3); corbel.lineTo(-.15, -.3); corbel.quadraticCurveTo(-.24, -.3, -.26, -.2);
 corbel.quadraticCurveTo(-.28, -.13, -.4, -.13); corbel.quadraticCurveTo(-.47, -.13, -.5, -.09); corbel.lineTo(-.5, 0);
 const corbelG = new THREE.ExtrudeGeometry(corbel, { depth: .24, bevelEnabled: true, bevelThickness: .01, bevelSize: .008, bevelSegments: 2, curveSegments: 8 }).translate(0, 0, -.12);
-for (const px of PX) { A(Tb, timber(.3, CH - .3 - FL - .1, .3, R, 'y', .025).translate(px, (CH - .3 + FL + .1) / 2, PZ), true);
-  A(Cp, RB(.46, .1, .46, .02).translate(px, FL + .05, PZ)); A(Tb, corbelG.clone().translate(px, CH, PZ));
-  round(AX + px, F0 + PZ, .2, FL, CH); }
-A(Tb, timber(2 * HW - .2, .32, .3, R, 'x', .02).translate(0, CH + .16, PZ), true); // the front beam
+for (const px of PX) { A(Tb, timber(.3, CF - .3 - FL - .1, .3, R, 'y', .025).translate(px, (CF - .3 + FL + .1) / 2, PZ), true);
+  A(Cp, RB(.46, .1, .46, .02).translate(px, FL + .05, PZ)); A(Tb, corbelG.clone().translate(px, CF, PZ));
+  round(AX + px, F0 + PZ, .2, FL, CF); }
+A(Tb, timber(2 * HW - .2, .32, .3, R, 'x', .02).translate(0, CF + .16, PZ), true); // the front beam
 A(Tb, timber(2 * (HW - WT), .2, .18, R, 'x', .015).translate(0, CH + .22, .09), true); // the ledger on the back wall
-for (let i = 0; i < 22; i++) { const x = -HW + WT + .3 + i * (2 * (HW - WT) - .6) / 21; A(To, timber(.11, .14, VD + 1.05, R, 'z', .012).translate(x, CH + .39, (VD + .75 - .3) / 2), true); }
-B(Rd, -HW + WT, CH + .46, -.02, HW - WT, CH + .49, VD + .4); // the reed mat
-B(Eo, -HW + WT, CH + .49, -.3, HW - WT, CH + .85, VD); B(Eo, -HW, CH + .49, VD, HW, WH, VD + .4); // the roof; its front edge rising to the parapet
+// the light the sunlit floor, stair and sand throw up under the roof (the zone's own bounce darkened this open site's shade): two warm
+// washes low over the front of the floor, aimed up and back at the ceiling
+for (const s of [-1, 1]) fixture(z, AX + s * 3.3, FL + .25, F0 + VD - .5, 90, [2.6, 0, 0], new THREE.Color(1, .74, .45), { dir: [0, 1, -.5], cone: 1.25, p: 1, back: 0 });
+const RL = (VD + 1.05) / Math.cos(SL), RZ = (VD + .75 - .3) / 2; // the rafters' length along the slope, their middle
+for (let i = 0; i < 22; i++) { const x = -HW + WT + .3 + i * (2 * (HW - WT) - .6) / 21; A(To, timber(.11, .14, RL, R, 'z', .012).rotateX(-SL).translate(x, CH + .39 + rise(RZ), RZ), true); }
+{ const w = 2 * (HW - WT), L = (VD + .42) / Math.cos(SL), zm = (VD + .4 - .02) / 2, g = new THREE.BoxGeometry(w, .03, L), uv = g.attributes.uv; // the reed mat, its reeds across the rafters
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w, uv.getY(i) * L);
+  A(Rd, g.rotateX(-SL).translate(0, CH + .475 + rise(zm), zm));
+  A(Eo, new THREE.BoxGeometry(w, .36, L).rotateX(-SL).translate(0, CH + .67 + rise(zm), zm)); } // the roof
+B(Eo, -HW, CF + .49, VD, HW, WH, VD + .4); // its front edge rising to the parapet
 const cp = (x1, z1, x2, z2) => A(Cp, RB(x2 - x1, .08, z2 - z1, .012).translate((x1 + x2) / 2, WH + .04, (z1 + z2) / 2));
 cp(-HW - .05, VD - .05, HW + .05, VD + .45); for (const s of [-1, 1]) cp(Math.min(s * (HW - WT - .05), s * (HW + .05)), -WT - .05, Math.max(s * (HW - WT - .05), s * (HW + .05)), VD - .05); cp(-HW + WT + .05, -WT - .05, HW - WT - .05, .05);
 // ---------- the lift's doorway ----------
 stop('T', 'dA', liftDoor(z, AX, FL, DZ, 0));
 
 // ---------- the path, the landing and its steps into the water ----------
-// the path: 3 m of large irregular flags (a cell each round points about 85 cm apart), softly worn, their joints in sand, the sand drifting over their margins
-{ const x0 = -1.5, x1 = 1.5, z0 = SZ + .02, z1 = LZ - .02, pts = [], P = .85;
+// the path: a short broad apron of large irregular flags, as wide as the landing (a cell each round points about 85 cm apart), softly worn, their joints in sand, the sand drifting over their margins
+{ const x0 = -3.4, x1 = 3.4, z0 = SZ + .02, z1 = LZ - .02, pts = [], P = .85;
   for (let i = 0; i * P < x1 - x0 + P; i++) for (let j = 0; j * P < z1 - z0 + P; j++) pts.push([x0 + (i + .5) * P + .5 * P * (R() - .5), z0 + (j + .5) * P + .55 * P * (R() - .5)]);
   const clip = (poly, nx, nz, c) => { const out = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], da = a[0] * nx + a[1] * nz - c, db = b[0] * nx + b[1] * nz - c;
     if (da <= 0) out.push(a); if (da * db < 0) { const t = da / (da - db); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); } } return out; };
@@ -187,21 +196,21 @@ const LT = .16, LW = 3.4;
     Bk(Cp, -LW + .02, -1.9, z1, LW - .02, y - .18, z1 + .43); S(-LW, -1.9, z1, LW, y, z1 + .45); } }
 
 // ---------- the palms: eleven date palms: one each side of the view near the house, groups on the left and far banks, the axis open ----------
-const palms = [[6.8, 11.4, 8.8], [-7.9, 10.2, 10.4], // framing the view from the veranda
-  [15.4, 19.6, 9.6], [16.8, 24.4, 7.2], [15.8, 29.2, 10.9], [12.6, 34.4, 6.6], // the left bank
-  [5.8, 36.4, 9.3], [9.2, 34.9, 7.6], [-5.6, 37.2, 8.4], // the far bank, either side of the axis
-  [-15.6, 22.2, 8.2], [-14.8, 29.4, 9.9]]; // the right
+const palms = [[8.4, 8.2, 8.8], [-9.3, 7.4, 10.4], // framing the view from the veranda
+  [15.4, 13.3, 9.6], [16.8, 18.1, 7.2], [15.8, 22.9, 10.9], [12.6, 28.1, 6.6], // the left bank
+  [5.8, 30.1, 9.3], [9.2, 28.6, 7.6], [-5.6, 30.9, 8.4], // the far bank, either side of the axis
+  [-15.6, 15.9, 8.2], [-14.8, 23.1, 9.9]]; // the right
 datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }));
 
 // ---------- the veranda: a daybed, a rug and a low brass table at each side, the middle clear; lanterns hanging and on the floor ----------
 const Rg = M(z, 'hotelCarpet', { color: 0xb0603a, nook: 1 }), Br = M(z, 'brass', { color: 0xb08a4a, roughness: .35, nook: 1 });
 for (const s of [-1, 1]) { const xs = s * 5.7;
-  daybed(z, AX + xs, FL, F0 + 3.1, 0, { soft: true, throw: s > 0, wood: 0x8a6440 });
-  Bk(Rg, Math.min(s * 3.1, s * 5.1), FL - .005, 1.6, Math.max(s * 3.1, s * 5.1), FL + .012, 4.6); // the rug
-  const tx = s * 4.1; A(Br, new THREE.CylinderGeometry(.36, .36, .02, 48).translate(tx, FL + .42, 3.1)); A(Br, new THREE.TorusGeometry(.355, .012, 8, 64).rotateX(PI / 2).translate(tx, FL + .43, 3.1));
-  for (let k = 0; k < 3; k++) { const a = k * 2 * PI / 3; A(Br, new THREE.CylinderGeometry(.012, .016, .42, 10).translate(tx + .24 * Math.cos(a), FL + .21, 3.1 + .24 * Math.sin(a))); }
-  round(AX + tx, F0 + 3.1, .37, FL, FL + .44);
-  for (const lx of [s * 2.93, s * 5.06]) { lantern(z, AX + lx, CH - .75, F0 + 2.6, 0, { power: 3, size: 1.3 }); A(Br, new THREE.CylinderGeometry(.005, .005, .44, 8).translate(lx, CH + .1, 2.6), true); } // hanging from a rafter on a brass rod
+  daybed(z, AX + xs, FL, F0 + 2.1, 0, { soft: true, throw: s > 0, wood: 0x8a6440 });
+  Bk(Rg, Math.min(s * 3.1, s * 5.1), FL - .005, .7, Math.max(s * 3.1, s * 5.1), FL + .012, 3.5); // the rug
+  const tx = s * 4.1; A(Br, new THREE.CylinderGeometry(.36, .36, .02, 48).translate(tx, FL + .42, 2.1)); A(Br, new THREE.TorusGeometry(.355, .012, 8, 64).rotateX(PI / 2).translate(tx, FL + .43, 2.1));
+  for (let k = 0; k < 3; k++) { const a = k * 2 * PI / 3; A(Br, new THREE.CylinderGeometry(.012, .016, .42, 10).translate(tx + .24 * Math.cos(a), FL + .21, 2.1 + .24 * Math.sin(a))); }
+  round(AX + tx, F0 + 2.1, .37, FL, FL + .44);
+  for (const lx of [s * 2.93, s * 5.06]) { lantern(z, AX + lx, CH - .75 + rise(2.2), F0 + 2.2, 0, { power: 3, size: 1.3 }); A(Br, new THREE.CylinderGeometry(.005, .005, .44, 8).translate(lx, CH + .1 + rise(2.2), 2.2), true); } // hanging from a rafter on a brass rod
   lantern(z, AX + s * 6.05, FL, F0 + .75, 0, { power: 2.5, size: 1.5 }); }
 for (const m of [Rg, Br]) if (!z.nook.mats.includes(m)) z.nook.mats.push(m);
 

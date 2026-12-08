@@ -27,7 +27,7 @@ const S = o => new THREE.MeshStandardMaterial(o);
 // (dirtCol multiplies); wear: lightening toward edgeCol on rounded convex edges; vary: break up the repeat (isotropic sets
 // only); sheen: velvet-like grazing light; back: back-face albedo factor; emit: emissive colour and level (the set's pattern
 // modulates it); everything else is a material property.
-const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'grid', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook', 'fixR', 'crown'];
+const libKeys = ['detail', 'dm', 'macro', 'grime', 'fine', 'grid', 'dirt', 'wear', 'dirtCol', 'edgeCol', 'vary', 'sheen', 'back', 'emit', 'tri', 'uv', 'swap', 'floor', 'roughness', 'shade', 'mesh', 'nook', 'fixR', 'crown', 'leaf'];
 // The shader every library material shares (one program, whatever the material): maps sampled by the geometry's UVs in metres
 // (build.js box-projects them) or triplanar in world space, a micro detail, macro variation, dirt and edge wear from the geometry.
 const libPars = `uniform sampler2D tLA, tLB, tLD; uniform vec4 uL0, uL1, uL2, uL3, uL4; uniform vec3 uLDirt, uLEdge; uniform float uLGrid, uLod; varying vec3 vLN; varying vec2 vLUv;
@@ -248,6 +248,9 @@ function libCompile(s) {
       ln = mat3(instanceMatrix) * ln;
     #endif
     vLN = normalize(mat3(modelMatrix) * ln); vLUv = uv; }`);
+  if (this.defines?.LEAF !== undefined) s.fragmentShader = 'float lLeaf = 0.;\n' + s.fragmentShader // a leaf card: the set's t is its cut-out, its metalness how thin it is: light from behind comes through, warmed
+    .replace('#include <alphatest_fragment>', 'diffuseColor.a = la.a; lLeaf = lb.a; lMet = 0.;\n#include <alphatest_fragment>')
+    .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = dotNL * directLight.color;\nreflectedLight.directDiffuse += LEAF * lLeaf * saturate(-dot(geometryNormal, directLight.direction)) * directLight.color * material.diffuseColor * vec3(1.1, 1.25, .55);'));
   if (this.defines?.MESH !== undefined) s.fragmentShader = meshGLSL + s.fragmentShader // the wires' share is the alpha; their round section bends the normal
     .replace('#include <alphatest_fragment>', `vec2 mQ = vLUv * uL2.zw; vec3 mC = meshCov(mQ, uL4.z, uL4.w, 1.5); diffuseColor.a = mC.x;`)
     .replace('#include <clearcoat_normal_fragment_begin>', `{ vec2 r = meshR(mQ, uL4.z), o = (fract(r) - .5) / (.5 * mC.z); bool ax = abs(o.x) < abs(o.y); float sx = clamp(ax ? o.x : o.y, -1., 1.), rr = ax ? r.x : r.y;
@@ -304,6 +307,11 @@ function libMat(name, o = {}) {
   m.onBeforeCompile = libCompile; m.userData.lib = name; m.userData.envU = envBoxU();
   if (o.shade) { m.userData.envU.uShade = { value: V(...o.shade) }; m.defines = { SHADE: '' }; }
   if (o.fixR) { m.userData.envU.uFixR = { value: o.fixR * o.fixR }; m.defines = { ...m.defines, FIXR: '' }; }
+  if (o.leaf) { m.defines = { ...m.defines, LEAF: o.leaf.toFixed(3) }; m.alphaTest = .3; m.alphaToCoverage = true; m.side = THREE.DoubleSide; // leaf: the light let through (1 about as much as a thin leaf)
+    const d = m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); // its shadow cut out as it is (three gives a custom depth material no map)
+    d.onBeforeCompile = s => { s.uniforms.tCut = { value: t.A.texture }; s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = uv;');
+      s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', 'if (texture2D(tCut, vCut).a < .3) discard;'); };
+    d.customProgramCacheKey = () => 'leafDepth'; }
   if (o.crown) m.defines = { ...m.defines, CROWN: '' }; // its own program: only the fixtures within fixR metres (a crown of thousands of small leaves ran all forty) // its own program (three keys programs by defines)
   if (o.mesh) { m.defines = { ...m.defines, MESH: '' }; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; // one more program, for every wire mesh; blended, not by coverage (its 4 steps beat against the wires in arcs)
     // its shadow: the same wires at the shadow map's own footprint, the share of each 4 x 4 block of texels set by an ordered dither, so a
