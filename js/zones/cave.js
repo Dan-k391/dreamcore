@@ -1,4 +1,4 @@
-// The cenote: a limestone cavern whose roof has fallen in at one place, the lift's bottom stop (B). A rough oval chamber, about 34 m
+﻿// The cenote: a limestone cavern whose roof has fallen in at one place, the lift's bottom stop (B). A rough oval chamber, about 34 m
 // forward from the lift's door by 27 m across, its ceiling 6-7 m over the door rising to 10 m round a ragged opening about 13 m across
 // (15.5 m forward, 3 m left), its lip 3 m of rock hung with roots; the high sun (sky 'cenote', from behind the door, a little left)
 // drops a shaft through it onto a lagoon of clear water over pale sand that fills the left and middle from 4 m past the landing to a
@@ -61,7 +61,6 @@ const rock = (x, y, zc) => {
   a = smin(a, TOP - y, 1.2); // the ground up there level: from below the lip stands against the sky (a bowl rising from it showed over the lip)
   let f = a + n;
   for (const [cx, cz, cr] of COLS) { const d = hyp(x - cx, zc - cz); if (d < cr + 5) f = smax(f, Math.min(cr + .2 * Math.sin(y * .9 + cx) - d + .4 * n, ceilAt(x, zc) + 2 - y), 2.4); } // flaring into floor and roof, ending in the roof's body
-  for (const [cx, cy, cz, ax, ay, az] of BOULD) { const d = hyp((x - cx) / ax, (y - cy) / ay, (zc - cz) / az); if (d < 3) f = smax(f, (1 - d) * Math.min(ax, ay, az) + .25 * n, .5); }
   { const d = hyp((x - 9.2) / 3.4, (zc - 16.2) / 6.5); if (d < 2.6) f = smax(f, -.9 + 1.9 * (1 - d) - y, 1); } // the rubble bank under them, sinking under the lagoon's bed by its edge
   for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) { const u = al ? x - cx : zc - cz, o = al ? zc - cz : x - cx, d = hyp(u / hw, (y - cy) / hh, o / dp);
     if (d < 2.5) f = smax(f, (1 - d) * dp + .09 * Math.cos(u * 6.5) * Math.max(1 - d, 0), .7); } // fluted curtains
@@ -93,8 +92,10 @@ const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at th
   let c = [k * (1 + .06 * buff), k * (1 - .04 * buff), k * (1 - .2 * buff)];
   const rimD = hyp(x - HX, zc - HZ) - HR, wl = y - WY, nearW = ss(-2, -.6, shore(x, zc)), fr = ((y + .35 * vn3(x / 7, 0, zc / 7)) / 1.55) % 1;
   const vs = Math.max(ss(-.15, .45, vn3(x * 1.5, y * .045 + 20, zc * 1.5)), .8 * ss(.2, .6, vn3(x * 4.5, y * .07 + 9, zc * 4.5))) * (1 - .6 * ss(.4, .8, nY)); // runs of water down the faces
-  const stain = vs * Math.max(ss(8, 1, rimD) * ss(1.5, 5, y), .75 * ss(-.1, .5, vn3(x * .45, y * .15, zc * .45)) * ss(1.2, 2.5, y)); // under the rim, and down from the ledges
-  const rust = ss(.4, .8, vn3(x * 1.9 + 7, y * .06, zc * 1.9 + 3)) * ss(1, 3, y) * (1 - .7 * stain), ochre = ss(.3, .75, vn3(x * .7 + 1, y * .5, zc * .7)) * .5;
+  const steep = ss(-.85, -.45, nY), cy = ceilAt(x, zc); // streaks run down steep faces only: on a roof the same noise lay in blotches
+  const stain = vs * steep * Math.max(ss(8, 1, rimD) * ss(cy - 8, cy - 1.2, y) * ss(1.5, 3, y), // from the rim down, fading as they go,
+    .75 * ss(-.1, .5, vn3(x * .45, 3, zc * .45)) * ss(1.2, 2.5, y) * ss(.1, .9, fr)); // and from each ledge's lip down its bed
+  const rust = ss(.4, .8, vn3(x * 1.9 + 7, y * .06, zc * 1.9 + 3)) * ss(1, 3, y) * (1 - .7 * stain) * steep, ochre = ss(.3, .75, vn3(x * .7 + 1, y * .5, zc * .7)) * .5;
   const dark = nearW * ss(-.35, .02, wl) * (1 - ss(.2, .4, wl)), pale = nearW * ss(.3, .45, wl) * (1 - ss(.7, 1, wl)), wet = nearW * ss(.1, -.3, wl);
   const day = Math.max(ss(3.5, .5, Math.abs(rimD + .6)) * ss(ceilAt(x, zc) - 2.5, ceilAt(x, zc) - .5, y), ss(10, 5, hyp(x - 2.3, zc - 21)) * ss(3, .5, wl) * ss(.25, .7, nY), .7 * ss(.55, .9, nY) * ss(12, 7, hyp(x - 2.3, zc - 19)) * ss(8, 5, y));
   const alg = day * ss(-.3, .35, vn3(x * .9, y * .9 + 4, zc * .9));
@@ -153,10 +154,9 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]], cx = (P[3 * a] + P[3 * b] + P[3 * c]) / 3, cy = (P[3 * a + 1] + P[3 * b + 1] + P[3 * c + 1]) / 3, cz = (P[3 * a + 2] + P[3 * b + 2] + P[3 * c + 2]) / 3;
     if (cy > TOP - .25 && hyp(cx - HX, cz - HZ) > HR + 5 || under(a) && under(b) && under(c)) continue; // the ground far up there and the floor under the sand: never seen
     I0.push(a, b, c); lv.push(level(cx, cy, cz)); }
-  const bouldW = (x, y, zc) => { let w = 0; for (const [cx, cy, cz, ax, ay, az] of BOULD) w = Math.max(w, ss(1.5, 1.1, hyp((x - cx) / ax, (y - cy) / ay, (zc - cz) / az))); return w; };
   const amp = (x, y, zc) => ss(2, 5, hyp(x, zc - VZ)) * (1 - ss(TOP - .6, TOP - .3, y)); // the door's dressed niche and the ground up top stay as they are
-  const dispAt = (x, y, zc, n) => { const a = amp(x, y, zc); if (a <= 0) return [0, 0, 0, 0]; const [d, cav, hard, bi] = bedD(x, y, zc, ...n), w = Math.max(rimW(x, y, zc), ss(-.35, -.65, n[1])), wb = bouldW(x, y, zc); // the scar round the opening, the roof's breakdown (flat bedding slabs fallen out), the fallen boulders
-    const fr = Math.max(w > 0 ? w * fracD(x, y, zc, n, 1.3) : 0, wb > 0 ? wb * fracD(x, y, zc, n, .7) : 0);
+  const dispAt = (x, y, zc, n) => { const a = amp(x, y, zc); if (a <= 0) return [0, 0, 0, 0]; const [d, cav, hard, bi] = bedD(x, y, zc, ...n), w = Math.max(rimW(x, y, zc), ss(-.35, -.65, n[1])); // the scar round the opening, the roof's breakdown (flat bedding slabs fallen out), the fallen boulders
+    const fr = Math.max(w > 0 ? w * fracD(x, y, zc, n, 1.3) : 0, 0);
     let th = 9; for (let t = .06; t < .9; t += .06) if (Fg(x - n[0] * t, y - n[1] * t, zc - n[2] * t) < 0) { th = t; break; } // a thin lip pushed in from both faces would pass through itself: at most a third of the rock behind
     return [Math.max(a * (d * (1 - .5 * w) - fr), -th / 3), a * cav, a * (hard + 2 * Math.min(fr / .1, 1)), bi]; };
   const Dv = [], dOf = q => Dv[q] || (Dv[q] = dispAt(P[3 * q], P[3 * q + 1], P[3 * q + 2], [N[3 * q], N[3 * q + 1], N[3 * q + 2]]));
@@ -178,20 +178,28 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   const nv = P.length / 3, info = new Float32Array(nv * 3), used = new Uint8Array(nv); for (const q of I0) used[q] = 1;
   for (let q = 0; q < nv; q++) { if (!used[q]) continue; const d = dOf(q); for (let t = 0; t < 3; t++) { P[3 * q + t] += N[3 * q + t] * d[0]; info[3 * q + t] = d[t + 1]; } }
   for (const [m, a, b] of hang) for (let t = 0; t < 3; t++) { P[3 * m + t] = (P[3 * a + t] + P[3 * b + t]) / 2; info[3 * m + t] = t === 2 ? info[3 * a + 2] : (info[3 * a + t] + info[3 * b + t]) / 2; }
-  // the shell drawn one-sided (its back faces, shaded in full, cost a millisecond) but for the folds: a triangle folded over (a lip's turn, or pushed past its
-  // neighbour) and every triangle touching one, whose back faces are what the eye meets there (one-sided, the sky showed through), go to a two-sided copy
-  const fold = new Uint8Array(nv), FI = [], OI = []; let flips = 0;
-  for (let t = 0; t < I0.length; t += 3) { const a = I0[t], b = I0[t + 1], c = I0[t + 2], u = [0, 1, 2].map(s => P[3 * b + s] - P[3 * a + s]), w = [0, 1, 2].map(s => P[3 * c + s] - P[3 * a + s]);
-    const cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; let dn = 0; for (const q of [a, b, c]) for (let s = 0; s < 3; s++) dn += cr[s] * N[3 * q + s];
-    if (dn < 0) { fold[a] = fold[b] = fold[c] = 1; flips++; } }
-  for (let t = 0; t < I0.length; t += 3) (fold[I0[t]] || fold[I0[t + 1]] || fold[I0[t + 2]] ? FI : OI).push(I0[t], I0[t + 1], I0[t + 2]);
-  z.shellFlips = [flips, FI.length / 3];
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I0); g.computeVertexNormals(); const gn = g.attributes.normal;
+  // The shell is drawn one-sided (its back faces, shaded in full, cost a millisecond), but some triangles are seen from behind: one folded over (a lip's
+  // turn, or pushed past its neighbour), a lip thinner than the grid's cell (one sheet, air both sides) seen from below, one whose smooth normal turned
+  // against its face (lit as if it faced into the rock: blue specks under the ledges). Those and every triangle touching one get two one-sided copies,
+  // each with the normal of the side it faces (the smooth one where it agrees)
+  const bad = new Uint8Array(nv), FI = [], OI = [], fnA = []; let nb = 0;
+  for (let t = 0; t < I0.length; t += 3) { const a = I0[t], b = I0[t + 1], c = I0[t + 2], u = [0, 1, 2].map(s => P[3 * b + s] - P[3 * a + s]), w = [0, 1, 2].map(s => P[3 * c + s] - P[3 * a + s]);
+    const cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = hyp(...cr) || 1, fn = cr.map(v => v / l); fnA.push(...fn); let dn = 0, vb = false;
+    for (const q of [a, b, c]) { let d = 0; for (let s = 0; s < 3; s++) { dn += fn[s] * N[3 * q + s]; d += fn[s] * gn.array[3 * q + s]; } if (d < .1) vb = true; }
+    let thin = false; if (!vb && dn >= 0) { const m = [0, 1, 2].map(s => (P[3 * a + s] + P[3 * b + s] + P[3 * c + s]) / 3); for (let d = .05; d <= .45 && !thin; d += .05) thin = Fg(m[0] - fn[0] * d, m[1] - fn[1] * d, m[2] - fn[2] * d) < -.01; }
+    if (dn < 0 || vb || thin) { bad[a] = bad[b] = bad[c] = 1; nb++; } }
+  for (let t = 0; t < I0.length; t += 3) if (bad[I0[t]] || bad[I0[t + 1]] || bad[I0[t + 2]]) FI.push(t); else OI.push(I0[t], I0[t + 1], I0[t + 2]);
+  z.shellFlips = [nb, FI.length];
   for (let q = 0; q < nv; q++) { const cav = info[3 * q], hf = info[3 * q + 1], hard = Math.min(hf, 1), fresh = Math.max(hf - 1, 0) / 2, bi = info[3 * q + 2], up = gn.getY(q); // the relief in the colour: hollows grimy, hard beds paler, their tops paler still, fresh breaks clean
     const k = (1 - .38 * cav) * (1 + .06 * hard + .1 * hard * ss(.3, .8, up)) * (1 + .1 * hash(bi, 11, 5)) * (1 + .14 * fresh), warm = .05 * hash(bi, 12, 6);
     B[3 * q] *= k * (1 + warm); B[3 * q + 1] *= k; B[3 * q + 2] *= k * (1 - 1.6 * warm) * (1 - .06 * cav); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(nv * 2, 2)); g.translate(X0, 0, Z0);
-  const g2 = g.clone(); g.setIndex(OI); g2.setIndex(FI); add(Rk, g, true); add(M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true, side: THREE.DoubleSide }), g2, true); z.shellTris = I0.length / 3; }
+  const p2 = [], n2 = [], c2 = []; for (const t of FI) { const v = [I0[t], I0[t + 1], I0[t + 2]], fn = fnA.slice(t, t + 3); // the two copies: as wound, then turned over
+    for (const sd of [1, -1]) for (const q of sd > 0 ? v : [v[0], v[2], v[1]]) { const s0 = [0, 1, 2].map(s => gn.array[3 * q + s]), ok = s0[0] * fn[0] + s0[1] * fn[1] + s0[2] * fn[2] > .1;
+      p2.push(P[3 * q] + X0, P[3 * q + 1], P[3 * q + 2] + Z0); n2.push(...(sd > 0 && ok ? s0 : fn.map(x => x * sd))); c2.push(B[3 * q], B[3 * q + 1], B[3 * q + 2]); } }
+  const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(n2, 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(p2.length / 3 * 2, 2));
+  g.setIndex(OI); add(Rk, g, true); add(Rk, g2, true); z.shellTris = I0.length / 3; }
 
 // ---------- the sand: one height field over the floor, the beach and the lagoon's bed; under the rock's edge it runs on hidden ----------
 const Sd = tileFX(M(z, 'sand', { color: 0xf0e2c8, macro: .15, grime: .05 }), z); // pale limestone sand; under the water it takes the caustics
@@ -361,7 +369,8 @@ for (let i = 0; i < 70; i++) { const x = -1.5 + 10 * rnd(), zc = 22 + 5 * rnd(),
 // ---------- the talus: fallen roof slabs, modelled (the 25 cm field cannot hold a fracture's arris). Each its own small field meshed on a 3-6 cm grid: a box of
 // broken planes (its faces tilted, its edges and corners knocked off), its beds in steps along the slab (the roof's bedding, it fell flat), softer beds worn
 // back, chips and pits; the grid's own bevel is the arris's chipped edge. Big ones on the rubble bank and half in the water, rubble between ----------
-const TAL = [...TALUS.filter(b => b[0] > 6).map(b => [b[0], b[2], b[3] * .8, b[4] * .72, b[5] * .8, b[6]]), [8.3, 12.6, .32, .25, .4, .9], [10.9, 13, .38, .3, .3, 2.2], [6.3, 18.9, .35, .28, .42, 1.3], [9.6, 20.2, .45, .32, .35, .4], [12.1, 17.4, .4, .35, .5, 1.8], [7.9, 15.2, .28, .22, .3, .2]];
+const TAL = [...TALUS.filter(b => b[0] > 6).map(b => [b[0], b[2], b[3] * .8, b[4] * .72, b[5] * .8, b[6]]), ...BOULD.map(([x, , zc, ax, ay, az], i) => [x, zc, ax * .85, ay * .7, az * .8, .7 + 1.3 * i, 1]), // the three big blocks on the floor (a lumpy field before: a crumpled bag up close)
+  [8.3, 12.6, .32, .25, .4, .9], [10.9, 13, .38, .3, .3, 2.2], [6.3, 18.9, .35, .28, .42, 1.3], [9.6, 20.2, .45, .32, .35, .4], [12.1, 17.4, .4, .35, .5, 1.8], [7.9, 15.2, .28, .22, .3, .2]];
 for (let i = 0; i < 46; i++) { const a = rnd() * 2 * PI, r = Math.sqrt(rnd()), s = .07 + .14 * rnd() ** 2; TAL.push([9.2 + 3.6 * r * Math.cos(a), 16.2 + 6.4 * r * Math.sin(a), s * (1 + .5 * rnd()), s * (.5 + .4 * rnd()), s * (1 + .5 * rnd()), rnd() * PI]); } // rubble
 const slab = (hx, hy, hz, sd) => { // the slab's field, < 0 inside: [value, cavity]
   const pl = [], R = () => rnd() - .5, h = [hx, hy, hz];
@@ -389,7 +398,8 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     if (s0 !== F[I3(i, j, k + 1)] < 0) quad(vid[I3(i - 1, j - 1, k)], vid[I3(i, j - 1, k)], vid[I3(i, j, k)], vid[I3(i - 1, j, k)], !s0); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('cav', new THREE.Float32BufferAttribute(cav, 1)); g.setIndex(idx); return g; };
 { const gs = [], tops = [];
-  TAL.forEach(([bx, bz, hx, hy, hz, ry], bn) => { const g0 = groundY(bx, bz, 4); if (g0 === null) return; const big = hy > .2, sz = Math.min(hx, hy, hz);
+  TAL.forEach(([bx, bz, hx, hy, hz, ry, fl], bn) => { const g0 = fl ? sandAt(bx, bz) - .25 : groundY(bx, bz, 4); if (g0 === null) return; // a block on the floor: from the sand (an overhang above it is not its ground)
+ const big = hy > .2, sz = Math.min(hx, hy, hz);
     const g = nets(slab(hx, hy, hz, bn + 1), hx, hy, hz, big ? Math.min(.08, Math.max(.055, sz / 6)) : Math.max(.04, sz / 2.5));
     const tx = (rnd() - .5) * .6, tz = (rnd() - .5) * .6, y = Math.max(g0, WY - 1.6) + hy * (.45 + .3 * rnd()); // tipped, sunk a quarter to a half
     g.rotateX(tx).rotateZ(tz).rotateY(ry).translate(bx, y, bz); g.computeVertexNormals(); g.computeBoundingBox(); gs.push(g);
