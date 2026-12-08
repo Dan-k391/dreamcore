@@ -218,16 +218,25 @@ datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Ma
 spring(z, reeds, tufts);
 
 // ---------- the veranda: a daybed, a rug and a low brass table at each side, the middle clear; lanterns hanging and on the floor ----------
-const Rg = M(z, 'hotelCarpet', { color: 0xb0603a, nook: 1 }), Br = M(z, 'brass', { color: 0xb08a4a, roughness: .35, nook: 1 });
+const Rg = M(z, 'kilim', { nook: 1 }), Gl = M(z, 'glass', { nook: 1 }), Te = M(z, 'glass', { color: 0x6a2406, opacity: .82, nook: 1 }), Br = M(z, 'brass', { color: 0xb08a4a, roughness: .35, nook: 1 });
 for (const s of [-1, 1]) { const xs = s * 5.7;
-  daybed(z, AX + xs, FL, F0 + 2.1, 0, { soft: true, throw: s > 0, wood: 0x8a6440 });
-  Bk(Rg, Math.min(s * 3.1, s * 5.1), FL - .005, .7, Math.max(s * 3.1, s * 5.1), FL + .012, 3.5); // the rug
+  daybed(z, AX + xs, FL, F0 + 2.1, 0, { soft: true, throw: s > 0, wood: 0x8a6440, cloth: 'loomCotton', nook: 1 });
+  { const g = new RoundedBoxGeometry(1.6, .012, 2.6, 1, .004); g.attributes.uv.array.forEach((v, i, u) => { u[i] = i & 1 ? (g.attributes.position.getZ(i >> 1) + 1.3) / 2.6 : (g.attributes.position.getX(i >> 1) + .8) / 1.6; }); // the rug, the set once over its top
+    A(Rg, g.translate(s * 4.1, FL + .006, 2.1), true); }
+  { const tx = s * 4.1, tz = 2.1, ty = FL + .43, L = (pts, n = 24) => new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), n); // the tea set on the tray: a brass pot and four glasses of tea
+    A(Br, L([[0, 0], [.045, 0], [.05, .01], [.075, .05], [.07, .085], [.045, .1], [.04, .11], [.045, .12], [0, .125]], 32).translate(tx - .08, ty, tz - .05)); // the pot, its lid
+    A(Br, new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(.06, .04, 0), new THREE.Vector3(.13, .06, 0), new THREE.Vector3(.14, .12, 0)), 10, .008, 8).translate(tx - .08, ty, tz - .05)); // its spout
+    A(Br, new THREE.TorusGeometry(.04, .006, 8, 20, Math.PI).rotateZ(-Math.PI / 2).translate(tx - .155, ty + .07, tz - .05)); // its handle
+    A(Br, new THREE.SphereGeometry(.01, 10, 6).translate(tx - .08, ty + .13, tz - .05));
+    for (let k = 0; k < 4; k++) { const gx = tx + .1 + .1 * Math.cos(k * 1.6 + s), gz = tz + .1 * Math.sin(k * 1.6 + s) + .05;
+      A(Gl, L([[0, 0], [.024, 0], [.026, .006], [.02, .035], [.024, .07], [.03, .095], [.028, .096], [.022, .07], [.017, .035], [.021, .008], [0, .008]]).translate(gx, ty, gz)); // a tulip tea glass
+      A(Te, L([[0, .009], [.02, .009], [.016, .035], [.021, .07], [0, .07]], 16).translate(gx, ty, gz)); } } // the tea in it
   const tx = s * 4.1; A(Br, new THREE.CylinderGeometry(.36, .36, .02, 48).translate(tx, FL + .42, 2.1)); A(Br, new THREE.TorusGeometry(.355, .012, 8, 64).rotateX(PI / 2).translate(tx, FL + .43, 2.1));
   for (let k = 0; k < 3; k++) { const a = k * 2 * PI / 3; A(Br, new THREE.CylinderGeometry(.012, .016, .42, 10).translate(tx + .24 * Math.cos(a), FL + .21, 2.1 + .24 * Math.sin(a))); }
   round(AX + tx, F0 + 2.1, .37, FL, FL + .44);
-  for (const lx of [s * 2.93, s * 5.06]) { lantern(z, AX + lx, CH - .75 + rise(2.2), F0 + 2.2, 0, { power: 3, size: 1.3 }); A(Br, new THREE.CylinderGeometry(.005, .005, .44, 8).translate(lx, CH + .1 + rise(2.2), 2.2), true); } // hanging from a rafter on a brass rod
-  lantern(z, AX + s * 6.05, FL, F0 + .75, 0, { power: 2.5, size: 1.5 }); }
-for (const m of [Rg, Br]) if (!z.nook.mats.includes(m)) z.nook.mats.push(m);
+  for (const lx of [s * 2.93, s * 5.06]) { lantern(z, AX + lx, CH - .75 + rise(2.2), F0 + 2.2, 0, { power: 4, size: 1.3 }); A(Br, new THREE.CylinderGeometry(.005, .005, .44, 8).translate(lx, CH + .1 + rise(2.2), 2.2), true); } // hanging from a rafter on a brass rod
+  lantern(z, AX + s * 6.05, FL, F0 + .75, 0, { power: 3.5, size: 1.5 }); }
+for (const m of [Rg, Br, Gl, Te]) if (!z.nook.mats.includes(m)) z.nook.mats.push(m);
 
 // ---------- the dunes past the walk to the horizon: the far ranges, and pale mesas ahead ----------
 const far = (x, zl, r) => { let h = ground(x, zl); const w2 = 60 * (vn(x / 500 + 7, zl / 500) - .5), th = Math.atan2(x, zl - PCZ);

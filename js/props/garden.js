@@ -369,8 +369,9 @@ function oliveUrn(z, x, y, zc, ry = 0, o = {}) {
 
 // ---- daybed: a low teak frame on block feet, a thick cream mattress cushion, a raked back cushion against a low back rail at the
 // head (-z), a small bolster, and (o.throw) a throw folded across the foot with one end hanging over the side. Seat at .42 m.
+// o.cloth: a library material for the cushions (o.nook passed to it), o.wood the frame's colour.
 function daybed(z, x, y, zc, ry = 0, o = {}) {
-  const R = rng(seed(x, zc) + 5), Wd = M(z, 'hardwood', { color: o.wood ?? 0xc9a57a, roughness: .55 }), Cu = o.soft ? M(z, 'velvet', { color: 0xf4e8d4, sheen: .35, macro: .03, grime: 0 }) : M(z, 'plaster', { color: 0xf6eedf, macro: .04, grime: 0, roughness: .95 }), Th = M(z, 'loopCarpet', { color: 0xffeccc, macro: .05, grime: 0 }); // cream canvas cushions (matte, soft), a looped oatmeal throw
+  const R = rng(seed(x, zc) + 5), Wd = M(z, 'hardwood', { color: o.wood ?? 0xc9a57a, roughness: .55 }), Cu = o.cloth ? M(z, o.cloth, o.nook ? { nook: 1 } : {}) : o.soft ? M(z, 'velvet', { color: 0xf4e8d4, sheen: .35, macro: .03, grime: 0 }) : M(z, 'plaster', { color: 0xf6eedf, macro: .04, grime: 0, roughness: .95 }), Th = M(z, 'loopCarpet', { color: 0xffeccc, macro: .05, grime: 0 }); // cream canvas cushions (matte, soft), a looped oatmeal throw
   const P = g => put(g, x, y, zc, ry), Wa = g => add(Wd, P(g), true), C = (m, w, h, d, r, px, py, pz, rx = 0) => add(m, P(new RoundedBoxGeometry(w, h, d, 4, r).rotateX(rx).translate(px, py, pz)));
   for (const sx of [-1, 1]) { Wa(timber(.06, .14, 2, R, 'z', .008).translate(sx * .4, .19, 0)); for (const sz of [-.93, .93]) Wa(timber(.09, .12, .09, R, 'y', .01).translate(sx * .37, .06, sz)); }
   for (const sz of [-.97, .97]) Wa(timber(.74, .14, .06, R, 'x', .008).translate(0, .19, sz));

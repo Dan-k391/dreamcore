@@ -129,6 +129,37 @@ set('reeds', 1, 1024, 512, .6, .05, `
   c = pl > .5 ? vec3(.3, .23, .16) * (.8 + .4 * ton) : col * (1. + .25 * (1. - ss(.0, .4, hl)));
   t = cov; h = 1.5 * (1. - hl) + .3 * fib; r = .62 + .2 * dry; m = pl > .5 ? .5 : mix(.85, .35, dry);`);
 
+set('kilim', 1, 2048, 1024, .95, .2, `
+  // a flat-woven wool rug, 1.6 x 2.6 m, the set once over it (uv 0-1 each way): a madder-red field of stepped lozenges in indigo, cream
+  // and ochre, a cream guard, a border of running stepped triangles, a red edge; the weft packed in ribs 4 mm apart, each colour's yarn
+  // dyed in lots (abrash: faint bands across), a little worn paler where it is walked
+  vec2 P = vec2(uv.x * 1.6, uv.y * 2.6); float bx = min(P.x, 1.6 - P.x), by = min(P.y, 2.6 - P.y), b = min(bx, by);
+  float rib = .5 + .5 * sin(P.y * 6.2832 / .004 + 1.5 * sin(P.x * 900.)), warp = .5 + .5 * sin(P.x * 6.2832 / .005), n = vn(uv * vec2(320., 520.), vec2(320., 520.), 3);
+  float ab = vn(vec2(uv.y * 60., 1.), vec2(60., 4.), 5);
+  vec3 red = vec3(.3, .055, .035), ind = vec3(.035, .045, .1), och = vec3(.46, .27, .07), crm = vec3(.56, .47, .34), brn = vec3(.1, .06, .035);
+  vec3 col = red;
+  if (b < .055) col = red * .8; else if (b < .075) col = crm; else if (b < .2) {
+    float s = (bx < by ? P.y : P.x) / .13, f = abs(fract(s) - .5) * 2., yb = floor((b - .075) / .0125) * .0125 / .125; col = yb < f ? ind : och; }
+  else if (b < .22) col = crm; else if (b < .245) col = brn; else {
+    vec2 c = vec2(P.x - .8, mod(P.y - 1.3 + .38, .76) - .38); c = floor(c / .02) * .02 + .01; float d = abs(c.x) * 1.1 + abs(c.y);
+    col = d < .05 ? ind : d < .12 ? och : d < .17 ? red : d < .24 ? crm : d < .29 ? ind : red;
+    float e = abs(abs(P.x - .8) - .52) + abs(mod(P.y - 1.3, .76) - .38); if (floor(e / .02) * .02 < .06) col = och; } // half lozenges along the sides
+  col *= (.9 + .2 * ab) * (.82 + .26 * rib) * (.92 + .16 * n);
+  col = mix(col, col * 1.2 + .03, .35 * (1. - ss(.1, .5, abs(P.x - .8))) * ss(.3, 1., min(by, 1.)) * .5); // worn a little paler down the middle
+  c = col; h = .9 * rib + .4 * warp + .4 * n - 1.5 * ss(.05, .055, b) * (1. - ss(.055, .06, b)); r = .96; t = 1.;`);
+
+set('loomCotton', .5, 1024, 1024, .9, .3, `
+  // a coarse loom-woven cotton for cushions and a mattress: natural undyed ground, plain weave of slubbed yarns (about 1.2 mm), a band of
+  // indigo pinstripes and a thin ochre stripe every 25 cm along u
+  float x = uv.x * .5, y = uv.y * .5, wx = sin(x * 6.2832 / .0012), wy = sin(y * 6.2832 / .0012), cell = sign(wx * wy);
+  float sl = vn(vec2(uv.x * 4., uv.y * 300.), vec2(4., 300.), 3), sl2 = vn(vec2(uv.x * 300., uv.y * 4.), vec2(300., 4.), 4), n = vn(uv * 120., vec2(120.), 6);
+  float f = fract(x / .25) * .25, pin = step(abs(f - .1), .018) * step(.007, abs(f - .1)) * (1. - step(.012, abs(abs(f - .1) - .013))), oc = 1. - step(.004, abs(f - .2));
+  vec3 col = vec3(.6, .54, .43) * (.86 + .22 * mix(sl, sl2, .5 + .5 * cell)) * (.94 + .1 * n);
+  col = mix(col, vec3(.05, .07, .16), pin * .9); col = mix(col, vec3(.42, .25, .07), oc * .9);
+  c = col * (.9 + .1 * cell); h = .7 * cell + .8 * mix(sl, sl2, .5 + .5 * cell) + .3 * n; r = .92; t = 1.;`);
+
+mat('kilim', 'kilim', { fine: .003, macro: .04 });
+mat('loomCotton', 'loomCotton', { fine: .002, macro: .05, sheen: .25 });
 mat('reeds', 'reeds', { detail: .02, fine: .002, leaf: .35 });
 mat('dateFrond', 'dateFrond', { detail: .02, fine: .002, leaf: .35 });
 mat('dateBoot', 'dateBoot', { detail: .2, macro: .08, fine: .002 });
