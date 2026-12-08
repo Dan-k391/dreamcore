@@ -19,7 +19,7 @@ import { lantern } from '../props/lights.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const PI = Math.PI, X0 = -2000, Z0 = 2000, VZ = -3.9, YB = .4; // the lift's doorway plane, the timber's top (the door's sill)
-defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', lampBase: 'neutral', bounce: .8 /* its grid at .8 (the bake gathers with it too): the sunlit patch's light falls off across the room, warm, never black */, k: .15, exp: .5, bloom: .12,
+defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', fixMin: 2.5 /* the lanterns reach every wall: their faintest far light (under a level on screen) left out, and with it 9 shadow lookups a pixel */, lampBase: 'neutral', bounce: .8 /* its grid at .8 (the bake gathers with it too): the sunlit patch's light falls off across the room, warm, never black */, k: .15, exp: .5, bloom: .12,
   fog: [.05, .038, .026, .003], shaft: 7, shaftG: .01 /* a strong beam seen side-on without the glare toward the sun clipping the sky */, wet: .8, water: .25, band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   box: [X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33], probe: [X0 - 2, 2.5, Z0 + 8], env: [[X0 - 14, -2.4, Z0 + VZ], [X0 + 14, 15, Z0 + 32]] });
 const z = zones.cP;
@@ -124,7 +124,7 @@ for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1
   if (s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
   if (s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
   if (s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); }
-const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true }); Rk.side = THREE.DoubleSide; // a triangle folded over where the surface turns tightly (a ledge's lip) faces away: drawn single-sided it showed the sky through the wall
+const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A split edge whose other triangle is not split keeps its middle on the line (no crack).
@@ -178,11 +178,20 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   const nv = P.length / 3, info = new Float32Array(nv * 3), used = new Uint8Array(nv); for (const q of I0) used[q] = 1;
   for (let q = 0; q < nv; q++) { if (!used[q]) continue; const d = dOf(q); for (let t = 0; t < 3; t++) { P[3 * q + t] += N[3 * q + t] * d[0]; info[3 * q + t] = d[t + 1]; } }
   for (const [m, a, b] of hang) for (let t = 0; t < 3; t++) { P[3 * m + t] = (P[3 * a + t] + P[3 * b + t]) / 2; info[3 * m + t] = t === 2 ? info[3 * a + 2] : (info[3 * a + t] + info[3 * b + t]) / 2; }
+  // the shell drawn one-sided (its back faces, shaded in full, cost a millisecond) but for the folds: a triangle folded over (a lip's turn, or pushed past its
+  // neighbour) and every triangle touching one, whose back faces are what the eye meets there (one-sided, the sky showed through), go to a two-sided copy
+  const fold = new Uint8Array(nv), FI = [], OI = []; let flips = 0;
+  for (let t = 0; t < I0.length; t += 3) { const a = I0[t], b = I0[t + 1], c = I0[t + 2], u = [0, 1, 2].map(s => P[3 * b + s] - P[3 * a + s]), w = [0, 1, 2].map(s => P[3 * c + s] - P[3 * a + s]);
+    const cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; let dn = 0; for (const q of [a, b, c]) for (let s = 0; s < 3; s++) dn += cr[s] * N[3 * q + s];
+    if (dn < 0) { fold[a] = fold[b] = fold[c] = 1; flips++; } }
+  for (let t = 0; t < I0.length; t += 3) (fold[I0[t]] || fold[I0[t + 1]] || fold[I0[t + 2]] ? FI : OI).push(I0[t], I0[t + 1], I0[t + 2]);
+  z.shellFlips = [flips, FI.length / 3];
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I0); g.computeVertexNormals(); const gn = g.attributes.normal;
   for (let q = 0; q < nv; q++) { const cav = info[3 * q], hf = info[3 * q + 1], hard = Math.min(hf, 1), fresh = Math.max(hf - 1, 0) / 2, bi = info[3 * q + 2], up = gn.getY(q); // the relief in the colour: hollows grimy, hard beds paler, their tops paler still, fresh breaks clean
     const k = (1 - .38 * cav) * (1 + .06 * hard + .1 * hard * ss(.3, .8, up)) * (1 + .1 * hash(bi, 11, 5)) * (1 + .14 * fresh), warm = .05 * hash(bi, 12, 6);
     B[3 * q] *= k * (1 + warm); B[3 * q + 1] *= k; B[3 * q + 2] *= k * (1 - 1.6 * warm) * (1 - .06 * cav); }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(nv * 2, 2)); add(Rk, g.translate(X0, 0, Z0), true); z.shellTris = I0.length / 3; }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(nv * 2, 2)); g.translate(X0, 0, Z0);
+  const g2 = g.clone(); g.setIndex(OI); g2.setIndex(FI); add(Rk, g, true); add(M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true, side: THREE.DoubleSide }), g2, true); z.shellTris = I0.length / 3; }
 
 // ---------- the sand: one height field over the floor, the beach and the lagoon's bed; under the rock's edge it runs on hidden ----------
 const Sd = tileFX(M(z, 'sand', { color: 0xf0e2c8, macro: .15, grime: .05 }), z); // pale limestone sand; under the water it takes the caustics
