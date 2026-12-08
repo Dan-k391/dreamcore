@@ -12,7 +12,7 @@
 // edge and the water's shore come from the same grid.
 import * as THREE from 'three';
 import { WY, zones, defZone, scene } from '../core.js';
-import { M, poolMats, tileFX } from '../mat.js';
+import { M, poolMats, tileFX, noLamps } from '../mat.js';
 import { flats, pools, add, box, solid, turned, stop, put, solidAt, RoundedBoxGeometry, seeThrough } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { lantern } from '../props/lights.js';
@@ -470,3 +470,4 @@ const cards = (m, o, nrm) => { const g = new THREE.BufferGeometry(); g.setAttrib
   const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; me.customDepthMaterial = m.userData.depth; seeThrough.push(me); scene.add(me); return o.idx.length / 3; };
 z.skin.broad = cards(M(z, 'caveLeaf', { roughness: .55, fixR: 4, crown: true, vertexColors: true, leafSoft: 3 }), Lc, true); // the crowns, vines and the rim's plants: lit as their crowns, their shadow soft (leaves metres up)
 z.skin.ferns = cards(M(z, 'caveLeaf', {}), Fn); z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;
+noLamps(z); // no lamp reaches the cenote (the nearest are hundreds of metres off): its materials drop the lamps' loop (mat.js)

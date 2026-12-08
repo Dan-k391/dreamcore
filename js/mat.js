@@ -352,6 +352,16 @@ function libMat(name, o = {}) {
     d.customProgramCacheKey = () => 'meshDepth'; }
   return m;
 }
+// noLamps(z) (opt-in, the cenote): a place no lamp can reach (none within its reach of the place's box; its light is fixtures and sun) drops the
+// lamps' unrolled loop from its materials: the nine spot lights' info, cone tests and shadow code and their nine light-space varyings were
+// carried by every pixel (a fifth of the cenote's scene pass) for nothing. Called last in the place's file: the chunks that name them inlined,
+// every count of spot lights read as 0. Each program keyed apart from the same material elsewhere.
+const SPOT = /NUM_SPOT_LIGHT(S|_MAPS|_COORDS|_SHADOWS_WITH_MAPS|_SHADOWS)\b/g, spotChunks = ['lights_pars_begin', 'lights_fragment_begin', 'shadowmap_pars_fragment', 'shadowmap_pars_vertex', 'shadowmap_vertex', 'shadowmask_pars_fragment', 'worldpos_vertex'];
+function noLamps(z) {
+  for (const m of z.mats) { if (!m.userData.envU || m.userData.noLamps) continue; const f = m.onBeforeCompile, k = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey.bind(m) : () => f.toString();
+    m.userData.noLamps = true; m.customProgramCacheKey = () => 'noLamps|' + k();
+    m.onBeforeCompile = function (s, r) { f.call(this, s, r); for (const t of ['vertexShader', 'fragmentShader']) { let c = s[t]; for (const n of spotChunks) c = c.replaceAll(`#include <${n}>`, THREE.ShaderChunk[n]); s[t] = c.replace(SPOT, '0'); } }; }
+}
 const libCache = new Map();
 // M(zone, name, options): the library material `name` (see LIB) for that zone, which then takes the zone's baked light and
 // reflections. The same call returns the same material. zone null: a material no zone lights (emitters).
@@ -444,4 +454,4 @@ function paintedBall(z, r, paint, o) {
 const beachBall = z => paintedBall(z, .25, (x, y, zc) => Math.abs(y) > .93 ? 0xf4f0e6 : [0xe8402e, 0xf4f0e6, 0xf6c22b, 0xf4f0e6, 0x2f7fd8, 0xf4f0e6][Math.floor((Math.atan2(zc, x) / Math.PI + 1) * 3) % 6], { roughness: .28 }); // six vinyl gores, white caps
 const wallMat = (z, color, o) => M(z, 'plaster', { color, ...o }); // painted plaster in any colour
 
-export { FT, FA, NL, uFixK, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };
+export { FT, FA, NL, uFixK, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, noLamps, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };
