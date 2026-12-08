@@ -67,7 +67,7 @@ function ground0(x, zl) {
   let h = .08 + .1 * (vn(x / 7 + 3, zl / 7) - .5) + .05 * (vn(x / 2.5, zl / 2.5 + 7) - .5);
   if (r > 16) { const lane = Math.exp(-((ang(th - PI) / .55) ** 2)) * (1 - sm(40, 85, r)), back = Math.exp(-((ang(th) / .9) ** 2)) * sm(30, 70, r) * (1 - sm(120, 170, r));
     h += 1.4 * sm(16, 50, r) + sea(x, zl, sm(18, 60, r) * (1 - .8 * lane) * (1 - .25 * back)) +1.8 * Math.exp(-((x / 13) ** 2 + ((zl - DL) / 15) ** 2)) * sm(16, 26, r); }
-  const d = edge(x, zl), sh = d >= 0 ? WY + .16 * sm(0, 1.8, d) : WY - 1.6 * sm(0, 3.4, -d), k = sm(1.4, 3.6, d); // the pool: a sand beach shelving to 1.6 m
+  const d = edge(x, zl), sh = d >= 0 ? WY + .16 * (1 - (1 - Math.min(d / 1.8, 1)) ** 2) : WY + .15 * d - 1.09 * sm(0, 3.4, -d), k = sm(1.4, 3.6, d); // the pool: a sand beach shelving to 1.6 m, crossing the water's plane at a slope of .15 (level there, the water cut the 0.5 m facets into a jagged polygon)
   return sh * (1 - k) + h * k;
 }
 // the casing (local, round the doorway's plane DL): 2.3 m wide, 2.65 high, its front 0.3 m before the plane, its back 6.5 cm behind
@@ -215,7 +215,7 @@ for (const [px, pz] of palms) for (let i = 0, n = 1 + Math.floor(Rs() * 3); i < 
   if (edge(x, zl) < 1 || edge(x + 2.9 * Math.sin(a), zl + 2.9 * Math.cos(a)) < 1) continue; // off the water's edge
   fallen.push([...W(x, zl), a + (Rs() - .5) * .6]); }
 fallen.length = 0; // shortcut: the dry fronds read as flat dark patches on the sand; none until the kit gives them shape
-datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0xb4c0a2, leaf: .7 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky), the low sun let through them golden-green
+datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0xb4c0a2, leaf: .2 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky); the low sun let through them at a fraction of a lit face's light (mat.js adds it undivided by pi: at .7 the backlit crowns glowed lime, brighter than the sun on their tops)
 spring(z, reeds, tufts);
 // the bank: a few stones half sunk at the water's edge (the cracked mud plates read as pasted on; none)
 {   const St2 = M(z, 'limestone', { color: 0xa89480, macro: .2 }), Rk = rng(41);

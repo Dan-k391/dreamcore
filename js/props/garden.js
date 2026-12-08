@@ -568,7 +568,7 @@ function datePalms(z, list, o = {}) {
   trunks.forEach((g, i) => inst(g, Tm, mt[i])); inst(nub, Tm, mn); inst(dateG, Dt, mdt); inst(strandG, Ds, mdt);
   const cards = fronds.map((g, i) => { if (i < NC * 3 && mf[i].length) g.setAttribute('aNear', new THREE.InstancedBufferAttribute(new Float32Array(mf[i].length), 1)); inst(g, i < NC * 3 ? Lf : Ld, mf[i], cf[i]); return meshes[meshes.length - 1]; });
   // the near crowns' leaflets: an instanced mesh a shape holding only the fronds of palms within LF1 + 1 m, refilled as that set changes
-  const Ll = M(z, 'dateLeaflet', { vertexColors: true, ...(o.leaf ?? {}), leaf: .35 }); // half the cards' light through: every underside took it, sun behind or not, and the crown went gold
+  const Ll = M(z, 'dateLeaflet', { vertexColors: true, ...(o.leaf ?? {}), leaf: (o.leaf?.leaf ?? .7) / 2 }); // half the cards' light through: every underside took it, sun behind or not, and the crown went gold
   Ll.color.setRGB(.84, 1, 1.02); // a touch cooler than the cards: the leaflets' own faces read khaki in the low sun
   warmShade(Lf, .6); warmShade(Ll, .7); warmShade(Ld, .5); fadeIn(Lf, false, 'fadeCard'); fadeIn(Lf.userData.normal, false, 'fadeCard'); nearOff(Lf.userData.depth); fadeIn(Ll, true, 'fadeLeaf'); fadeIn(Ll.userData.normal, true, 'fadeLeaf');
   const lm = leafy.map((g, c) => { if (!mf[c].length) return null; const im = new THREE.InstancedMesh(g, Ll, mf[c].length); im.count = 0; im.visible = false; im.setColorAt(0, col.setRGB(1, 1, 1));
