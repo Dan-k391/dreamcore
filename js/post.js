@@ -68,6 +68,7 @@ const ahead = []; // programs compiling in parallel, awaited together once the p
   const was = []; scene.traverse(o => { if (o.isMesh) { was.push([o, o.material]); o.material = o.material.userData?.normal || ao.normalMaterial; } });
   renderer.setRenderTarget(ao.normalRenderTarget);
   ahead.push((async () => renderer.compileAsync?.(scene, camera))()); // the materials are collected now, synchronously
+  for (const [o, m] of was) if (m.userData?.normal) ahead.push((async () => renderer.compileAsync?.(o, camera))()); // and the cut-out cards as NormalDepthPass draws them: alone, no lights (another program)
   renderer.setRenderTarget(null); for (const [o, m] of was) o.material = m; // so put them back before awaiting: other modules run meanwhile and must not see the swap
 }
 const look = { exp: zone.exp, shaft: 0, sat: zone.sat, bloom: zone.bloom, tint: zone.tint.clone(), w: new Map([[zone, 1]]), on: false }; // on: a look (look.js) is set // w: each zone's share of the mood where you stand (player.js mood)
