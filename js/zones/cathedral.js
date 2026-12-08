@@ -58,10 +58,10 @@ const col = (ax, y, zc, c) => { const rc = .28 + .12 * Math.max(1 - y / .6, 0) *
   return Math.max(.9 * (hyp(ax - CX, zc - c) - rc), y - 3.6); };
 const REC = BAYS.map(b => [11.9, 0, b, 1, 3.2, 1.3]); // the aisles' recesses: ellipsoids into the outer walls
 const ellf = (x, y, zc, e) => { const dx = (x - e[0]) / e[3], dy = (y - e[1]) / e[4], dz = (zc - e[2]) / e[5], k0 = hyp(dx, dy, dz), k1 = hyp(dx / e[3], dy / e[4], dz / e[5]); return k1 > 1e-9 ? k0 * (k0 - 1) / k1 : -1; };
-const NZ = ZW, NY = 0, NR = 8.8, NDd = 7.1; // the niche: a tall lancet, 3.4 m wide at the deck, its point at about 5.2 m: its ovoid's middle (on the far wall's plane), a vesica's middle, radius, offset
+const NZ = 22, ND = 1.2, NY = 1.4, NR = 5.8, NDd = 3.7; // the niche: where it starts to close, its depth, a vesica's middle, radius, offset
 const niche = (x, y, zc) => { const px = Math.abs(x), py = y - NY, lens = -smin(NR - hyp(px + NDd, py), NR - hyp(px - NDd, py), .06); // the pointed outline, a crisp point
-  const dx = x / 2, dy = py / 5.5, dz = (zc - NZ) / 1.1, k0 = hyp(dx, dy, dz), back = k0 * (k0 - 1) / hyp(dx / 2, dy / 5.5, dz / 1.1); // an ovoid back 1.1 m deep behind the wall
-  return Math.max(-smin(-lens, -back, .15), NZ - 2 - zc); }; // the two intersected smoothly
+  const dx = x / 3, dy = (y - NY - .2) / 6, dz = (zc - NZ - .2) / 1.3, k0 = hyp(dx, dy, dz), back = k0 * (k0 - 1) / hyp(dx / 3, dy / 6, dz / 1.3); // an ovoid back, 1.4 m deep at the floor, still .5 m at the rim's sides: a real recess
+  return Math.max(-smin(-lens, -back, .25), NZ - 2 - zc); }; // the two intersected smoothly
 let list = { r: RIBS, c: ZL, e: REC, d: DOMES };
 const air = (x, y, zc) => { // > 0 solid, < 0 the hall's air
   y = Math.max(y, 0); const ax = Math.abs(x), h = .02, c0 = ceil(ax, zc), gx = (ceil(ax + h, zc) - c0) / h, gz = (ceil(ax, zc + h) - c0) / h; // under the deck the walls run straight down
@@ -74,7 +74,7 @@ const air = (x, y, zc) => { // > 0 solid, < 0 the hall's air
   d = -smin(-d, s, .5); // and into the shell, each keeping its round underside
   d += .05 * Math.max(1 - y / .5, 0) ** 2; // a small soft foot to every wall and column
   d = smin(d, Math.max(ax - .55, y - 2.25, VZ - .2 - zc, zc - WZ - .3), .12); // the lift's doorway through its wall
-  return zc > NZ - 2.5 ? smin(d, niche(x, y, zc), .18) : d; }; // its opening a softly rounded arris (a sharp one stair-steps on the skin's grid once lit)
+  return zc > NZ - 2.5 ? smin(d, niche(x, y, zc), .05) : d; }; // its opening a clean arris
 const near = zc => ({ r: RIBS.filter(r => r[0] ? Math.abs(zc - r[1]) < 1.2 : zc > r[5] - 1.2 && zc < r[6] + 1.2), c: ZL.filter(c => Math.abs(zc - c) < 1.6), e: REC.filter(e => Math.abs(zc - e[2]) < 2), d: DOMES.filter(e => Math.abs(zc - e[2]) < e[5] + .6) }); // what can touch a slice
 
 // ---------- the skin: dual contouring ----------
@@ -176,18 +176,20 @@ for (const c of COLS.slice(1)) for (const s of [-1, 1]) { const x = faceAt(s * A
 const aqua = new THREE.Color(.06, 1, .72); // turquoise LED lamps
 for (let i = 0; i < 5; i++) { const c = 1.2 + i * 3.6; for (const s of [-1, 1]) { poolLight(z, X0 + s * PW, -.62, Z0 + c, -s * PI / 2, { emit: [0x40f0d8, 28], d: .22 }); fixture(z, X0 + s * (PW - .14), -.62, Z0 + c, 26, undefined, aqua, { dir: [-s, 0, 0], cone: 1.4, p: 1.2, back: .7 }); } } // under the water, ten small lenses evenly down the long walls, each a bright point with a soft spill round it on the dark basin
 for (const zc of [COLS[0], COLS[1], COLS[2]]) fixture(z, X0, 7.4, Z0 + zc + 1.2, 30, [.5, 0, 0], COVE, { dir: [0, .45, 1], cone: 1.3, p: 1, back: 0 }); // a strip hidden on top of each junction where the transverse ribs meet over the axis, washing the dome behind it: the warm glow over the junction
-fixture(z, X0, .66, Z0 + NZ + .15, 160, [1, 0, 0], COVE, { dir: [0, 2.2, .95], cone: 1.55, p: .8, back: 0 }); // the niche's cove: a strip hidden at the niche's mouth a metre off its back, aimed up at the back's middle: a broad soft fan washing it up two thirds of its height, the foot at the fan's edge (a strip behind the bench only grazes the near-vertical back: a hot band at its foot)
+fixture(z, X0, .3, Z0 + 23.36, 80, [1, 0, 0], COVE, { dir: [0, 1, .25], cone: 1.3, p: .6, back: .03 }); // the niche's cove: a strip hidden low behind its bench, washing up the back: brightest at the foot, fading up the curve (main's at 200 clipped to a white bar)
 
 
 // ---------- the things in it ----------
 for (const s of [-1, 1]) poolLadder(z, X0 + s * PW, .05, Z0 + PZ1 + RN + .7, -s * PI / 2, { r: .025, mirror: true, h: 1.02, bend: .26 }); // the grab rails on the long sides just past the near end's curves, facing across the water: in the first sight's foreground; set on the coping
-const footR = y => .28 + .12 * Math.max(1 - y / .6, 0) ** 2 + .05 / .9 * Math.max(1 - y / .5, 0) ** 2 + .01 + .13 * Math.max(1 - y / .32, 0) ** 2; // a column's foot in its own plaster: a sleeve 1 cm over the shaft (as col() and the field's foot make it) flaring in a concave cove to 14 cm beyond it at the deck, over the skin's ragged ring there
-const FOOT = [[footR(0) - .014, -.01], [footR(0) - .005, .004]]; for (let i = 1; i <= 20; i++) { const y = .012 + .55 * (i / 20) ** 1.6; FOOT.push([footR(y), y]); } FOOT.push([footR(.56) - .03, .6]); // an eased toe (a fine shadow line on the deck), the cove, the top tucked into the shaft
+const shaft = y => .28 + .12 * Math.max(1 - y / .6, 0) ** 2 + .05 / .9 * Math.max(1 - y / .5, 0) ** 2, FT = .56; // the shaft's radius as col() and the field's foot make it; the foot's top
+const footR = y => { const t = Math.min(Math.max((y - .25) / .25, 0), 1); return shaft(y) + .01 + .02 * t * t * (3 - 2 * t) + .13 * Math.max(1 - y / .32, 0) ** 2; }; // a column's foot in its own plaster: a sleeve over the shaft flaring in a concave cove to 14 cm beyond it at the deck, 3 cm proud at its top
+const FOOT = [[footR(0) - .014, -.01], [footR(0) - .005, .004]]; for (let i = 1; i <= 20; i++) { const y = .012 + (FT - .032) * (i / 20) ** 1.6; FOOT.push([footR(y), y]); } // an eased toe (a fine shadow line on the deck), the cove
+for (let k = 0; k <= 7; k++) { const a = k / 7 * 2.44; FOOT.push([shaft(FT) + .01 + .02 * Math.cos(a), FT - .02 + .02 * Math.sin(a)]); } FOOT.push([shaft(FT) - .05, FT - .07]); // its own rounded lip (2 cm), its inner face falling steeply into the shaft, so the skin's ragged line where they meet lies below the lip's sight line
 const FG = new THREE.LatheGeometry(FOOT.map(([r, y]) => new THREE.Vector2(r, y)), 64);
 for (const c of COLS) for (const s of [-1, 1]) { add(Pl, FG.clone().translate(X0 + s * CX, 0, Z0 + c)); solid(X0 + s * CX - .42, 0, Z0 + c - .42, X0 + s * CX + .42, .1, Z0 + c + .42); }
 const TW = { length: .42, r: .075 }; // a bath towel rolled
 const bench = (x, zc, ry, L) => { add(Bn, put(new RoundedBoxGeometry(L, .46, .62, 6, .1).translate(0, .23, 0), x, 0, zc, ry)); solidAt(x, 0, zc, ry, 0, .23, 0, L, .46, .62); }; // a chunky plinth of honed stone, 46 cm high, every edge rounded 10 cm
-bench(X0, Z0 + NZ + .5, PI, 2.2); // in the niche, against its back, bare (towels under its lamp glowed like lamps)
+add(Bn, put(new RoundedBoxGeometry(2.4, .44, .5, 6, .07).translate(0, .22, 0), X0, 0, Z0 + 23, PI)); solidAt(X0, 0, Z0 + 23, PI, 0, .22, 0, 2.4, .44, .5); towelRoll(z, X0 - .95, .45, Z0 + 23, .05); towelRoll(z, X0 + .95, .45, Z0 + 23, -.04); // in the niche, against its back: main's block and towels
 for (const b of BAYS) for (const s of [-1, 1]) { const x = s * 12.2, t = b - s * .45; bench(X0 + x, Z0 + b, -s * PI / 2, 2); // one in each aisle recess, against its back, towels at one end, a sconce over it
   towelRoll(z, X0 + x - .08, .535, Z0 + t, s * PI / 2, TW); towelRoll(z, X0 + x + .08, .535, Z0 + t + .02, s * PI / 2 + .03, TW); if (b === 8.5) towelRoll(z, X0 + x, .66, Z0 + t, s * PI / 2 - .02, TW);
   const w = faceAt(s * 12, 1.75, b, s); bowlSconce(z, X0 + w + s * .012, 1.75, Z0 + b, -s * PI / 2, { power: 40, col: AMB, glow: SG, off: .8, r: SR, shape: { ...FAN.shape, back: .3 } }); }

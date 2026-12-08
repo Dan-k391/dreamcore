@@ -207,9 +207,10 @@ function bowlSconce(z, x, y, zc, ry = 0, o = {}) {
   const shell = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1], color: 0xe8d6bc, emit: [0xffb878, .55 * G] })) : M(z, 'frostedGlobe', { uv: [.1, .1], emit: null, color: 0xd8ccb8, roughness: .45 });
   const inner = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1], color: 0xf0dcc0, emit: [0xffc88a, 2.4 * Math.sqrt(G)] })) : shell; // glowing, so it casts no shadow: its profile (below) keeps the light off the wall under it
   const half = pts => new THREE.LatheGeometry(pts.map(([r, h]) => v2(r, h)), 40, -PI / 2, PI); // the half toward +z: the wall is its cut
-  const out = [[0, -.136], [.03, -.133], [.058, -.121], [.08, -.105], [.11, -.07], [R - .02, -.02], [R - .004, .03], [R, .062], [R - .002, .07], [R - .008, .074]]; // the outer face, bottom to the rim's crown
+  const bowl = (r, y0, h, from, to) => Array.from({ length: 13 }, (_, k) => { const a = from + (to - from) * k / 12; return [r * Math.cos(a), y0 + h * Math.sin(a)]; }); // a quarter ellipse: a plain smooth half-bowl, no boss
+  const out = [...bowl(R, .03, .166, -PI / 2, 0), [R, .062], [R - .002, .07], [R - .008, .074]]; // the outer face, bottom to the rim's crown
   A(shell, half(out), true);
-  A(inner, half([[R - .008, .074], [R - .014, .068], [R - .016, .04], [R - .032, -.01], [.09, -.06], [.055, -.095], [.02, -.11], [0, -.112]]), true); // the inner face, rim down to the bottom: the lit hollow
+  A(inner, half([[R - .008, .074], [R - .014, .068], ...bowl(R - .016, .04, .152, 0, -PI / 2)]), true); // the inner face, rim down to the bottom: the lit hollow
   solidAt(x, y, zc, ry, 0, -.03, R / 2, 2 * R, .21, R);
   if (on && o.power) { const c = Math.cos(ry), s = Math.sin(ry); const f = o.off ?? .8; fixture(z, x + f * R * s, y + .076, zc + f * R * c, o.power, [.7 * R * c, 0, -.7 * R * s], o.col ?? lampCol(z, new THREE.Color(1, .86, .66), 'warm'), { dir: [0, 1, 0], cone: 1.75, p: .8, back: .3, ...o.shape }); } // o.off, o.shape: a place may set the lamp nearer the wall and its fan tighter // the lamp in the bowl and its lit hollow: a line across its mouth (a broad fan) shining up out of the open top, fading out just past level (the rim's cut-off, soft: a shadow of the thin rim drew a saw-tooth on curved walls), a fifth glowing through the stone round it
 }
