@@ -519,13 +519,16 @@ function datePalms(z, list, o = {}) {
   // the stems: a core of fibre with the boots standing out of it (stubH), worn small near the foot, longest under the crown; rings
   // 2.5 cm apart to 2.2 m (seen at arm's length), 6 cm above; 78 round (6 to a boot: 4 showed facets)
   // each stem its own (o.own: one per palm): its girth, how far up the boots have weathered off to a grey fibre core, its boots' sizes, nudges and breaks
-  const Rt = rng(17), own = o.own, trunks = (own ? list.map(e => e[3]) : HV).map((H, n) => { const ys = []; for (let y = 0; y < H - .01; y += y < 2.2 ? .015 : .05) ys.push(y); ys.push(H); const pts = ys.map(y => curve(H, y / H)); tops.push(pts[pts.length - 1]);
+  const Rt = rng(17), own = o.own, trunkLod = [], trunks = (own ? list.map(e => e[3]) : HV).map((H, n) => {
     const ov = own ? 3 * Rt() : 0, gw = own ? .88 + .24 * Rt() : 1, y0 = own ? .55 + (H - 3.5) * Rt() * .5 : -9; // ov: where in the set's 3 m of boots this stem starts
+    // twice: as above for an eye within LOD m, and with half the points round and rings 4 and 10 cm apart for everything else (the eye farther
+    // off, the shadow maps, the pool's pictures): a quarter of the triangles, the boots' silhouette still there
+    const lod = [[.015, .05, 104], [.04, .1, 52]].map(([s0, s1, NR], q) => { const ys = []; for (let y = 0; y < H - .01; y += y < 2.2 ? s0 : s1) ys.push(y); ys.push(H); const pts = ys.map(y => curve(H, y / H)); if (!q) tops.push(pts[pts.length - 1]);
     const g = sweep(pts, i => { const y = ys[i], t = y / H, D = .09 * (.25 + .75 * ss(.25, 2.2, y)) * (1 + .3 * ss(H - 2, H - .4, y));
-      return Array.from({ length: 104 }, (_, j) => { const f = j / 104, r = (r0(t) - .075 + .11 * Math.exp(-y / .28) * (1 + .25 * Math.sin(5 * f * 6.2832 + 1.7 * n))) * gw + D * stubH(f, y + ov, y0 + ov); return [r * Math.cos(f * 6.2832), r * Math.sin(f * 6.2832)]; }); },
+      return Array.from({ length: NR }, (_, j) => { const f = j / NR, r = (r0(t) - .075 + .11 * Math.exp(-y / .28) * (1 + .25 * Math.sin(5 * f * 6.2832 + 1.7 * n))) * gw + D * stubH(f, y + ov, y0 + ov); return [r * Math.cos(f * 6.2832), r * Math.sin(f * 6.2832)]; }); },
     V(1, 0, 0), { uvf: (i, L, f) => [3 * f, ys[i] + ov] }), p = g.attributes.position, c = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) { const y = p.getY(i), w = own ? 1 - ss(y0 - .4, y0 + 1.4, y) : 0, k = 1 - .1 * w; c.set([k * (1 - .14 * w) + .1 * w, k * (1 - .08 * w) + .08 * w, k + .1 * w], i * 3); } // sun-bleached grey low down
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; });
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }); trunkLod.push(lod[1]); return lod[0]; });
   const nub = new THREE.SphereGeometry(1, 8, 5).scale(.17, .07, .075).translate(.14, 0, 0), mn = []; nub.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nub.attributes.position.count * 3).fill(.9), 3));
   // a bunch of dates: a stout stalk arching out from under the crown and hanging, a broom of strands from its end, dates along them
   const dates = [], strands = []; { const Rd = rng(5), e = V(.42, -.75, 0);
@@ -565,7 +568,10 @@ function datePalms(z, list, o = {}) {
   const meshes = [], inst = (g, m, ms, cs) => { if (!ms.length) return; const im = new THREE.InstancedMesh(g, m, ms.length); ms.forEach((M4, i) => { im.setMatrixAt(i, M4); if (cs) im.setColorAt(i, cs[i]); });
     im.castShadow = im.receiveShadow = true; if (m.userData.depth) { im.customDepthMaterial = m.userData.depth; seeThrough.push(im); } // cut-out cards: out of the AO pass's override (it would draw them whole); post.js draws them there cut out
     im.computeBoundingSphere(); scene.add(im); meshes.push(im); };
-  trunks.forEach((g, i) => inst(g, Tm, mt[i])); inst(nub, Tm, mn); inst(dateG, Dt, mdt); inst(strandG, Ds, mdt);
+  const LOD = 11, lodPairs = []; trunks.forEach((g, i) => { if (!mt[i].length) return; inst(g, Tm, mt[i]); const fine = meshes[meshes.length - 1]; inst(trunkLod[i], Tm, mt[i]); const mid = meshes[meshes.length - 1];
+    fine.castShadow = false; lodPairs.push([fine, V().setFromMatrixPosition(mt[i][0])]); // (o.own: one stem a mesh; shared stems switch by their first)
+    fine.onBeforeRender = (r, sc, cam, g) => g.setDrawRange(0, cam === camera && fine.userData.near ? Infinity : 0); fine.onAfterRender = (r, sc, cam, g) => g.setDrawRange(0, Infinity);
+    mid.onBeforeRender = (r, sc, cam, g) => g.setDrawRange(0, cam === camera && fine.userData.near ? 0 : Infinity); mid.onAfterRender = (r, sc, cam, g) => g.setDrawRange(0, Infinity); }); // shadow maps call neither hook: the mid level casts inst(nub, Tm, mn); inst(dateG, Dt, mdt); inst(strandG, Ds, mdt);
   const cards = fronds.map((g, i) => { if (i < NC * 3 && mf[i].length) g.setAttribute('aNear', new THREE.InstancedBufferAttribute(new Float32Array(mf[i].length), 1)); inst(g, i < NC * 3 ? Lf : Ld, mf[i], cf[i]); return meshes[meshes.length - 1]; });
   // the near crowns' leaflets: an instanced mesh a shape holding only the fronds of palms within LF1 + 1 m, refilled as that set changes
   const Ll = M(z, 'dateLeaflet', { vertexColors: true, ...(o.leaf ?? {}), leaf: (o.leaf?.leaf ?? .7) / 2 }); // half the cards' light through: every underside took it, sun behind or not, and the crown went gold
@@ -574,7 +580,7 @@ function datePalms(z, list, o = {}) {
   const lm = leafy.map((g, c) => { if (!mf[c].length) return null; const im = new THREE.InstancedMesh(g, Ll, mf[c].length); im.count = 0; im.visible = false; im.setColorAt(0, col.setRGB(1, 1, 1));
     im.castShadow = im.receiveShadow = true; im.customDepthMaterial = Ll.userData.depth; seeThrough.push(im); scene.add(im); meshes.push(im); return im; });
   const _e = V(); let mask = -1, sky = null;
-  const near = () => { _e.setFromMatrixPosition(camera.matrixWorld); uEye.value.copy(_e); let m = 0;
+  const near = () => { _e.setFromMatrixPosition(camera.matrixWorld); uEye.value.copy(_e); let m = 0; for (const [f, at] of lodPairs) f.userData.near = Math.hypot(at.x - _e.x, at.z - _e.z) < LOD;
     list.forEach(([x, , zc], i) => { if (Math.hypot(x - _e.x, zc - _e.z) < LF1 + 1) m |= 1 << i; });
     if (m === mask) return; mask = m;
     lm.forEach((im, c) => { if (!im) return; let n = 0; const an = cards[c].geometry.attributes.aNear;
