@@ -469,7 +469,7 @@ function datePalms(z, list, o = {}) {
     round(x + lx * .9, zc + lz * .9, .36, y, y + 3.2); // the stem, leaning: round its middle over the first 3 m
   }
   const meshes = [], inst = (g, m, ms, cs) => { if (!ms.length) return; const im = new THREE.InstancedMesh(g, m, ms.length); ms.forEach((M4, i) => { im.setMatrixAt(i, M4); if (cs) im.setColorAt(i, cs[i]); });
-    im.castShadow = im.receiveShadow = true; if (m.userData.depth) { im.customDepthMaterial = m.userData.depth; seeThrough.push(im); } // cut-out cards: out of the AO pass (it would draw them whole)
+    im.castShadow = im.receiveShadow = true; if (m.userData.depth) { im.customDepthMaterial = m.userData.depth; seeThrough.push(im); } // cut-out cards: out of the AO pass's override (it would draw them whole); post.js draws them there cut out
     im.computeBoundingSphere(); scene.add(im); meshes.push(im); };
   trunks.forEach((g, i) => inst(g, Tm, mt[i])); inst(nub, Tm, mn); boots.forEach((g, i) => inst(g, Bt, mb[i], cb[i])); fronds.forEach((g, i) => inst(g, i < NC * 3 ? Lf : Ld, mf[i], cf[i]));
   onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !c.isInstancedMesh); // drawn only from where its place is seen, as its merged meshes are

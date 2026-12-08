@@ -311,7 +311,12 @@ function libMat(name, o = {}) {
     const d = m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); // its shadow cut out as it is (three gives a custom depth material no map)
     d.onBeforeCompile = s => { s.uniforms.tCut = { value: t.A.texture }; s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = uv;');
       s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', 'if (texture2D(tCut, vCut).a < .3) discard;'); };
-    d.customProgramCacheKey = () => 'leafDepth'; }
+    d.customProgramCacheKey = () => 'leafDepth';
+    // and its picture in the AO pass's normals and depth, cut out the same way (post.js draws it there), so the fog, AO and temporal pass use its own depth
+    const n = m.userData.normal = new THREE.MeshNormalMaterial({ blending: THREE.NoBlending, side: THREE.DoubleSide });
+    n.onBeforeCompile = s => { s.uniforms.tCut = { value: t.A.texture }; s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = uv;');
+      s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <logdepthbuf_fragment>', 'if (texture2D(tCut, vCut).a < .3) discard;\n#include <logdepthbuf_fragment>'); };
+    n.customProgramCacheKey = () => 'leafNormal'; }
   if (o.crown) m.defines = { ...m.defines, CROWN: '' }; // its own program: only the fixtures within fixR metres (a crown of thousands of small leaves ran all forty) // its own program (three keys programs by defines)
   if (o.mesh) { m.defines = { ...m.defines, MESH: '' }; m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; // one more program, for every wire mesh; blended, not by coverage (its 4 steps beat against the wires in arcs)
     // its shadow: the same wires at the shadow map's own footprint, the share of each 4 x 4 block of texels set by an ordered dither, so a

@@ -50,6 +50,7 @@ class NormalDepthPass extends Pass { // lightweight replacement for GTAOPass: on
       scene.overrideMaterial = this.normalMaterial;
       r.render(scene, camera);
       scene.overrideMaterial = null;
+      noAO.forEach((w, i) => { const n = on[i] && w.material.userData?.normal; if (n) { const m = w.material; w.visible = true; w.material = n; r.render(w, camera); w.material = m; w.visible = false; } }); // cut-out cards (mat.js leaf): their own depth, cut out
       if (taaState.on) { noAO.forEach((w, i) => w.visible = on[i]); taaMark(r, camera); for (const w of noAO) w.visible = false; } // what moves on its own, marked in the alpha (js/taa.js)
       r.autoClear = ac; r.setClearColor(this._cc, ca);
       atmos.uniforms.tAO.value = aoTemporal(this);
@@ -64,7 +65,7 @@ composer.addPass(ao);
 const ahead = []; // programs compiling in parallel, awaited together once the passes are set up
 { // the AO pass draws every mesh in its normal material: compile that now in each kind of mesh there is (plain, instanced, instanced
   // with colours), not on the frame the ball pit first comes into view
-  const was = []; scene.traverse(o => { if (o.isMesh) { was.push([o, o.material]); o.material = ao.normalMaterial; } });
+  const was = []; scene.traverse(o => { if (o.isMesh) { was.push([o, o.material]); o.material = o.material.userData?.normal || ao.normalMaterial; } });
   renderer.setRenderTarget(ao.normalRenderTarget);
   ahead.push((async () => renderer.compileAsync?.(scene, camera))()); // the materials are collected now, synchronously
   renderer.setRenderTarget(null); for (const [o, m] of was) o.material = m; // so put them back before awaiting: other modules run meanwhile and must not see the swap
