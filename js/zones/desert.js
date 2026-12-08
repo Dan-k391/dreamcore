@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { WY, zones, defZone, scene, camera } from '../core.js';
 import { M, P, tileFX, noLamps } from '../mat.js';
-import { flats, pools, skyOnly, add, solid, stop, onMerged, RoundedBoxGeometry } from '../build.js';
+import { flats, pools, skyOnly, add, solid, stop, onMerged, boxUV, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { datePalms, spring, rng } from '../props/garden.js';
 
@@ -73,7 +73,7 @@ const SL = [.55 + .01, DL - .035, DL + .17, .008]; // the sill: half width (the 
 // the sand lying in the sill's grooves: wind-drawn streaks along them, fuller toward its front edge and at its two ends, here and there
 // heaped over the ribs' tops (its height over Y0; the ribs' feet at .004, their tops at .008)
 const grooveSand = (x, zl) => { const f = (zl - SL[1]) / (SL[2] - SL[1]), end = sm(.36, .55, Math.abs(x));
-  const st = sm(.3, .85, .65 * vn(x * 7 + 3, zl * 70) + .35 * vn(x * 19, zl * 160 + 4) + .25 * f * f + .35 * end - .3);
+  const st = sm(.3, .85, .65 * vn(x * 24 + 3, zl * 40) + .35 * vn(x * 60, zl * 90 + 4) + .25 * f * f + .35 * end - .3); // patchy, not streaked: long streaks read as a smeared texture
   return .0025 + .0072 * st; };
 function ground(x, zl) {
   const h = ground0(x, zl), dC = dCas(x, zl); if (dC > 5) return h;
@@ -102,7 +102,7 @@ const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z)
 { const fx = Sd.onBeforeCompile; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); const XY = 'xy *= min(1., .98 / max(length(xy), 1e-4));';
   const LC = 'vec3 lC = la.rgb *'; if (!sh.fragmentShader.includes(XY) || !sh.fragmentShader.includes(LC)) throw new Error('desert sand: the library normal changed');
   sh.vertexShader = 'attribute float rip; varying float vRip;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vRip = rip;');
-  sh.fragmentShader = 'varying float vRip;' + String.fromCharCode(10) + sh.fragmentShader.replace(XY, XY + ' xy *= mix(.12, 1., vRip);').replace(LC, 'vec3 lC = mix(vec3(.43, .36, .24), la.rgb, mix(.2, 1., vRip)) *').replace('roughnessFactor *= lR;', 'roughnessFactor *= lR; roughnessFactor = max(roughnessFactor, .93);'); }; } // and their dark troughs eased to the sand's mean; dry sand everywhere
+  sh.fragmentShader = 'varying float vRip;' + String.fromCharCode(10) + sh.fragmentShader.replace(XY, XY + ' xy *= mix(.3, 1., vRip);').replace(LC, 'vec3 lC = mix(vec3(.43, .36, .24), la.rgb, mix(.6, 1., vRip)) *').replace('roughnessFactor *= lR;', 'roughnessFactor *= lR; roughnessFactor = max(roughnessFactor, .93);'); }; } // and their dark troughs eased to the sand's mean; dry sand everywhere
 // (the set's damp patches and shell bits caught the low sun as white blobs, like spilled paint)
 const ruv = (x, zl) => [x + 2.2 * (vn(x / 17 + 5, zl / 17) - .5) + .8 * (vn(x / 5.5 + 9, zl / 5.5 + 2) - .5) + .25 * (vn(x / 1.9, zl / 1.9 + 4) - .5),
   zl + 2.6 * (vn(x / 14 + 1, zl / 14 + 6) - .5) + .9 * (vn(x / 4.5 + 3, zl / 4.5 + 8) - .5) + .3 * (vn(x / 1.7 + 6, zl / 1.7) - .5)];
@@ -113,7 +113,7 @@ const sandMeshes = [], TS = 48, eye = c => c === camera || !!c.userData.portal;
 const damp = (x, zl, dd) => .55 * sm(-.5, .05, dd) * (1 - sm(.25, .5 + .35 * vn(x * 1.1 + 3, zl * 1.1) + .15 * vn(x * 4, zl * 4 + 5), dd));
 function sandCol(x, zl, nx, nz, l, dd, dC, coarse) {
   const dm = coarse ? 0 : damp(x, zl, dd), f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
-  const lee = sm(.12, -.25, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l); // the faces turned from the sun a deeper ochre: the blue sky that lights them would grey the sand's own
+  const lee = sm(.12, -.25, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l) * sm(.4, 1.5, dC); // none on the drift at the casing's foot (its shaded side glowed orange there) // the faces turned from the sun a deeper ochre: the blue sky that lights them would grey the sand's own
   return [(1 - dm) * (1 - .4 * f) * (1 + .12 * lee), (1 - dm * 1.1) * (1 - .45 * f) * (1 - .04 * lee), (1 - dm * 1.25) * (1 - .56 * f) * (1 - .32 * lee)].map(c => c * (1 - .38 * (1 - sm(0, .5, dC)))); } // darker where the casing shuts out the sky
 function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
   const n = Math.round(w / st), N = n + 3, hg = new Float32Array(N * N);
@@ -128,7 +128,7 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's he
     // damp sand darker in a band 30 to 60 cm wide above the water, its edge soft and wandering; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
     // top of the curve instead of clipping to cream
     col.set(sandCol(x, zl, nx, nz, l, dd, dC, w === TS && st >= .5), v * 3);
-    rip[v] = (1 - sm(.3, .5, Math.hypot(nx, nz))) * sm(.1, .9, dC); } // the drift at its foot smooth
+    rip[v] = (1 - sm(.3, .5, Math.hypot(nx, nz))) * sm(.05, .45, dC); } // the drift at its foot smooth
   for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, c = a + n + 1, e = c + 1; if (far[a] && far[b] && far[c] && far[e]) continue; const cx = x0 + (k + .5) * st, cz = z0 + (i + .5) * st; if (w === TS && Math.abs(cx) < 4 && Math.abs(cz - DL) < 4 || w === 8 && Math.abs(cx) < .7 && cz > DL - .1 && cz < DL + 1.3) continue; idx.push(a, c, b, b, c, e); } // the casing's ground: its own finer patch
   let P = [...pos], Nn = [...nrm], C = [...col], U = [...uv], Rp = [...rip];
   if (coarse) { const ring = []; for (let k = 0; k < n; k++) ring.push(k); for (let i = 0; i < n; i++) ring.push(i * (n + 1) + n); for (let k = n; k > 0; k--) ring.push(n * (n + 1) + k); for (let i = n; i > 0; i--) ring.push(i * (n + 1));
@@ -183,9 +183,10 @@ solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55
   // the sill: an extruded aluminium threshold the doors run in, 20 cm deep, its top ribbed 6 mm apart, its front nosing eased; worn bright
   // and dusty (a part-diffuse dust film over the metal, so the low sun lights it instead of the deep sky darkening it); the sand in its
   // grooves is the ground's own (grooveSand, the 1 cm patch)
-  const Al = M(z, 'brushedSteel', { color: 0xe8e0d0, roughness: .45, metalness: .25, macro: .15, dirt: .4, dirtCol: [.62, .5, .34], floor: Y0 + .01 }), sw = 2 * SL[0], sd = SL[2] - SL[1];
-  add(Al, new RoundedBoxGeometry(sw, .03, sd, 2, .003).translate(AX, Y0 + .004 - .015, F0 + SL[1] + sd / 2));
-  for (let zr = SL[1] + .004; zr < SL[2] - .003; zr += .006) add(Al, new RoundedBoxGeometry(sw, .0045, .0026, 1, .0008).translate(AX, Y0 + .0058, F0 + zr)); }
+  const Al = P(z, { color: 0xb3aa9c, roughness: .5, metalness: .55 }), // plain worn aluminium: the brushed set's streaks smeared over 3 mm ribs
+    sw = 2 * SL[0], sd = SL[2] - SL[1];
+  add(Al, boxUV(new RoundedBoxGeometry(sw, .03, sd, 2, .003).translate(AX, Y0 + .004 - .015, F0 + SL[1] + sd / 2))); // metre UVs: the box's own 0-1 a face smeared the grain across 3 mm ribs
+  for (let zr = SL[1] + .004; zr < SL[2] - .003; zr += .006) add(Al, boxUV(new RoundedBoxGeometry(sw, .0045, .0026, 1, .0008).translate(AX, Y0 + .0058, F0 + zr))); }
 // the doors' brass brushed fine and even, upright, as the casing: a soft smear of sky and sand in it, dulled only low in the corners
 const bb = (color, roughness) => M(z, 'brushedSteel', { color, roughness, swap: 1, uv: [4, 4], macro: .06, dirt: .35, dirtCol: [.5, .4, .28], floor: Y0 });
 stop('T', 'dA', liftDoor(z, AX, Y0, DZ, 0, { brass: [bb(0xb48c5c, .2), bb(0x9c7650, .22)] }));
@@ -235,8 +236,8 @@ spring(z, reeds, tufts);
 // star dunes on the skyline (one into the sun, one ahead past the oasis, one behind), none a wall ----------
 const STARS = [[-1.05, 2500, 105, 560], [.42, 2900, 80, 470], [2.5, 2300, 90, 520]]; // bearing from the pool (0 ahead), metres out, height, reach
 const big = (x, zl, r) => { const w = 1.3 * (fb(x / 900 + 7, zl / 900) - .5) + .7 * (fb(x / 260 + 2, zl / 260 + 6) - .5);
-  let h = dune((x * .88 - zl * .47) / 420 + w + .3, 10 + 16 * fb(x / 700, zl / 700 + 5), 420, .6) * sm(.28, .6, fb(x / 450 + 3, zl / 450 + 9)) * sm(RJ, RJ + 280, r)
-    + dune((x * .93 - zl * .37) / 1100 + .8 * w + .6, 18 + 26 * fb(x / 1600 + 9, zl / 1600), 1100, .55) * sm(700, 1600, r) * sm(.25, .6, vn(x / 2100 + 1, zl / 2100 + 4));
+  let h = dune((x * .88 - zl * .47) / 420 + w + .3 + .3 * (fb(x / 110 + 1, zl / 110 + 3) - .5), (10 + 16 * fb(x / 700, zl / 700 + 5)) * (.55 + .9 * fb(x / 170 + 4, zl / 170 + 8)), 420, .6) * sm(.28, .6, fb(x / 450 + 3, zl / 450 + 9)) * sm(RJ, RJ + 280, r)
+    + dune((x * .93 - zl * .37) / 1100 + .8 * w + .6 + .2 * (fb(x / 240 + 5, zl / 240 + 1) - .5), (18 + 26 * fb(x / 1600 + 9, zl / 1600)) * (.6 + .8 * fb(x / 380 + 2, zl / 380 + 6)), 1100, .55) * sm(700, 1600, r) * sm(.25, .6, vn(x / 2100 + 1, zl / 2100 + 4));
   for (const [a, d, H, R] of STARS) { const dx = x - d * Math.sin(a), dz = zl - PCZ - d * Math.cos(a), q = Math.hypot(dx, dz) / R; // three sharp arms, concave flanks
     if (q < 1.2) h += H * Math.max(0, 1 - q * (1 + .6 * (1 - Math.abs(Math.cos(1.5 * Math.atan2(dx, dz) + a)) ** 3))) ** 1.9; }
   return h; };
