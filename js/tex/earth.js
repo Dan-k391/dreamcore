@@ -107,6 +107,29 @@ set('dateFrond', 1, 2048, 1024, .5, .08, `
   c = sp > 1.5 ? rach : sp > .5 ? vec3(.5, .42, .22) * (.7 + .5 * tl) : mix(leaf, dry, dr);
   t = cov; h = hl + .3 * fib; r = sp > .5 ? .6 : mix(.46 + .08 * mot, .75, dr); m = sp > 1.5 ? .12 : sp > .5 ? .25 : mix(.9 - .3 * tl, .3, dr);`);
 
+set('reeds', 1, 1024, 512, .6, .05, `
+  // the cards of a clump at the water (spring() in js/props/garden.js): the left half a reed clump, tall straight blades, a few stems
+  // carrying a loose tan plume; the right half a tuft of coarse grass, shorter, arching, drier. Each half its own card (X across it, Y up).
+  // Blades olive green, paler at the base, their tips dried tan; one in four dry straw. t the cut-out, m how thin (mat.js leaf).
+  float hf = step(.5, uv.x), X = fract(uv.x * 2.), Y = uv.y, cov = 0., sv = 0., ton = .5, dry = 0., hl = 1., pl = 0.;
+  for (int i = 0; i < 60; i++) { vec4 r = hr(vec2(float(i), hf), 3), r2 = hr(vec2(float(i), hf + 5.), 4);
+    float H = hf < .5 ? .5 + .45 * r.y : .3 + .55 * r.y, L = (r.z - .5) * (hf < .5 ? .8 : 1.), x0 = .36 + .28 * r.x;
+    bool fl = hf < .5 && r2.z > .88; if (fl) H = min(H + .12, .88); // a flowering stem: thin, its plume above
+    if (fl) { vec2 pp = vec2(X - (x0 + L), Y - H - .055) / vec2(.03, .07); float pd = dot(pp, pp);
+      if (pd < 1.) { float f = vn(vec2(X * 500., Y * 90.), vec2(500., 90.), 6) * (1. - pd); float e = ss(.18, .26, f); if (e > cov) { cov = e; pl = 1.; ton = r2.x; } } }
+    float s = Y / H; if (s > 1. || s < 0.) continue;
+    float xc = x0 + L * s * s, sl = 2. * L * s / H, w = (hf < .5 ? .0075 : .0055) * (.7 + .6 * r.w) * pow(1. - s, .55) * (fl ? .5 : 1.);
+    float d = abs(X - xc) / sqrt(1. + sl * sl), e = 1. - ss(w - .0012, w + .0005, d);
+    if (e > cov) { cov = e; sv = s; ton = r2.x; dry = step(hf < .5 ? .78 : .55, r2.y); hl = d / max(w, 1e-4); pl = 0.; }
+  }
+  float fib = vn(vec2(X * 30., Y * 400.), vec2(30., 400.), 9);
+  vec3 g = vec3(.12, .15, .075) * (.75 + .5 * ton) * (.9 + .2 * fib) * mix(vec3(1.25, 1.2, 1.05), vec3(1.), ss(0., .2, sv)); // olive, paler where it sheathes the base
+  vec3 st = vec3(.37, .3, .18) * (.8 + .35 * ton) * (.9 + .2 * fib); // dry straw
+  vec3 col = mix(g, st, max(dry, ss(.72 + .2 * ton, .97, sv)));
+  c = pl > .5 ? vec3(.3, .23, .16) * (.8 + .4 * ton) : col * (1. + .25 * (1. - ss(.0, .4, hl)));
+  t = cov; h = 1.5 * (1. - hl) + .3 * fib; r = .62 + .2 * dry; m = pl > .5 ? .5 : mix(.85, .35, dry);`);
+
+mat('reeds', 'reeds', { detail: .02, fine: .002, leaf: .35 });
 mat('dateFrond', 'dateFrond', { detail: .02, fine: .002, leaf: .35 });
 mat('dateBoot', 'dateBoot', { detail: .2, macro: .08, fine: .002 });
 mat('dateTrunk', 'dateTrunk', { detail: .2, macro: .1, fine: .003 });

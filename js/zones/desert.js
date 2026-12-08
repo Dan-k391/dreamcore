@@ -10,7 +10,7 @@ import { WY, zones, defZone, scene } from '../core.js';
 import { M, tileFX } from '../mat.js';
 import { flats, pools, skyOnly, add, box, block, solid, round, turned, stop, fixture, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
-import { daybed, datePalms, timber, rng } from '../props/garden.js';
+import { daybed, datePalms, spring, timber, rng } from '../props/garden.js';
 import { lantern } from '../props/lights.js';
 
 const PI = Math.PI, AX = 0, DZ = -2401.5, F0 = DZ + .3; // the lift's doorway plane; the back wall's face (local z 0)
@@ -201,7 +201,21 @@ const palms = [[8.4, 8.2, 8.8], [-9.3, 7.4, 10.4], // framing the view from the 
   [15.4, 13.3, 9.6], [16.8, 18.1, 7.2], [15.8, 22.9, 10.9], [12.6, 28.1, 6.6], // the left bank
   [5.8, 30.1, 9.3], [9.2, 28.6, 7.6], [-5.6, 30.9, 8.4], // the far bank, either side of the axis
   [-15.6, 15.9, 8.2], [-14.8, 23.1, 9.9]]; // the right
-datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }));
+// ---------- the spring's growth: reeds in clusters along the far and left banks, grass tufts behind them, at the apron's corners and at
+// some palms' feet, dry fronds fallen under the palms; none on the near shore by the landing, nothing solid
+const reeds = [], tufts = [], fallen = [], Rs = rng(23), W = (x, zl) => [AX + x, ground(x, zl), F0 + zl];
+for (const a of [-.62, -.33, .27, .5, 1.12, 1.38, 1.7, 2.02]) { let s = 0; while (edge(s * Math.sin(a), PCZ + s * Math.cos(a)) < 0) s += .05; // the shore along a
+  const n = 10 + Math.floor(Rs() * 5), tx = Math.cos(a), tz = -Math.sin(a);
+  for (let i = 0; i < n; i++) { const t = (Rs() - .5) * 3, r = s + .15 + 1.4 * Rs() * Rs(), x = r * Math.sin(a) + t * tx, zl = PCZ + r * Math.cos(a) + t * tz;
+    reeds.push([...W(x, zl), .75 + .55 * Rs(), Rs() * 6.28]); if (Rs() < .5) tufts.push([...W(x + Rs() - .5, zl + Rs() - .5), .6 + .4 * Rs(), Rs() * 6.28]); }
+  for (let i = 0; i < 4; i++) { const t = (Rs() - .5) * 4, r = s + .9 + 1.6 * Rs(); tufts.push([...W(r * Math.sin(a) + t * tx, PCZ + r * Math.cos(a) + t * tz), .6 + .5 * Rs(), Rs() * 6.28]); } }
+for (const sx of [-1, 1]) for (const [x, zl] of [[3.95, SZ + .25], [4.25, SZ + .7], [3.9, NZ + .2]]) tufts.push([...W(sx * x, zl), .55 + .4 * Rs(), Rs() * 6.28]);
+for (const k of [0, 1, 3, 6, 9]) { const [px, pz] = palms[k]; for (let i = 0; i < 5; i++) { const a = Rs() * 6.28, r = .55 + .6 * Rs(); tufts.push([...W(px + r * Math.sin(a), pz + r * Math.cos(a)), .5 + .4 * Rs(), Rs() * 6.28]); } }
+for (const [px, pz] of palms) for (let i = 0, n = 1 + Math.floor(Rs() * 3); i < n; i++) { const a = Rs() * 6.28, r = .8 + 1.2 * Rs(), x = px + r * Math.sin(a), zl = pz + r * Math.cos(a);
+  if (edge(x, zl) < 1 || edge(x + 2.9 * Math.sin(a), zl + 2.9 * Math.cos(a)) < 1 || zl < SZ + 1 || (Math.abs(x) < 5 && zl < NZ + 2)) continue; // off the water's edge, the stair and the path
+  fallen.push([...W(x, zl), a + (Rs() - .5) * .6]); }
+datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen });
+spring(z, reeds, tufts);
 
 // ---------- the veranda: a daybed, a rug and a low brass table at each side, the middle clear; lanterns hanging and on the floor ----------
 const Rg = M(z, 'hotelCarpet', { color: 0xb0603a, nook: 1 }), Br = M(z, 'brass', { color: 0xb08a4a, roughness: .35, nook: 1 });

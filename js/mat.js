@@ -308,7 +308,8 @@ function libMat(name, o = {}) {
   if (o.shade) { m.userData.envU.uShade = { value: V(...o.shade) }; m.defines = { SHADE: '' }; }
   if (o.fixR) { m.userData.envU.uFixR = { value: o.fixR * o.fixR }; m.defines = { ...m.defines, FIXR: '' }; }
   // leaf: its alpha scaled up with the mip level (in all three pictures), so the averaged mips keep a crown's density far off instead of thinning its leaflets to threads
-  if (o.leaf) { m.defines = { ...m.defines, LEAF: o.leaf.toFixed(3) }; m.alphaTest = .3; m.alphaToCoverage = true; m.side = THREE.DoubleSide; // leaf: the light let through (1 about as much as a thin leaf)
+  if (o.leaf) { m.defines = { ...m.defines, LEAF: o.leaf.toFixed(3) }; m.alphaTest = .3; m.alphaToCoverage = true; m.side = THREE.DoubleSide; m.transparent = true; m.blending = THREE.NoBlending; // transparent only so the water's depth pre-pass (and the lamps' shadow atlas) leave it out: they draw it whole, uncut (dark boxes in the pool's mirror); unblended, so the same picture
+    // leaf: the light let through (1 about as much as a thin leaf)
     const d = m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); // its shadow cut out as it is (three gives a custom depth material no map)
     d.onBeforeCompile = s => { s.uniforms.tCut = { value: t.A.texture }; s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = uv;');
       s.fragmentShader = 'varying vec2 vCut; uniform sampler2D tCut;\n' + s.fragmentShader.replace('#include <alphatest_fragment>', 'if (texture2D(tCut, vCut).a * (1. + .3 * max(0., log2(max(length(dFdx(vCut)), length(dFdy(vCut))) * float(textureSize(tCut, 0).x)))) < .3) discard;'); };

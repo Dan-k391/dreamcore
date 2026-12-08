@@ -1,6 +1,7 @@
 // Kit: garden and seating (park and mall benches, planters with palms, potted plants, loungers, picnic tables, timber fences).
 // Materials: js/tex/wood.js. Convention, the yard and the inventory: docs/props.md.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { M } from '../mat.js';
 import { scene } from '../core.js';
 import { add, put, solidAt, round, onMerged, seeThrough, RoundedBoxGeometry } from '../build.js';
@@ -454,6 +455,7 @@ function datePalms(z, list, o = {}) {
     fronds.push(frondCard((c === 0 ? 3.3 : 3.6 + .9 * Math.sin(Math.PI * Math.min(1, a * 1.15))) * (.94 + .12 * Rf()), c === 0 ? 1.4 : lerp(1.25, -.6, a) + .25 * (Rf() - .5), c === 0 ? .22 : lerp(.35, 1.25, a) * (.75 + .5 * Rf()),
       .62 - .25 * a + .1 * (Rf() - .5), .35 + .35 * a, (Rf() - .5) * .5)); }
   for (let v = 0; v < 3; v++) fronds.push(frondCard(2.6 + .4 * v, -1.25 - .12 * v, .25, .1, .6, (v - 1) * .7));
+  const NF = fronds.length; fronds.push(frondCard(2.9, .07, .14, .06, .25, .4)); // a dry frond fallen flat on the sand (o.fallen: [x, y, z, turn])
   const mt = trunks.map(() => []), mf = fronds.map(() => []), cf = fronds.map(() => []), up = V(0, 1, 0), X = V(1, 0, 0), Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a), col = new THREE.Color();
   for (const [x, y, zc, H, lx, lz] of list) {
     const v = H < 7.1 ? 0 : H < 9.3 ? 1 : 2, ln = Math.hypot(lx, lz), lean = Q(ln > 1e-6 ? V(lz / ln, 0, -lx / ln) : X, ln);
@@ -468,6 +470,7 @@ function datePalms(z, list, o = {}) {
       const k2 = .88 + .2 * R(), yl = dead ? .3 * (R() - .5) : .06 * a * a + .04 * hue; cf[c].push(col.setRGB(k2 * (1 + yl), k2 * (1 + .4 * yl), k2 * (1 - yl)).clone()); } // older fronds a little yellower; each palm its own cast
     round(x + lx * .9, zc + lz * .9, .36, y, y + 3.2); // the stem, leaning: round its middle over the first 3 m
   }
+  for (const [x, y, zc, a] of o.fallen ?? []) { mf[NF].push(new THREE.Matrix4().compose(V(x, y + .015, zc), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(.8 + .3 * R()))); cf[NF].push(col.setRGB(.8 + .3 * R(), .8 + .2 * R(), .75 + .2 * R()).clone()); }
   const meshes = [], inst = (g, m, ms, cs) => { if (!ms.length) return; const im = new THREE.InstancedMesh(g, m, ms.length); ms.forEach((M4, i) => { im.setMatrixAt(i, M4); if (cs) im.setColorAt(i, cs[i]); });
     im.castShadow = im.receiveShadow = true; if (m.userData.depth) { im.customDepthMaterial = m.userData.depth; seeThrough.push(im); } // cut-out cards: out of the AO pass's override (it would draw them whole); post.js draws them there cut out
     im.computeBoundingSphere(); scene.add(im); meshes.push(im); };
@@ -490,4 +493,20 @@ function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
   fence(zone, [[x + 4, 0, z + .7], [x + 9.4, 0, z + .7]]);
 }
 
-export { timber, rng, parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, datePalms, fence, yard };
+// A spring's growth, non-solid (you walk through it): reed clumps, grass tufts. reeds, tufts: lists of [x, y, z, scale, turn]; each three
+// crossed cut-out cards of the reeds set (its left half the reeds, its right the grass), leaning out a little, each instance its own tone.
+function spring(z, reeds, tufts) {
+  const Md = M(z, 'reeds'), R = rng(77), meshes = [], col = new THREE.Color();
+  const clump = u0 => { const gs = []; for (let k = 0; k < 3; k++) { const g = new THREE.PlaneGeometry(1, 1, 1, 2).translate(0, .5, 0).rotateX((k & 1 ? 1 : -1) * .12).rotateY(k * Math.PI / 3);
+      const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, u0 + .002 + uv.getX(i) * .496); gs.push(g); } return mergeGeometries(gs); };
+  for (const [list, g, wh] of [[reeds, clump(0), [1.1, 2.1]], [tufts, clump(.5), [1.1, 1]]]) { if (!list.length) continue;
+    const im = new THREE.InstancedMesh(g, Md, list.length);
+    list.forEach(([x, y, zc, s, a], i) => { im.setMatrixAt(i, new THREE.Matrix4().compose(V(x, y - .03, zc), new THREE.Quaternion().setFromAxisAngle(UP, a), V(wh[0] * s, wh[1] * s * (.85 + .3 * R()), wh[0] * s)));
+      const k = .85 + .3 * R(), y2 = .1 * (R() - .5); im.setColorAt(i, col.setRGB(k * (1 + y2), k, k * (1 - y2))); });
+    im.castShadow = im.receiveShadow = true; im.customDepthMaterial = Md.userData.depth; seeThrough.push(im); im.computeBoundingSphere(); scene.add(im); meshes.push(im); }
+  onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !c.isInstancedMesh);
+    if (own) for (const m of meshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
+  return meshes;
+}
+
+export { spring, timber, rng, parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, datePalms, fence, yard };
