@@ -20,10 +20,10 @@ const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // a dune across the wind, t in periods of about P metres: a long windward slope to a knife-edge crest, then a slip face of slope k (the angle
 // of repose, tan .65, less where it lies on a swell's lee, so the two never sum past it) easing into its toe; H its height
-// The two sides meet in a smooth minimum over about a metre: a crest sharp at ten metres, soft-edged at one (a knife edge drew the lit
-// rim as a dashed line in the shadow map)
+// The two sides meet in a smooth minimum over a metre or two: a crest sharp at ten metres, soft-edged at one (a knife edge drew the lit
+// rim as a dashed line in the shadow map, and far off every crest as a thin hard bright line)
 const dune = (t, H, P, k = .65) => { if (!(H > 0)) return 0; const s = (t - Math.floor(t)) * P, Ls = Math.min(H / k, P * .45), Lw = P - Ls, u = (P - s) / Ls;
-  const a = H * (s / Lw) ** 1.3, b = H * (u < .15 ? u * u / .3 : u - .075) / .925, r = Math.min(.45, .3 * H) + 1e-6, q = Math.max(r - Math.abs(a - b), 0) / r;
+  const a = H * (s / Lw) ** 1.3, b = H * (u < .15 ? u * u / .3 : u - .075) / .925, r = Math.min(1.1, .45 * H) + 1e-6, q = Math.max(r - Math.abs(a - b), 0) / r;
   return Math.min(a, b) - r * q * q / 4; };
 const S3 = t => t * t * (3 - 2 * t), fb = (x, y) => .62 * vn(x, y) + .38 * vn(2.1 * x + 13.7, 2.1 * y + 5.3);
 // the open desert: broad swells 100 to 200 m apart and 3 to 8 m high, soft, a little steeper downwind, carrying dunes 20 to 40 m apart and 1
@@ -66,17 +66,25 @@ const CW = 1.15, CT = 2.65, CF = .3, CK = -.015, CBK = -.065, Y0 = ground0(0, DL
 // the sand: level round the casing so its threshold plate sits on it, drifted against its foot (none before the opening, where sand blown
 // up to the plate's edge), scoured into hollows at the two corners the wind (WU) meets first, and a tail drifted out in its lee
 const dCas = (x, zl) => Math.hypot(Math.max(Math.abs(x) - CW, 0), Math.max(DL + CBK - zl, zl - DL - CF, 0)); // metres from the casing's foot
-const TP = [.62, DL - .02, DL + CF + .2, .008]; // the threshold plate: half width, back and front (local z), height of its top over Y0
+const SL = [.55 + .01, DL - .035, DL + .17, .008]; // the sill: half width (the reveal's), back and front (local z), height of its top over Y0
+// the sand lying in the sill's grooves: wind-drawn streaks along them, fuller toward its front edge and at its two ends, here and there
+// heaped over the ribs' tops (its height over Y0; the ribs' feet at .004, their tops at .008)
+const grooveSand = (x, zl) => { const f = (zl - SL[1]) / (SL[2] - SL[1]), end = sm(.36, .55, Math.abs(x));
+  const st = sm(.3, .85, .65 * vn(x * 7 + 3, zl * 70) + .35 * vn(x * 19, zl * 160 + 4) + .25 * f * f + .35 * end - .3);
+  return .0025 + .0072 * st; };
 function ground(x, zl) {
   const h = ground0(x, zl), dC = dCas(x, zl); if (dC > 5) return h;
+  if (Math.abs(x) < SL[0] && zl > SL[1] && zl < SL[2]) return Y0 + grooveSand(x, zl);
   const open = (1 - sm(.62, 1, Math.abs(x))) * sm(DL - .35, DL - .1, zl), u = x * WU[0] + (zl - DL - .12) * WU[1], v = -x * WU[1] + (zl - DL - .12) * WU[0];
-  let drift = .13 * (1 - sm(0, .5 + .4 * vn(x * 2.3, zl * 2.3), dC)) + .13 * sm(.9, 1.7, u) * (1 - sm(1.7, 6, u)) * Math.exp(-((v / (1.1 + .25 * u)) ** 2));
+  let drift = (.085 + .03 * vn(x * 1.6 + zl * 1.6, 5)) * (1 - sm(0, .55, dC)) + .03 * (1 - sm(0, .1, dC)) + .13 * sm(.9, 1.7, u) * (1 - sm(1.7, 6, u)) * Math.exp(-((v / (1.1 + .25 * u)) ** 2));
   for (const cz of [DL + CF + .2, DL + CBK - .2]) drift -= .09 * Math.exp(-(((x + CW + .35) ** 2 + (zl - cz) ** 2) / .6)); // the scour at the upwind corners
-  const lane = Math.max(0, 1 - Math.abs(x) / (TP[0] + .25)) * sm(TP[2] + .5, TP[2], zl) * sm(DL - .2, DL + .15, zl); // the sand banked up to the plate's front
-  return Y0 + (h - Y0) * sm(1.5, 5, dC) + drift * (1 - open) + .007 * Math.min(1, lane * 1.6);
+  // in the opening and before it, sand blown up against the sill's front edge, about level with its top (a wavering line where the two
+  // meet, the sill's nosing showing in places, buried in others), rising softly out to the casing's face and the drift beyond
+  const lane = (1 - sm(.5, .75, Math.abs(x))) * sm(DL - .1, DL, zl), bank = .006 + .0024 * (2 * vn(x * 6 + 2, zl * 2.5) - 1) + .02 * sm(SL[2], DL + CF + .5, zl);
+  return Y0 + (h - Y0) * sm(1.5, 5, dC) + drift * (1 - open) + bank * lane;
 }
-defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', white: 0, fringe: .25, k: 1.6, exp: .4, fog: [.95, .72, .5, .0012], bloom: .06,
-  shaft: 0, hum: 0, water: 1, air: 1, wet: .2, box: [AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172], probe: [AX, 2.5, F0 + 4], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
+defZone('dA', { music: 'pool', step: 'gravel', amb: { wind: .3, water: .1 }, sky: 'oasis', grp: 'dA', curve: 'neutral', lampBase: 'neutral', white: 0, fringe: .25, grain: .5, k: 1.6, exp: .4, fog: [.95, .72, .5, .0012], bloom: .06,
+  shaft: 0, hum: 0, water: 1, air: 1, wet: .2, box: [AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172], probe: [AX, 6, F0 + DL + 2.5], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   wrap: [AX, F0 + PCZ, WRAP, 135] }); // js/player.js: past 150 m from the pool's middle, a fade to haze and back in 135 m out the far side
 const z = zones.dA;
 flats.push([AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172, (x, zz) => ground(x - AX, zz - F0)]);
@@ -106,13 +114,13 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's he
     const r = Math.hypot(x, zl - PCZ); if (r > RJ) { far[v] = 1; x *= RJ / r; zl = PCZ + (zl - PCZ) * RJ / r; y = ground(x, zl); } // past the cut: onto its circle
     const nx = -(hg[c + 1] - hg[c - 1]) / (2 * st), nz = -(hg[c + N] - hg[c - N]) / (2 * st), l = Math.hypot(nx, 1, nz), dd = edge(x, zl);
     pos.set([AX + x, y, F0 + zl], v * 3); nrm.set([nx / l, 1 / l, nz / l], v * 3); const dC = dCas(x, zl); uv.set(ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] + .6 * y + .7 * Math.exp(-dC / 1.1)), v * 2); // the ripples swing round the casing
-    // damp sand darker in a band above the water; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
+    // damp sand darker in a band 30 to 60 cm wide above the water, its edge soft and wandering; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
     // top of the curve instead of clipping to cream
-    const damp = .28 * sm(-.5, .05, dd) * (1 - sm(.3, 1.8, dd)), f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
+    const damp = .42 * sm(-.5, .05, dd) * (1 - sm(.3, .75 + .25 * vn(x * .7, zl * .7), dd)), f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
     const lee = sm(.12, -.25, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l); // the faces turned from the sun a deeper ochre: the blue sky that lights them would grey the sand's own
     col.set([(1 - damp) * (1 - .4 * f) * (1 + .12 * lee), (1 - damp * 1.1) * (1 - .45 * f) * (1 - .04 * lee), (1 - damp * 1.25) * (1 - .56 * f) * (1 - .32 * lee)].map(c => c * (1 - .38 * (1 - sm(0, .5, dC)))), v * 3); // darker where the casing shuts out the sky
     rip[v] = (1 - sm(.3, .5, Math.hypot(nx, nz))) * sm(.1, .9, dC); } // the drift at its foot smooth
-  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, c = a + n + 1, e = c + 1; if (far[a] && far[b] && far[c] && far[e]) continue; if (w === TS && Math.abs(x0 + (k + .5) * st) < 4 && Math.abs(z0 + (i + .5) * st - DL) < 4) continue; idx.push(a, c, b, b, c, e); } // the casing's ground: its own finer patch
+  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, c = a + n + 1, e = c + 1; if (far[a] && far[b] && far[c] && far[e]) continue; const cx = x0 + (k + .5) * st, cz = z0 + (i + .5) * st; if (w === TS && Math.abs(cx) < 4 && Math.abs(cz - DL) < 4 || w === 8 && Math.abs(cx) < .7 && cz > DL - .1 && cz < DL + 1.3) continue; idx.push(a, c, b, b, c, e); } // the casing's ground: its own finer patch
   let P = [...pos], Nn = [...nrm], C = [...col], U = [...uv], Rp = [...rip];
   if (coarse) { const ring = []; for (let k = 0; k < n; k++) ring.push(k); for (let i = 0; i < n; i++) ring.push(i * (n + 1) + n); for (let k = n; k > 0; k--) ring.push(n * (n + 1) + k); for (let i = n; i > 0; i--) ring.push(i * (n + 1));
     const b0 = P.length / 3; ring.forEach(v => { P.push(pos[v * 3], pos[v * 3 + 1] - .6, pos[v * 3 + 2]); Nn.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]); C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]); U.push(uv[v * 2], uv[v * 2 + 1]); Rp.push(rip[v]); });
@@ -125,48 +133,46 @@ for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
   const m = tile(x0, z0, dmin > 172 ? 1.5 : .5, dmin > 172); m.castShadow = true; if (dmin < 30) continue; // the pool's own tiles: in its pictures as they are
   const c = tile(x0, z0, dmin > 100 ? 4 : 2, true); // the eye draws the fine tile, the pool's pictures the coarse (a zero draw range otherwise, the fine one whole again after: shadow maps call neither hook)
   m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? Infinity : 0); m.onAfterRender = (r, s, cam, g) => g.setDrawRange(0, Infinity); c.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? 0 : Infinity); }
-tile(-4, DL - 4, .1, false, 8, .5).castShadow = true; // round the casing a vertex every 10 cm, for the drift, scour and shade at its foot
+tile(-4, DL - 4, .05, false, 8, .5).castShadow = true; // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
+tile(-.7, DL - .1, .01, false, 1.4, .05).castShadow = true; // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
 onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !sandMeshes.includes(c)); if (own) for (const m of sandMeshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
 pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, WY - 1.62, 'dA', ['dA']]);
 
 // ---------- the lift's doorway, alone in the sand: a slim brushed-steel casing round the doors, its front one piece folded round the
 // opening (its edges softly rounded), a plain back panel of two sheets meeting in one seam; 30 cm of it under the sand ----------
-const St = M(z, 'brushedSteel', { color: 0xc9c8c4, roughness: .26, macro: .12 }), BV = .006, DZ = F0 + DL;
+const St = M(z, 'brushedSteel', { color: 0xc4c3bf, roughness: .22, macro: .08, swap: 1, uv: [4, 4], dirt: .25, dirtCol: [.6, .48, .32], floor: Y0 + .1 }), BV = .01, DZ = F0 + DL; // grain upright, 4 times the set's fineness
 { const s = new THREE.Shape(), o = CW - BV; s.moveTo(-o, -.3); s.lineTo(o, -.3); s.lineTo(o, CT - BV); s.lineTo(-o, CT - BV); s.lineTo(-o, -.3);
   const hl = new THREE.Path(), w = .55 + BV, t = 2.25 + BV; hl.moveTo(-w, -.1); hl.lineTo(-w, t); hl.lineTo(w, t); hl.lineTo(w, -.1); hl.lineTo(-w, -.1); s.holes.push(hl);
-  add(St, new THREE.ExtrudeGeometry(s, { depth: CF - CK - 2 * BV, bevelEnabled: true, bevelThickness: BV, bevelSize: BV, bevelSegments: 2, curveSegments: 1 }).translate(AX, Y0, DZ + CK + BV));
-  for (const sx of [-1, 1]) add(St, new RoundedBoxGeometry(CW, CT + .3, CK - CBK - .0015, 2, BV).translate(AX + sx * CW / 2, Y0 + (CT - .3) / 2, DZ + (CK + CBK - .0015) / 2)); }
+  add(St, new THREE.ExtrudeGeometry(s, { depth: CF - CK - 2 * BV, bevelEnabled: true, bevelThickness: BV, bevelSize: BV, bevelSegments: 3, curveSegments: 1 }).translate(AX, Y0, DZ + CK + BV));
+  for (const sx of [-1, 1]) add(St, new RoundedBoxGeometry(CW, CT + .3, CK - CBK - .0015, 3, .02).translate(AX + sx * CW / 2, Y0 + (CT - .3) / 2, DZ + (CK + CBK - .0015) / 2)); }
 for (const sx of [-1, 1]) solid(AX + Math.min(sx * .55, sx * CW), Y0 - .3, DZ + CBK, AX + Math.max(sx * .55, sx * CW), Y0 + CT, DZ + CF);
 solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55, Y0 - .3, DZ + CBK, AX + .55, Y0 + 2.25, DZ + CK); // the head; the back, right behind the portal's plane
 // its face in five sheets: a jamb either side of the opening and an outer panel past it, the head over them, their joints 3 mm dark seams;
 // countersunk fixings along the outer panels and the head; a little sand blown onto the sill's front lip
-{ const K = P(z, { color: 0x0b0a09, roughness: .9 }), Fx = M(z, 'brushedSteel', { color: 0xb6b4ae, roughness: .16 }), fz = DZ + CF + BV, H0 = Y0 - .02;
-  for (const sx of [-1, 1]) { add(K, new THREE.PlaneGeometry(.003, 2.25 + .02).translate(AX + sx * .86, H0 + 1.135, fz + .0004));
-    add(K, new THREE.PlaneGeometry(CW - .86, .003).translate(AX + sx * (.86 + CW) / 2, Y0 + 1.32, fz + .0004));
+{ const K = P(z, { color: 0x1c1a17, roughness: .8 }), Fx = M(z, 'brushedSteel', { color: 0xb6b4ae, roughness: .22, swap: 1, uv: [2.5, 2.5] }), fz = DZ + CF + BV, H0 = Y0 - .02;
+  for (const sx of [-1, 1]) { add(K, new THREE.PlaneGeometry(.0015, 2.25 + .02).translate(AX + sx * .86, H0 + 1.135, fz + .0004));
+    add(K, new THREE.PlaneGeometry(CW - .86, .0015).translate(AX + sx * (.86 + CW) / 2, Y0 + 1.32, fz + .0004));
     for (const y of [.18, 1.18, 1.46, 2.12]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateX(PI / 2).translate(AX + sx * 1.04, Y0 + y, fz + .0012));
     for (const x of [.35, .78]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateX(PI / 2).translate(AX + sx * x, Y0 + 2.5, fz + .0012)); }
-  add(K, new THREE.PlaneGeometry(2 * CW - .02, .003).translate(AX, Y0 + 2.25 + .02 + .001, fz + .0004)); // the head's joint over the jambs
+  add(K, new THREE.PlaneGeometry(2 * CW - .02, .0015).translate(AX, Y0 + 2.25 + .02 + .001, fz + .0004)); // the head's joint over the jambs
   const bz = DZ + CBK - .0004; // the back: each sheet's joint across at 1.32 m, fixings round its edges and along the middle seam
-  add(K, new THREE.PlaneGeometry(2 * CW - .02, .003).rotateY(PI).translate(AX, Y0 + 1.32, bz));
+  add(K, new THREE.PlaneGeometry(2 * CW - .02, .0015).rotateY(PI).translate(AX, Y0 + 1.32, bz));
   for (const x of [-1.07, -.05, .05, 1.07]) for (const y of [.16, 1.2, 1.44, 2.5]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateX(PI / 2).translate(AX + x, Y0 + y, bz - .0008));
-  // the threshold plate: brushed stainless, 8 mm, its edges eased, from under the doors to 20 cm past the casing's face; sand blown across
-  // its front half in thin wind-drawn tongues that thin out to nothing toward the doors
-  add(M(z, 'brushedSteel', { color: 0xa9a59c, roughness: .7, macro: .2, dirt: .5, dirtCol: [.55, .45, .32], floor: Y0 }), new RoundedBoxGeometry(2 * TP[0], .02, TP[2] - TP[1], 2, .004).translate(AX, Y0 + TP[3] - .01, F0 + (TP[1] + TP[2]) / 2));
-  const g = new THREE.PlaneGeometry(2 * TP[0] - .01, .26, 96, 20).rotateX(-PI / 2), p = g.attributes.position, R = rng(5);
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), w = .5 - p.getZ(i) / .26, e = 1 - Math.abs(x) / TP[0]; // w 0 at the front edge, 1 toward the doors
-    const tongue = sm(.25, .75, vn(x * 7 + 3, 2) + .35 * vn(x * 23, 5)) * (1 - sm(.15, .95, w + .3 * (vn(x * 4, 8) - .5)));
-    p.setY(i, TP[3] - .0025 + .007 * tongue * Math.min(1, e * 8) + .0015 * (1 - w) - .0006 * R()); }
-  g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.count * 3).fill(.97), 3)); g.setAttribute('rip', new THREE.Float32BufferAttribute(new Float32Array(p.count), 1)); // a film too thin for ripples
-  const m = new THREE.Mesh(g.translate(AX, Y0, F0 + TP[2] - .13), Sd); m.receiveShadow = true; scene.add(m); sandMeshes.push(m); }
+  // the sill: an extruded aluminium threshold the doors run in, 20 cm deep, its top ribbed 6 mm apart, its front nosing eased; worn bright
+  // and dusty (a part-diffuse dust film over the metal, so the low sun lights it instead of the deep sky darkening it); the sand in its
+  // grooves is the ground's own (grooveSand, the 1 cm patch)
+  const Al = M(z, 'brushedSteel', { color: 0xe8e0d0, roughness: .45, metalness: .25, macro: .15, dirt: .4, dirtCol: [.62, .5, .34], floor: Y0 + .01 }), sw = 2 * SL[0], sd = SL[2] - SL[1];
+  add(Al, new RoundedBoxGeometry(sw, .03, sd, 2, .003).translate(AX, Y0 + .004 - .015, F0 + SL[1] + sd / 2));
+  for (let zr = SL[1] + .004; zr < SL[2] - .003; zr += .006) add(Al, new RoundedBoxGeometry(sw, .0045, .0026, 1, .0008).translate(AX, Y0 + .0058, F0 + zr)); }
 // the doors' brass brushed fine and even, upright, as the casing: a soft smear of sky and sand in it, dulled only low in the corners
-const bb = (color, roughness) => M(z, 'brushedSteel', { color, roughness, swap: 1, macro: .06, dirt: .35, dirtCol: [.5, .4, .28], floor: Y0 });
-stop('T', 'dA', liftDoor(z, AX, Y0, DZ, 0, { brass: [bb(0xf0cd84, .24), bb(0xcaa36a, .22)] }));
+const bb = (color, roughness) => M(z, 'brushedSteel', { color, roughness, swap: 1, uv: [4, 4], macro: .06, dirt: .35, dirtCol: [.5, .4, .28], floor: Y0 });
+stop('T', 'dA', liftDoor(z, AX, Y0, DZ, 0, { brass: [bb(0xb48c5c, .2), bb(0x9c7650, .22)] }));
 
 // ---------- the palms: eleven date palms: two either side of the view from the door, groups on the left and far banks, the axis open ----------
 const palms = [[8.4, 8.2, 8.8], [-9.3, 7.4, 10.4], // framing the view from the door
   [15.4, 13.3, 9.6], [16.8, 18.1, 7.2], [15.8, 22.9, 10.9], [12.6, 28.1, 6.6], // the left bank
   [5.8, 30.1, 9.3], [9.2, 28.6, 7.6], [-5.6, 30.9, 8.4], // the far bank, either side of the axis
-  [-15.6, 15.9, 8.2], [-14.8, 23.1, 9.9]]; // the right
+  [-15.6, 15.9, 8.2], [-15.6, 21.8, 9.9]]; // the right (this last one off the first's shadow line: their trunks' shadows lay one on the other)
 // ---------- the spring's growth: reeds in clusters along the far and left banks, grass tufts behind them and at some palms' feet, dry
 // fronds fallen under the palms; none on the near shore, nothing solid
 const reeds = [], tufts = [], fallen = [], Rs = rng(23), W = (x, zl) => [AX + x, ground(x, zl), F0 + zl];
@@ -181,7 +187,7 @@ for (const [px, pz] of palms) for (let i = 0, n = 1 + Math.floor(Rs() * 3); i < 
   if (edge(x, zl) < 1 || edge(x + 2.9 * Math.sin(a), zl + 2.9 * Math.cos(a)) < 1) continue; // off the water's edge
   fallen.push([...W(x, zl), a + (Rs() - .5) * .6]); }
 fallen.length = 0; // shortcut: the dry fronds read as flat dark patches on the sand; none until the kit gives them shape
-datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true });
+datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0xb4c0a2, leaf: .7 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky), the low sun let through them golden-green
 spring(z, reeds, tufts);
 
 // ---------- past the cut to the horizon: the same sand sea (sea(), its swells and dunes) running on, and from RJ out ranges of greater

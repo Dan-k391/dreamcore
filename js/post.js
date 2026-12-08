@@ -151,9 +151,9 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .85, .95);
 for (const rt of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) { rt.depthBuffer = false; rt.stencilBuffer = false; } // full-screen blur targets need no depth buffer
 composer.addPass(bloom);
 const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged OutputPass), lens fringing, per-zone grade, vignette, grain, TPDF dither
-  uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, t: uTime, uTint: { value: look.tint }, uSat: { value: 1 }, uCon: { value: .4 }, uVig: { value: .7 }, uGrain: { value: .035 }, uCurve: { value: 0 }, uWhite: { value: 1 }, uFringe: { value: 1 } }, // uCurve: the share of the neutral curve (0 legacy); uWhite: its run to white (a zone's white)
+  uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, t: uTime, uTint: { value: look.tint }, uSat: { value: 1 }, uCon: { value: .4 }, uVig: { value: .7 }, uGrain: { value: .035 }, uGrainK: { value: 1 }, uCurve: { value: 0 }, uWhite: { value: 1 }, uFringe: { value: 1 } }, // uCurve: the share of the neutral curve (0 legacy); uWhite: its run to white (a zone's white)
   vertexShader: quadVS,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float t, uSat, uCon, uVig, uGrain, uCurve, uWhite, uFringe; uniform vec3 uTint; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float t, uSat, uCon, uVig, uGrain, uGrainK, uCurve, uWhite, uFringe; uniform vec3 uTint; varying vec2 vUv;
     float hash(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); } // no sine: fract(sin(dot)) at pixel coordinates in the thousands came out as a regular lattice on the GPU, and sliding it each frame made fringes that crawled over the picture
     float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
     vec3 agxTone(vec3 x) {
@@ -205,7 +205,7 @@ const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged Ou
       }
       if (uCurve > 0.) { vec3 n = neutralTone(x * toneMappingExposure); n = clamp(mix(vec3(dot(n, vec3(.2126, .7152, .0722))), n, uSat) * uTint, 0., 1.) * (1. - r * uVig);
         c = uCurve < 1. ? mix(c, n, uCurve) : n; } // the hue-preserving curve, by the eye's share of zones that use it (player.js mood): no pop between them
-      c += (hash(vec3(gl_FragCoord.xy, fract(t) * 1021.)) - .5) * uGrain;
+      c += (hash(vec3(gl_FragCoord.xy, fract(t) * 1021.)) - .5) * uGrain * uGrainK; // uGrainK: a zone's grain (1 if not given, js/player.js)
       c += (ign(gl_FragCoord.xy) + ign(gl_FragCoord.xy + 37.) - 1.) / 255.;
       gl_FragColor = vec4(c, 1.); }`,
 });

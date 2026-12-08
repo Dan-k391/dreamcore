@@ -51,7 +51,7 @@ const zones = {}; // id -> zone, in the order the places register them (see leve
 // curve: 'neutral' (art/lighting.md, opt-in): the hue-preserving tone curve (post.js) where you stand in it; its own tint, sat and the extra S-curve
 // are then neutral (cv: its share of that curve, mixed by player.js mood; con: the S-curve's amount); white: how far its brightest colours
 // run on to white past the shoulder (1 if not given; 0 keeps a sunlit face its hue, clamped only at full scale); fringe: the film pass's lens fringe
-// (post.js uFringe), a share of the game's (1 if not given), blended across zones as white is
+// (post.js uFringe), a share of the game's (1 if not given), blended across zones as white is; grain: the film grain's share the same way (post.js uGrainK)
 const defZone = (id, z) => zones[id] = Object.assign(z, { id, mats: [], fog: new THREE.Vector4(...z.fog), tint: z.curve === 'neutral' ? V(1, 1, 1) : V(...z.tint), cv: +(z.curve === 'neutral'), ...(z.curve === 'neutral' && { sat: 1, con: 0 }), probe: V(...(z.probe || [(z.box[0] + z.box[2]) / 2, 1.4, (z.box[1] + z.box[3]) / 2])) });
 const inR = (x, z, x1, z1, x2, z2) => x > x1 && x < x2 && z > z1 && z < z2;
 

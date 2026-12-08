@@ -25,6 +25,7 @@ const cases = {
   'e-cenote-still': { at: [-1997, 2014, 3.14159, -.15], n: 60, st: 10, pre: 50, s: () => {} },
   'f-caustics': { at: [23.2, 22, 1.5708, -.35], n: 60, st: 10, pre: 40, s: () => {} },
   'h-grass': { at: [3.8, 667, 3.14159, -.25], n: 60, st: 10, s: () => {} },
+  'i-oasis-strafe': { at: [2, -2366, .041, 0], n: 50, st: 20, s: (k) => { if (k === 0) dev.key('KeyD', true); if (k === 49) dev.key('KeyD', false); } }, // palms and reeds past a moving eye
   'g-control': { at: [8.80, 10.96, 1.667, -.195], n: 40, st: 10, s: () => {} },
 };
 const only = arg('only', '') ? arg('only').split(',') : Object.keys(cases);
