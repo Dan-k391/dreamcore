@@ -190,7 +190,10 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       // (the sky's own colour in the air), the lit faces pale toward the warm horizon
       float fa = 1. - exp(-dist / ${o.air ? o.air[0].toFixed(1) : '1100.'}); vec3 air = mix(hz, vec3(.62, .64, .86) * dot(hz, vec3(.3, .5, .2)), .4 * (1. - smoothstep(.1, .9, ndl * lit)));
       ${o.air ? `air *= mix(vec3(1.), vec3(${o.air.slice(2).join(', ')}), smoothstep(.1, .9, ndl * lit));` : ''} // o.air (optional): how far the haze reaches, its strongest veil, and a tint for the lit faces' share of it
-      gl_FragColor = vec4(mix(c, air, fa * ${o.air ? o.air[1].toFixed(3) : '.85'}), 1.); }` }); // the far ranges lighter and warmer with distance, ridge behind ridge
+      gl_FragColor = vec4(mix(c, air, fa * ${o.air ? o.air[1].toFixed(3) : '.85'}), 1.);
+      ${o.dust ? `gl_FragColor.rgb = mix(gl_FragColor.rgb, skyCol(normalize(vec3(v.x, max(v.y, 0.) + .015, v.z))), 1. - exp(-max(dist - ${o.dust[0].toFixed(1)}, 0.) / ${o.dust[1].toFixed(1)}));` : ''}
+      }` });
+  // o.dust (optional: onset, metres): warm dust in the air past the onset, the far ranges going over to the sky just above the horizon behind them, so the horizon dissolves // the far ranges lighter and warmer with distance, ridge behind ridge
   if (o.under) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }); // o.under: drawn behind a near mesh where the two overlap
   const tint = o.sunTint ? new THREE.Color(...o.sunTint) : null; // o.sunTint (optional): the sun's light on this sand scaled per channel (the far lit faces kept amber, never cream)
   m.userData.tick = () => { m.uniforms.uCl.value.copy(domeU.uCl.value).setX(0).setW(0); m.uniforms.uSunC.value.copy(sun.color).multiplyScalar(sun.intensity * .45); if (tint) m.uniforms.uSunC.value.multiply(tint); }; return m; }; // the sun at .45 (the library's lambert is albedo / pi): the far sand meets the near at the rim
