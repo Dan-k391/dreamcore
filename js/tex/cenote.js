@@ -19,15 +19,15 @@ set('caveTimber', 3, 2048, 2048, .8, .45, `
   } else {
     bool dk = row < 7.5; float X = uv.x * 3000., Y = fv * 187.5;
     float dr = 7. * (fbm(vec2(uv.x * 2., row * 1.37), vec2(2., 4096.), 3, 11) - .5) + 1.5 * (vn(vec2(uv.x * 11., row * 3.1), vec2(11., 4096.), 12) - .5);
-    float g = Y + dr, kn = 0., kring = 0.;
+    dr *= 1. + 2.2 * rr.x; float g = Y + dr + (X - 1500.) * (rr.z - .5) * .012, kn = 0., kring = 0.; // each board its own: the grain wandering more or less and running out across its face
     for (int i = 0; i < 2; i++) { vec4 kh = hr(vec2(row, float(i)), 7); if (kh.x > .45) continue;
       vec2 kc = vec2((.1 + .8 * kh.y) * 3000., (.15 + .7 * kh.z) * 187.5); float kr = 5. + 9. * kh.w; vec2 d = (vec2(X, Y) - kc) / vec2(1.6, 1.);
       float dl = length(d); g += sign(Y - kc.y) * kr * 1.6 * exp(-pow(d.x / (5. * kr), 2.)) * exp(-abs(d.y) / (3. * kr));
       kn = max(kn, 1. - ss(kr - .8, kr + .4, dl)); kring = max(kring, (1. - ss(kr + .4, kr * 1.6, dl)) * (1. - kn)); }
-    float ph = g / 3.4 + 1.3 * fbm(vec2(g * .013, row * .7), vec2(4096.), 3, 13), lw = fract(ph), late = ss(.62, .82, lw) * (1. - ss(.9, .99, lw));
+    float ph = g / (2.4 + 5. * rr.w) + 2. * fbm(vec2(g * .013, row * .7 + X * .0006), vec2(4096.), 3, 13), lw = fract(ph), late = ss(.62, .82, lw) * (1. - ss(.9, .99, lw)) * (.35 + .65 * ss(.3, .7, vn(vec2(X * .004, g * .06 + row * 5.), vec2(4096.), 18))); // ring spacing per board, the ridges open and broken, not ribbed
     float ex = .7 + .3 * st(fbm(vec2(uv.x * 1.5 + fv * .4, row * .53), vec2(1.5, 4096.), 3, 15), 1.4); // how far weathered: bleached silver nearly all over
     float path = dk ? ss(.2, .36, uv.x + .04 * (vn(vec2(uv.x * 20., row), vec2(20., 4096.), 16) - .5)) * (1. - ss(.64, .8, uv.x + .04 * (vn(vec2(uv.x * 20., row + 9.), vec2(20., 4096.), 17) - .5))) * (.7 + .3 * rr.x) : 0.;
-    float chk = 0.; for (int i = 0; i < 2; i++) { vec4 c4 = hr(vec2(row, float(i) + 4.), 19); if (c4.x > .6) continue;
+    float chk = 0.; for (int i = 0; i < 3; i++) { vec4 c4 = hr(vec2(row, float(i) + 4.), 19); if (c4.x > .55) continue;
       float y0 = (.2 + .6 * c4.y) * 187.5, a0 = c4.z * 2400., L = 150. + 700. * c4.w, s = (X - a0) / L, w = .9 * sin(3.1416 * clamp(s, 0., 1.)) * (.5 + .5 * vn(vec2(X * .02, row + float(i)), vec2(4096.), 20));
       float yy = y0 + dr * .5 + 1.2 * (vn(vec2(X * .01, float(i) + row * 2.), vec2(4096.), 21) - .5); chk = max(chk, step(0., s) * step(s, 1.) * (1. - ss(w * .5, w * .5 + .35, abs(Y - yy)))); }
     if (dk) for (int e = 0; e < 2; e++) { float de = (e == 0 ? uv.x : 1. - uv.x) * 3000.; // end checks from both ends
@@ -38,7 +38,7 @@ set('caveTimber', 3, 2048, 2048, .8, .45, `
     float fib = vn(vec2(X * .05, Y * 1.2), vec2(150., 225.), 25), mot = fbm(vec2(uv.x * 3., Y * .06 + row), vec2(3., 4096.), 3, 27);
     vec3 silver = vec3(.37, .37, .37), groove = vec3(.16, .155, .15), brown = vec3(.33, .24, .16), worn = vec3(.38, .28, .18);
     vec3 col = mix(mix(brown, groove, .5), mix(groove, silver, .35 + .65 * late), ex) * (.84 + .26 * fib) * (.92 + .14 * mot);
-    col *= .86 + .28 * rr.y; // board to board
+    col *= .9 + .18 * rr.y; // board to board
     col = mix(col, worn * (.85 + .3 * fib), .35 * ss(.55, .8, fbm(vec2(uv.x * 4., Y * .02 + row * 1.7), vec2(4., 4096.), 3, 14))); // warmer patches where the grey has worn off, not only down the path
     col = mix(col, mix(worn, vec3(.5, .45, .38), .45) * (.92 + .16 * fib) * (.94 + .08 * late), .8 * path); // the walking line worn paler and smoother
     col = mix(col, vec3(.13, .09, .06) * (.8 + .4 * fib), .9 * kn); col = mix(col, col * vec3(.82, .74, .66), .6 * kring);
@@ -48,7 +48,7 @@ set('caveTimber', 3, 2048, 2048, .8, .45, `
     vec4 lsv = vor(vec2(uv.x * 24., rv * 1.25), vec2(24., 20.), 62, 1.); float lst = (dk ? 1. : 0.) * step(lsv.z, .05) * (1. - ss(.05, .32, lsv.x + .08 * vn(uv * vec2(400., 160.), vec2(400., 160.), 64))) * (1. - path * .5); // a leaf's tannin stain here and there
     col = mix(col, col * vec3(.66, .55, .44), .5 * lst); col *= 1. - .35 * dmp;
     c = col * (1. - .85 * chk) * (1. - .45 * arr);
-    h = mix(.45, .15, path) * late - 2.2 * chk + (.9 + (dk ? 2. * step(.72, rr.z) : 0.)) * cup - .6 * arr + .25 * kn * (1. - kn) + .12 * fib + .2 * lich;
+    h = mix(.3, .1, path) * late - 2.2 * chk + (.9 + (dk ? 2. * step(.72, rr.z) : 0.)) * cup - .6 * arr + .25 * kn * (1. - kn) + .12 * fib + .2 * lich;
     r = mix(.82 + .06 * (1. - late), .6, path) + .1 * chk + .05 * arr - .2 * dmp; m = 0.; t = 1.;
   }`);
 mat('caveTimber', 'caveTimber', { detail: .12, macro: .06, fine: .002, dirt: .35, uv: [3, 3] });
