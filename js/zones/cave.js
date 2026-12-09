@@ -281,33 +281,28 @@ const sandCol = (x, y, zc) => { const wl = y - WY, damp = wl > 0 ? ss(.5, .04, w
     if ((keep[a] || keep[b] || keep[c] || keep[d]) && Math.max(...q) > -.012 && Math.min(...q) < .3) id.push(n0 + a, n0 + c, n0 + b, n0 + b, n0 + c, n0 + d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(h, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(h.length / 3 * 2, 2)); g.setIndex(id); add(Sd, g.translate(X0, 0, Z0)); })();
 // the sand's life finer than its 12.5 cm mesh, worked out per pixel from the world position (the shader's own, this material only): footprints both ways
-// along the trodden way (some soft, some missing), water-laid ripples at the shore and under the shallows, drying cracks in patches of the damp band,
-// and the wet margin glossy; each bends the normal and shades its hollows
+// along the trodden way (scuffed over by many walkers), water-laid ripples at the shore and under the shallows, and the wet margin glossy; each bends the normal and shades its hollows
 { const tl = [0]; for (let i = 1; i < TRAIL.length; i++) tl.push(tl[i - 1] + hyp(TRAIL[i][0] - TRAIL[i - 1][0], TRAIL[i][1] - TRAIL[i - 1][1]));
   const NT = TRAIL.length, f3 = v => v.toFixed(3), GL = `
 float cvH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cvN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(cvH(i), cvH(i + vec2(1, 0)), f.x), mix(cvH(i + vec2(0, 1)), cvH(i + vec2(1, 1)), f.x), f.y); }
-float cvCrack(vec2 p) { vec2 i = floor(p), f = fract(p); float d1 = 9., d2 = 9.;
-  for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 g = vec2(a, b), o = vec2(cvH(i + g), cvH(i + g + 17.3)); float d = length(g + .15 + .7 * o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
-  return d2 - d1; }
 const vec2 cvTP[${NT}] = vec2[${NT}](${TRAIL.map(([x, zc]) => `vec2(${f3(x)}, ${f3(zc)})`).join(', ')});
 const float cvTS[${NT}] = float[${NT}](${tl.map(f3).join(', ')});
 void cvTrail(vec2 p, out float s, out float lat, out vec2 dir) { float bd = 1e9; s = 0.; lat = 9.; dir = vec2(1, 0);
   for (int i = 0; i < ${NT - 1}; i++) { vec2 a = cvTP[i], u = cvTP[i + 1] - a; float L = length(u); vec2 d = u / L; float t = clamp(dot(p - a, d), 0., L), dd = length(p - a - d * t);
     if (dd < bd) { bd = dd; s = cvTS[i] + t; lat = d.x * (p.y - a.y) - d.y * (p.x - a.x); dir = d; } } }
-float cvFeet(float s, float lat) { float h = 0.; // a print: heel and ball pressed in 1 cm, the sand pushed up round it; walkers both ways, a stride 68 cm
-  for (int w = 0; w < 3; w++) { float fw = w == 1 ? -1. : 1., o = w == 0 ? 0. : w == 1 ? .17 : .09, sp = w == 2 ? .3 : .34, k0 = floor((s - o) / sp - .5), nz = cvN(vec2(s, lat) * 24. + float(w) * 9.) - .5;
-    for (int j = 0; j <= 1; j++) { float k = k0 + float(j), r = cvH(vec2(k, float(w) * 7.1 + 3.)), r2 = cvH(vec2(k, float(w) * 7.1 + 9.)); if (r < .25) continue;
-      float side = mod(k, 2.) < .5 ? 1. : -1., a0 = (s - o - (k + .5) * sp - .06 * (r2 - .5)) * fw, b0 = lat - side * (.1 + .03 * (r2 - .5)) - (w == 2 ? -.02 : fw * .05), t = side * fw * (.06 + .14 * r2), a = a0 * cos(t) - b0 * sin(t), b = a0 * sin(t) + b0 * cos(t);
-      float wd = .038 + .01 * clamp(a / .1, -1., 1.), e = length(vec2(a / .13, b / wd)) + .22 * nz, pr = (1. - smoothstep(.45, 1.12, e)) * (.7 + .3 * smoothstep(.02, .08, abs(a + .01))) - .15 * exp(-pow((e - 1.15) / .24, 2.)); // a soft dent, heel and ball deeper, its edge crumbled
-      h -= .009 * (.3 + .7 * r) * (w == 2 ? .5 : 1.) * pr; } }
-  return h; }
+float cvFeet(float s, float lat) { float h = 0., dn = 0.; vec2 q = vec2(s, lat) / .13, i0 = floor(q); // a trodden way: scuffs and part prints of many walkers, overlapping, each its own heading, depth and blur, thick down the middle, thinning to the sides
+  for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { vec2 c = i0 + vec2(a, b); float r = cvH(c), r2 = cvH(c + 3.7), r3 = cvH(c + 8.1), r4 = cvH(c + 12.9);
+    vec2 ct = (c + .15 + .7 * vec2(r2, r3)) * .13; float dens = exp(-pow(ct.y / (.2 + .08 * cvN(vec2(ct.x * 1.3, 4.))), 2.)); if (r > .2 + .75 * dens) continue;
+    float t = (r4 - .5) * 1.1 + (r3 > .5 ? 3.1416 : 0.), cs = cos(t), sn = sin(t); vec2 d = vec2(s, lat) - ct; d = vec2(cs * d.x + sn * d.y, -sn * d.x + cs * d.y);
+    float L = .08 + .07 * r2, W = .035 + .02 * fract(r * 7.3), e = length(d / vec2(L, W)) + .35 * (cvN((vec2(s, lat) + c) * 22.) - .5);
+    float pr = 1. - smoothstep(.25 + .3 * r4, 1.2, e), dp = (.0025 + .0065 * r3 * r3) * (.45 + .55 * dens); h -= dp * pr; dn = max(dn, dp * pr); }
+  h += .25 * dn - .0015 * (cvN(vec2(s, lat) * 9.) - .5) * exp(-lat * lat / .09); // the overlaps not stacked to holes; the churned ground between
+  return max(h, -.011); }
 float cvHgt(vec2 p, float wl, float s, float lat) { float h = 0.;
   float rA = (1. - smoothstep(.03, .14, wl)) * smoothstep(-.35, -.05, wl) * smoothstep(.3, .55, cvN(p * .6 + 3.)), ph = dot(p, vec2(.55, .835)) / .075 + 1.8 * cvN(p * 1.1) + .6 * cvN(p * 3.7);
   h += .0032 * rA * (pow(.5 + .5 * sin(6.2832 * ph + .8 * sin(6.2832 * ph)), 1.6) - .4); // ripples, their lee faces steeper
-  float cA = 0. * smoothstep(.035, .07, wl) * (1. - smoothstep(.17, .3, wl)) * smoothstep(.42, .62, cvN(p * .9 + 11.)), cr = cvCrack(p * 6.5 + .3 * vec2(cvN(p * 4.), cvN(p * 4. + 5.)));
-  h -= .0028 * cA * (1. - smoothstep(0., .07, cr)) - .0008 * cA * smoothstep(.1, .4, cr); // cracks, the plates between curled a little
-  if (abs(lat) < .45 && wl > .025) h += cvFeet(s, lat) * smoothstep(.025, .06, wl);
+  if (abs(lat) < .6 && wl > .025) h += cvFeet(s, lat) * smoothstep(.025, .06, wl);
   return h; }`;
   const prev = Sd.onBeforeCompile; Sd.onBeforeCompile = function (s, r) { prev.call(this, s, r); // (its own source keys its program: noLamps reads it)
     for (const k of ['#include <color_fragment>', '#include <roughnessmap_fragment>', '#include <emissivemap_fragment>']) if (!s.fragmentShader.includes(k)) throw new Error('cave sand: ' + k);
@@ -315,8 +310,7 @@ float cvHgt(vec2 p, float wl, float s, float lat) { float h = 0.;
       vec2 cvP = vEW.xz - vec2(${f3(X0)}, ${f3(Z0)}); float cvWl = vEW.y - ${f3(WY)}, cvS, cvLat; vec2 cvD; cvTrail(cvP, cvS, cvLat, cvD);
       const float cvE = .006; float cvH0 = cvHgt(cvP, cvWl, cvS, cvLat), cvHx = cvHgt(cvP + vec2(cvE, 0), cvWl, cvS + cvD.x * cvE, cvLat - cvD.y * cvE), cvHz = cvHgt(cvP + vec2(0, cvE), cvWl, cvS + cvD.y * cvE, cvLat + cvD.x * cvE);
       vec2 cvG = vec2(cvHx - cvH0, cvHz - cvH0) / cvE;
-      float cvCA = 0. * smoothstep(.035, .07, cvWl) * (1. - smoothstep(.17, .3, cvWl)) * smoothstep(.42, .62, cvN(cvP * .9 + 11.)), cvCr = cvCrack(cvP * 6.5 + .3 * vec2(cvN(cvP * 4.), cvN(cvP * 4. + 5.)));
-      diffuseColor.rgb *= (1. - 7. * clamp(-cvH0, 0., .012)) * (1. + 9. * clamp(cvH0, 0., .004)) * (1. - .4 * cvCA * (1. - smoothstep(0., .05, cvCr)));`)
+      diffuseColor.rgb *= (1. - 7. * clamp(-cvH0, 0., .012)) * (1. + 9. * clamp(cvH0, 0., .004));`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor *= 1. - .55 * (1. - smoothstep(.006, .045, cvWl)) * smoothstep(-.03, 0., cvWl);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
