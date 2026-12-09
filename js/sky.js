@@ -172,7 +172,7 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
         n = normalize(n - vec3(sx - sc, 0., sz - sc) / .8 * 1.6 * (1. - smoothstep(.1, .4, fwidth(q.x * .16)))); }
       vec3 iv = 1. / (uSun + 1e-6), t0 = (uB0 - vW) * iv, t1 = (uB1 - vW) * iv, a = min(t0, t1), b = max(t0, t1);
       float lit = min(min(b.x, b.y), b.z) > max(max(max(a.x, a.y), a.z), 0.) ? 0. : 1.; // the arcade between here and the sun
-      if (uSh.w > 0.) { vec2 su = (vW.xz - uSh.xy) / uSh.z; if (all(greaterThan(su, vec2(0.))) && all(lessThan(su, vec2(1.)))) { float w = .3 + .0015 * dist; lit *= smoothstep(-w, w, vW.y - texture2D(tSh, su).r); } } // o.shade (optional): the crests' cast shadows, the height of the sun's grazing line over a grid (desert.js)
+      float dep = 0.; if (uSh.w > 0.) { vec2 su = (vW.xz - uSh.xy) / uSh.z; if (all(greaterThan(su, vec2(0.))) && all(lessThan(su, vec2(1.)))) { float w = .3 + .0015 * dist; dep = texture2D(tSh, su).r - vW.y; lit *= smoothstep(-w, w, -dep); } } // o.shade (optional): the crests' cast shadows, the height of the sun's grazing line over a grid (desert.js)
       lit *= 1. - .16 * (1. - h1) * f1 * flt - .06 * (1. - h2) * f2 * flt; // the troughs in the ripples' own shade
       float ndl = max(dot(n, uSun), 0.) * 1.1 + .05 * max(n.z * sign(uSun.z) + .1, 0.); // a little wrap round the crests, the lee faces in shade
       ${o.knee ? `if (ndl > ${o.knee[0].toFixed(3)}) ndl = ${o.knee[0].toFixed(3)} + (ndl - ${o.knee[0].toFixed(3)}) / (1. + ${o.knee[1].toFixed(3)} * (ndl - ${o.knee[0].toFixed(3)}));` : ''} // o.knee (optional): the faces turned full to the sun eased above the flat sand's light, so they glow gold instead of clipping to white
@@ -180,6 +180,9 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       vec3 hg = mix(vec3(dot(uHor, vec3(.4, .5, .1))), uHor, .8); // the low sky's light, less saturated than the band at the horizon itself: it comes from the whole lit sky
       vec3 amb = .75 * mix(hg * vec3(.66, .42, .25) + uZen * .04, hg * vec3(.66, .46, .28) + uZen * .04, .5 + .5 * n.y) * ${o.amb ? `vec3(${o.amb.join(', ')})` : 'vec3(1.)'}; // the sky's light on the sand: the shade a darker ochre with a little cool from the zenith, never grey-lilac
       ${o.ambLit ? `amb *= mix(vec3(1.), vec3(${o.ambLit.join(', ')}), smoothstep(.05, .4, ndl * lit));` : ''} // o.ambLit (optional): the sky's share on the sunlit faces, apart from the shade's
+      // o.foot (optional: gain, metres, relief, colour): the lit sand's bounce into the shade, rising with depth under the sun's grazing line (o.shade) to
+      // its full over that many metres, as a slip face's foot and a cast shadow see more lit sand; and the sky toward the sun modelling the shade's relief
+      ${o.foot ? `amb = amb * max(1. + ${o.foot[2].toFixed(3)} * dot(n - normalize(vN), uSun), .3) + hg * vec3(${o.foot.slice(3).join(', ')}) * ${o.foot[0].toFixed(3)} * smoothstep(.3, ${o.foot[1].toFixed(2)}, dep);` : ''}
       vec3 c = alb * (uSunC * (ndl * 1.05 + .06 * pow(max(dot(v, uSun), 0.), 6.) * (.3 + .7 * n.y)) * lit + amb * .42); // and a golden sheen on the sand looking into the sun (no backlit rim term: it drew every far crest as a thin hard bright line)
       vec3 hz = skyCol(normalize(vec3(v.x, max(v.y, .002), v.z))); hz = mix(hz, vec3(.46, .27, .22) * (.6 + dot(hz, vec3(.6))), .2 * (1. - pow(max(dot(v, uSun), 0.), 12.))); // far off the haze turns a warm rose, round the sun it keeps the glow's gold
       // aerial perspective: the air between scatters the sky's light in and veils what is behind; the shade lifts toward a soft blue-violet
