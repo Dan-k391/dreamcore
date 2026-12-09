@@ -377,7 +377,7 @@ float cvHgt(vec2 p, float wl, float s, float lat) { float h = 0.;
   if (abs(lat) < .6 && wl > .025) h += cvFeet(s, lat) * smoothstep(.025, .06, wl);
   return h; }`;
   const prev = Sd.onBeforeCompile; Sd.onBeforeCompile = function (s, r) { prev.call(this, s, r); // (its own source keys its program: noLamps reads it)
-    for (const k of ['#include <color_fragment>', '#include <roughnessmap_fragment>', '#include <emissivemap_fragment>']) if (!s.fragmentShader.includes(k)) throw new Error('cave sand: ' + k);
+    for (const k of ['#include <color_fragment>', '#include <roughnessmap_fragment>', '#include <emissivemap_fragment>', '#include <opaque_fragment>']) if (!s.fragmentShader.includes(k)) throw new Error('cave sand: ' + k);
     s.fragmentShader = GL + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec2 cvP = vEW.xz - vec2(${f3(X0)}, ${f3(Z0)}); float cvWl = vEW.y - ${f3(WY)}, cvS, cvLat; vec2 cvD; cvTrail(cvP, cvS, cvLat, cvD);
       const float cvE = .006; float cvH0 = cvHgt(cvP, cvWl, cvS, cvLat), cvHx = cvHgt(cvP + vec2(cvE, 0), cvWl, cvS + cvD.x * cvE, cvLat - cvD.y * cvE), cvHz = cvHgt(cvP + vec2(0, cvE), cvWl, cvS + cvD.y * cvE, cvLat + cvD.x * cvE);
@@ -386,7 +386,11 @@ float cvHgt(vec2 p, float wl, float s, float lat) { float h = 0.;
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor *= 1. - .55 * (1. - smoothstep(.006, .045, cvWl)) * smoothstep(-.03, 0., cvWl);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      normal = normalize(normal + (viewMatrix * vec4(-cvG.x, 0., -cvG.y, 0.)).xyz);`); }; }
+      normal = normalize(normal + (viewMatrix * vec4(-cvG.x, 0., -cvG.y, 0.)).xyz);`)
+      // the sand's cool cast (it parts it from the rock) only where light falls on it: in shade, lit only by the warm rock and pool round it, it stays a deep warm brown, not wet grey concrete
+      .replace('#include <opaque_fragment>', `float cvI = dot(outgoingLight, vec3(.3, .5, .2)) / max(dot(diffuseColor.rgb, vec3(.3, .5, .2)), .02);
+      outgoingLight *= mix(vec3(1.18, 1., .74), vec3(1.), smoothstep(.12, 1., cvI));
+      #include <opaque_fragment>`); }; }
 const wallAt = (x, zc) => Fg(x, WY + .3, zc) > 0; // rock at the water's line: dry to the waves
 flats.push([X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33, (x, zc) => { x -= X0; zc -= Z0; return wallAt(x, zc) ? WY + .5 : sandAt(x, zc); }]);
 pools.push([X0 - 3.2, Z0 + 2.3, X0 + 14.5, Z0 + 25.5, WY - 2.23, 'cP', ['cP']]);
@@ -479,7 +483,7 @@ for (let i = 0; i < RAIL.length - 1; i++) { const [ax, az] = RAIL[i], [bx, bz] =
     add(Rp, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, .0085, 6, false)); }
   solid(Math.min(ax, bx) + X0 - .05, YB, Math.min(az, bz) + Z0 - .05, Math.max(ax, bx) + X0 + .05, YB + .95, Math.max(az, bz) + Z0 + .05); }
 const LAMP = { power: 24, size: 1.3 };
-for (const [x, zc] of [[-3.25, 2.8], [-3.25, 10.8], [-4.6, 23.4]]) { const fl = sandAt(x, zc) - .2, h = YB + .75 - fl; // on the sand: by the boardwalk's right side, and on the shore behind the deck
+for (const [x, zc] of [[-3.25, 2.8], [-3.25, 10.8], [-4.6, 23.4], [3.6, 26.4]]) { const fl = sandAt(x, zc) - .2, h = YB + .75 - fl; // on the sand: by the boardwalk's right side, and on the shore behind the deck
   add(Wk, put(grain(new RoundedBoxGeometry(.14, h, .14, 2, .015).toNonIndexed(), 1), X0 + x, fl + h / 2, Z0 + zc, 0), true); add(Ir, new THREE.BoxGeometry(.18, .014, .18).translate(X0 + x, fl + h + .007, Z0 + zc));
   solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .014, Z0 + zc, 0, zc > 20 ? { power: 40, size: 1.5 } : LAMP); } // the far shore's: the corner it lights has no other lamp and only the sunlit patch's bounce
 for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[3], [-6.32, 18.92]]) { if (x < -6 || zc < 10) { post(x, zc, 1, true); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); } // on the boardwalk's water edge and the deck's corners
