@@ -494,7 +494,12 @@ const leaf = (c, ax0, up, L, mid, tone, S = 0) => { if (sunGap) { const t = (c.y
   const cell = tone > .86 ? 5 : tone < .05 ? 6 : Math.min(4, Math.floor(tone * 5.2)), cu = cell % 4 / 4, cv = Math.floor(cell / 4) / 4, h = S / 2, b0 = Lc.pos.length / 3, tn = tone > .7 ? [1.08, 1.06, .9] : tone > .3 ? [1, 1, 1] : [.84, .9, .92];
   for (const [a, s] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { const p = c.clone().addScaledVector(ax, S * a).addScaledVector(sd, s * h * .7).addScaledVector(fu, -Math.abs(s) * h * .16 - a * S * .06); // its sides and tip drooping
     Lc.pos.push(p.x, p.y, p.z); Lc.nrm.push(n.x, n.y, n.z); Lc.col.push(tn[0] * g, tn[1] * g, tn[2] * g); Lc.uv.push(cu + .25 * (.005 + .99 * a), cv + .25 * (.5 + .35 * s)); }
-  Lc.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); };
+  Lc.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5);
+  if (S < .35) { const b1 = Lc.pos.length / 3, lt = 1.35; // a vine's small spray: a second card crossed on the first, so seen edge-on it never thins to a dark dash, its green lifted
+    for (const [a, s] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { const p = c.clone().addScaledVector(ax, S * a).addScaledVector(fu, s * h * .7).addScaledVector(sd, Math.abs(s) * h * .16 - a * S * .04);
+      Lc.pos.push(p.x, p.y, p.z); Lc.nrm.push(n.x, n.y, n.z); Lc.col.push(tn[0] * g * lt, tn[1] * g * lt, tn[2] * g * lt); Lc.uv.push(cu + .25 * (.005 + .99 * a), cv + .25 * (.5 + .35 * s)); }
+    Lc.idx.push(b1, b1 + 3, b1 + 1, b1 + 1, b1 + 3, b1 + 4, b1 + 1, b1 + 4, b1 + 2, b1 + 2, b1 + 4, b1 + 5);
+    for (let q = b0; q < b1; q++) for (let t = 0; t < 3; t++) Lc.col[3 * q + t] *= lt; } };
 const foliage = (tips, mid, n, Lm, spread) => { const per = Math.ceil(n / tips.length), sp0 = V(), spd = V(), spp = V(); // sprays of six leaves in pairs along a hidden twiglet round each twig's end
   for (const [e] of tips) for (let j = 0; j < per; j++) { if (j % 6 === 0) { sp0.copy(e).add(V(rnd() - .5, rnd() - .4, rnd() - .5).multiplyScalar(2 * spread)); spd.copy(sp0).sub(mid).normalize().multiplyScalar(.8).add(V(rnd() - .5, rnd() * .6 - .2, rnd() - .5)).normalize(); spp.crossVectors(spd, V(rnd() - .5, 1, rnd() - .5)).normalize(); }
     const c = sp0.clone().addScaledVector(spd, (j % 6 >> 1) * Lm * .45), ax = spd.clone().multiplyScalar(.7).addScaledVector(spp, j & 1 ? .7 : -.7).add(V(0, -.25 * rnd(), 0)).normalize();
