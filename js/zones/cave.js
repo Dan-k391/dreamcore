@@ -302,7 +302,7 @@ tA.push(performance.now() - t0);
 z.skin = { tris: z.shellTris, ms: Math.round(performance.now() - t0), at: tA.map(Math.round) }; z.field = { rock, Fg, sandAt, Rk }; // for the tools (the eye-in-rock walk in reports)
 
 // ---------- the dressed stone round the lift's door: a smooth ashlar wall in the rock's niche, a lugged surround, a corbel and lantern each side ----------
-const Ls = M(z, 'stoneWall', { color: 0xd8cbb2 }), Lt = M(z, 'honed', { color: 0xd6c8ac, wear: .8 }); // the wall rock-faced ashlar in courses, its sandy mortar sunk; the jambs, lintel and corbels each a dressed stone, unjointed
+const Ls = M(z, 'limestone', { color: 0xe2d2b4, wear: .6 }), Lt = M(z, 'limestone', { color: 0xd6c4a2, wear: .8 });
 box(Ls, X0 - 2.7, YB - .8, Z0 + VZ - .3, X0 - .55, YB + 4, Z0 + VZ + .3); box(Ls, X0 + .55, YB - .8, Z0 + VZ - .3, X0 + 2.7, YB + 4, Z0 + VZ + .3); box(Ls, X0 - .55, YB + 2.25, Z0 + VZ - .3, X0 + .55, YB + 4, Z0 + VZ + .3); // the wall, the doorway through it
 for (const s of [-1, 1]) add(Lt, new RoundedBoxGeometry(.5, 2.62, .24, 4, .03).translate(X0 + s * .92, YB + 1.31, Z0 + VZ + .4)); // the jambs, standing 22 cm proud
 add(Lt, new RoundedBoxGeometry(2.6, .5, .28, 4, .035).translate(X0, YB + 2.86, Z0 + VZ + .42)); // the lintel, its lugs past the jambs
