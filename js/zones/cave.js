@@ -118,6 +118,7 @@ const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at th
   let cal = 0; for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) cal = Math.max(cal, ss(1.6, .9, hyp((al ? x - cx : zc - cz) / hw, (y - cy) / hh, (al ? zc - cz : x - cx) / (dp + .6)))); for (const [cx, cz] of TITES) cal = Math.max(cal, ss(.7, .3, hyp(x - cx, zc - cz)) * ss(ceilAt(cx, cz) - 2.5, ceilAt(cx, cz) - 1, y));
   mul([1.3, 1.27, 1.2], cal * (1 - .5 * stain)); // pale calcite on the draperies and the drips
   mul([.5, .68, .32], .8 * alg); mul([.86, .84, .82], Math.max(-nY, 0) * .5);
+  mul([.66, .6, .52], .75 * ss(.65, .05, y - sand0(x, zc)) * (1 - nearW)); // the foot damp and mineral-stained where the sand meets it (by the water its own bands)
   { const t = (y - WY) / 1.428, sun = ss(1.7, .8, hyp((x + .928 * t - 9) / 4.8, (zc + .371 * t - 16.5) / 7.5)); mul([.76, .77, .79], .9 * sun); } // where the beam falls (its footprint traced back up the sun): the stone a little darker and less warm, so the lit faces keep their mid-tones
   return c; };
 // the rock's own occlusion, from the field (the screen's AO reaches 50 cm at most): along the normal and four ways tilted from it, at 0.4, 1.2 and
@@ -167,8 +168,15 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
       vec4 pkQ = ckQ(vEW / .3); float pkR = (.1 + .12 * pkQ.w) * step(.55, pkQ.w) * pkM, pkD = length(pkQ.xyz), pkIn = 1. - smoothstep(pkR * .55, pkR, pkD);
       if (pkIn > 0.) { vec3 pkV = pkQ.xyz - dot(pkQ.xyz, lN) * lN; lNW = normalize(lNW + 2.2 * pkIn * pkV / max(pkR, 1e-3) * (1. - smoothstep(.5, 1., pkD / pkR))); diffuseColor.rgb *= 1. - .55 * pkIn * (1. - .6 * pkD / pkR); }
     }`;
-  Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A)) throw new Error('cave rock: pits');
-    s.fragmentShader = GL + s.fragmentShader.replace(A, A + B); }; }
+  // the wall's foot: the bounce grid's light near the floor is pale sky blue, from below most (the bake sees no floor under the sand: it is a walkable
+  // flat, not a solid), so every foot and undercut down there showed a pale blue band. There the foot takes the grid's light from 70 cm up, and for
+  // the part of it that looks down the light the floor sends up: what falls on the floor from above, times the damp sand's colour
+  const G0 = 'vec4 ag = agBounce(vEW, inverseTransformDirection(normal, viewMatrix));', G1 = G0 + `
+        { vec3 fN = inverseTransformDirection(normal, viewMatrix); float fF = 1. - smoothstep(${(WY + 1.2).toFixed(2)}, ${(WY + 1.8).toFixed(2)}, vEW.y), fD = fN.y < 0. ? fN.y * fN.y : 0.;
+          if (fF > 0. && ag.a > 0.) { vec3 fP = vec3(vEW.x, max(vEW.y, ${(WY + .7).toFixed(2)}), vEW.z); vec4 fS = agBounce(fP, normalize(vec3(fN.x, max(fN.y, 0.), fN.z) + vec3(0., .01, 0.))), fU = agBounce(fP, vec3(0., 1., 0.));
+            ag.rgb = mix(ag.rgb, mix(fS.rgb, fU.rgb * vec3(.34, .29, .21), fD), fF * fS.a); } }`;
+  Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0)) throw new Error('cave rock: pits, foot');
+    s.fragmentShader = GL + s.fragmentShader.replace(A, A + B).replace(G0, G1); }; }
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A triangle whose edge a neighbour split is cut through the new vertex (no T-junction, no crack).
