@@ -174,12 +174,13 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
       vec4 pkQ = ckQ(vEW / .3); float pkR = (.1 + .12 * pkQ.w) * step(.55, pkQ.w) * pkM, pkD = length(pkQ.xyz), pkIn = 1. - smoothstep(pkR * .55, pkR, pkD);
       { float lmPx = length(fwidth(vEW)), lmF = (1. - smoothstep(.004, .01, lmPx)) * (1. - smoothstep(.6, .85, abs(lN.y))); // held to about 4 m, gone before it shimmers; faces, not tops
         if (lmF > 0.) { float e = max(.0015, .6 * lmPx), h0 = lamH(vEW); vec3 lmG = vec3(lamH(vEW + vec3(e, 0, 0)), lamH(vEW + vec3(0, e, 0)), lamH(vEW + vec3(0, 0, e))) - h0;
-          lmG /= e; lNW = normalize(lNW - lmF * (lmG - dot(lmG, lN) * lN)); diffuseColor.rgb *= 1. - lmF * .15 * smoothstep(.3, 2., -lmG.y); } } // the grooves' own occlusion, only there
-      if (vDp > .02) { vec2 dpW = pow(abs(lN.xz) + 1e-3, vec2(8.)); dpW /= dpW.x + dpW.y; // along the wall: z on a face looking along x, x on one looking along z (a curve of the normal bent the streaks into scribbles)
+          lmG /= e; lNW = normalize(lNW - lmF * (lmG - dot(lmG, lN) * lN)); diffuseColor.rgb *= 1. - lmF * .07 * smoothstep(.3, 2., -lmG.y); } } // the grooves' own occlusion, only there
+      float dpH = 1. - smoothstep(.45, .75, abs(lN.y)); // none on a ledge's top or underside: there the streak's noise ran on unchanged as long parallel lines
+      if (vDp > .02 && dpH > 0.) { vec2 dpW = pow(abs(lN.xz) + 1e-3, vec2(8.)); dpW /= dpW.x + dpW.y; // along the wall: z on a face looking along x, x on one looking along z (a curve of the normal bent the streaks into scribbles)
         float dpZ = vEW.z + .025 * ckN(vec2(vEW.y / .4, 3.)), dpX = vEW.x + .025 * ckN(vec2(vEW.y / .4, 7.)); // a little wander, never ruled
         float dpS = dpW.x * smoothstep(.5, .9, ckN(vec2(dpZ / .07, vEW.y / 1.8 + 3.))) * smoothstep(.55, .8, ckN(vec2(dpZ / 1.3, 17.)))
                   + dpW.y * smoothstep(.5, .9, ckN(vec2(dpX / .07, vEW.y / 1.8 + 5.))) * smoothstep(.55, .8, ckN(vec2(dpX / 1.3, 19.)));
-        diffuseColor.rgb *= 1. - .38 * dpS * vDp * vDp * vec3(.97, 1., 1.03); }
+        diffuseColor.rgb *= 1. - .38 * dpS * dpH * vDp * vDp * vec3(.97, 1., 1.03); }
       if (pkIn > 0.) { vec3 pkV = pkQ.xyz - dot(pkQ.xyz, lN) * lN; lNW = normalize(lNW + 2.2 * pkIn * pkV / max(pkR, 1e-3) * (1. - smoothstep(.5, 1., pkD / pkR))); diffuseColor.rgb *= 1. - .55 * pkIn * (1. - .6 * pkD / pkR); }
     }`;
   // the wall's foot: the bounce grid's light near the floor is pale sky blue, from below most (the bake sees no floor under the sand: it is a walkable
@@ -196,8 +197,14 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
           // the rest of the wall: light that reached it in the cave came mostly off warm limestone, not straight from the patch of sky (the grid's
           // colour is the sky's): half its blue taken back, so a ledge's nose seen from below shows no pale blue lip
           if (ag.a > 0.) ag.rgb = mix(ag.rgb, dot(ag.rgb, vec3(.3, .59, .11)) * vec3(1.1, .98, .8), .5 * (1. - uD) * step(ag.r, ag.b)); }`;
-  Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0)) throw new Error('cave rock: pits, foot');
-    s.fragmentShader = 'varying float vDp;\n' + GL + s.fragmentShader.replace(A, A + B).replace(G0, G1); s.vertexShader = 'varying float vDp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;'); }; }
+  // the set's projections: blended by the surface's direction over a narrow band only (two sets half and half over a broad slope read as a blur), and the
+  // one seen from above or below (a ledge's top, an overhang's underside) taken twice, the second turned a right angle, at the same texel size: the set's
+  // beds are its one direction, and there they drew long parallel lines; crossed and halved they read as a bedding plane's two faint joint sets
+  const P = [['vec3 n2 = lN * lN; vec3 lW3 = n2 * n2; lW3 /= lW3.x + lW3.y + lW3.z;', 'vec3 lW3 = max(abs(lN) - .42, 0.); lW3 *= lW3; lW3 /= lW3.x + lW3.y + lW3.z;'],
+    ['if (w.y > 0.) lTap(vEW.xz * uL0.x, ay, by);', `if (w.y > 0.) { vec2 tp = vEW.xz * uL0.x; vec4 a2, b2; lTap(tp, ay, by); lTap(vec2(tp.y, -tp.x) + .37, a2, b2);
+      ay = mix(ay, a2, .5); by = mix(by, vec4(1. - b2.y, b2.x, b2.ba), .5); }`]];
+  Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0) || P.some(([a]) => !s.fragmentShader.includes(a))) throw new Error('cave rock: pits, foot, projections');
+    s.fragmentShader = 'varying float vDp;\n' + GL + P.reduce((t, [a, b]) => t.replace(a, b), s.fragmentShader).replace(A, A + B).replace(G0, G1); s.vertexShader = 'varying float vDp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;'); }; }
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A triangle whose edge a neighbour split is cut through the new vertex (no T-junction, no crack).
