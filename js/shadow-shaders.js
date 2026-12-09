@@ -94,7 +94,9 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
   vec2 shadowDz = vec2( 0.0 ); // stored depth per uv along the receiver's own plane, set before the sun's lookup in lights_fragment_begin
   vec2 shadowGrad( vec4 c ) { vec3 p = c.xyz / c.w, a = dFdx( p ), b = dFdy( p ); float d = a.x * b.y - b.x * a.y;
     return abs( d ) > 1e-20 ? vec2( b.y * a.z - a.y * b.z, a.x * b.z - b.x * a.z ) / d : vec2( 0.0 ); }
-` + P.slice(k, m).replaceAll('shadowRadius', 'sunDepthPerMetre').replace('float getShadow( sampler2D shadowMap,', 'float getSunShadow( sampler2D shadowMap, sampler2D nearMap, bool nr,').replace(`/*fetch*/${fetch('shadowMap')}`, `if ( nr ) ${fetch('nearMap')} else ${fetch('shadowMap')} // one copy of the lookup for both maps (sky.js near map): as two calls, inlined, the scene compiled a tenth slower`).replace('/*contact*/', `float e = 0.1 * sunDepthPerMetre / ( shadowCoord.w * shadowCoord.w ); vec2 dz = shadowDz * texelSize; vec3 pa = z + dz.x * ax, pb = z + dz.x * bx; // the receiver's plane at each tap of a row
+` + P.slice(k, m).replaceAll('shadowRadius', 'sunDepthPerMetre').replace('float getShadow( sampler2D shadowMap,', 'float getSunShadow( sampler2D shadowMap, sampler2D nearMap, bool nr,')
+  // (SUN1, opt-in: the cenote's leaves) one raw tap, no filter and no contact rule: a leaf a few pixels across loses a shadow's edge in its own dapple
+  .replace('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', '#elif defined( SHADOWMAP_TYPE_PCF_SOFT ) && defined( SUN1 )\n      shadow = step( shadowCoord.z, nr ? textureLod( nearMap, shadowCoord.xy, 0.0 ).r : textureLod( shadowMap, shadowCoord.xy, 0.0 ).r );\n    #elif defined( SHADOWMAP_TYPE_PCF_SOFT )').replace(`/*fetch*/${fetch('shadowMap')}`, `if ( nr ) ${fetch('nearMap')} else ${fetch('shadowMap')} // one copy of the lookup for both maps (sky.js near map): as two calls, inlined, the scene compiled a tenth slower`).replace('/*contact*/', `float e = 0.1 * sunDepthPerMetre / ( shadowCoord.w * shadowCoord.w ); vec2 dz = shadowDz * texelSize; vec3 pa = z + dz.x * ax, pb = z + dz.x * bx; // the receiver's plane at each tap of a row
       ${R.map(r => `vec3 qa${r} = pa + dz.y * ${DY(r)} - da${r}, qb${r} = pb + dz.y * ${DY(r)} - db${r};`).join(' ')}
       float c = clamp( 0.16 * ( ${R.map(r => `shadowNear( qa${r}, wxa * ${WY(r)}, e ) + shadowNear( qb${r}, wxb * ${WY(r)}, e )`).join(' + ')} ), 0.0, 1.0 ); // whole when a quarter of the window's weight (25) sees one
       ${R.map(r => `ra${r} *= 1.0 - c * clamp( 2.0 - ( da${r} - z ) / e, 0.0, 1.0 ); rb${r} *= 1.0 - c * clamp( 2.0 - ( db${r} - z ) / e, 0.0, 1.0 );`).join('\n      ')}`) + P.slice(m); }
@@ -133,6 +135,9 @@ for (const [map, sh, coord, sun] of [['spotShadowMap', 'spotLightShadow', 'vSpot
       { // the near map inside its drawn box (sunNearMax) and the sky's own map's frustum (outside that, shade: enclosed zones stay dark), the far one past it, both across the fade
       vec4 c = ${coord}[ i ]; vec2 n = c.xy * sunNearAt.xy + sunNearAt.zw, q = min( n, sunNearMax - n );
       float m = c.x >= 0.0 && c.x <= 1.0 && c.y >= 0.0 && c.y <= 1.0 ? clamp( ${(NEAR_M / FADE_M).toFixed(1)} * min( q.x, q.y ) - ${(NEAR_M / FADE_M * 6 / NEAR_T).toFixed(4)}, 0.0, 1.0 ) : 0.0; // 0 within 6 texels of its drawn rim: the kernel's taps stay inside
+      #ifdef SUN1
+        m = step( 0.5, m ); // one map, not both across the fade
+      #endif
       vec2 dz = shadowDz; float t = 0.0;
       for ( int j = 0; j < 2; j ++ ) { bool nr = j == 1; float w = nr ? m : 1.0 - m; if ( w > 0.0 ) { shadowDz = nr ? dz / sunNearAt.xy : dz;
         t += w * getSunShadow( ${map}[ i ], sunNearMap[ 0 ], nr, nr ? vec2( ${NEAR_T}.0 ) : ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.sunDepthPerMetre, nr ? vec4( n, c.zw ) : c ); } }

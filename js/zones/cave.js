@@ -824,8 +824,9 @@ add(Lf, leafG(Lv.pos, Lv.uv, Lv.idx), true);
 const cards = (m, o, nrm) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2)); g.setIndex(o.idx);
   if (nrm) g.setAttribute('normal', new THREE.Float32BufferAttribute(o.nrm, 3)); else g.computeVertexNormals(); if (o.col) g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3));
   const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; me.customDepthMaterial = m.userData.depth; seeThrough.push(me); scene.add(me); return o.idx.length / 3; };
-z.skin.broad = cards(M(z, 'caveLeaf', { roughness: .55, fixR: 4, crown: true, vertexColors: true, leafSoft: 3 }), Lc, true); // the crowns, vines and the rim's plants: lit as their crowns, their shadow soft (leaves metres up)
-z.skin.ferns = cards(M(z, 'caveLeaf', { vertexColors: true }), Fn); z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;
+const Cw = M(z, 'caveLeaf', { roughness: .55, fixR: 4, crown: true, vertexColors: true, leafSoft: 3 }), Fe = M(z, 'caveLeaf', { vertexColors: true });
+z.skin.broad = cards(Cw, Lc, true); // the crowns, vines and the rim's plants: lit as their crowns, their shadow soft (leaves metres up)
+z.skin.ferns = cards(Fe, Fn); z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;
 // the roots' solids: a stretch within 45 cm of rock, a post or a root already solid is left passable, so a body is never caught between them
 { const n0 = colliders.length, gap = (k, x, zc) => Math.hypot(Math.max(k[0] - x, 0, x - k[2]), Math.max(k[1] - zc, 0, zc - k[3]));
   for (const [x, zc, r, y1, y2, i, fl] of RS) if (colliders.every((k, j) => k[5] < fl + .35 || k[4] > y2 || (j >= n0 ? k.id === i : 0) || (j >= n0 ? Math.hypot(x - (k[0] + k[2]) / 2, zc - (k[1] + k[3]) / 2) - k[6] : gap(k, x, zc)) - r > .45)) round(x, zc, r, y1, y2), colliders[colliders.length - 1].id = i;
@@ -847,6 +848,11 @@ onMerged(() => { const kind = new Map(), zm = scene.children.filter(m => m.isMes
 for (const m of z.mats) if (m.userData.envU) m.defines = { ...m.defines, FIXS: '6.' };
 // the sun only where it can reach (z.sunReach, above; mat.js SUNREACH): most of the cavern never sees it, and every pixel filtered two sun maps to learn that
 for (const m of z.mats) if (m.userData.envU) { m.defines = { ...m.defines, SUNREACH: '' }; Object.assign(m.userData.envU, z.sunReach); }
+// the leaves' light at what a leaf a few pixels across is worth (mat.js; the same picture): one raw tap of the sun's shadow (SUN1), the bounce grid at the
+// vertices (AGV), the probe's reflection as its diffuse light (IBLR). The crowns and the rim's plants hang over 4 m above every lantern, past their
+// reach (fixR 4): no lanterns' loop (NOFIX), and the vertex normal (FLATN). The ferns keep the lanterns
+if (Lc.pos.some((y, i) => i % 3 === 1 && y < Math.max(...z.fix.map(f => f.y)) + 4)) throw new Error('cave.js: a crown leaf within a lantern\'s reach (NOFIX)');
+Cw.defines = { ...Cw.defines, NOFIX: '', SUN1: '', AGV: '', IBLR: '', FLATN: '' }; Fe.defines = { ...Fe.defines, SUN1: '', AGV: '', IBLR: '' };
 // the lanterns' light on the rock and the floor's stone and gravel worked out once at their vertices (the sand stays live: wet by the water, it shows each lantern's own glint) (mat.js bakeFix): nothing there moves,
 // and the live loop ran its ten lanterns (eight reaching, four with a shadow lookup) for every pixel of them every frame
 { const Rf = M(z, 'caveRock', { color: 0xece9e4, tri: 1, vertexColors: true, triSkip: true }); for (const m of [Rk, Rc, Rf]) m.defines = { ...m.defines, FIXB: '' }; z.afterFix = () => { bakeFix(z, [Rk, Rf]); reIndex(); }; }

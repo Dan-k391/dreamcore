@@ -174,6 +174,7 @@ const fixPars = `
       return vec2(mix(s.x, s.z * (1. - gN), w), s.y) * .25; }
   #endif
 `;
+const agPars = fixPars.slice(fixPars.indexOf('    uniform vec4 uAG0'), fixPars.indexOf('  #endif\n  #ifdef NL')); // the bounce grid's lookups, for a vertex shader (AGV)
 const fixMain = `
   #ifdef FIXB
     { float bl = dot(vFxC.rgb, vec3(.2126, .7152, .0722)); // the fixtures' light baked at the vertices (bakeFix, below): its colour, and its dominant way times how much of it comes that way (s)
@@ -182,7 +183,7 @@ const fixMain = `
           RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
         reflectedLight.directDiffuse += (1. - s) * bC * BRDF_Lambert(material.diffuseColor); } }
   #endif
-  #ifdef NL
+  #if defined(NL) && !defined(NOFIX) // NOFIX (opt-in, the cenote's canopy): a material no fixture reaches skips the loop
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
       for (int i = 0; i < NL; i++) { if (i >= uNL) break; int fi = int(uFixBase) + i; vec4 FP = texelFetch(tFixP, ivec2(0, fi), 0);
         #ifdef AG
@@ -306,6 +307,16 @@ function libCompile(s) {
         // light one (scaled by 1 / sqrt(albedo), the same as before at albedo .3), so a black velvet still glows at its rim
         vec3 sh = uL1.w * (.88 * pow(1. - saturate(dot(normal, geometryViewDir)), 2.5) * inversesqrt(max(diffuseColor.rgb, vec3(.012))) - .3);
         reflectedLight.directDiffuse *= 1. + sh; reflectedLight.indirectDiffuse *= 1. + sh; }`);
+  const d = this.defines || {}, rep = (t, x, y) => { const u = t.replace(x, y); if (u === t) throw new Error('mat.js: a leaf\'s cheaper light no longer matches ' + x); return u; };
+  // (opt-in defines, the cenote's leaves, cave.js) light that costs what a leaf a few pixels across is worth. AGV: the bounce grid read at the vertices
+  // (both faces' ways; a crown's one), not per pixel
+  if (d.AGV !== undefined) {
+    s.vertexShader = 'uniform sampler2D tFix;\n' + agPars + 'varying vec4 vAGf, vAGb;\n' + rep(s.vertexShader, '#include <fog_vertex>', '#include <fog_vertex>\nvAGf = agBounce(vEW, normalize(vLN));\n#ifndef CROWN\n  vAGb = agBounce(vEW, -normalize(vLN));\n#endif');
+    s.fragmentShader = 'varying vec4 vAGf, vAGb;\n' + rep(s.fragmentShader, 'vec4 ag = agBounce(vEW, inverseTransformDirection(normal, viewMatrix));', '\n#ifdef CROWN\n  vec4 ag = vAGf;\n#else\n  vec4 ag = gl_FrontFacing ? vAGf : vAGb;\n#endif\n'); }
+  // IBLR: the probe's reflection taken as its diffuse light over pi (a rough leaf's is nearly that), not looked up along the reflected ray
+  if (d.IBLR !== undefined) s.fragmentShader = rep(s.fragmentShader, '#include <lights_fragment_maps>', rep(THREE.ShaderChunk.lights_fragment_maps, 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'radiance += iblIrradiance * RECIPROCAL_PI;'));
+  // FLATN: the vertex normal, no fine relief
+  if (d.FLATN !== undefined) s.fragmentShader = rep(s.fragmentShader, /if \(uL0\.y < \.5\) \{ vec2 xy[\s\S]*?\} else normal = normalize\(\(viewMatrix \* vec4\(lNW, 0\.\)\)\.xyz\);/, '');
 }
 // A wire mesh (the option mesh: [pitch, wire diameter], pitch < 0 for a square mesh, else diamonds): no texture, the wires are
 // worked out per pixel from the geometry's own UVs in metres, box-filtered over the pixel's footprint (a little wider, so no moire),
