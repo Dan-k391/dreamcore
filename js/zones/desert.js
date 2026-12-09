@@ -7,7 +7,7 @@
 // side (the zone's wrap, js/player.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { WY, zones, defZone, scene, camera } from '../core.js';
+import { WY, zones, defZone, scene, camera, renderer, uTime } from '../core.js';
 import { M, P, tileFX, noLamps } from '../mat.js';
 import { flats, pools, skyOnly, add, solid, stop, onMerged, boxUV, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
@@ -250,7 +250,7 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1], out = 
     ring.forEach((v, j) => { const w = ring[(j + 1) % ring.length], bv = b0 + j, bw = b0 + (j + 1) % ring.length; if (sides[Math.floor(j / n)]) idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv); }); } // both ways round
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('rip', new THREE.Float32BufferAttribute(Rp, 2)); g.setIndex(idx); if (out) out(hg, N); return g; }
-const sandMesh = (gs, cast) => { const g = mergeGeometries(gs); g.computeBoundingSphere(); const m = new THREE.Mesh(g, Sd); m.receiveShadow = true; m.castShadow = cast; scene.add(m); sandMeshes.push(m); return m; };
+const sandMesh = (gs, cast) => { const g = mergeGeometries(gs); g.computeBoundingSphere(); const m = new THREE.Mesh(g, Sd); m.receiveShadow = false; m.castShadow = cast; scene.add(m); sandMeshes.push(m); return m; }; // the casters' shadows from their own map (PS, below), not the sun's
 // Drawn as a few merged meshes, each for its own cameras (sight(), below): the eye's fine sand in 96 m chunks (culled whole, and the near sun
 // map's redraw takes only the chunk or two under it), the casing's fine patches with its chunk; the mirror's coarse copy (2 to 4 m a vertex,
 // the pool's own tiles at 0.5 m) one mesh; and the lens and deep pictures, which see only the water's bed, one 36 m patch of it
@@ -310,6 +310,23 @@ const hbTex = new THREE.DataTexture(HB, HBN, HBN, THREE.RedFormat, THREE.FloatTy
     + ' gr += vec2(dot(dx, h) * wz[b], dot(wx, h) * dz[b]); }'
     + ' normal = normalize(mix(normal, normalize(mat3(viewMatrix) * vec3(-gr.x / ' + HBS.toFixed(2) + ', 1., -gr.y / ' + HBS.toFixed(2) + ')), kb)); nonPerturbedNormal = normal; } }' + String.fromCharCode(10) + NM); };
   Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'hb'; }
+// The oasis's casters (palms, reeds, the door and casing, the stones) shadow the sand from a map of their own, fitted to them and looking
+// along the sun (built below, onMerged): about a centimetre a texel where the sun's distant map, stretched five times along the ground by
+// this low sun, drew a crown's shadow 30 m off as stair-stepped blocks. Read as the sun's disc would cast (PCSS): the blockers found in a
+// disc round the pixel, their mean distance along the sun setting the penumbra, the disc's 0.53 degrees over it (a few centimetres at a
+// trunk's foot, 25 cm at a crown's shadow 50 m off), then the share of the disc that sees the sun
+const PS = { tPS: { value: null }, uPM: { value: new THREE.Matrix4() }, uPS: { value: new THREE.Vector4(1, 1, 1, 0) }, uT: uTime };
+{ const fx = Sd.onBeforeCompile, k = Sd.customProgramCacheKey; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); Object.assign(sh.uniforms, PS);
+  if (!sh.fragmentShader.includes('#include <lights_fragment_end>') || !sh.vertexShader.includes('#include <begin_vertex>')) throw new Error('desert sand: the shader changed');
+  sh.vertexShader = 'varying vec3 vSW;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vSW = (modelMatrix * vec4(transformed, 1.)).xyz;');
+  sh.fragmentShader = 'uniform sampler2D tPS; uniform mat4 uPM; uniform vec4 uPS; uniform float uT; varying vec3 vSW;' + String.fromCharCode(10) + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + String.fromCharCode(10)
+    + '{ vec3 q = (uPM * vec4(vSW, 1.)).xyz * .5 + .5; if (uPS.w > 0. && dot(reflectedLight.directDiffuse, vec3(1.)) > 0. && q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1. && q.z < 1.) {'
+    + ' float zr = q.z - .03 / uPS.z, rn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + .618034 * floor(uT * 60.)), bs = 0., bn = 0.;'
+    + ' for (int i = 0; i < 12; i++) { float a = rn + float(i) * 2.39996; vec2 o = sqrt((float(i) + .5) / 12.) * vec2(cos(a), sin(a)) * .36 * uPS.xy; float b = texture2D(tPS, q.xy + o).r; if (b < zr) { bs += b; bn += 1.; } }'
+    + ' if (bn > 0.) { float pr = max(.00463 * (zr - bs / bn) * uPS.z, 1.5 / uPS.w), s = 0.; vec2 R = pr * uPS.xy;'
+    + ' for (int i = 0; i < 16; i++) { float a = rn + 1.3 + float(i) * 2.39996; s += step(zr, texture2D(tPS, q.xy + sqrt((float(i) + .5) / 16.) * vec2(cos(a), sin(a)) * R).r); }'
+    + ' s = smoothstep(0., 1., s / 16.); reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= s; } } }'); };
+  Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'ps'; }
 pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, WY - 1.62, 'dA', ['dA']]);
 
 // ---------- the lift's doorway, alone in the sand: a slim brushed-steel casing round the doors, its front one piece folded round the
@@ -413,6 +430,25 @@ onMerged(() => {
     const m0 = cam.layers.mask; if (!(m0 & Z)) { st.push(null); return; } st.push([cam, m0]);
     for (const [f, m] of pairs) { f.layers.mask = f.userData.near ? Z : 0; m.layers.mask = f.userData.near ? Mi : Z | Mi; } // garden.js near(), just run: which stems the eye holds within reach
     cam.layers.mask = eye(cam) || !cam.isPerspectiveCamera ? m0 & ~K : m0 & ~(Z | K) | (cam.parent?.type === 'CubeCamera' || cam.matrixWorld.elements[13] < WY ? Mi : L); };
-  scene.onAfterRender = function (...a) { const e = st.pop(); if (e) e[0].layers.mask = e[1]; wa.apply(this, a); }; });
+  // the casters' own shadow map (PS, above): its camera along the sun, fitted to their bounds in its view, a square centimetre or so a texel;
+  // drawn again (after the frame, so no draw nests inside another's traversal) whenever what they draw changes (the near crowns' leaflets)
+  const cast = [...new Set([...zm, ...palmMeshes])].filter(m => m.castShadow && !sandMeshes.includes(m)), lc = new THREE.OrthographicCamera(), c0 = new THREE.Vector3(AX, WY, F0 + PCZ - 8);
+  lc.position.copy(c0).addScaledVector(new THREE.Vector3(...SUN), 300); lc.lookAt(c0); lc.updateMatrixWorld(); lc.layers.enableAll();
+  const bx = [1e9, 1e9, -1e9, -1e9], sp = new THREE.Sphere();
+  const M4 = new THREE.Matrix4(), fit = () => { const p = sp.center.applyMatrix4(lc.matrixWorldInverse); bx[0] = Math.min(bx[0], p.x - sp.radius); bx[1] = Math.min(bx[1], p.y - sp.radius); bx[2] = Math.max(bx[2], p.x + sp.radius); bx[3] = Math.max(bx[3], p.y + sp.radius); };
+  for (const m of cast) { m.geometry.boundingSphere || m.geometry.computeBoundingSphere(); // each instance's own sphere (the whole mesh's spans the grove; the near leaflets are a subset of the cards)
+    if (m.isInstancedMesh) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M4); sp.copy(m.geometry.boundingSphere).applyMatrix4(M4.premultiply(m.matrixWorld)); fit(); }
+    else { sp.copy(m.geometry.boundingSphere).applyMatrix4(m.matrixWorld); fit(); } }
+  const tx = Math.max(bx[2] - bx[0], bx[3] - bx[1]) / 4096, Wt = Math.ceil((bx[2] - bx[0]) / tx), Ht = Math.ceil((bx[3] - bx[1]) / tx);
+  Object.assign(lc, { left: bx[0], right: bx[0] + Wt * tx, bottom: bx[1], top: bx[1] + Ht * tx, near: 1, far: 520 }); lc.updateProjectionMatrix();
+  const rt = new THREE.WebGLRenderTarget(Wt, Ht, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(Wt, Ht, THREE.UnsignedIntType) }), ss = new THREE.Scene(), DM = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+  ss.matrixWorldAutoUpdate = false; ss.children = cast; // (their parent stays the scene: a list to draw, nothing moved)
+  PS.tPS.value = rt.depthTexture; PS.uPM.value.multiplyMatrices(lc.projectionMatrix, lc.matrixWorldInverse); PS.uPS.value.set(1 / (Wt * tx), 1 / (Ht * tx), lc.far - lc.near, 1 / tx);
+  let sig = '';
+  const drawPS = () => { const s = cast.map(m => (m.count ?? 0) + ':' + (m.instanceMatrix?.version ?? 0)).join(); if (s === sig) return; sig = s; // (not their visibility: post.js hides the cut-out ones for the AO pass)
+    const mats = cast.map(m => m.material), vis = cast.map(m => m.visible), t = renderer.getRenderTarget(), f = renderer.getActiveCubeFace(), l = renderer.getActiveMipmapLevel(), en = renderer.shadowMap.enabled;
+    cast.forEach(m => { const d = m.customDepthMaterial ?? DM; if (d !== DM) Object.assign(d, { map: m.material.map, alphaMap: m.material.alphaMap, alphaTest: m.material.alphaTest }); m.material = d; m.visible = true; }); renderer.shadowMap.enabled = false; // the map, as three's shadow pass gives a custom depth material (its uv declared only with a map)
+    try { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(ss, lc); } finally { cast.forEach((m, i) => { m.material = mats[i]; m.visible = vis[i]; }); renderer.shadowMap.enabled = en; renderer.setRenderTarget(t, f, l); } };
+  scene.onAfterRender = function (...a) { const e = st.pop(); if (e) e[0].layers.mask = e[1]; wa.apply(this, a); drawPS(); }; });
 noLamps(z); // no lamp reaches the oasis (it has none; the nearest are far off): its materials drop the lamps' loop (mat.js)
 export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP };
