@@ -6,7 +6,8 @@
 // the horizon are one skyOnly mesh lit in sky.js dunes(). No edge: 150 m out the picture fades into haze and you walk back in from the far
 // side (the zone's wrap, js/player.js).
 import * as THREE from 'three';
-import { WY, zones, defZone, scene, camera } from '../core.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { WY, zones, defZone, scene, camera, renderer } from '../core.js';
 import { M, P, tileFX, noLamps } from '../mat.js';
 import { flats, pools, skyOnly, add, solid, stop, onMerged, boxUV, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
@@ -166,16 +167,19 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's he
     const b0 = P.length / 3; ring.forEach(v => { P.push(pos[v * 3], pos[v * 3 + 1] - .6, pos[v * 3 + 2]); Nn.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]); C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]); U.push(uv[v * 2], uv[v * 2 + 1]); Rp.push(rip[v]); });
     ring.forEach((v, j) => { const w = ring[(j + 1) % ring.length], bv = b0 + j, bw = b0 + (j + 1) % ring.length; idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv); }); } // both ways round
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('rip', new THREE.Float32BufferAttribute(Rp, 1)); g.setIndex(idx); g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, Sd); m.receiveShadow = true; scene.add(m); sandMeshes.push(m); return m; }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('rip', new THREE.Float32BufferAttribute(Rp, 1)); g.setIndex(idx); return g; }
+const sandMesh = (gs, cast) => { const g = mergeGeometries(gs); g.computeBoundingSphere(); const m = new THREE.Mesh(g, Sd); m.receiveShadow = true; m.castShadow = cast; scene.add(m); sandMeshes.push(m); return m; };
+// Drawn as a few merged meshes, each for its own cameras (sight(), below): the eye's fine sand in 96 m chunks (culled whole, and the near sun
+// map's redraw takes only the chunk or two under it), the casing's fine patches with its chunk; the mirror's coarse copy (2 to 4 m a vertex,
+// the pool's own tiles at 0.5 m) one mesh; and the lens and deep pictures, which see only the water's bed, one 36 m patch of it
+const chunks = new Map(), pic = [];
 for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
   const x0 = ti * TS, z0 = PCZ + tk * TS, dmin = Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); if (dmin > RJ) continue;
-  const st = dmin > 110 ? 1.5 : dmin > 55 ? 1 : .5, m = tile(x0, z0, st, st > .5); m.castShadow = true; if (dmin < 30) continue; // coarser with distance (skirted: no crack where two steps meet); the pool's own tiles: in its pictures as they are
-  const c = tile(x0, z0, dmin > 100 ? 4 : 2, true); // the eye draws the fine tile, the pool's pictures the coarse (a zero draw range otherwise, the fine one whole again after: shadow maps call neither hook)
-  m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? Infinity : 0); m.onAfterRender = (r, s, cam, g) => g.setDrawRange(0, Infinity); c.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) ? 0 : Infinity); }
-tile(-4, DL - 4, .05, false, 8, .5).castShadow = true; // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
-tile(-.7, DL - .1, .01, false, 1.4, .05).castShadow = true; // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
-onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !sandMeshes.includes(c)); if (own) for (const m of sandMeshes) { m.layers.mask = own.layers.mask; m.userData.zone = z.id; } });
+  const st = dmin > 110 ? 1.5 : dmin > 55 ? 1 : .5, key = (ti >> 1) + ',' + (tk >> 1), g = tile(x0, z0, st, st > .5); // coarser with distance (skirted: no crack where two steps meet)
+  chunks.has(key) || chunks.set(key, []); chunks.get(key).push(g); pic.push(dmin < 30 ? g : tile(x0, z0, dmin > 100 ? 4 : 2, true)); } // the pool's own tiles: in its pictures as they are
+chunks.get('-1,-1').push(tile(-4, DL - 4, .05, false, 8, .5), // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
+  tile(-.7, DL - .1, .01, false, 1.4, .05)); // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
+const sandEye = [...chunks.values()].map(gs => sandMesh(gs, true)), sandPic = sandMesh([...pic, tile(-4, DL - 4, .5, false, 8, .5)], false), sandBed = sandMesh([tile(-18, PCZ - 18, .5, false, 36)], false);
 pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, WY - 1.62, 'dA', ['dA']]);
 
 // ---------- the lift's doorway, alone in the sand: a slim brushed-steel casing round the doors, its front one piece folded round the
@@ -232,14 +236,8 @@ for (const [px, pz] of palms) for (let i = 0, n = 1 + Math.floor(Rs() * 3); i < 
   if (edge(x, zl) < 1 || edge(x + 2.9 * Math.sin(a), zl + 2.9 * Math.cos(a)) < 1) continue; // off the water's edge
   fallen.push([...W(x, zl), a + (Rs() - .5) * .6]); }
 fallen.length = 0; // shortcut: the dry fronds read as flat dark patches on the sand; none until the kit gives them shape
-datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0x7d9262, leaf: .08 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky); the low sun let through them at a fraction of a lit face's light (mat.js adds it undivided by pi: at .7 the backlit crowns glowed lime, brighter than the sun on their tops)
+const palmMeshes = datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0x7d9262, leaf: .08 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky); the low sun let through them at a fraction of a lit face's light (mat.js adds it undivided by pi: at .7 the backlit crowns glowed lime, brighter than the sun on their tops)
 spring(z, reeds, tufts);
-// the palms stand on the banks, all above the water's plane: the pool's lens and deep pictures (cameras on the eye's side, above WY) never
-// see them, so they skip them there (the mirror, under the plane, draws them; an eye under water turns it round)
-onMerged(() => { for (const m of scene.children) if (m.isMesh && m.userData.zone === z.id && /^date(Frond|Leaflet|Trunk)$/.test(m.material?.userData?.lib || '')) {
-  const b = m.onBeforeRender, a = m.onAfterRender; let dr = null;
-  m.onBeforeRender = function (r, s, cam, g, ...x) { b.call(this, r, s, cam, g, ...x); if (!eye(cam) && cam.matrixWorld.elements[13] > WY) { dr = [g.drawRange.start, g.drawRange.count]; g.setDrawRange(0, 0); } };
-  m.onAfterRender = function (r, s, cam, g, ...x) { if (dr) { g.setDrawRange(...dr); dr = null; } a.call(this, r, s, cam, g, ...x); }; } });
 // the bank: a few stones half sunk at the water's edge (the cracked mud plates read as pasted on; none)
 {   const St2 = M(z, 'limestone', { color: 0xa89480, macro: .2 }), Rk = rng(41);
   for (const a of [-.45, -.2, .02, .19, .38, .7, 1.0, 1.55, -.8, 2.9, 3.4, -2.6]) { let s = 0; while (edge(s * Math.sin(a), PCZ + s * Math.cos(a)) < 0) s += .05;
@@ -282,5 +280,24 @@ for (const [NA, gr, mine] of [[1536, 1.013, true], [512, 1.035, false]]) { const
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true, shade, amb: [1.3, 3.1, 15.6], ambLit: [.4, .4, .25], air: [2000, .64, 1, .86, .7], knee: [.2, 2.5] }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0); // amb: its shade's sky light toward the near sand's (sky.js gave it a redder brown); under: behind the near sand where they overlap
   scene.add(m); skyOnly.oasis.push(m); }
+// What each camera draws of the oasis, by layers (the zone's bit, or none: a hidden mesh costs no draw call, where a zero draw range still
+// cost one): the eye (a portal's, the AO and override passes) the fine sand and all; the pool's mirror (under the water's plane) and the
+// ambient bake the coarse sand, palms, reeds and door; the lens and deep pictures (above it) the bed, the bank's stones and the reeds only.
+// The shadow maps, drawn inside whichever render comes first in a frame, always see the eye's casters.
+onMerged(() => {
+  const zm = scene.children.filter(m => m.isMesh && m.userData.zone === z.id && !sandMeshes.includes(m)), mask = zm.find(m => !m.isInstancedMesh)?.layers.mask ?? 1;
+  for (const m of sandMeshes) m.userData.zone = z.id;
+  const all = [...new Set([...zm, ...sandMeshes, ...palmMeshes])], bed = new Set([sandBed, ...zm.filter(m => /^(limestone|reeds)$/.test(m.material?.userData?.lib))]), eyeOnly = new Set(sandEye);
+  for (const m of palmMeshes) if (m.material?.transparent && m.material.alphaTest > 0) m.material.forceSinglePass = true; // the crowns' cut-out leaves, unblended, depth written: one pass draws both faces as two did (not the reeds: their back faces darkened)
+  let cur = '';
+  // each stem's two levels (datePalms, in pairs: fine, mid): the fine for the eye within its reach, else the mid, which alone casts
+  const tr = palmMeshes.filter(m => m.material?.userData?.lib === 'dateTrunk'), pairs = []; for (let i = 0; i + 1 < tr.length; i += 2) pairs.push([tr[i], tr[i + 1]]);
+  const trunks = k => { for (const [f, m] of pairs) { const n = k === 'eye' && f.userData.near; f.layers.mask = n ? mask : 0; m.layers.mask = n || k === 'lens' ? 0 : mask; } };
+  const put = k => { if (k !== cur) { cur = k; for (const m of all) m.layers.mask = (k === 'lens' ? bed.has(m) : m !== sandBed && (k === 'eye' ? m !== sandPic : !eyeOnly.has(m))) ? mask : 0; } trunks(k); };
+  put('eye');
+  const st = [], was = scene.onBeforeRender, wa = scene.onAfterRender; scene.onBeforeRender = function (r, s, cam, ...a) { was.call(this, r, s, cam, ...a); st.push(cur);
+    put(eye(cam) || !cam.isPerspectiveCamera ? 'eye' : cam.parent?.type === 'CubeCamera' || cam.matrixWorld.elements[13] < WY ? 'mir' : 'lens'); };
+  scene.onAfterRender = function (...a) { wa.apply(this, a); put(st.pop() || 'eye'); }; // the pool's pictures are drawn inside the eye's render: its set back after
+  const sm = renderer.shadowMap, sr = sm.render; sm.render = function (...a) { const k = cur; put('eye'); trunks('shadow'); try { return sr.apply(this, a); } finally { put(k); } }; });
 noLamps(z); // no lamp reaches the oasis (it has none; the nearest are far off): its materials drop the lamps' loop (mat.js)
 export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP };
