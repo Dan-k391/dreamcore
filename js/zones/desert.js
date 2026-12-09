@@ -150,12 +150,16 @@ const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z)
 { const fx = Sd.onBeforeCompile; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); const XY = 'xy *= min(1., .98 / max(length(xy), 1e-4));';
   const LC = 'vec3 lC = la.rgb *'; if (!sh.fragmentShader.includes(XY) || !sh.fragmentShader.includes(LC)) throw new Error('desert sand: the library normal changed');
   if (!sh.fragmentShader.includes('#include <color_fragment>') || !sh.fragmentShader.includes('#include <aomap_fragment>')) throw new Error('desert sand: the shader changed');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '{ vec3 wn = inverseTransformDirection(normal, viewMatrix), id = reflectedLight.indirectDiffuse, L = vec3(.2126, .7152, .0722), sv = normalize((viewMatrix * vec4(' + SUN.map(v => v.toFixed(4)).join(', ') + ', 0.)).xyz);'
+  sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', '{ float cw = smoothstep(.08, .2, length(fwidth(nonPerturbedNormal)) / max(length(fwidth(vViewPosition)), 1e-4)), nd = dot(nonPerturbedNormal, normalize((viewMatrix * vec4(' + SUN.map(v => v.toFixed(4)).join(', ') + ', 0.)).xyz));'
+  + ' reflectedLight.directDiffuse *= mix(1., clamp(.2 / max(nd, .02), 1., 3.) * smoothstep(-.005, .04, nd), cw); }'
+  + ' { vec3 wn = inverseTransformDirection(normal, viewMatrix), id = reflectedLight.indirectDiffuse, L = vec3(.2126, .7152, .0722), sv = normalize((viewMatrix * vec4(' + SUN.map(v => v.toFixed(4)).join(', ') + ', 0.)).xyz);'
   + ' float l = dot(id, L), up = clamp(1. - wn.y, 0., 1.), ld = dot(reflectedLight.directDiffuse, L), rl = max(1. + ' + SHR.toFixed(2) + ' * dot(normal - nonPerturbedNormal, sv), .3); vec3 g = vec3(' + SHT.join(', ') + ') * ' + SHG.toFixed(3) + ' + vec3(' + SHW.join(', ') + ') * (' + SHB.toFixed(3) + ' * up + ' + SHF.toFixed(3) + ' * vFoot); float t = ld / (ld + 2. * l * dot(g, L) + 1e-6);'
   + ' reflectedLight.indirectDiffuse = mix(l * g * rl, id * vec3(.68, .88, 1.55), t); }' + String.fromCharCode(10) + '#include <aomap_fragment>'); // the shade lit by the blue sky (violet-blue in the open, warmed by the lit sand's bounce on faces tipped toward it), its ripples modelled by the bright sky toward the sun
   sh.vertexShader = 'attribute vec2 rip; varying float vRip, vFoot; varying vec2 vSL;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vRip = rip.x; vFoot = rip.y; vSL = (modelMatrix * vec4(transformed, 1.)).xz - vec2(' + AX.toFixed(2) + ', ' + F0.toFixed(2) + ');');
   sh.fragmentShader = 'varying float vRip, vFoot; varying vec2 vSL; float kWet = 0.;' + String.fromCharCode(10) + SHORE + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + String.fromCharCode(10) + 'if (length((vSL - vec2(0., ' + PCZ.toFixed(2) + ')) / vec2(' + (PA + 4).toFixed(1) + ', ' + (PB + 4).toFixed(1) + ')) < 1.) { float a, dd = shoreD(vSL, a), w = .2 + .8 * smoothstep(.15, .85, .5 + .3 * sin(3. * a + 1.) + .2 * sin(7. * a + 2.3) + .12 * sin(17. * a + .4)), dm = .6 * smoothstep(-.5, .05, dd) * (1. - smoothstep(.15 * w, w, dd)); kWet = 1. - smoothstep(.6 * w, w + .1, dd); diffuseColor.rgb *= vec3(1. - dm, 1. - 1.1 * dm, 1. - 1.25 * dm); }')
     .replace(XY, XY + ' xy *= mix(.3, 1., vRip) * (1. - .9 * kWet); ' + XY).replace(LC, 'vec3 lC = mix(vec3(.43, .36, .24), la.rgb, mix(.6, 1., vRip * (1. - kWet))) *').replace('roughnessFactor *= lR;', 'roughnessFactor *= lR; roughnessFactor = max(roughnessFactor, mix(.93, .72, kWet));'); }; } // and their dark troughs eased to the sand's mean; dry sand everywhere but the wet band by the water, darker, smooth, a little glossier
+// At a crest (the smoothed normal turning fast for the metres a pixel spans) the lit side keeps its slope's light right up to the fold and the
+// sun leaves it there in a crisp line, where the vertex step's normals had rounded it off into a soft band (facet normals drew a sawtooth)
 // (the set's damp patches and shell bits caught the low sun as white blobs, like spilled paint)
 const ruv = (x, zl) => [x + 2.2 * (vn(x / 17 + 5, zl / 17) - .5) + .8 * (vn(x / 5.5 + 9, zl / 5.5 + 2) - .5) + .25 * (vn(x / 1.9, zl / 1.9 + 4) - .5),
   zl + 2.6 * (vn(x / 14 + 1, zl / 14 + 6) - .5) + .9 * (vn(x / 4.5 + 3, zl / 4.5 + 8) - .5) + .3 * (vn(x / 1.7 + 6, zl / 1.7) - .5)];
@@ -174,7 +178,7 @@ function sandCol(x, zl, nx, nz, l, dd, dC, coarse) {
   const dm = 0, f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
   // (no tint on the faces turned from the sun: under the cast shadows it drew the slip faces khaki against grey, two shades of shade)
   return [(1 - dm) * (1 - .4 * f), (1 - dm * 1.1) * (1 - .45 * f), (1 - dm * 1.25) * (1 - .56 * f)].map(c => c * (1 - .38 * (1 - sm(0, .5, dC)))); } // darker where the casing shuts out the sky
-function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
+function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1]) { // sides: which edges (z0, +x, +z, x0) get a skirt // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
   const n = Math.round(w / st), N = n + 3, hg = new Float32Array(N * N);
   for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) hg[i * N + k] = ground(x0 + (k - 1) * st, z0 + (i - 1) * st);
   const nv = (n + 1) ** 2, pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), rip = new Float32Array(nv * 2), far = new Uint8Array(nv), idx = [];
@@ -194,7 +198,7 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0) { // snap: the boundary's he
   let P = [...pos], Nn = [...nrm], C = [...col], U = [...uv], Rp = [...rip];
   if (coarse) { const ring = []; for (let k = 0; k < n; k++) ring.push(k); for (let i = 0; i < n; i++) ring.push(i * (n + 1) + n); for (let k = n; k > 0; k--) ring.push(n * (n + 1) + k); for (let i = n; i > 0; i--) ring.push(i * (n + 1));
     const b0 = P.length / 3; ring.forEach(v => { P.push(pos[v * 3], pos[v * 3 + 1] - .6, pos[v * 3 + 2]); Nn.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]); C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]); U.push(uv[v * 2], uv[v * 2 + 1]); Rp.push(rip[v * 2], rip[v * 2 + 1]); });
-    ring.forEach((v, j) => { const w = ring[(j + 1) % ring.length], bv = b0 + j, bw = b0 + (j + 1) % ring.length; idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv); }); } // both ways round
+    ring.forEach((v, j) => { const w = ring[(j + 1) % ring.length], bv = b0 + j, bw = b0 + (j + 1) % ring.length; if (sides[Math.floor(j / n)]) idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv); }); } // both ways round
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('rip', new THREE.Float32BufferAttribute(Rp, 2)); g.setIndex(idx); return g; }
 const sandMesh = (gs, cast) => { const g = mergeGeometries(gs); g.computeBoundingSphere(); const m = new THREE.Mesh(g, Sd); m.receiveShadow = true; m.castShadow = cast; scene.add(m); sandMeshes.push(m); return m; };
@@ -202,9 +206,12 @@ const sandMesh = (gs, cast) => { const g = mergeGeometries(gs); g.computeBoundin
 // map's redraw takes only the chunk or two under it), the casing's fine patches with its chunk; the mirror's coarse copy (2 to 4 m a vertex,
 // the pool's own tiles at 0.5 m) one mesh; and the lens and deep pictures, which see only the water's bed, one 36 m patch of it
 const chunks = new Map(), pic = [];
+// a tile's vertex step by its nearest distance from the pool (0: no tile); a skirt only where the neighbour's differs or there is none (between
+// equal steps the skirt is not needed, and seen edge-on from a camera in its plane it drew a thin dark line up a dune)
+const stepAt = (ti, tk) => { const x0 = ti * TS, z0 = PCZ + tk * TS, dmin = Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); return dmin > RJ ? 0 : dmin > 110 ? 1.5 : dmin > 55 ? 1 : .5; };
 for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
   const x0 = ti * TS, z0 = PCZ + tk * TS, dmin = Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); if (dmin > RJ) continue;
-  const st = dmin > 110 ? 1.5 : dmin > 55 ? 1 : .5, key = (ti >> 1) + ',' + (tk >> 1), g = tile(x0, z0, st, st > .5); // coarser with distance (skirted: no crack where two steps meet)
+  const st = stepAt(ti, tk), key = (ti >> 1) + ',' + (tk >> 1), g = tile(x0, z0, st, st > .5, TS, 0, [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => +(stepAt(ti + a, tk + b) !== st))); // coarser with distance (skirted: no crack where two steps meet)
   chunks.has(key) || chunks.set(key, []); chunks.get(key).push(g); pic.push(dmin < 30 ? g : tile(x0, z0, dmin > 100 ? 4 : 2, true)); } // the pool's own tiles: in its pictures as they are
 chunks.get('-1,-1').push(tile(-4, DL - 4, .05, false, 8, .5), // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
   tile(-.7, DL - .1, .01, false, 1.4, .05)); // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
