@@ -48,7 +48,8 @@ const PA1 = 55, PB1 = 75;
 const pa = (x, zl) => hd(x, zl, .49, 520, 3) / PA1 * (1 + .45 * (fb(x / 230 + 9, zl / 230 + 4) - .5)) + 1.5 * (fb(x / 170 + 4, zl / 170 + 2) - .5) + .5 * (fb(x / 75 + 1, zl / 75 + 9) - .5); // no warp finer than this: its crowding changes fast and tipped the slip faces' toes past 45 degrees
 const pb = (x, zl) => hd(x, zl, -.38, 430, 7) / PB1 + 1.3 * (fb(x / 190 + 6, zl / 190 + 7) - .5) + .45 * (fb(x / 70 + 8, zl / 70 + 3) - .5) + .37;
 const swell = (x, zl) => { const ps = (x * WU[0] + zl * WU[1]) / 260 + .9 * (fb(x / 330 + 3, zl / 330 + 1) - .5) + 2.5, ts = ps - Math.floor(ps);
-  return (1.5 + 2.5 * fb(x / 450 + 7, zl / 450 + 2)) * (ts < .65 ? S3(ts / .65) : S3((1 - ts) / .35)); };
+  const c = -x * WU[1] + zl * WU[0], p = ts < .65 ? S3(ts / .65) : S3((1 - ts) / .35), v = .5 * (fb(c / 24 + 5, ps * .7 + 1) - .5) + .25 * (vn(c / 9 + 2, ps * 1.3 + 4) - .5);
+  return (1.5 + 2.5 * fb(x / 450 + 7, zl / 450 + 2)) * p * (1 + v * p); }; // the crest rising and falling along its length (level, 21 m of it seen side-on read as a table top)
 // Round 15, for openness: within about 70 m of the door and the pool (hm) every dune a low one, 1 to 3 m, so the eye runs out over them to
 // the horizon; past it the dunes 2 to 5 m, and only in scattered patches (tall) rising to 8 to 10 m, landmarks with open sand between
 const hm = (x, zl) => (.75 + .7 * sm(70, 170, Math.hypot(x, zl - Math.min(Math.max(zl, DL), PCZ)))) * (.45 + .55 * sm(.32, .62, fb(x / 85 + 21, zl / 85 + 13))) + .4 * Math.exp(-((Math.atan2(x - 20, zl - PCZ) / .5) ** 2)) * sm(35, 70, Math.hypot(x, zl - PCZ)); // and behind the pool, left of the axis, seen from the door, a backdrop of a few lit crests
@@ -58,8 +59,12 @@ function sea1(x, zl, m = 1) {
   const c = -x * WU[1] + zl * WU[0], tg = 1 + .12 * (fb(c / 9 + A * .3, A * .5 + 3) - .5) + .05 * (vn(c / 3.5, A * .8) - .5); // avalanche tongues: the slip face's slope wandering along the crest (slowly: on a 10 m face a fast wander tipped the toe past 45 degrees)
   const ca = .6 + .8 * fb(c / 40 + 3 * Math.floor(A), Math.floor(A) * 1.7 + 2), cb = .6 + .8 * fb(c / 50 + 5 * Math.floor(B), Math.floor(B) * 2.3 + 6); // each crest rising and falling along its length
   const tall = sm(.52, .74, fb(x / 240 + 11, zl / 240 + 3)) * sm(.25, .6, ca - .6) * sm(90, 150, Math.hypot(x, zl - PCZ)); // the landmarks: a patch of the noise, and only where the crest itself is high
-  return sw + Math.max(dune(A, m * Math.min(10, ca * (2.2 + 3 * fb(x / 160 + 5, zl / 160 + 2)) * (.6 + .4 * sm(.2, .6, fb(x / 90 + 2, zl / 90 + 7))) * (1 + 1.6 * tall)), PA1, k * tg / ga),
-    dune(B, m * cb * (1.2 + 2.6 * fb(x / 180 + 6, zl / 180 + 8)) * (.4 + .6 * sm(.25, .65, fb(x / 110 + 9, zl / 110 + 1))), PB1, k * tg / gb)); // the second family lower: smaller dunes crossing the first's troughs
+  // a dune under about a metre tapering out along its crest, so its lee face is a short curved crescent, not a long straight strip (edge-on a seam)
+  // the tall ones eased toward 10 m, never cut there (a hard cap ran a crest level for tens of metres: a table top with a hard rim)
+  const cap = h => h < 6 ? h : 6 + 4 * Math.tanh((h - 6) / 4);
+  const tp = (H, F) => { const e = sm(.3, .7, vn(c / 11 + 3.1 * F, 2.3 * F + .5)); return H * (e + (1 - e) * sm(.7, 1.4, H)); };
+  return sw + Math.max(dune(A, tp(m * cap(ca * (2.2 + 3 * fb(x / 160 + 5, zl / 160 + 2)) * (.6 + .4 * sm(.2, .6, fb(x / 90 + 2, zl / 90 + 7))) * (1 + 1.6 * tall)), Math.floor(A)), PA1, k * tg / ga),
+    dune(B, tp(m * cb * (1.2 + 2.6 * fb(x / 180 + 6, zl / 180 + 8)) * (.4 + .6 * sm(.25, .65, fb(x / 110 + 9, zl / 110 + 1))), Math.floor(B) + 40), PB1, k * tg / gb)); // the second family lower: smaller dunes crossing the first's troughs
 }
 const sea = (x, zl, m = 1) => m * sea1(x, zl, hm(x, zl)); // m: the whole form scaled (near the pool a gentle roll, not little steps)
 // the pool's outline, metres from its edge (under 0 inside): an oval about 24 x 15 m, its shore wandering a little
