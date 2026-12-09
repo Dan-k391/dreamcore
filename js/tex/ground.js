@@ -3,7 +3,7 @@ import { set, mat } from './registry.js';
 
 // Sand: wind ripples (gentle stoss, steep lee, sharp crest) from two fields of slightly different wavelength, so they fork
 // and die out where the two meet; amplitude fading in trampled patches; grains of mixed minerals, the dark heavy ones
-// gathered in the troughs; a few shell bits and pebbles; damp patches darker and smoother. Albedo at 2 mm, relief at 4 mm.
+// gathered in the troughs. Albedo at 2 mm, relief at 4 mm.
 set('sand', 2, 1024, 512, .93, .2, `
   vec2 w = vec2(fbm(uv * 2., vec2(2), 4, 1), fbm(uv * 2., vec2(2), 4, 3));
   float r1 = sdRip(uv.y * 20. + 2.4 * w.x + .3 * sin((uv.x * 2. + w.y) * 2. * PI)), r2 = sdRip(uv.y * 22. + 2.1 * w.y + .4 * sin((uv.x * 3. - w.x) * 2. * PI) + .3);
@@ -15,11 +15,7 @@ set('sand', 2, 1024, 512, .93, .2, `
   c = vec3(.5, .42, .28) * (.88 + .16 * fbm(uv * 15., vec2(15), 3, 19)) * (.93 + .1 * rip) * (.9 + .2 * g.z);
   c = mix(c, vec3(.13, .11, .09), dark * .8); c = mix(c, vec3(.74, .7, .6), lite * .6); c = mix(c, vec3(.6, .36, .26), pink * .5);
   c *= 1. - .12 * ss(.55, 1., trough); r = .95; t = 1.;
-  vec4 v = vor(uv * 60., vec2(60), 23, 1.); float dmm = v.x * 2000. / 60., rad = 1.5 + 2.5 * v.w;
-  float item = step(.93, v.z) * aa(dmm, rad), shell = step(.5, fract(v.z * 37.));   // shell bits pale and ribbed, pebbles grey-brown
-  c = mix(c, shell > .5 ? vec3(.72, .66, .56) * (.85 + .15 * sin(dmm * 4.)) : vec3(.2, .18, .15) * (.7 + .6 * v.w), item);
-  h += item * 1.5 * sqrt(sat(1. - dmm * dmm / (rad * rad))); r = mix(r, shell > .5 ? .55 : .7, item);
-  float wet = ss(.62, .7, w.y + .3 * lump - .15); c *= 1. - .3 * wet; r -= .3 * wet; // damp patches, darker and smoother`,
+  // dune sand is clean: no pebbles, shell bits or damp patches (at a few metres each read as an evenly spaced dark pit)`,
   `float sdRip(float ph) { float f = fract(ph), s = f / .72, u = (f - .72) / .28; // 0 in the trough, 1 at the crest
   return f < .72 ? mix(s, s * s * (3. - 2. * s), .5) : (1. - u) * (1. - u); }`);
 
