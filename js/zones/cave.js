@@ -115,7 +115,9 @@ const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at th
   const um = ss(-.45, .45, vn3(x / 6 + 11, y / 4.5, zc / 6)); mul([.8, .75, .68], .6 * (1 - um)); mul([1.1, 1.09, 1.05], um); // whole stretches of wall deep umber, others pale cream
   let cal = 0; for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) cal = Math.max(cal, ss(1.6, .9, hyp((al ? x - cx : zc - cz) / hw, (y - cy) / hh, (al ? zc - cz : x - cx) / (dp + .6)))); for (const [cx, cz] of TITES) cal = Math.max(cal, ss(.7, .3, hyp(x - cx, zc - cz)) * ss(ceilAt(cx, cz) - 2.5, ceilAt(cx, cz) - 1, y));
   mul([1.3, 1.27, 1.2], cal * (1 - .5 * stain)); // pale calcite on the draperies and the drips
-  mul([.5, .68, .32], .8 * alg); mul([.86, .84, .82], Math.max(-nY, 0) * .5); return c; };
+  mul([.5, .68, .32], .8 * alg); mul([.86, .84, .82], Math.max(-nY, 0) * .5);
+  { const t = (y - WY) / 1.428, sun = ss(1.7, .8, hyp((x + .928 * t - 9) / 4.8, (zc + .371 * t - 16.5) / 7.5)); mul([.76, .77, .79], .9 * sun); } // where the beam falls (its footprint traced back up the sun): the stone a little darker and less warm, so the lit faces keep their mid-tones
+  return c; };
 // the rock's own occlusion, from the field (the screen's AO reaches 50 cm at most): along the normal and four ways tilted from it, at 0.4, 1.2 and
 // 3 m, how much rock stands where open air would be. A recess or an undercut darkens; an open face stays as it is
 const OCD = [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]], OCR = [[.3, 1], [.9, .7], [2.2, .35]];
@@ -143,7 +145,7 @@ tA.push(performance.now() - t0); const idx = [], quad = (a, b, c, d) => { if (a 
   if (s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
   if (s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
   if (s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); } })();
-tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xf2ece4, tri: 1, vertexColors: true, triSkip: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
+tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xeeebe7, tri: 1, vertexColors: true, triSkip: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A triangle whose edge a neighbour split is cut through the new vertex (no T-junction, no crack).
@@ -228,7 +230,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   const um = new THREE.Mesh(mergeGeometries(up), Rk); um.receiveShadow = true; scene.add(um); z.shellTris = I0.length / 3; })();
 
 // ---------- the sand: one height field over the floor, the beach and the lagoon's bed; under the rock's edge it runs on hidden ----------
-const Sd = tileFX(M(z, 'caveSand', { color: 0xf0e2c8, macro: .15, grime: .05, vertexColors: true }), z); // pale limestone sand, sheltered (no wind ripples); under the water it takes the caustics
+const Sd = tileFX(M(z, 'caveSand', { color: 0xeee3d0, macro: .15, grime: .05, vertexColors: true }), z); // pale limestone sand, sheltered (no wind ripples); under the water it takes the caustics
 const ROUTE = [[-6.9, 17.3], [-6.5, 20.5], [-4.6, 23.4], [-1.5, 24.8], [1.5, 25.2]]; // trodden: off the deck's steps, round behind it to the far shore
 const segD = (x, zc, P) => { let d = 9; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], ux = bx - ax, uz = bz - az, t = Math.min(Math.max(((x - ax) * ux + (zc - az) * uz) / (ux * ux + uz * uz), 0), 1); d = Math.min(d, hyp(x - ax - t * ux, zc - az - t * uz)); } return d; };
 // ---------- the floor's form: over the sand as it was (sand0: the rock's colliders, the shell's hidden underside and the fallen blocks keep it), hummocks
@@ -517,7 +519,7 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
 // blocks (fist size to half a metre), gravel and pebbles in patches. Each a slab like the talus's (its own small field), the loose pieces drawn from four
 // shapes of each size, turned, stretched and sunk a third to a half; coloured as the walls are where each lies, darker where it meets the sand. Their own
 // material (the rock's digest stays the shell's and the talus's); anything bigger than a pebble stays clear of the ways, the bigger ones solid ----------
-{ seed = 770011; const Rf = M(z, 'caveRock', { color: 0xf0eae2, tri: 1, vertexColors: true, triSkip: true }), gs = [], at = [], R = () => Math.abs(rnd());
+{ seed = 770011; const Rf = M(z, 'caveRock', { color: 0xece9e4, tri: 1, vertexColors: true, triSkip: true }), gs = [], at = [], R = () => Math.abs(rnd());
   const place = (g0, x, zc, y, big) => { const g = g0.index ? g0.toNonIndexed() : g0; g.computeVertexNormals(); const t = tint(x, y, zc, 1), ao = occl([x, y + .15, zc], [0, 1, 0]), p = g.attributes.position, n = g.attributes.normal, cv = g.attributes.cav, c = [], tn = big ? .9 : .72 + .3 * R(), gr = .3 * R() ** 2, gm = (t[0] + t[1] + t[2]) / 3; // each stone its own: some darker, some greyer
     for (let i = 0; i < p.count; i++) { const py = p.getY(i), ny = n.getY(i), wl = py - WY, sy = big ? sandAt(p.getX(i), p.getZ(i)) : y;
       const k = ao * (1 - .4 * cv.getX(i)) * (.86 + .16 * ss(-.3, .8, ny)) * (1 - .5 * ss(.07, 0, py - sy)) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .2 * ss(.6, .05, wl)); // pits grimy, tops lit paler, a dark seat in the sand, a wet foot by the water
