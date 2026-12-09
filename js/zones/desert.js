@@ -370,24 +370,28 @@ const palms = [[8.4, 8.2, 8.8], [-9.3, 7.4, 10.4], // framing the view from the 
   [15.4, 13.3, 9.6], [16.8, 18.1, 7.2], [15.8, 22.9, 10.9], [12.6, 28.1, 6.6], // the left bank
   [5.8, 30.1, 9.3], [9.2, 28.6, 7.6], [-5.6, 30.9, 8.4], // the far bank, either side of the axis
   [-15.6, 15.9, 8.2], [-15.6, 21.8, 9.9]]; // the right (this last one off the first's shadow line: their trunks' shadows lay one on the other)
-// ---------- the spring's growth: reeds in clusters along the far and left banks, grass tufts behind them and at some palms' feet, dry
+// ---------- the spring's growth: reeds in clusters along the far and left banks, low growth in patches along the damp, dry
 // fronds fallen under the palms; none on the near shore, nothing solid
 const reeds = [], tufts = [], fallen = [], Rs = rng(23), W = (x, zl) => [AX + x, ground(x, zl), F0 + zl];
 const shore = a => { let s = 0; while (edge(s * Math.sin(a), PCZ + s * Math.cos(a)) < 0) s += .05; return s; }, at = (a, r, t) => W(r * Math.sin(a) + t * Math.cos(a), PCZ + r * Math.cos(a) - t * Math.sin(a));
 // reeds in a few dense, uneven stands along the far and left banks (angle, metres along the shore), gaps of open sand between, tallest in
-// their middles; a few strays; broken stems lying at their feet
+// their middles and at the water, shorter outward; a few strays; a few broken stems lying at their feet
 for (const [a, L] of [[-1.42, 2.2], [-.88, 4.6], [-.42, 3], [.28, 5.2], [.86, 3.4], [1.32, 2.6]]) { const s = shore(a);
   for (let i = 0, n = Math.round(L * 6); i < n; i++) { const u = (2 * Rs() - 1) * Math.sqrt(Rs()), t = u * L / 2 + .3 * Math.sin(5 * a + 3 * u), r = s + .05 + 1.3 * Rs() * Rs() * (1 - .5 * u * u), mid = 1 - u * u;
-    reeds.push([...at(a, r, t), (.55 + .75 * mid * sm(0, .9, r - s + .3)) * (.7 + .6 * Rs()), Rs() * 6.28]); }
-  for (let i = 0; i < 4; i++) reeds.push([...at(a, s + .2 + 2.2 * Rs(), (Rs() - .5) * (L + 3)), .3 + .3 * Rs(), Rs() * 6.28]);
-  for (let i = 0, n = Math.round(L * 2); i < n; i++) reeds.push([...at(a, s + .1 + 1.6 * Rs(), (Rs() - .5) * (L + 1)), .45 + .4 * Rs(), Rs() * 6.28, 1.3 + .25 * Rs(), 1]); }
-// low sedge, grass and green ground cover round the whole margin but the near shore (the view from the door), thickest at the water and
-// thinning into bare sand over three or four metres; dry litter among it
-for (let a = -2.05; a < 2.05; a += .045) { const s = shore(a);
-  for (let k = 0; k < 9; k++) { const q = Math.pow(Rs(), 1.5), r = s - .05 + 3.8 * q; if (Rs() < .5 * q) continue;
-    tufts.push([...at(a + .04 * (Rs() - .5), r, 0), (.28 + .55 * Rs()) * (1 - .5 * q), Rs() * 6.28]); }
-  if (Rs() < .35) tufts.push([...at(a, s + .1 + 2.5 * Rs() * Rs(), 0), .12 + .12 * Rs(), Rs() * 6.28, .5 + .5 * Rs(), 1]); }
-for (const k of [0, 1, 3, 6, 9]) { const [px, pz] = palms[k]; for (let i = 0; i < 5; i++) { const a = Rs() * 6.28, r = .55 + .6 * Rs(); tufts.push([...W(px + r * Math.sin(a), pz + r * Math.cos(a)), .5 + .4 * Rs(), Rs() * 6.28]); } }
+    reeds.push([...at(a, r, t), (.6 + .8 * mid) * (1 - .55 * sm(0, 1.2, r - s)) * (.75 + .5 * Rs()), Rs() * 6.28]); }
+  for (let i = 0; i < 4; i++) reeds.push([...at(a, s + .2 + 1.6 * Rs(), (Rs() - .5) * (L + 3)), .25 + .2 * Rs(), Rs() * 6.28]);
+  for (let i = 0; i < 2; i++) reeds.push([...at(a, s + .1 + .5 * Rs(), (Rs() - .5) * L), .22 + .15 * Rs(), Rs() * 6.28, 1.3 + .25 * Rs(), 1, [1, .6]]); }
+// low growth in a few irregular patches along the damp (none on the near shore, the view from the door), thick at the water and thinning
+// out over a metre or two, none on the dry sand past it: sedge tufts, creeping ground cover (wide and low), grass seedlings (small, thin),
+// each patch with its own dead straw lying at the plants' feet. Kinds by the kit's shape multipliers [across, up].
+for (const [a0, L, k0] of [[-1.95, 3, .8], [-1.55, 4.5, 1], [-1.1, 2.6, .7], [-.62, 5, 1], [-.1, 4, .9], [.55, 5, 1], [1.1, 3, .9], [1.55, 4, 1], [1.95, 2.4, .6]]) {
+  for (let i = 0, n = Math.round(L * 30 * k0); i < n; i++) { const u = (2 * Rs() - 1), a = a0 + u * L / 2 / 9, s = shore(a), q = Rs(), r = s - .05 + (.4 + 2.2 * (1 - u * u)) * q * q, th = 1 - sm(0, 2, r - s), kd = Rs();
+    if (Rs() > .35 + .65 * th) continue;
+    const P = at(a, r, (Rs() - .5) * .4);
+    if (kd < .5) tufts.push([...P, (.3 + .55 * Rs()) * (.55 + .45 * th), Rs() * 6.28]);
+    else if (kd < .7) tufts.push([...P, .35 + .5 * Rs(), Rs() * 6.28, .05, 0, [1.4 + .5 * Rs(), .32 + .12 * Rs()]]);
+    else if (kd < .9) tufts.push([...P, .14 + .16 * Rs(), Rs() * 6.28, .15 * Rs(), 0, [.6, 1.4]]);
+    else tufts.push([...P, .25 + .3 * Rs(), Rs() * 6.28, .1, 1, [1.4, .3]]); } }
 // dry fronds dropped from the palms by the water lying on the damp bank, along it, clear of the water; dates dropped round them
 for (const [px, pz] of palms) { if (edge(px, pz) > 5) continue;
   for (let i = 0, n = 1 + Math.floor(Rs() * 2), t = 0; i < n && t < 40; t++) { const a = Rs() * 6.28, r = .6 + 2.2 * Rs(), x = px + r * Math.sin(a), zl = pz + r * Math.cos(a), b = a + 1.57 * (Rs() < .5 ? 1 : -1) + (Rs() - .5) * .8, L = 2.4;

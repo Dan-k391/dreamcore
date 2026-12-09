@@ -612,7 +612,7 @@ function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
   fence(zone, [[x + 4, 0, z + .7], [x + 9.4, 0, z + .7]]);
 }
 
-// A spring's growth, non-solid (you walk through it): reed clumps, grass tufts. reeds, tufts: lists of [x, y, z, scale, turn, tilt?, dry?]; each three
+// A spring's growth, non-solid (you walk through it): reed clumps, grass tufts. reeds, tufts: lists of [x, y, z, scale, turn, tilt?, dry?, [across, up]?]; each three
 // crossed cut-out cards of the reeds set (its left half the reeds, its right the grass), leaning out a little, each instance its own tone.
 function spring(z, reeds, tufts) {
   const Md = M(z, 'reeds', { vertexColors: true }), R = rng(77), meshes = [], col = new THREE.Color();
@@ -625,8 +625,8 @@ function spring(z, reeds, tufts) {
   for (const [list, g, wh] of [[reeds, clump(0), [1.1, 2.1]], [tufts, clump(.5), [1.1, 1]]]) { if (!list.length) continue;
     const im = new THREE.InstancedMesh(g, Md, list.length);
     // each clump leaning its own way, narrower one way than the other, a few gone dry and straw-brown among the green
-    list.forEach(([x, y, zc, s, a, tl, dr], i) => { const la = R() * 6.2832, lt = tl ?? .2 * R() * R(), q = new THREE.Quaternion().setFromAxisAngle(V(Math.cos(la), 0, Math.sin(la)), lt).multiply(new THREE.Quaternion().setFromAxisAngle(UP, a));
-      im.setMatrixAt(i, new THREE.Matrix4().compose(V(x, y - .03, zc), q, V(wh[0] * s * (.55 + .5 * R()), wh[1] * s * (.55 + .8 * R()), wh[0] * s * (.4 + .4 * R()))));
+    list.forEach(([x, y, zc, s, a, tl, dr, sh = [1, 1]], i) => { const la = R() * 6.2832, lt = tl ?? .2 * R() * R(), q = new THREE.Quaternion().setFromAxisAngle(V(Math.cos(la), 0, Math.sin(la)), lt).multiply(new THREE.Quaternion().setFromAxisAngle(UP, a));
+      im.setMatrixAt(i, new THREE.Matrix4().compose(V(x, y - .03, zc), q, V(wh[0] * s * sh[0] * (.55 + .5 * R()), wh[1] * s * sh[1] * (.55 + .8 * R()), wh[0] * s * sh[0] * (.4 + .4 * R()))));
       const k = .85 + .3 * R(), y2 = .1 * (R() - .5), dry = R() < .15 || dr; im.setColorAt(i, dry ? col.setRGB(1.3 * k, 1.02 * k, .72 * k) : col.setRGB(k * (.94 + y2), k * 1.04, k * (.94 - y2))); }); // the dead a dull buff-brown, the green a touch greener
     im.castShadow = im.receiveShadow = true; im.customDepthMaterial = Md.userData.depth; seeThrough.push(im); im.computeBoundingSphere(); scene.add(im); meshes.push(im); }
   onMerged(() => { const own = scene.children.find(c => c.userData.zone === z.id && c.isMesh && !c.isInstancedMesh);
