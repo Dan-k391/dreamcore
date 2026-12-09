@@ -330,7 +330,9 @@ const PS = { tPS: { value: null }, uPM: { value: new THREE.Matrix4() }, uPS: { v
     + ' for (int i = 0; i < 16; i++) { float a = rn + 1.3 + float(i) * 2.39996; s += step(zr, texture2D(tPS, q.xy + sqrt((float(i) + .5) / 16.) * vec2(cos(a), sin(a)) * R).r); }'
     + ' s = smoothstep(0., 1., s / 16.); reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= s; } } }'); };
   Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'ps'; }
-pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, WY - 1.62, 'dA', ['dA']]);
+// its floor the bed's deepest point (the water's pictures are cut to reach no lower: at 1.62 m they lost the middle, which goes to 2.9 m)
+{ let lo = WY; for (let x = -PA - .8; x <= PA + .8; x += .25) for (let zl = PCZ - PB - .8; zl <= PCZ + PB + .8; zl += .25) lo = Math.min(lo, ground(x, zl));
+  pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, lo - .02, 'dA', ['dA']]); }
 
 // ---------- the lift's doorway, alone in the sand: a slim brushed-steel casing round the doors, its front one piece folded round the
 // opening (its edges softly rounded), a plain back panel of two sheets meeting in one seam; 30 cm of it under the sand ----------
