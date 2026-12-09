@@ -99,7 +99,7 @@ const vid = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1), pos = [], n
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
 const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at the scale of the walls (a tiled set cannot): cream and buff beds, grey-black water
   // stains down from the rim and the ledges, rust and ochre streaks, a dark damp band and a pale tide band at the water's line, algae and moss where daylight reaches
-  const k = 1 + .1 * Math.sin(y * 4.05 + 1.5 * vn3(x / 5, y / 8, zc / 5)) + .07 * vn3(x / 2, y / 6, zc / 2), buff = ss(-.25, .55, vn3(x / 9 + 3, y / 3.2, zc / 9));
+  const k = 1 + .1 * Math.sin(y * 4.05 + 1.5 * vn3(x / 5, y / 8, zc / 5)), buff = ss(-.25, .55, vn3(x / 9 + 3, y / 3.2, zc / 9));
   let c = [k * (1 + .04 * buff), k * (1 - .02 * buff), k * (1 - .1 * buff)];
   const rimD = hyp(x - HX, zc - HZ) - HR, wl = y - WY, nearW = ss(-2, -.6, shore(x, zc)), fr = ((y + .35 * vn3(x / 7, 0, zc / 7)) / 1.55) % 1;
   const steep = ss(-.85, -.45, nY), cy = ceilAt(x, zc); // streaks run down steep faces only: on a roof the same noise lay in blotches
@@ -166,6 +166,11 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
       float pkP = clamp(1. - la.a, 0., 1.), pkM = smoothstep(.6, .74, .6 * ckN3(vEW / 2.2) + .25 * ckN3(vEW / .7 + 3.) + .3 * ckN(vec2(ckY / .4, 9.)) - .08);
       diffuseColor.rgb *= mix(1. / (1. - .22 * pkP), 1. - .3 * pkP, pkM); lNW = normalize(mix(lNW, lN, clamp(2.5 * pkP, 0., 1.) * (1. - pkM)));
       vec4 pkQ = ckQ(vEW / .3); float pkR = (.1 + .12 * pkQ.w) * step(.55, pkQ.w) * pkM, pkD = length(pkQ.xyz), pkIn = 1. - smoothstep(pkR * .55, pkR, pkD);
+      if (vDp > .02) { vec2 dpW = pow(abs(lN.xz) + 1e-3, vec2(8.)); dpW /= dpW.x + dpW.y; // along the wall: z on a face looking along x, x on one looking along z (a curve of the normal bent the streaks into scribbles)
+        float dpZ = vEW.z + .025 * ckN(vec2(vEW.y / .4, 3.)), dpX = vEW.x + .025 * ckN(vec2(vEW.y / .4, 7.)); // a little wander, never ruled
+        float dpS = dpW.x * smoothstep(.5, .9, ckN(vec2(dpZ / .07, vEW.y / 1.8 + 3.))) * smoothstep(.55, .8, ckN(vec2(dpZ / 1.3, 17.)))
+                  + dpW.y * smoothstep(.5, .9, ckN(vec2(dpX / .07, vEW.y / 1.8 + 5.))) * smoothstep(.55, .8, ckN(vec2(dpX / 1.3, 19.)));
+        diffuseColor.rgb *= 1. - .38 * dpS * vDp * vDp * vec3(.97, 1., 1.03); }
       if (pkIn > 0.) { vec3 pkV = pkQ.xyz - dot(pkQ.xyz, lN) * lN; lNW = normalize(lNW + 2.2 * pkIn * pkV / max(pkR, 1e-3) * (1. - smoothstep(.5, 1., pkD / pkR))); diffuseColor.rgb *= 1. - .55 * pkIn * (1. - .6 * pkD / pkR); }
     }`;
   // the wall's foot: the bounce grid's light near the floor is pale sky blue, from below most (the bake sees no floor under the sand: it is a walkable
@@ -176,7 +181,7 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
           if (fF > 0. && ag.a > 0.) { vec3 fP = vec3(vEW.x, max(vEW.y, ${(WY + .7).toFixed(2)}), vEW.z); vec4 fS = agBounce(fP, normalize(vec3(fN.x, max(fN.y, 0.), fN.z) + vec3(0., .01, 0.))), fU = agBounce(fP, vec3(0., 1., 0.));
             ag.rgb = mix(ag.rgb, mix(fS.rgb, fU.rgb * vec3(.34, .29, .21), fD), fF * fS.a); } }`;
   Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0)) throw new Error('cave rock: pits, foot');
-    s.fragmentShader = GL + s.fragmentShader.replace(A, A + B).replace(G0, G1); }; }
+    s.fragmentShader = 'varying float vDp;\n' + GL + s.fragmentShader.replace(A, A + B).replace(G0, G1); s.vertexShader = 'varying float vDp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;'); }; }
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A triangle whose edge a neighbour split is cut through the new vertex (no T-junction, no crack).
@@ -189,7 +194,7 @@ const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, be
       if (hash(b3, Math.round(u), 4) > .2) { const j = 1 - ss(.02, .09, dist); d -= .05 * j; cav = Math.max(cav, .4 * j); } } } // (a joint's grime light: full, its row of dark dashes read as stains repeated down the walls)
   else { d = -Math.max(A * (.45 * ss(0, .14, bf) + .55 * ss(.15, .8, bf)) * (1 - ss(.8, 1, bf)), .02 * (1 - ss(0, .14, bf))) - .028 * ss(.3, .7, vn3(x / .13, y / .13, zc / .13)); cav = ss(.4, .9, bf) * (1 - ss(.85, 1, bf)) * A / .1; } // worn back deepest under the hard lip above, rounding into it over 7 cm (a step the 6 cm grid cannot hold tore into a saw), pitted
   d *= 1 - .75 * ss(.45, .8, Math.abs(ny)); // the beds' steps on the faces, not across a ledge's top or underside (there they cut slabs out of the lip)
-  const pk = ss(.5, .85, vn3(x / .5 + 3, y / .5, zc / .5)); d -= .08 * pk; cav = Math.max(cav, pk); // solution pockets
+  const pk = ss(.5, .85, vn3(x / .5 + 3, y / .5, zc / .5)); d -= .08 * pk; // solution pockets (their grime drawn round them read as dirt sprayed on: the shape alone shades them)
   return [d, Math.min(cav, 1), hard ? 1 : 0, bi]; };
 const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken plane of this cell cuts in along -n
   const S3 = 1.3, gi = Math.floor(x / S3), gj = Math.floor(y / S3), gk = Math.floor(zc / S3); let best = 1e9, fp = null, id = null;
@@ -231,7 +236,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
       const e = m.findIndex(q => q === undefined), [p, q, r] = [v[e], v[(e + 1) % 3], v[(e + 2) % 3]], m1 = m[(e + 1) % 3], m2 = m[(e + 2) % 3];
       I1.push(m1, r, m2); if (d2(p, m1) < d2(q, m2)) I1.push(p, q, m1, p, m1, m2); else I1.push(p, q, m2, q, m1, m2); l1.push(L, L, L); }
     I0 = I1; lv = l1; }
-  tA.push(performance.now() - t0); const nv = P.length / 3, info = new Float32Array(nv * 3), used = new Uint8Array(nv); for (const q of I0) used[q] = 1;
+  tA.push(performance.now() - t0); const nv = P.length / 3, DP = new Float32Array(nv * 2), info = new Float32Array(nv * 3), used = new Uint8Array(nv); for (const q of I0) used[q] = 1;
   for (let q = 0; q < nv; q++) { if (!used[q]) continue; const d = dOf(q); for (let t = 0; t < 3; t++) { P[3 * q + t] += N[3 * q + t] * d[0]; info[3 * q + t] = d[t + 1]; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I0); g.computeVertexNormals(); const gn = g.attributes.normal;
   // The shell is drawn one-sided (its back faces, shaded in full, cost a millisecond), but some triangles are seen from behind: one folded over (a lip's
@@ -248,12 +253,14 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   z.shellFlips = [nb, FI.length];
   for (let q = 0; q < nv; q++) { const cav = info[3 * q], hf = info[3 * q + 1], hard = Math.min(hf, 1), fresh = Math.max(hf - 1, 0) / 2, bi = info[3 * q + 2], up = gn.getY(q); // the relief in the colour: hollows grimy, hard beds paler, their tops paler still, fresh breaks clean
     const k = (1 - .38 * cav) * (1 + .06 * hard + .1 * hard * ss(.3, .8, up)) * (1 + .1 * hash(bi, 11, 5)) * (1 + .14 * fresh), warm = .05 * hash(bi, 12, 6);
-    B[3 * q] *= k * (1 + warm); B[3 * q + 1] *= k; B[3 * q + 2] *= k * (1 - 1.6 * warm) * (1 - .06 * cav); }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(nv * 2, 2)); g.translate(X0, 0, Z0);
-  const p2 = [], n2 = [], c2 = [], gp = g.attributes.position.array; for (const t of FI) { const v = [I0[t], I0[t + 1], I0[t + 2]], fn = fnA.slice(t, t + 3); // the two copies: as wound, then turned over (gp: the shell's own moved floats, no hairline crack)
+    B[3 * q] *= k * (1 + warm); B[3 * q + 1] *= k; B[3 * q + 2] *= k * (1 - 1.6 * warm) * (1 - .06 * cav);
+    // under a lip: rock overhanging this face a little out and up. Its drip streaks (the shader draws them) start there and fade 2.2 m down
+    if (used[q] && Math.abs(up) < .75) { const hx = gn.getX(q), hz = gn.getZ(q), hl = hyp(hx, hz) || 1; for (const u of [.25, .6, 1.1, 1.7]) if (Fg(P[3 * q] + hx / hl * .3, P[3 * q + 1] + u, P[3 * q + 2] + hz / hl * .3) > 0) { DP[2 * q] = (1 - u / 2.2) * ss(.6, .3, Math.abs(up)); break; } } }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(DP, 2)); g.translate(X0, 0, Z0);
+  const p2 = [], n2 = [], c2 = [], u2 = [], gp = g.attributes.position.array; for (const t of FI) { const v = [I0[t], I0[t + 1], I0[t + 2]], fn = fnA.slice(t, t + 3); // the two copies: as wound, then turned over (gp: the shell's own moved floats, no hairline crack)
     for (const sd of [1, -1]) for (const q of sd > 0 ? v : [v[0], v[2], v[1]]) { const s0 = [0, 1, 2].map(s => gn.array[3 * q + s]), ok = s0[0] * fn[0] + s0[1] * fn[1] + s0[2] * fn[2] > .1;
-      p2.push(gp[3 * q], gp[3 * q + 1], gp[3 * q + 2]); n2.push(...(sd > 0 && ok ? s0 : fn.map(x => x * sd))); c2.push(B[3 * q], B[3 * q + 1], B[3 * q + 2]); } }
-  const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(n2, 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(p2.length / 3 * 2, 2));
+      p2.push(gp[3 * q], gp[3 * q + 1], gp[3 * q + 2]); n2.push(...(sd > 0 && ok ? s0 : fn.map(x => x * sd))); c2.push(B[3 * q], B[3 * q + 1], B[3 * q + 2]); u2.push(DP[2 * q], 0); } }
+  const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(n2, 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(u2, 2));
   // the roof above CUT casts no sun shadow of its own: its relief, cast 15 m down onto the sunlit wall through a 2.5 cm filter, drew a fringe of teeth
   // where the sun's disc gives 15 cm. An unseen smoothed stand-in casts it instead (after the talus, below)
   const byCut = (geo, tr) => { const y = geo.attributes.position.array, lo = [], hi = []; for (let t = 0; t < tr.length; t += 3) (y[3 * tr[t] + 1] + y[3 * tr[t + 1] + 1] + y[3 * tr[t + 2] + 1] > 3 * CUT ? hi : lo).push(tr[t], tr[t + 1], tr[t + 2]); return [lo, hi]; };
