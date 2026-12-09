@@ -38,7 +38,7 @@ const RX = 13.5, RZ = 17.2, CX = .5, CZ = 13; // the chamber's half sizes and mi
 const HX = 3, HZ = 15.5, HR = 6.5, TOP = 13; // the opening's middle and radius, the ground up there
 const ceilAt = (x, zc) => { const q = hyp((x - CX) / RX, (zc - CZ) / RZ); return 7.5 + 2.5 * ss(-3, 9, zc) - 2.2 * q * q; }; // 6-7 m by the door, 10 round the opening, lower toward the walls
 const shore = (x, zc) => 2.3 - hyp(Math.max(Math.abs(x - 5.3) - 4.8, 0), Math.max(Math.abs(zc - 13.6) - 7.6, 0)) + .7 * vn3(x * .35, 5, zc * .35); // > 0 in the lagoon: left and middle, z 3.5..23.5, its right edge under the boardwalk
-const sandAt = (x, zc) => { const s = shore(x, zc); return s > 0 ? Math.max(WY - .07 * s - 2.16 * ss(0, 9, s), WY - 2.23) : WY + .55 * (1 - Math.exp(s / 2.5)) + .03 * vn3(x * .7, 0, zc * .7) + .018 * ss(-.4, -1, s) * vn3(x * 1.9, 3, zc * 1.9); }; // softly lumpy // shelving 7 cm a metre either side of the water's edge, 1.8 m deep in the middle
+const sand0 = (x, zc) => { const s = shore(x, zc); return s > 0 ? Math.max(WY - .07 * s - 2.16 * ss(0, 9, s), WY - 2.23) : WY + .55 * (1 - Math.exp(s / 2.5)) + .03 * vn3(x * .7, 0, zc * .7) + .018 * ss(-.4, -1, s) * vn3(x * 1.9, 3, zc * 1.9); }; // softly lumpy // shelving 7 cm a metre either side of the water's edge, 1.8 m deep in the middle
 const COLS = [[-9.6, 26.6, 1.3], [11.4, 25.6, 1.2]], BOULD = [[-11, .1, 5, 1.7, 1.1, 1.4], [-10.6, .2, 20, 1.5, 1.2, 1.8], [8.6, .2, 2.6, 1.3, .9, 1.5]];
 const TALUS = [[9.3, -.2, 14, 2, 1.4, 1.6, .4], [7.3, -.9, 17.6, 1.6, 1.1, 1.9, -.3], [10.4, .9, 18.2, 1.7, 1.7, 1.4, .9], [6.9, -1.2, 12, 1.3, 1, 1.2, 1.2], [11.4, 2, 15.2, 1.4, 1.2, 1.7, .2], [8.6, -1, 21, 1.2, .9, 1.3, .7], [5.6, -1.5, 15, 1.1, .9, 1, .5], [8.2, .9, 16, 1.1, .8, 1.2, 2.1]]; // in the sun's patch // fallen roof slabs under the opening's left side: x, y, z, half sizes, turn
 const DRAPES = [[-13.1, 5.6, 12, 0, 1.8, 3.4, .9], [6, 5.2, 29.2, 1, 1.9, 3.2, .9], [-5.6, 8.3, 13, 0, 2.2, 1.5, .7]]; // flowstone: x, y, z, along (0 z, 1 x), half width, half height, depth
@@ -168,7 +168,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
 (() => { const P = pos, N = nor, B = col, key = (a, b) => a < b ? a * 4194304 + b : b * 4194304 + a, rimW = (x, y, zc) => ss(HR + 3.5, HR + 1.2, hyp(x - HX, zc - HZ)) * ss(ceilAt(x, zc) - 3.5, ceilAt(x, zc) - 2, y);
   const level = (x, y, zc) => { if (y > TOP - .25) return 0; const wl = Math.abs(normal(x, y, zc)[1]) < .75; // twice on the walls within reach, round the opening and on the sunlit left wall;
     return rimW(x, y, zc) > 0 || x > 3 && zc > 6 && zc < 26 && y < 8 || y < WY + 3.2 ? 2 : 1; }; // once on the walls above and the roof
-  const under = q => { const x = P[3 * q], y = P[3 * q + 1], zc = P[3 * q + 2], s = sandAt(x, zc); return y < s - .06 && Fg(x, s + .05, zc) < .35; }; // under drawn sand
+  const under = q => { const x = P[3 * q], y = P[3 * q + 1], zc = P[3 * q + 2], s = sand0(x, zc); return y < s - .06 && Fg(x, s + .05, zc) < .35; }; // under drawn sand
   let I0 = [], lv = [];
   for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]], cx = (P[3 * a] + P[3 * b] + P[3 * c]) / 3, cy = (P[3 * a + 1] + P[3 * b + 1] + P[3 * c + 1]) / 3, cz = (P[3 * a + 2] + P[3 * b + 2] + P[3 * c + 2]) / 3;
     if (cy > TOP - .25 && hyp(cx - HX, cz - HZ) > HR + 5 || under(a) && under(b) && under(c)) continue; // the ground far up there and the floor under the sand: never seen
@@ -231,14 +231,49 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
 const Sd = tileFX(M(z, 'caveSand', { color: 0xf0e2c8, macro: .15, grime: .05, vertexColors: true }), z); // pale limestone sand, sheltered (no wind ripples); under the water it takes the caustics
 const ROUTE = [[-6.9, 17.3], [-6.5, 20.5], [-4.6, 23.4], [-1.5, 24.8], [1.5, 25.2]]; // trodden: off the deck's steps, round behind it to the far shore
 const segD = (x, zc, P) => { let d = 9; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], ux = bx - ax, uz = bz - az, t = Math.min(Math.max(((x - ax) * ux + (zc - az) * uz) / (ux * ux + uz * uz), 0), 1); d = Math.min(d, hyp(x - ax - t * ux, zc - az - t * uz)); } return d; };
-const sandCol = (x, y, zc) => { const wl = y - WY, damp = wl > 0 ? ss(.5, .04, wl) : .35 * ss(-.3, 0, wl), tr = ss(.9, .25, segD(x, zc, ROUTE) + .25 * vn3(x * 2, 1, zc * 2)) * (wl > .03), wall = ss(-.9, -.15, Fg(x, y + .3, zc)); // the water's damp, a trodden way, grit at the rock's foot
+// ---------- the floor's form: over the sand as it was (sand0: the rock's colliders, the shell's hidden underside and the fallen blocks keep it), hummocks
+// and hollows of a few cm, drifts banked against the rock's foot and the blocks, the trodden ways worn in, damp hollows where ferns root; at the water's
+// line and under it the shore's slope as it was ----------
+const TRAIL = [[-3.3, 1], [-5, 4], [-7, 10], [-7.3, 16.5], ...ROUTE]; // the trodden way: from the landing's foot down the beach to the deck's steps, then round behind it
+const WALK = [[[-.6, .3], [-1.5, 13.6], [-3.4, 16.5], [-7.3, 16.5], [-6, 22], [3, 26.5]], [[-6, 22], [-7, 10], [-5, 4], [.8, 9], [3, 16]], [[1.5, 2.2], [-.6, .3], [-4, 6], [-3.3, 1], [0, -3]], ROUTE]; // every way a walker takes (tools/test.mjs walks them)
+const onTimber = (x, zc) => [[-3.05, -3.9, 2.15, .85], [-3.05, .6, .05, 14.2], [-6.65, 13.75, -.15, 19.25], [-7.6, 14.75, -6.4, 18.25]].some(([a, b, c, d]) => x > a && x < c && zc > b && zc < d); // the landing, the boardwalk, the deck, its steps, 25 cm round
+const clearOf = (x, zc, r = 0) => !(zc < 3.5 && x > -5.5) && !onTimber(x, zc) && WALK.every(P => segD(x, zc, P) > 1.25 + r); // 2.5 m clear round every way, 4 m at the door, off the timber
+const BL = BOULD.map(([x, , zc, ax, , az], i) => [x, zc, ax * .85, az * .8, .7 + 1.3 * i]); // the three blocks on the floor (TAL's footprints)
+const blockD = (x, zc) => { let d = 9; for (const [bx, bz, hx, hz, ry] of BL) { const c = Math.cos(ry), s = Math.sin(ry), u = c * (x - bx) - s * (zc - bz), w = s * (x - bx) + c * (zc - bz); d = Math.min(d, hyp(Math.max(Math.abs(u) - hx, 0), Math.max(Math.abs(w) - hz, 0))); } return d; };
+const footAt = (x, zc, y0) => ss(-1.1, -.2, Fg(x, y0 + .25, zc)); // within a metre of the rock's foot
+const apron = (x, zc, y0) => Math.max(footAt(x, zc, y0) * ss(-.15, .45, vn3(x * .35 + 5, 2, zc * .35)), ss(1.5, .2, blockD(x, zc))); // where fallen rubble lies: below the walls in stretches, round the blocks
+const HOL = []; for (let i = 0; i < 3000 && HOL.length < 28; i++) { const x = -12.5 + 25.5 * (.5 + .5 * hash(i, 31, 7)), zc = 3 + 27.5 * (.5 + .5 * hash(i, 32, 8)), y = sand0(x, zc); // damp hollows: against the rock's foot and at the shore
+  if (y < WY + .06 || !clearOf(x, zc, .2) || Fg(x, y + .4, zc) > -.05 || Fg(x, y + .05, zc) > .05 || HOL.some(h => hyp(h[0] - x, h[1] - zc) < 1.5)) continue;
+  const sh = y < WY + .28; if (!(sh || Fg(x, y + .4, zc) > -.7) || hyp(x - HX, zc - HZ) > 12 && hash(i, 33, 9) > -.4) continue; HOL.push([x, zc, .5 + .35 * (.5 + .5 * hash(i, 34, 1)), sh, y]); } // most in the daylight
+const holAt = (x, zc) => { let h = 0; for (const [hx, hz, r] of HOL) { const d = hyp(x - hx, zc - hz) / r; if (d < 1.6) h = Math.max(h, Math.exp(-d * d * 2)); } return h; };
+const sandF = (x, zc) => { const y0 = sand0(x, zc), dry = ss(WY + .02, WY + .3, y0); if (dry <= 0) return [y0, 0]; // [height but its finest lumps, how dry]
+  let h = .034 * vn3(x * 1.1 + 3, 7, zc * 1.1) + .025 * vn3(x * .45 + 1, 6, zc * .45) + (.07 + .05 * vn3(x * .8, 9, zc * .8)) * footAt(x, zc, y0) + .07 * ss(1.1, .05, blockD(x, zc)) - .022 * ss(.85, .2, segD(x, zc, TRAIL));
+  h *= dry; for (const [hx, hz, r, sh, hy] of HOL) { const d = hyp(x - hx, zc - hz) / r; if (d < 1.6) h -= (sh ? Math.max(Math.min(.05, hy - WY - .012), 0) : .05) * Math.exp(-d * d * 2.2); } // a shore hollow's floor just above the water: wet and glossy, a puddle's look
+  return [y0 + h, dry]; };
+const ST = new Float32Array(125 * 148 * 2); for (let k = 0; k < 148; k++) for (let i = 0; i < 125; i++) ST.set(sandF(-15.5 + i * .25, -4.25 + k * .25), 2 * (i + 125 * k)); // worked out once on a 25 cm grid
+const sandAt = (x, zc) => { const gx = (x + 15.5) * 4, gz = (zc + 4.25) * 4; if (!(gx >= 0 && gz >= 0 && gx < 124 && gz < 147)) return sandF(x, zc)[0];
+  const i = Math.floor(gx), k = Math.floor(gz), a = gx - i, b = gz - k, w = 2 * (i + 125 * k), L = o => (ST[w + o] * (1 - a) + ST[w + 2 + o] * a) * (1 - b) + (ST[w + 250 + o] * (1 - a) + ST[w + 252 + o] * a) * b;
+  return L(0) + .015 * L(1) * vn3(x * 2.7, 8, zc * 2.7); }; // the finest lumps on the way
+const sandCol = (x, y, zc) => { const wl = y - WY, damp = wl > 0 ? ss(.5, .04, wl) : .35 * ss(-.3, 0, wl), tr = ss(.9, .25, segD(x, zc, TRAIL) + .25 * vn3(x * 2, 1, zc * 2)) * (wl > .03), wall = ss(-.9, -.15, Fg(x, y + .3, zc)); // the water's damp, a trodden way, grit at the rock's foot
   let drip = 0; for (const [cx, cz] of TITES) drip = Math.max(drip, ss(.5, .12, hyp(x - cx, zc - cz) + .15 * vn3(x * 3, 2, zc * 3))); // wet spots under the drips
-  const k = (1 - .45 * damp) * (1 - .1 * tr) * (1 - .14 * wall) * (1 - .2 * drip * (wl > 0)) * (1 + .04 * ss(HR + 1, HR - 2, hyp(x - HX, zc - HZ))) * (1 + .05 * vn3(x * .8, 4, zc * .8));
-  return [k * (1 + .02 * tr), k * (1 - .05 * damp), k * (1 - .14 * damp - .03 * wall)]; }; // damp sand a deeper warm brown
-(() => { const sx = .25, x1 = -15.5, z1 = -4.25, cx = 124, cz = 147, h = [], nm = [], keep = [], cl = [];
-  for (let k = 0; k <= cz; k++) for (let i = 0; i <= cx; i++) { const x = x1 + i * sx, zc = z1 + k * sx, y = sandAt(x, zc), e = .05;
-    h.push(x, y, zc); cl.push(...sandCol(x, y, zc)); const gx = (sandAt(x + e, zc) - sandAt(x - e, zc)) / (2 * e), gz = (sandAt(x, zc + e) - sandAt(x, zc - e)) / (2 * e), l = hyp(gx, 1, gz); nm.push(-gx / l, 1 / l, -gz / l); keep.push(Fg(x, y + .05, zc) < .35); }
+  const hol = holAt(x, zc), ap = apron(x, zc, y), dry = ss(.15, .55, wl), edge = ss(.14, 0, wl) * ss(-.08, 0, wl), silt = ss(.2, .05, wl) * ss(-.25, -.05, wl); // a damp hollow's humus, grit under the rubble, the beach dry up top, the wet margin, a film of silt
+  const k = (1 - .45 * damp) * (1 - .1 * tr) * (1 - .14 * wall) * (1 - .2 * drip * (wl > 0)) * (1 + .04 * ss(HR + 1, HR - 2, hyp(x - HX, zc - HZ))) * (1 + .05 * vn3(x * .8, 4, zc * .8) + .05 * vn3(x * 3.1, 6, zc * 3.1))
+    * (1 - .5 * hol) * (1 - .14 * ap) * (1 + .12 * dry) * (1 - .22 * edge);
+  return [k * (1 + .02 * tr - .06 * silt - .04 * ap), k * (1 - .05 * damp - .1 * hol - .03 * ap), k * (1 - .14 * damp - .03 * wall - .2 * hol + .03 * silt)]; }; // damp sand a deeper brown, a hollow's humus darker still, silt and grit greyer
+(() => { const sx = .125, x1 = -15.5, z1 = -4.25, cx = 248, cz = 294, h = [], nm = [], keep = [], cl = [], ys = [];
+  for (let k = 0; k <= cz; k++) for (let i = 0; i <= cx; i++) ys.push(sandAt(x1 + i * sx, z1 + k * sx));
+  const Y = (i, k) => ys[Math.min(Math.max(i, 0), cx) + (cx + 1) * Math.min(Math.max(k, 0), cz)];
+  const CC = []; for (let k = 0; k <= cz; k += 2) for (let i = 0; i <= cx; i += 2) CC[i + (cx + 1) * k] = sandCol(x1 + i * sx, Y(i, k), z1 + k * sx); // the colour on every other node, the rest between them
+  const col = (i, k) => { const i0 = i & ~1, k0 = k & ~1, i1 = Math.min(i0 + 2, cx), k1 = Math.min(k0 + 2, cz), a = (i - i0) / 2, b = (k - k0) / 2, A = CC[i0 + (cx + 1) * k0], B = CC[i1 + (cx + 1) * k0], Cq = CC[i0 + (cx + 1) * k1], D = CC[i1 + (cx + 1) * k1];
+    return [0, 1, 2].map(t => (A[t] * (1 - a) + B[t] * a) * (1 - b) + (Cq[t] * (1 - a) + D[t] * a) * b); };
+  for (let k = 0; k <= cz; k++) for (let i = 0; i <= cx; i++) { const x = x1 + i * sx, zc = z1 + k * sx, y = Y(i, k);
+    h.push(x, y, zc); cl.push(...col(i, k)); const gx = (Y(i + 1, k) - Y(i - 1, k)) / (2 * sx), gz = (Y(i, k + 1) - Y(i, k - 1)) / (2 * sx), l = hyp(gx, 1, gz); nm.push(-gx / l, 1 / l, -gz / l); keep.push(Fg(x, y + .05, zc) < .35); }
   const id = []; for (let k = 0; k < cz; k++) for (let i = 0; i < cx; i++) { const a = i + (cx + 1) * k, b = a + 1, c = a + cx + 1, d = c + 1; if (keep[a] || keep[b] || keep[c] || keep[d]) id.push(a, c, b, b, c, d); }
+  // the water's picture of what lies under it is cut at its plane: where the beach leaves the water its cut edge let the picture's empty
+  // beyond through as a bright hairline. A skirt of the same sand held 12 mm under the water's line along the shore fills it (unseen from above the water)
+  const n0 = h.length / 3; for (let q = 0; q < n0; q++) { h.push(h[3 * q], Math.min(h[3 * q + 1], WY - .012), h[3 * q + 2]); nm.push(0, 1, 0); cl.push(cl[3 * q], cl[3 * q + 1], cl[3 * q + 2]); }
+  for (let k = 0; k < cz; k++) for (let i = 0; i < cx; i++) { const a = i + (cx + 1) * k, b = a + 1, c = a + cx + 1, d = c + 1, q = [a, b, c, d].map(v => h[3 * v + 1] - WY);
+    if ((keep[a] || keep[b] || keep[c] || keep[d]) && Math.max(...q) > -.012 && Math.min(...q) < .3) id.push(n0 + a, n0 + c, n0 + b, n0 + b, n0 + c, n0 + d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(h, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(h.length / 3 * 2, 2)); g.setIndex(id); add(Sd, g.translate(X0, 0, Z0)); })();
 const wallAt = (x, zc) => Fg(x, WY + .3, zc) > 0; // rock at the water's line: dry to the waves
 flats.push([X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33, (x, zc) => { x -= X0; zc -= Z0; return wallAt(x, zc) ? WY + .5 : sandAt(x, zc); }]);
@@ -248,7 +283,7 @@ tA.push(performance.now() - t0);
 // ---------- solids from the same grid: over every 10 x 20 cm column where rock stands at body height, to its top ----------
 (() => { const rows = [];
   for (let zc = -3.6; zc < 32.8; zc += .2) { const r = []; let a = null, top = 0;
-    for (let x = -15.6; x <= 15.6; x += .1) { const fl = sandAt(x, zc + .1); let t = -1; for (let y = fl + 3.2; y > fl - .05; y -= .1) if (Fg(x, y, zc + .1) > -.03) { t = y; break; } // the highest rock under head height
+    for (let x = -15.6; x <= 15.6; x += .1) { const fl = sand0(x, zc + .1); let t = -1; for (let y = fl + 3.2; y > fl - .05; y -= .1) if (Fg(x, y, zc + .1) > -.03) { t = y; break; } // the highest rock under head height
       const tq = t < 0 ? -1 : Math.min(Math.round(t * 10) / 10 + .1, fl + 3.4);
       if (tq !== top || tq < 0) { if (a !== null && top >= 0) r.push([a, x, top]); a = tq < 0 ? null : x; top = tq; } }
     if (a !== null && top >= 0) r.push([a, 15.65, top]); rows.push([zc, r]); }
@@ -395,9 +430,9 @@ const fern = (x, y, zc, n = 13, Lm = .7) => { // arching fronds from one crown (
       for (const s of [-1, 0, 1]) { const q = p.clone().addScaledVector(sd, s * hw * .96 * r).addScaledVector(nu, Math.abs(s) * hw * (.28 - .5 * (i / 9) ** 2) + s * hw * Math.sin(tw * i / 9)); Fn.pos.push(q.x, q.y, q.z); Fn.uv.push(i / 9, .5 + .25 * fi + .125 * (1 + .98 * s)); const dk = .8 * (.4 + .6 * ss(0, .5, i / 9)); Fn.col.push(tn[0] * dk, tn[1] * dk, tn[2] * dk); } // the pinnae lifted, then dropping at the tip; dark in the crown's shade, the glow held down
       if (i < 9) { const v = b0 + 3 * i; Fn.idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4, v + 1, v + 4, v + 2, v + 2, v + 4, v + 5); }
       p = p.clone().addScaledVector(d, ln / 9); } }
-  for (let j = 0; j < 6; j++) { const a = j * 1.05 + 3 * hash(j, x * 53 | 0, zc * 53 | 0), rr = Lm * (.05 + .22 * (.5 + .5 * hash(j, 5, x * 31 | 0))), S = .09 + .06 * (.5 + .5 * hash(j, 6, zc * 31 | 0)), ax = V(Math.cos(a), 0, Math.sin(a)), sdv = V(-ax.z, 0, ax.x), b0 = Fn.pos.length / 3; // dead fronds' leaves and humus at its foot: its contact shade
-    const cx = X0 + x + rr * Math.cos(a * 1.7), cz = Z0 + zc + rr * Math.sin(a * 1.7), gy = sandAt(cx - X0, cz - Z0) + .006;
-    for (const [u, w] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { Fn.pos.push(cx + ax.x * S * u + sdv.x * w * S * .5, gy + .006 * Math.abs(w), cz + ax.z * S * u + sdv.z * w * S * .5); Fn.uv.push(.75 + .25 * (.005 + .99 * u), .25 + .25 * (.5 + .49 * w)); Fn.col.push(.42, .4, .38); }
+  for (let j = 0; j < 9; j++) { const a = j * .7 + 3 * hash(j, x * 53 | 0, zc * 53 | 0), rr = Lm * (.05 + .22 * (.5 + .5 * hash(j, 5, x * 31 | 0))), S = .09 + .06 * (.5 + .5 * hash(j, 6, zc * 31 | 0)), ax = V(Math.cos(a), 0, Math.sin(a)), sdv = V(-ax.z, 0, ax.x), b0 = Fn.pos.length / 3; // dead fronds' leaves and humus at its foot: its contact shade
+    const cx = X0 + x + rr * Math.cos(a * 1.7), cz = Z0 + zc + rr * Math.sin(a * 1.7), s0 = sandAt(cx - X0, cz - Z0), gy = Math.abs(s0 - y) < .4 ? s0 + .004 : y + .03;
+    for (const [u, w] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { Fn.pos.push(cx + ax.x * S * u + sdv.x * w * S * .5, gy + .006 * Math.abs(w), cz + ax.z * S * u + sdv.z * w * S * .5); Fn.uv.push(.75 + .25 * (.005 + .99 * u), .25 + .25 * (.5 + .49 * w)); Fn.col.push(.3, .28, .26); }
     Fn.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); } };
 for (let i = 0; i < 26; i++) { const th = i * 2.39996 + 1, r0 = wallR(th, TOP - .3); if (r0 === null) continue; const r = r0 + .35 + 1.1 * rnd(), x = HX + r * Math.cos(th), zc = HZ + r * Math.sin(th), y = groundY(x, zc); // along the rim, hanging over its edge against the sky
   if (y !== null && y > TOP - 1) fern(x, y - .02, zc, 12, .6 + .4 * rnd()); }
@@ -425,20 +460,13 @@ for (let i = 0; i < 150; i++) { const th = i * 2.39996 + .4, at = rimAt(th, -.1 
       strand(T, [B, B.clone().addScaledVector(D, l * .6).add(V(0, .08, 0)), E], .009, .006, .15); leaf(E, V(D.x, -.6 - .5 * rnd(), D.z).normalize(), V(-D.x * .3, 1, -D.z * .3).normalize(), .32 + .3 * rnd(), mid, .3 + .7 * rnd(), .5 + .3 * hash(i, k, 7)); } }
   if (kind !== 1 && rnd() < .7) { const c = -ix, s = -iz, pv = [], len = 2.5 + 4.5 * rnd(); let r = wallR(th, TOP - .4); for (let yy = TOP - .4; yy > TOP - .4 - len && r !== null; yy -= .3) { pv.push(V(X0 + HX + (r - .05) * c, yy, Z0 + HZ + (r - .05) * s)); r = wallR(th + .03 * Math.sin(yy * 3), yy - .3, r - 1) ?? r; } // a vine down the face
     if (pv.length > 2) { const vc = strand(T2, pv, .013, .006, .15), back = V(c, 0, s); for (let t = 0; t < 1; t += .012 + .012 * rnd()) { const P0 = vc.getPointAt(t).addScaledVector(V(rnd() - .5, 0, rnd() - .5), .25); leaf(P0, V(rnd() - .5, -.5, rnd() - .5).addScaledVector(back, -.5).normalize(), V(0, .5, 0).addScaledVector(back, -1).normalize(), .09 + .07 * rnd(), P0.clone().addScaledVector(back, .5), rnd(), hash(i, t * 1e3 | 0, 9) > .2 ? .3 : 0); } } } }
-sunGap = 0; seed = -1940604113; // the draw the rim's growth before this round left off at: the shore's ferns and the talus after it stay as they were
-// ferns in clumps of mixed size where they would root: against the rock's foot, in its crevices and at the damp shore, in the daylight; never on open sand
-{ const sites = [], off = (x, zc) => x > -6.9 && x < .4 && zc < 19.4; // the timber's footprint
-  for (let i = 0; i < 900 && sites.length < 30; i++) { const x = -12 + 25 * Math.abs(rnd()), zc = 6 + 24 * Math.abs(rnd()), y = sandAt(x, zc), lit = hyp(x - HX, zc - HZ);
-    if (off(x, zc) || y < WY + .04 || lit > 11.5 || Fg(x, y + .4, zc) > -.05 || Fg(x, y + .05, zc) > .05 || sites.some(s => hyp(s[0] - x, s[2] - zc) < 1.3)) continue;
-    const wall = Fg(x, y + .4, zc) > -.7, shore = y < WY + .25; if (!wall && !shore) continue; sites.push([x, y, zc]); }
-  for (const [cx, , cz] of sites) for (let k = 0, m = 3 + Math.floor(4 * Math.abs(rnd())); k < m; k++) { const x = cx + .6 * rnd(), zc = cz + .6 * rnd(), y = sandAt(x, zc);
-    if (!off(x, zc) && Fg(x, y + .3, zc) < -.08 && y > WY + .02) fern(x, y - .03, zc, 12 + Math.floor(7 * Math.abs(rnd())), (k ? .55 : .8) + .5 * Math.abs(rnd())); } }
+sunGap = 0; seed = 1740461391; // the draw the rim's growth and the shore's old ferns left off at: the talus after them stays as it was (the ferns now grow from the floor's hollows, below)
 // ---------- the talus: fallen roof slabs, modelled (the 25 cm field cannot hold a fracture's arris). Each its own small field meshed on a 3-6 cm grid: a box of
 // broken planes (its faces tilted, its edges and corners knocked off), its beds in steps along the slab (the roof's bedding, it fell flat), softer beds worn
 // back, chips and pits; the grid's own bevel is the arris's chipped edge. Big ones on the rubble bank and half in the water, rubble between ----------
 const TAL = [...TALUS.filter(b => b[0] > 6).map(b => [b[0], b[2], b[3] * .8, b[4] * .72, b[5] * .8, b[6]]), ...BOULD.map(([x, , zc, ax, ay, az], i) => [x, zc, ax * .85, ay * .7, az * .8, .7 + 1.3 * i, 1]), // the three big blocks on the floor (a lumpy field before: a crumpled bag up close)
   [8.3, 12.6, .32, .25, .4, .9], [10.9, 13, .38, .3, .3, 2.2], [6.3, 18.9, .35, .28, .42, 1.3], [9.6, 20.2, .45, .32, .35, .4], [12.1, 17.4, .4, .35, .5, 1.8], [7.9, 15.2, .28, .22, .3, .2]];
-{ let n = 0; for (let i = 0; i < 2400 && n < 170; i++) { const x = -14.5 + 29 * Math.abs(rnd()), zc = -1 + 32.5 * Math.abs(rnd()), y = sandAt(x, zc), wall = Fg(x, y + .3, zc), op = hyp(x - HX, zc - HZ); // chips and stones: at the rock's foot, and fallen under the opening
+{ let n = 0; for (let i = 0; i < 2400 && n < 170; i++) { const x = -14.5 + 29 * Math.abs(rnd()), zc = -1 + 32.5 * Math.abs(rnd()), y = sand0(x, zc), wall = Fg(x, y + .3, zc), op = hyp(x - HX, zc - HZ); // chips and stones: at the rock's foot, and fallen under the opening
   if (y < WY + .03 || x > -6.9 && x < .4 && zc < 19.4 || segD(x, zc, ROUTE) < .5 || Fg(x, y + .12, zc) > -.03 || !(wall > -.9 || op < HR + .5 && Math.abs(rnd()) < .5 || Math.abs(rnd()) < .12)) continue; // and a few strewn over the open floor, off the ways
   const q = .022 + .06 * rnd() ** 2; TAL.push([x, zc, q * (1 + .4 * Math.abs(rnd())), q * (.45 + .3 * Math.abs(rnd())), q * (1 + .4 * Math.abs(rnd())), rnd() * PI, 2]); n++; } }
 seed = -492938015; // the draw the shore's ferns before this round left off at: the rubble stays as it was
@@ -472,7 +500,7 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     if (s0 !== F[I3(i, j, k + 1)] < 0) quad(vid[I3(i - 1, j - 1, k)], vid[I3(i, j - 1, k)], vid[I3(i, j, k)], vid[I3(i - 1, j, k)], !s0); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('cav', new THREE.Float32BufferAttribute(cav, 1)); g.setIndex(idx); return g; };
 (() => { const gs = [], tops = [];
-  TAL.forEach(([bx, bz, hx, hy, hz, ry, fl], bn) => { const g0 = fl ? sandAt(bx, bz) - (fl > 1 ? hy * .9 : .25) : groundY(bx, bz, 4); if (g0 === null) return; // a block on the floor: from the sand (an overhang above it is not its ground)
+  TAL.forEach(([bx, bz, hx, hy, hz, ry, fl], bn) => { const g0 = fl ? sand0(bx, bz) - (fl > 1 ? hy * .9 : .25) : groundY(bx, bz, 4); if (g0 === null) return; // a block on the floor: from the sand (an overhang above it is not its ground)
  const big = hy > .2, sz = Math.min(hx, hy, hz);
     const g = nets(slab(hx, hy, hz, bn + 1), hx, hy, hz, big ? Math.min(.08, Math.max(.055, sz / 6)) : Math.max(.018, sz / 2.5));
     const tx = (rnd() - .5) * .6, tz = (rnd() - .5) * .6, y = Math.max(g0, WY - 1.6) + hy * (.45 + .3 * rnd()); // tipped, sunk a quarter to a half
@@ -485,12 +513,41 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     const mo = .85 * moss; c.push(t[0] * k * (1 - mo) + .2 * mo, t[1] * k * (1 - mo) + .27 * mo, t[2] * k * (1 - mo) + .09 * mo); } // moss a deep green, not a tint
   g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); add(Rk, g.translate(X0, 0, Z0), true); z.skin.talus = g.index.count / 3;
   for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); })(); // on the fallen blocks
-// litter: fallen leaves, dry and tired, flat on the sand and a little curled; twigs; thickest under the opening and against the rock, none on the trodden way
-for (let i = 0, n = 0; i < 3000 && n < 320; i++) { const x = -14.5 + 29 * Math.abs(rnd()), zc = -1 + 32.5 * Math.abs(rnd()), y = sandAt(x, zc), op = hyp(x - HX, zc - HZ), wall = Fg(x, y + .3, zc);
-  if (y < WY + .03 || x > -6.9 && x < .4 && zc < 19.4 || Fg(x, y + .1, zc) > -.03 || Math.abs(rnd()) > .08 + .8 * ss(HR + 4, HR - 1, op) + .5 * ss(-1.2, -.2, wall) - .6 * ss(.8, .3, segD(x, zc, ROUTE))) continue; n++;
-  if (n % 9 === 0) { const a = rnd() * PI, l = .1 + .25 * Math.abs(rnd()), d = V(Math.cos(a), 0, Math.sin(a)), p0 = V(X0 + x, y + .006, Z0 + zc); strand(T, [p0, p0.clone().addScaledVector(d, l * .5).add(V(0, .012, 0)), p0.clone().addScaledVector(d, l)], .006, .003, .1); continue; }
-  const a = rnd() * PI, S = .1 + .1 * Math.abs(rnd()), cu = rnd() < .45 ? .5 : .75, ax = V(Math.cos(a), 0, Math.sin(a)), sd = V(-ax.z, 0, ax.x), b0 = Fn.pos.length / 3, curl = .04 * Math.abs(rnd());
-  for (const [u, w] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { Fn.pos.push(X0 + x + ax.x * S * u + sd.x * w * S * .5, y + .008 + curl * S * Math.abs(w) + .01 * u * u, Z0 + zc + ax.z * S * u + sd.z * w * S * .5); Fn.uv.push(cu + .25 * (.005 + .99 * u), .25 + .25 * (.5 + .49 * w)); Fn.col.push(.9, .9, .9); }
+// ---------- the floor's stone: bedrock breaking through the sand along the walls' feet as low ledges, aprons of fallen rubble below the walls and round the
+// blocks (fist size to half a metre), gravel and pebbles in patches. Each a slab like the talus's (its own small field), the loose pieces drawn from four
+// shapes of each size, turned, stretched and sunk a third to a half; coloured as the walls are where each lies, darker where it meets the sand. Their own
+// material (the rock's digest stays the shell's and the talus's); anything bigger than a pebble stays clear of the ways, the bigger ones solid ----------
+{ seed = 770011; const Rf = M(z, 'caveRock', { color: 0xf0eae2, tri: 1, vertexColors: true, triSkip: true }), gs = [], at = [], R = () => Math.abs(rnd());
+  const place = (g0, x, zc, y, big) => { const g = g0.index ? g0.toNonIndexed() : g0; g.computeVertexNormals(); const t = tint(x, y, zc, 1), ao = occl([x, y + .15, zc], [0, 1, 0]), p = g.attributes.position, n = g.attributes.normal, cv = g.attributes.cav, c = [], tn = big ? .9 : .72 + .3 * R(), gr = .3 * R() ** 2, gm = (t[0] + t[1] + t[2]) / 3; // each stone its own: some darker, some greyer
+    for (let i = 0; i < p.count; i++) { const py = p.getY(i), ny = n.getY(i), wl = py - WY, sy = big ? sandAt(p.getX(i), p.getZ(i)) : y;
+      const k = ao * (1 - .4 * cv.getX(i)) * (.86 + .16 * ss(-.3, .8, ny)) * (1 - .5 * ss(.07, 0, py - sy)) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .2 * ss(.6, .05, wl)); // pits grimy, tops lit paler, a dark seat in the sand, a wet foot by the water
+      c.push((t[0] * (1 - gr) + gm * gr) * k * tn, (t[1] * (1 - gr) + gm * gr) * k * tn * .99, (t[2] * (1 - gr) + gm * gr) * k * tn * .97); }
+    g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); gs.push(g);
+    if (big) { g.computeBoundingBox(); const q = g.boundingBox; solid(X0 + q.min.x, q.min.y, Z0 + q.min.z, X0 + q.max.x, q.max.y, Z0 + q.max.z); } };
+  let nl = 0; for (let i = 0; i < 4000 && nl < 11; i++) { const x = -14 + 28 * R(), zc = 1 + 30 * R(), y = sandAt(x, zc), f = Fg(x, y + .3, zc); // the ledges: low beds of the wall's foot running out under the sand
+    if (y < WY + .12 || f > -.08 || f < -.55 || !clearOf(x, zc, 1.3) || at.some(([ax, az]) => hyp(ax - x, az - zc) < 3)) continue;
+    const e = .1, gx = Fg(x + e, y + .3, zc) - Fg(x - e, y + .3, zc), gz = Fg(x, y + .3, zc + e) - Fg(x, y + .3, zc - e), ry = Math.atan2(gx, -gz), hx = .6 + .8 * R(), hy = .26, hz = .35 + .3 * R(), up = .07 + .14 * R(); // its length along the wall
+    const g = nets(slab(hx, hy, hz, 900 + nl), hx, hy, hz, .07); g.rotateX((R() - .5) * .08).rotateZ((R() - .5) * .08).rotateY(ry).translate(x, y + up - hy, zc); at.push([x, zc]); place(g, x, zc, y, true); nl++; }
+  const PR = [.022, .034, .055, .09, .14, .2, .27].map((s, si) => [0, 1, 2, 3].map(k => { const hx = s * (.9 + .4 * R()), hy = s * (.45 + .35 * R()), hz = s * (.9 + .4 * R()); if (si < 2) { const g = new THREE.IcosahedronGeometry(1, 0).scale(hx, hy, hz); g.setAttribute('cav', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count), 1)); return [g, hy]; } // the smallest: twenty facets, a chip of gravel
+    return [nets(slab(hx, hy, hz, 600 + 10 * si + k), hx, hy, hz, s / (si < 3 ? 1.5 : 2.6)), hy]; }));
+  const piece = (x, zc, si, sink) => { const [g0, hy] = PR[si][Math.floor(4 * R()) % 4], g = g0.clone(), y = sandAt(x, zc), sc = .8 + .45 * R();
+    g.scale(sc * (.85 + .3 * R()), sc, sc * (.85 + .3 * R())).rotateX((R() - .5) * .5).rotateZ((R() - .5) * .5).rotateY(rnd() * PI).translate(x, y + hy * sc * (1 - 2 * sink), zc); place(g, x, zc, y, si >= 5); };
+  let nr = 0; for (let i = 0; i < 9000 && nr < 300; i++) { const x = -14.5 + 29 * R(), zc = 1 + 31 * R(), y = sandAt(x, zc), ap = apron(x, zc, y); // the aprons: bigger pieces nearer the rock
+    if (y < WY - .25 || R() > ap * .9 || Fg(x, y + .1, zc) > -.02) continue; const si = Math.min(6, 2 + Math.floor(5 * R() ** 1.6 * (.5 + .7 * ap)));
+    if (!clearOf(x, zc, .15 + .3 * (si > 3))) continue; piece(x, zc, si, .3 + .25 * R()); nr++; }
+  let np = 0; for (let i = 0; i < 20000 && np < 1500; i++) { const x = -14.5 + 29 * R(), zc = 1 + 31 * R(), y = sandAt(x, zc), pat = .12 + Math.max(ss(.35, .6, vn3(x * .55 + 9, 4, zc * .55)), .8 * apron(x, zc, y)); // gravel and pebbles in patches
+    if (y < WY - .1 || R() > pat || Fg(x, y + .06, zc) > -.02 || segD(x, zc, TRAIL) < .45 || onTimber(x, zc) || zc < 3.5 && x > -5.5) continue; piece(x, zc, Math.floor(3 * R() ** 2), .4 + .2 * R()); np++; }
+  const g = mergeGeometries(gs); add(Rf, g.translate(X0, 0, Z0), true); z.skin.floor = [nl, nr, np, g.attributes.position.count / 3]; }
+// ferns in clumps of mixed size, rooted in the damp hollows against the rock's foot and at the shore: one or two grown, a few young round them
+seed = 41077; for (const [hx, hz, r] of HOL) { const m = 3 + Math.floor(5 * Math.abs(rnd())); for (let k = 0; k < m; k++) { const a = rnd() * PI, d = k ? r * (.3 + .55 * Math.abs(rnd())) : .08 * rnd(), x = hx + d * Math.cos(a), zc = hz + d * Math.sin(a), y = sandAt(x, zc);
+  if (Fg(x, y + .3, zc) > -.08 || y < WY + .015) continue; const big = k < 1 + (rnd() > .4); fern(x, y - .03, zc, big ? 13 + Math.floor(7 * Math.abs(rnd())) : 6 + Math.floor(6 * Math.abs(rnd())), big ? .85 + .55 * Math.abs(rnd()) : .3 + .4 * Math.abs(rnd())); } }
+// litter: fallen leaves, dry and tired, lying on the sand's own slope and a little curled; twigs; thickest under the opening and against the rock, a strand
+// line along the shore a hand above the water, none on the trodden way
+seed = 52021; for (let i = 0, n = 0; i < 6000 && n < 460; i++) { const x = -14.5 + 29 * Math.abs(rnd()), zc = -1 + 32.5 * Math.abs(rnd()), y = sandAt(x, zc), op = hyp(x - HX, zc - HZ), wall = Fg(x, y + .3, zc), sl = Math.exp(-(((y - WY - .06) / .035) ** 2));
+  if (y < WY + .015 || onTimber(x, zc) || Fg(x, y + .1, zc) > -.03 || Math.abs(rnd()) > .06 + .7 * ss(HR + 4, HR - 1, op) + .45 * ss(-1.2, -.2, wall) + .9 * sl + .5 * holAt(x, zc) - .7 * ss(.8, .3, segD(x, zc, TRAIL))) continue; n++;
+  if (n % (sl > .3 ? 3 : 8) === 0) { const a = rnd() * PI, l = .08 + .3 * Math.abs(rnd()), pts = []; for (const t of [0, .5, 1]) { const px = x + Math.cos(a) * l * t, pz = zc + Math.sin(a) * l * t; pts.push(V(X0 + px, sandAt(px, pz) + .004 + .004 * (t === .5), Z0 + pz)); } strand(T, pts, .006, .003, .1); continue; } // a twig resting on the sand
+  const a = rnd() * PI, S = .08 + .1 * Math.abs(rnd()), cu = rnd() < .45 ? .5 : .75, ax = V(Math.cos(a), 0, Math.sin(a)), sd = V(-ax.z, 0, ax.x), b0 = Fn.pos.length / 3, curl = .035 * Math.abs(rnd()), tn = .55 + .3 * Math.abs(rnd()) - .2 * sl;
+  for (const [u, w] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { const px = x + ax.x * S * u + sd.x * w * S * .5, pz = zc + ax.z * S * u + sd.z * w * S * .5; Fn.pos.push(X0 + px, sandAt(px, pz) + .003 + curl * S * Math.abs(w) + .006 * u * u, Z0 + pz); Fn.uv.push(cu + .25 * (.005 + .99 * u), .25 + .25 * (.5 + .49 * w)); Fn.col.push(tn, tn * .97, tn * .92); }
   Fn.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); }
 add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); { const me = new THREE.Mesh(leafG(T2.pos, T2.uv, T2.idx, T2.nrm), Rt); me.receiveShadow = true; scene.add(me); } // the roots and vines: no sun shadow (thin strands 10 m up drew hard stripes in the beam's edge)
 { // the roof's stand-in for the sun: the field above CUT blurred over 75 cm (a box of three nodes each way), sunk 15 cm into the rock, meshed on a 50 cm grid; drawn only into the shadow maps

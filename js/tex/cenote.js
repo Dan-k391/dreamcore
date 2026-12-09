@@ -55,17 +55,20 @@ mat('caveTimber', 'caveTimber', { detail: .12, macro: .06, fine: .002, dirt: .35
 set('caveSand', 2, 1024, 1024, .93, .2, `
   float lump = fbm(uv * 3., vec2(3), 4, 41), dimp = fbm(uv * 14., vec2(14), 3, 43);
   float pit = ss(.6, .78, fbm(uv * 7. + 3., vec2(7), 4, 44)) * ss(.4, .6, fbm(uv * 2.5, vec2(2.5), 3, 42)); // soft dents of no one shape, in some stretches only: feet, drips (a cellular set of round ones repeated as rings)
-  h = 7. * lump + 1.6 * dimp + 1.4 * fbm(uv * 45., vec2(45), 3, 40) - 2.5 * pit * pit + .35 * vn(uv * 500., vec2(500), 45);
-  vec4 g = hr(floor(uv * NPX), 46); float dark = step(g.x, .05), lite = step(.95, g.x);
-  c = vec3(.5, .43, .3) * (.9 + .14 * fbm(uv * 12., vec2(12), 3, 47)) * (.92 + .16 * g.z);
-  c = mix(c, vec3(.16, .14, .11), dark * .7); c = mix(c, vec3(.76, .72, .63), lite * .5);
+  h = 7. * lump + 2.6 * dimp + 2.2 * fbm(uv * 45., vec2(45), 3, 40) - 3.5 * pit * pit + .6 * vn(uv * 500., vec2(500), 45);
+  vec4 g = hr(floor(uv * NPX), 46); float dark = step(g.x, .07), lite = step(.93, g.x);
+  float mot = fbm(uv * 4. + 7., vec2(4), 4, 50); // mottling a hand to a stride across: siltier and coarser stretches
+  c = vec3(.5, .43, .3) * (.84 + .3 * fbm(uv * 12., vec2(12), 3, 47)) * (.88 + .24 * g.z) * (.86 + .28 * mot);
+  c = mix(c, vec3(.16, .14, .11), dark * .75); c = mix(c, vec3(.76, .72, .63), lite * .55);
   vec4 v = vor(uv * 50., vec2(50), 48, 1.); float dmm = v.x * 2000. / 50., rad = 1.2 + 2.8 * v.w * v.w;
-  float item = step(.9, v.z) * aa(dmm, rad), kind = fract(v.z * 37.);
+  float item = step(.86 - .12 * mot, v.z) * aa(dmm, rad), kind = fract(v.z * 37.);
   c = mix(c, kind > .6 ? vec3(.7, .65, .56) : kind > .25 ? vec3(.55, .52, .46) * (.8 + .4 * v.w) : vec3(.22, .19, .15), item);
   h += item * 1.4 * sqrt(sat(1. - dmm * dmm / (rad * rad)));
+  vec4 v2 = vor(uv * 150., vec2(150), 51, 1.); float d2 = v2.x * 2000. / 150., r2 = .5 + 1.1 * v2.w; // grit a millimetre or two, thick in the coarse stretches
+  float it2 = step(.8 - .35 * mot, v2.z) * aa(d2, r2), k2 = fract(v2.z * 53.); c = mix(c, k2 > .5 ? vec3(.66, .62, .54) : vec3(.3, .27, .22), it2 * .85); h += it2 * .8 * sqrt(sat(1. - d2 * d2 / (r2 * r2)));
   float wet = ss(.58, .7, fbm(uv * 2. + 5., vec2(2), 4, 49) + .25 * lump - .1); c *= 1. - .22 * wet;
   r = .95 - .25 * wet - .2 * item * step(.6, kind); t = 1.;`);
-mat('caveSand', 'caveSand', { detail: .3, macro: .1 });
+mat('caveSand', 'caveSand', { detail: .5, macro: .1 });
 
 // The cenote's leaves, cut-out cards (mat.js leaf: t the cut-out, m how thin). v < .5: eight sprays a quarter metre square (4 x 2 cells): a
 // twig with nine leaves alternating along it, 5-8 cm, pointed ovals with a midrib and side veins; cells 0-4 greens, 5 young yellow-green,
