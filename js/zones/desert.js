@@ -70,7 +70,7 @@ const sea = (x, zl, m = 1) => m * sea1(x, zl, hm(x, zl)); // m: the whole form s
 // the pool's outline, metres from its edge (under 0 inside): an oval about 24 x 15 m, its shore wandering a little
 const edge = (x, zl) => { const u = x / PA, w = (zl - PCZ) / PB, q = Math.hypot(u, w), a = Math.atan2(u, w); if (q < 1e-6) return -PB;
   const qq = q / (1 + .045 * Math.sin(2 * a + 1.9) + .03 * Math.sin(3 * a - .4) + .02 * Math.sin(5 * a + 2.2) + .026 * Math.sin(9 * a + .8) + .016 * Math.sin(6 * a + 2.6)); // and small bays and points
-  return (qq - 1) * q / Math.max(Math.hypot(u / PA, w / PB), 1e-3); };
+  return (qq - 1) * q / Math.max(Math.hypot(u / PA, w / PB), 1e-9); }; // (a floor of 1e-3 read the shore 1.3 m off within 10 cm of the middle: a needle of sand at the deepest point)
 let NZ = PCZ - PB; while (edge(0, NZ - .01) < 0) NZ -= .01; while (edge(0, NZ) > 0) NZ += .01; // the near shore on the axis
 const SUN = new THREE.Vector3(-.8203, .2079, .5327).normalize().toArray(); // sky.js oasis
 // the sand with no door: the dip's level floor; round it, from 16 m out, a gentle rise of 1.4 m to the open desert (sea), calmer toward the
@@ -84,12 +84,15 @@ function land(x, zl) { const dx = x - LM[0], dz = zl - LM[1], u = dx * WU[0] + d
   const H = LM[2] * Math.exp(-((v / LM[3]) ** 2)) * (1 + .3 * (vn(v / 14 + 3, 1.7) - .5)) * sm(30, 52, Math.hypot(x, zl - PCZ)); if (H < .05) return 0;
   const s = u - .005 * v * v - 3 * (vn(v / 18 + 8, 4.1) - .5), Lw = H / .17, a = H * Math.max(0, 1 + s / Lw) ** 1.3, b = H - .54 * s, r = Math.min(1.1, .45 * H), q = Math.max(r - Math.abs(a - b), 0) / r;
   return Math.max(0, Math.min(a, b) - r * q * q / 4); }
+const BD = 1.6; // the pool's depth at its middle: wadeable but for its middle (player.js FLOAT), as the cenote's lagoon
 function ground0(x, zl) {
   const r = Math.hypot(x, zl - PCZ), th = Math.atan2(x, zl - PCZ);
   let h = .08 + .1 * (vn(x / 7 + 3, zl / 7) - .5) + .05 * (vn(x / 2.5, zl / 2.5 + 7) - .5);
   if (r > 16) { const lane = Math.exp(-((ang(th - PI) / .55) ** 2)) * (1 - sm(40, 85, r)), back = Math.exp(-((ang(th) / .9) ** 2)) * sm(30, 70, r) * (1 - sm(120, 170, r));
     h += 1.4 * sm(16, 50, r) + 1.8 * Math.exp(-((x / 13) ** 2 + ((zl - DL) / 15) ** 2)) * sm(16, 26, r); h = Math.max(h + sea(x, zl, sm(18, 60, r) * (1 - .55 * lane) * (1 - .25 * back)), h + land(x, zl)); }
-  const d = edge(x, zl), sh = d >= 0 ? WY + .16 * (1 - (1 - Math.min(d / 1.8, 1)) ** 2) : WY + .15 * d - 1.09 * sm(0, 3.4, -d), k = sm(1.4, 3.6, d); // the pool: a sand beach shelving to 1.6 m, crossing the water's plane at a slope of .15 (level there, the water cut the 0.5 m facets into a jagged polygon)
+  // the pool: a sand beach shelving evenly to BD m at the middle (u metres in from the shore, PB at most), leaving the water's plane at a slope
+  // of .15 (level there, the water cut the 0.5 m facets into a jagged polygon) and levelling out at the middle (no crease along its long axis)
+  const d = edge(x, zl), u = Math.min(-d, PB), sh = d >= 0 ? WY + .16 * (1 - (1 - Math.min(d / 1.8, 1)) ** 2) : WY - u * (.15 + u * (3 * BD / PB ** 2 - .3 / PB - u * (2 * BD - .15 * PB) / PB ** 3)), k = sm(1.4, 3.6, d);
   return sh * (1 - k) + h * k;
 }
 // the casing (local, round the doorway's plane DL): 2.3 m wide, 2.65 high, its front 0.3 m before the plane, its back 6.5 cm behind
@@ -217,7 +220,7 @@ const ruv = (x, zl) => [x + 8 * (vn(x / 45 + 2, zl / 45 + 7) - .5) + 2.2 * (vn(x
 // under it (the 0.5 m tiles' vertices are too coarse to carry it; a strip laid over them was hidden under their chords)
 const SHORE = `float shoreD(vec2 p, out float a) { float u = p.x / ${PA.toFixed(1)}, w = (p.y - ${PCZ.toFixed(1)}) / ${PB.toFixed(1)}, q = max(length(vec2(u, w)), 1e-6); a = atan(u, w);
   float qq = q / (1. + .045 * sin(2. * a + 1.9) + .03 * sin(3. * a - .4) + .02 * sin(5. * a + 2.2) + .026 * sin(9. * a + .8) + .016 * sin(6. * a + 2.6));
-  return (qq - 1.) * q / max(length(vec2(u / ${PA.toFixed(1)}, w / ${PB.toFixed(1)})), 1e-3); }
+  return (qq - 1.) * q / max(length(vec2(u / ${PA.toFixed(1)}, w / ${PB.toFixed(1)})), 1e-9); }
 `;
 const sandMeshes = [], TS = 48, eye = c => c === camera || !!c.userData.portal;
 // the sand's vertex colour: the faces turned full to the low sun a little deeper ochre, so they
@@ -271,7 +274,10 @@ for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
 chunks.get('-1,-1').push(tile(-4, DL - 4, .05, false, 8, .5), // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
   tile(-.7, DL - .1, .01, false, 1.4, .05)); // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
 const sandEye = [...chunks.values()].map(gs => sandMesh(gs, false)), sandPic = sandMesh([...pic, tile(-4, DL - 4, .5, false, 8, .5)], false), sandBed = sandMesh([tile(-18, PCZ - 18, .5, false, 36)], false);
-sandPic.receiveShadow = sandBed.receiveShadow = true; // the pool's pictures keep the sun's maps (the casters' map is the eye's only, below)
+// The mirror's copy keeps the sun's maps (the casters' map is never drawn for a camera under the water's plane, below). The bed's copy, seen
+// through the water from above, takes the casters' map as the eye's sand does: from the sun's distant map, whose texels this low sun stretches
+// five times along the ground, the palms' shadows on the bed were hard dark blocks that broke off at the shore
+sandPic.receiveShadow = true;
 // The near sand's cast shadows not from the sun's map (whose texels, stretched five times along the ground by the low sun, drew every
 // brink's shadow as a staircase) but as the far sand's (shade, above): the sun's grazing line's height on a GS2 m grid turned to the sun (each
 // row one march toward it, a step a node), its softness the sun's disc over the distance to the caster. The sand casts nothing into the map;
@@ -294,7 +300,7 @@ const R2 = 228, GS2 = .5, NG = 2 * R2 / GS2 + 1, SH = Math.hypot(SUN[0], SUN[2])
   sh.fragmentShader = 'uniform sampler2D tNG;' + String.fromCharCode(10) + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + String.fromCharCode(10)
     + '{ vec2 q = vSL - vec2(0., ' + PCZ.toFixed(2) + '), u = (vec2(dot(q, vec2(' + SX.toFixed(5) + ', ' + SZ.toFixed(5) + ')), dot(q, vec2(' + (-SZ).toFixed(5) + ', ' + SX.toFixed(5) + '))) / ' + GS2.toFixed(2) + ' + ' + ((NG - 1) / 2 + .5).toFixed(1) + ') / ' + NG.toFixed(1) + ';'
     + ' vec2 gd = texture2D(tNG, u).rg; float e = .02 - gd.r, w = max(.006 + .0047 * gd.g, fwidth(e)), c = smoothstep(-w, w, e);'
-    + ' reflectedLight.directDiffuse *= c; reflectedLight.directSpecular *= c; }'); };
+    + ' reflectedLight.directDiffuse *= c; reflectedLight.directSpecular *= c; causSun *= c; }'); };
   Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'ng'; }
 // Past 50 m the tiles are 1 to 1.5 m a vertex, and a crest oblique to them drew its lit edge as a staircase (the normals interpolated along
 // each triangle). There the shading normal is the gradient of a cubic B-spline through the tiles' heights on a 1.5 m grid (on every tile's
@@ -319,6 +325,8 @@ const hbTex = new THREE.DataTexture(HB, HBN, HBN, THREE.RedFormat, THREE.FloatTy
 // at 12 cm across (the full disc smeared a crown's shadow 20 m off into mush: a low sun's palm shadow stays crisp, its fronds readable),
 // then the share of that disc that sees the sun. The eye's sand only (receiveShadow off), and never for a camera under the water's plane:
 // in the pool's mirror it broke the water's reflection march into pink and white stripes
+// Both shadows here also take the sun's share the bed's caustics hook (mat.js tileFX, run after them) takes off under the water, causSun
+// (shadowed by three's maps only): left whole, it drove the shaded bed's light negative, which the water drew as pink and white stripes
 const PS = { tPS: { value: null }, uPM: { value: new THREE.Matrix4() }, uPS: { value: new THREE.Vector4(1, 1, 1, 0) }, uT: uTime };
 { const fx = Sd.onBeforeCompile, k = Sd.customProgramCacheKey; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); Object.assign(sh.uniforms, PS);
   if (!sh.fragmentShader.includes('#include <lights_fragment_end>') || !sh.vertexShader.includes('#include <begin_vertex>')) throw new Error('desert sand: the shader changed');
@@ -329,9 +337,9 @@ const PS = { tPS: { value: null }, uPM: { value: new THREE.Matrix4() }, uPS: { v
     + ' for (int i = 0; i < 12; i++) { float a = rn + float(i) * 2.39996; vec2 o = sqrt((float(i) + .5) / 12.) * vec2(cos(a), sin(a)) * .14 * uPS.xy; float b = texture2D(tPS, q.xy + o).r; if (b < zr) { bs += b; bn += 1.; } }'
     + ' if (bn > 0.) { float pr = clamp(.0016 * (zr - bs / bn) * uPS.z, 1.5 / uPS.w, .06), s = 0.; vec2 R = pr * uPS.xy;'
     + ' for (int i = 0; i < 16; i++) { float a = rn + 1.3 + float(i) * 2.39996; s += step(zr, texture2D(tPS, q.xy + sqrt((float(i) + .5) / 16.) * vec2(cos(a), sin(a)) * R).r); }'
-    + ' s = smoothstep(0., 1., s / 16.); reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= s; } } }'); };
+    + ' s = smoothstep(0., 1., s / 16.); reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= s; causSun *= s; } } }'); };
   Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'ps'; }
-// its floor the bed's deepest point (the water's pictures are cut to reach no lower: at 1.62 m they lost the middle, which goes to 2.9 m)
+// its floor the bed's deepest point (the water's pictures are cut to reach no lower)
 { let lo = WY; for (let x = -PA - .8; x <= PA + .8; x += .25) for (let zl = PCZ - PB - .8; zl <= PCZ + PB + .8; zl += .25) lo = Math.min(lo, ground(x, zl));
   pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, lo - .02, 'dA', ['dA']]); }
 
