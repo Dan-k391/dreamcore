@@ -123,9 +123,9 @@ const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at th
   { const hU = Math.max(ss(WY + .8, cy - 1.2, y + .9 * vn3(x / 6, 4, zc / 6)), .7 * ss(4, 1, rimD) * ss(cy - 4, cy - 1, y)), g = (c[0] + c[1] + c[2]) / 3;
     for (let i = 0; i < 3; i++) c[i] = (c[i] + (g - c[i]) * .55 * hU) * (1.16 * hU + (1 - hU) * [.92, .78, .58][i]); }
   // rain off the opening's rim: a few broad grey-black streaks down the steep faces below it, soft-edged, narrowing and fading as they go, each its own length
-  { const sL = 7 + 5 * (.5 + .5 * vn3(x * .3 + 5, 2, zc * .3)), dp = Math.min(Math.max((TOP - .4 - y) / sL, 0), 1), sv = vn3(x * .55 + 31, y * .04, zc * .55 + 17) + .15 * vn3(x * 2.2, y * .2, zc * 2.2);
-    const st = steep * ss(9, 2.5, rimD) * ss(-.3, .2, vn3(x * .17 + 7, 1, zc * .17 + 3)) * ss(-.15 + .5 * dp, .2 + .45 * dp, sv) * (1 - dp) ** .6;
-    mul([.2, .2, .21], .9 * st); }
+  { const sL = 10 + 7 * (.5 + .5 * vn3(x * .3 + 5, 2, zc * .3)), dp = Math.min(Math.max((TOP - .4 - y) / sL, 0), 1), sv = vn3(x * .55 + 31, y * .04, zc * .55 + 17) + .15 * vn3(x * 2.2, y * .2, zc * 2.2);
+    const st = steep * ss(10, 2.5, rimD) * ss(-.3, .2, vn3(x * .17 + 7, 1, zc * .17 + 3)) * ss(-.2 + .45 * dp, .25 + .4 * dp, sv) * (1 - dp) ** .4;
+    mul([.1, .1, .11], st); }
   // the tide line: a hand's height of dark green-black where the rock meets the lagoon, uneven
   { const td = nearW * ss(-.05, .01, wl) * (1 - ss(.06, .14, wl - .05 * vn3(x * 2.1, 6, zc * 2.1))) * (.55 + .45 * ss(-.4, .3, vn3(x * .8, 7, zc * .8))); mul([.28, .34, .24], .8 * td); }
   { const t = (y - WY) / 1.428, sun = ss(1.7, .8, hyp((x + .928 * t - 9) / 4.8, (zc + .371 * t - 16.5) / 7.5)); mul([.76, .77, .79], .9 * sun); } // where the beam falls (its footprint traced back up the sun): the stone a little darker and less warm, so the lit faces keep their mid-tones
@@ -286,6 +286,10 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   for (let q = 0; q < nv; q++) { const cav = info[3 * q], hf = info[3 * q + 1], hard = Math.min(hf, 1), fresh = Math.max(hf - 1, 0) / 2, bi = info[3 * q + 2], up = gn.getY(q); // the relief in the colour: hollows grimy, hard beds paler, their tops paler still, fresh breaks clean
     const k = (1 - .38 * cav) * (1 + .06 * hard + .1 * hard * ss(.3, .8, up)) * (1 + .1 * hash(bi, 11, 5)) * (1 + .14 * fresh), warm = .05 * hash(bi, 12, 6);
     B[3 * q] *= k * (1 + warm); B[3 * q + 1] *= k; B[3 * q + 2] *= k * (1 - 1.6 * warm) * (1 - .06 * cav);
+    // the shelves' shadow lines: a ledge's underside dark, and the first half metre of face under its lip near black and warm, so each reads as a hard shelf
+    if (used[q]) { let sh = .5 * ss(-.2, -.75, up); if (Math.abs(up) < .75) { const hx = gn.getX(q), hz = gn.getZ(q), hl = hyp(hx, hz) || 1;
+      for (const u of [.12, .3, .55, .85]) if (Fg(P[3 * q] + hx / hl * .3, P[3 * q + 1] + u, P[3 * q + 2] + hz / hl * .3) > 0) { sh = Math.max(sh, .8 * ss(1, .25, u) * ss(.75, .35, Math.abs(up))); break; } }
+      B[3 * q] *= 1 - .78 * sh; B[3 * q + 1] *= 1 - .81 * sh; B[3 * q + 2] *= 1 - .85 * sh; }
     // under a lip: rock overhanging this face a little out and up. Its drip streaks (the shader draws them) start there and fade 2.2 m down
     if (used[q] && Math.abs(up) < .75) { const hx = gn.getX(q), hz = gn.getZ(q), hl = hyp(hx, hz) || 1; for (const u of [.25, .6, 1.1, 1.7]) if (Fg(P[3 * q] + hx / hl * .3, P[3 * q + 1] + u, P[3 * q + 2] + hz / hl * .3) > 0) { DP[2 * q] = (1 - u / 2.2) * ss(.6, .3, Math.abs(up)); break; } } }
   g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(DP, 2)); g.translate(X0, 0, Z0);
