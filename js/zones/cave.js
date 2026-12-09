@@ -809,8 +809,9 @@ z.skin.ferns = cards(M(z, 'caveLeaf', { vertexColors: true }), Fn); z.skin.wood 
 { const n0 = colliders.length, gap = (k, x, zc) => Math.hypot(Math.max(k[0] - x, 0, x - k[2]), Math.max(k[1] - zc, 0, zc - k[3]));
   for (const [x, zc, r, y1, y2, i, fl] of RS) if (colliders.every((k, j) => k[5] < fl + .35 || k[4] > y2 || (j >= n0 ? k.id === i : 0) || (j >= n0 ? Math.hypot(x - (k[0] + k[2]) / 2, zc - (k[1] + k[3]) / 2) - k[6] : gap(k, x, zc)) - r > .45)) round(x, zc, r, y1, y2), colliders[colliders.length - 1].id = i;
   z.skin.rootSolids = colliders.length - n0; }
-// the shell and the sand overlap on screen and shade dearly: depth first (post.js pre-pass), so a pixel shades only the nearest
-for (const m of z.mats) if (['caveRock', 'caveSand'].includes(m.userData.lib)) m.userData.prepass = true;
+// the shell and the sand overlap on screen and shade dearly, and the boardwalk, posts and benches stand over them: depth first (post.js
+// pre-pass), so a pixel shades only the nearest (every opaque one-sided material without a cut-out)
+for (const m of z.mats) if (!m.transparent && m.side === THREE.FrontSide && !m.alphaTest) m.userData.prepass = true;
 // the pool's pictures (water.js: the mirror, the lens and the deep picture) draw the cavern again: their cameras (known by the targets they draw
 // into) take the shell in Rc for the length of their render; the mirror leaves out the small things (screws, nails, bolts, rope, the dry leaves,
 // the gravel), the lens and the deep picture all that stands wholly above the water
