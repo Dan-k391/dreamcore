@@ -270,6 +270,7 @@ for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
 chunks.get('-1,-1').push(tile(-4, DL - 4, .05, false, 8, .5), // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
   tile(-.7, DL - .1, .01, false, 1.4, .05)); // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
 const sandEye = [...chunks.values()].map(gs => sandMesh(gs, false)), sandPic = sandMesh([...pic, tile(-4, DL - 4, .5, false, 8, .5)], false), sandBed = sandMesh([tile(-18, PCZ - 18, .5, false, 36)], false);
+sandPic.receiveShadow = sandBed.receiveShadow = true; // the pool's pictures keep the sun's maps (the casters' map is the eye's only, below)
 // The near sand's cast shadows not from the sun's map (whose texels, stretched five times along the ground by the low sun, drew every
 // brink's shadow as a staircase) but as the far sand's (shade, above): the sun's grazing line's height on a GS2 m grid turned to the sun (each
 // row one march toward it, a step a node), its softness the sun's disc over the distance to the caster. The sand casts nothing into the map;
@@ -313,17 +314,19 @@ const hbTex = new THREE.DataTexture(HB, HBN, HBN, THREE.RedFormat, THREE.FloatTy
 // The oasis's casters (palms, reeds, the door and casing, the stones) shadow the sand from a map of their own, fitted to them and looking
 // along the sun (built below, onMerged): about a centimetre a texel where the sun's distant map, stretched five times along the ground by
 // this low sun, drew a crown's shadow 30 m off as stair-stepped blocks. Read as the sun's disc would cast (PCSS): the blockers found in a
-// disc round the pixel, their mean distance along the sun setting the penumbra, the disc's 0.53 degrees over it (a few centimetres at a
-// trunk's foot, 25 cm at a crown's shadow 50 m off), then the share of the disc that sees the sun
+// disc round the pixel, their mean distance along the sun setting the penumbra, a third of the sun's 0.53 degree disc over it and capped
+// at 12 cm across (the full disc smeared a crown's shadow 20 m off into mush: a low sun's palm shadow stays crisp, its fronds readable),
+// then the share of that disc that sees the sun. The eye's sand only (receiveShadow off), and never for a camera under the water's plane:
+// in the pool's mirror it broke the water's reflection march into pink and white stripes
 const PS = { tPS: { value: null }, uPM: { value: new THREE.Matrix4() }, uPS: { value: new THREE.Vector4(1, 1, 1, 0) }, uT: uTime };
 { const fx = Sd.onBeforeCompile, k = Sd.customProgramCacheKey; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); Object.assign(sh.uniforms, PS);
   if (!sh.fragmentShader.includes('#include <lights_fragment_end>') || !sh.vertexShader.includes('#include <begin_vertex>')) throw new Error('desert sand: the shader changed');
   sh.vertexShader = 'varying vec3 vSW;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vSW = (modelMatrix * vec4(transformed, 1.)).xyz;');
   sh.fragmentShader = 'uniform sampler2D tPS; uniform mat4 uPM; uniform vec4 uPS; uniform float uT; varying vec3 vSW;' + String.fromCharCode(10) + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + String.fromCharCode(10)
-    + '{ vec3 q = (uPM * vec4(vSW, 1.)).xyz * .5 + .5; if (uPS.w > 0. && dot(reflectedLight.directDiffuse, vec3(1.)) > 0. && q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1. && q.z < 1.) {'
+    + '{ vec3 q = (uPM * vec4(vSW, 1.)).xyz * .5 + .5; if (!receiveShadow && cameraPosition.y > ' + WY.toFixed(3) + ' && uPS.w > 0. && dot(reflectedLight.directDiffuse, vec3(1.)) > 0. && q.x > 0. && q.x < 1. && q.y > 0. && q.y < 1. && q.z < 1.) {'
     + ' float zr = q.z - .03 / uPS.z, rn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + .618034 * floor(uT * 60.)), bs = 0., bn = 0.;'
-    + ' for (int i = 0; i < 12; i++) { float a = rn + float(i) * 2.39996; vec2 o = sqrt((float(i) + .5) / 12.) * vec2(cos(a), sin(a)) * .36 * uPS.xy; float b = texture2D(tPS, q.xy + o).r; if (b < zr) { bs += b; bn += 1.; } }'
-    + ' if (bn > 0.) { float pr = max(.00463 * (zr - bs / bn) * uPS.z, 1.5 / uPS.w), s = 0.; vec2 R = pr * uPS.xy;'
+    + ' for (int i = 0; i < 12; i++) { float a = rn + float(i) * 2.39996; vec2 o = sqrt((float(i) + .5) / 12.) * vec2(cos(a), sin(a)) * .14 * uPS.xy; float b = texture2D(tPS, q.xy + o).r; if (b < zr) { bs += b; bn += 1.; } }'
+    + ' if (bn > 0.) { float pr = clamp(.0016 * (zr - bs / bn) * uPS.z, 1.5 / uPS.w, .06), s = 0.; vec2 R = pr * uPS.xy;'
     + ' for (int i = 0; i < 16; i++) { float a = rn + 1.3 + float(i) * 2.39996; s += step(zr, texture2D(tPS, q.xy + sqrt((float(i) + .5) / 16.) * vec2(cos(a), sin(a)) * R).r); }'
     + ' s = smoothstep(0., 1., s / 16.); reflectedLight.directDiffuse *= s; reflectedLight.directSpecular *= s; } } }'); };
   Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'ps'; }
@@ -449,6 +452,7 @@ onMerged(() => {
     const mats = cast.map(m => m.material), vis = cast.map(m => m.visible), t = renderer.getRenderTarget(), f = renderer.getActiveCubeFace(), l = renderer.getActiveMipmapLevel(), en = renderer.shadowMap.enabled;
     cast.forEach(m => { const d = m.customDepthMaterial ?? DM; if (d !== DM) Object.assign(d, { map: m.material.map, alphaMap: m.material.alphaMap, alphaTest: m.material.alphaTest }); m.material = d; m.visible = true; }); renderer.shadowMap.enabled = false; // the map, as three's shadow pass gives a custom depth material (its uv declared only with a map)
     try { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(ss, lc); } finally { cast.forEach((m, i) => { m.material = mats[i]; m.visible = vis[i]; }); renderer.shadowMap.enabled = en; renderer.setRenderTarget(t, f, l); } };
+  drawPS(); // now, outside any render, so no picture reads it undrawn
   scene.onAfterRender = function (...a) { const e = st.pop(); if (e) e[0].layers.mask = e[1]; wa.apply(this, a); drawPS(); }; });
 noLamps(z); // no lamp reaches the oasis (it has none; the nearest are far off): its materials drop the lamps' loop (mat.js)
 export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP };
