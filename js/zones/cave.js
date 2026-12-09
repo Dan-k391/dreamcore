@@ -517,10 +517,10 @@ const bench = (x, zc, ry) => { const P = (g, ax) => add(Wd, put(grain(g.toNonInd
   for (const s of [-1, 1]) P(new RoundedBoxGeometry(.03, .07, .05, 2, .008).translate(s * .645, .14, 0), 0);
   solidAt(X0 + x, YB, Z0 + zc, ry, 0, .23, 0, 1.5, .46, .46); };
 bench(-1.5, 15.95, PI / 2); bench(-1.5, 18.05, PI / 2); // by the rail, along z, facing over the water at the sunlit patch; the deck behind them stays clear
-const Rp = M(z, 'velvet', { color: 0x8a8070, sheen: .1, roughness: .95, vertexColors: true }), Ir = M(z, 'castIron', { roughness: .6 }), Wp = M(z, 'caveTimber', { color: 0xbdae9a, dirt: .8 }); // hemp gone grey-tan; the posts' timber browner than the joists
-const mount = (x, y, zc, w) => { // under a lantern: an iron plate as wide as its foot, held by four flat bars bolted up the post's faces
-  add(Ir, new RoundedBoxGeometry(.29, .012, .29, 1, .004).translate(X0 + x, y + .006, Z0 + zc));
-  for (const s of [-1, 1]) for (const ax of [0, 1]) { const o = w / 2 + .0025, dx = .135 - o, th = Math.atan2(dx, .15), L = Math.hypot(dx, .15), b = new THREE.BoxGeometry(.005, L, .028);
+const Rp = M(z, 'velvet', { color: 0x7a7264, sheen: .08, roughness: 1, detail: .8, fine: .0005, vertexColors: true }), Ir = M(z, 'castIron', { roughness: .6 }), Wp = M(z, 'caveTimber', { color: 0xbdae9a, dirt: .8 }); // hemp gone grey-tan; the posts' timber browner than the joists
+const mount = (x, y, zc, w) => { // under a lantern: a plain thick iron plate no wider than its foot, held by four flat bars bolted up the post's faces
+  add(Ir, new RoundedBoxGeometry(.25, .024, .25, 1, .003).translate(X0 + x, y, Z0 + zc));
+  for (const s of [-1, 1]) for (const ax of [0, 1]) { const o = w / 2 + .0025, dx = .115 - o, th = Math.atan2(dx, .15), L = Math.hypot(dx, .15), b = new THREE.BoxGeometry(.005, L, .028);
     if (ax) b.rotateY(PI / 2).rotateX(s * th); else b.rotateZ(-s * th); const mx = s * (o + dx / 2), my = y - .075;
     add(Ir, b.translate(X0 + x + (ax ? 0 : mx), my, Z0 + zc + (ax ? mx : 0)));
     const bolt = new THREE.SphereGeometry(.0085, 10, 4, 0, 2 * PI, 0, PI / 2).scale(1, .4, 1); if (ax) bolt.rotateX(s * PI / 2); else bolt.rotateZ(-s * PI / 2);
@@ -533,11 +533,11 @@ for (const [i, [x, zc]] of RAIL.entries()) { post(x, zc, 1, i === 0 || i === 5);
 const tone = (g, f) => { const n = g.attributes.position.count, c = new Float32Array(3 * n); for (let i = 0; i < n; i++) { const v = f(i); c.set([v, v * .97, v * .93], 3 * i); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
 for (let i = 0; i < RAIL.length - 1; i++) { const [ax, az] = RAIL[i], [bx, bz] = RAIL[i + 1], L = hyp(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L; // a hemp rope, three strands laid, sagging 10 cm between posts
   const h0 = .15 + .5 * Math.abs(rnd()), h1 = h0 + .15 + .2 * Math.abs(rnd()), at = u => new THREE.Vector3(X0 + ax + (bx - ax) * u, YB + .86 - .4 * u * (1 - u), Z0 + az + (bz - az) * u); // a stretch darkened by hands
-  for (let s = 0; s < 3; s++) { const pts = [], st = .9 + .12 * rnd(); for (let t = 0; t <= 48; t++) { const u = t / 48, a = s * 2.094 + u * L / .05 * 1.2, r = .009;
+  for (let s = 0; s < 3; s++) { const pts = [], st = .9 + .12 * rnd(); for (let t = 0; t <= 48; t++) { const u = t / 48, a = s * 2.094 + u * L / .05 * 1.2, r = .006;
       pts.push(at(u).add(new THREE.Vector3(-dz * r * Math.cos(a), r * Math.sin(a), dx * r * Math.cos(a)))); }
-    add(Rp, tone(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, .0085, 6, false), q => { const u = Math.floor(q / 7) / 96; return st * (1 - .38 * ss(h0 - .06, h0, u) * ss(h1 + .06, h1, u)) * (.94 + .06 * Math.sin(u * 40 + s)); })); }
-  for (let f = 0; f < 9; f++) { const u = Math.abs(rnd()), d = new THREE.Vector3(rnd(), rnd() * .6, rnd()).normalize(), l = .012 + .02 * Math.abs(rnd()); // loose fibres standing out of the lay
-    add(Rp, tone(new THREE.CylinderGeometry(.0003, .0008, l, 3).translate(0, l / 2 + .014, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d)).translate(...at(u).toArray()), () => 1.15)); }
+    add(Rp, tone(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, .0057, 6, false), q => { const u = Math.floor(q / 7) / 96; return st * (1 - .38 * ss(h0 - .06, h0, u) * ss(h1 + .06, h1, u)) * (.86 + .1 * Math.sin(u * 40 + s) + .08 * hash(q, s, i)); })); }
+  for (let f = 0; f < 18; f++) { const u = Math.abs(rnd()), d = new THREE.Vector3(rnd(), rnd() * .6, rnd()).normalize(), l = .012 + .02 * Math.abs(rnd()); // loose fibres standing out of the lay
+    add(Rp, tone(new THREE.CylinderGeometry(.0003, .0008, l, 3).translate(0, l / 2 + .009, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d)).translate(...at(u).toArray()), () => 1.15)); }
   solid(Math.min(ax, bx) + X0 - .05, YB, Math.min(az, bz) + Z0 - .05, Math.max(ax, bx) + X0 + .05, YB + .95, Math.max(az, bz) + Z0 + .05); }
 for (const [x, zc] of RAIL) for (const dy of [-.012, .01]) add(Rp, tone(new THREE.TorusGeometry(.088, .0095, 6, 24).rotateX(PI / 2).rotateZ((rnd() - .5) * .12).translate(X0 + x, YB + .86 + dy, Z0 + zc), () => .8)); // two turns round each post
 const LAMP = { power: 24, size: 1.3, aged: true };
