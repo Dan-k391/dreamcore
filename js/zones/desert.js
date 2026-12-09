@@ -23,10 +23,13 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
 // of repose, tan .65, less where it lies on a swell's lee, so the two never sum past it) easing into its toe; H its height
 // The two sides meet in a smooth minimum over a metre or two: a crest sharp at ten metres, soft-edged at one (a knife edge drew the lit
 // rim as a dashed line in the shadow map, and far off every crest as a thin hard bright line)
-const dune = (t, H, P, k = .65) => { if (!(H > 0)) return 0; H = Math.min(H, .45 * P * k); const s = (t - Math.floor(t)) * P, Ls = H / k, Lw = P - Ls, u = (P - s) / Ls;
-  const a = H * (s / Lw) ** 1.1, b = H * (u < .15 ? u * u / .3 : u - .075) / .925, r = Math.min(1.1, .45 * H) + 1e-6, q = Math.max(r - Math.abs(a - b), 0) / r;
+// rb (the far ranges): the windward back rounded, eased in at its toe and flattening to the brink (an S, not a ramp: a ramp drew every far
+// crest as a pointed triangle against the sky)
+const S3 = t => t * t * (3 - 2 * t);
+const dune = (t, H, P, k = .65, rb = 0) => { if (!(H > 0)) return 0; H = Math.min(H, .45 * P * k); const s = (t - Math.floor(t)) * P, Ls = H / k, Lw = P - Ls, u = (P - s) / Ls;
+  const a = rb ? H * ((1 - rb) * s / Lw + rb * S3(s / Lw)) : H * (s / Lw) ** 1.1, b = H * (u < .15 ? u * u / .3 : u - .075) / .925, r = Math.min(1.1, .45 * H) + 1e-6, q = Math.max(r - Math.abs(a - b), 0) / r;
   return Math.min(a, b) - r * q * q / 4; };
-const S3 = t => t * t * (3 - 2 * t), fb = (x, y) => .62 * vn(x, y) + .38 * vn(2.1 * x + 13.7, 2.1 * y + 5.3);
+const fb = (x, y) => .62 * vn(x, y) + .38 * vn(2.1 * x + 13.7, 2.1 * y + 5.3);
 // the open desert: broad swells 100 to 200 m apart and 3 to 8 m high, soft, a little steeper downwind, carrying dunes 20 to 40 m apart and 1
 // to 3 m high, the wind (toward +WU) from the sun's side so every crest splits into a lit windward face and a slip face in shade. Two families
 // of slightly different spacing and heading, the higher of the two kept: where they cross the crests fork and join; their phase warped by
@@ -116,11 +119,11 @@ flats.push([AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172, (x, zz) => groun
 // star dunes on the skyline (one into the sun, one ahead past the oasis, one behind), none a wall ----------
 const STARS = [[-1.05, 2500, 105, 560], [.42, 2900, 80, 470], [2.5, 2300, 90, 520]]; // bearing from the pool (0 ahead), metres out, height, reach
 const big = (x, zl, r) => { const w = 1.3 * (fb(x / 900 + 7, zl / 900) - .5) + .7 * (fb(x / 260 + 2, zl / 260 + 6) - .5);
-  let h = dune((x * .88 - zl * .47) / 420 + w + .3 + .3 * (fb(x / 110 + 1, zl / 110 + 3) - .5), (10 + 16 * fb(x / 700, zl / 700 + 5)) * (.55 + .9 * fb(x / 170 + 4, zl / 170 + 8)), 420, .6) * sm(.28, .6, fb(x / 450 + 3, zl / 450 + 9)) * sm(RJ, RJ + 280, r)
-    + dune((x * .93 - zl * .37) / 1100 + .8 * w + .6 + .2 * (fb(x / 240 + 5, zl / 240 + 1) - .5), (18 + 26 * fb(x / 1600 + 9, zl / 1600)) * (.6 + .8 * fb(x / 380 + 2, zl / 380 + 6)), 1100, .55) * sm(700, 1600, r) * sm(.25, .6, vn(x / 2100 + 1, zl / 2100 + 4));
-  h += dune((x * .9 - zl * .43) / 190 + .8 * w + .2 * (fb(x / 80 + 3, zl / 80 + 7) - .5), (4 + 7 * fb(x / 300 + 2, zl / 300 + 4)) * (.6 + .8 * fb(zl / 60 + 2 * x / 190, x / 260 + 5)), 190, .6) * sm(RJ - 10, RJ + 170, r) * sm(.3, .62, fb(x / 350 + 8, zl / 350 + 2)); // a middle range 190 m apart, so ridge stands behind ridge from the walk's rim to the great ranges
-  for (const [a, d, H, R] of STARS) { const dx = x - d * Math.sin(a), dz = zl - PCZ - d * Math.cos(a), q = Math.hypot(dx, dz) / R; // three sharp arms, concave flanks
-    if (q < 1.2) h += H * Math.max(0, 1 - q * (1 + .6 * (1 - Math.abs(Math.cos(1.5 * Math.atan2(dx, dz) + a)) ** 3))) ** 1.9; }
+  let h = dune((x * .88 - zl * .47) / 420 + w + .3 + .3 * (fb(x / 110 + 1, zl / 110 + 3) - .5), (10 + 16 * fb(x / 700, zl / 700 + 5)) * (.55 + .9 * fb(x / 170 + 4, zl / 170 + 8)), 420, .6, .8) * sm(.28, .6, fb(x / 450 + 3, zl / 450 + 9)) * sm(RJ, RJ + 280, r)
+    + dune((x * .93 - zl * .37) / 1100 + .8 * w + .6 + .2 * (fb(x / 240 + 5, zl / 240 + 1) - .5), (18 + 26 * fb(x / 1600 + 9, zl / 1600)) * (.6 + .8 * fb(x / 380 + 2, zl / 380 + 6)), 1100, .55, .8) * sm(700, 1600, r) * sm(.25, .6, vn(x / 2100 + 1, zl / 2100 + 4));
+  h += dune((x * .9 - zl * .43) / 190 + .8 * w + .2 * (fb(x / 80 + 3, zl / 80 + 7) - .5), (4 + 7 * fb(x / 300 + 2, zl / 300 + 4)) * (.6 + .8 * fb(zl / 60 + 2 * x / 190, x / 260 + 5)), 190, .6, .8) * sm(RJ - 10, RJ + 170, r) * sm(.3, .62, fb(x / 350 + 8, zl / 350 + 2)); // a middle range 190 m apart, so ridge stands behind ridge from the walk's rim to the great ranges
+  for (const [a, d, H, R] of STARS) { const dx = x - d * Math.sin(a), dz = zl - PCZ - d * Math.cos(a), q = Math.hypot(dx, dz) / R; // three arms, concave flanks
+    if (q < 1.2) { const u = Math.max(0, 1 - q * (1 + .6 * (1 - Math.abs(Math.cos(1.5 * Math.atan2(dx, dz) + a)) ** 3))); h += H * (.65 * S3(u) + .35 * u ** 1.9); } } // the summit rounded (the bare cone stood on the skyline as a rocky pinnacle)
   return h; };
 // The far sand has no shadow map: past RJ only its slip faces went dark (thin lines) where the near sand showed each crest's whole cast
 // shadow, a change of character at the cut. So its shadows are cast here once: the height of the sun's grazing line over a 3 m grid out to
