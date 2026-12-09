@@ -153,7 +153,8 @@ const SG = 720, GS = 3, GN = 2 * SG / GS + 1, shade = (() => { const hz = Math.h
 // The shade is the sand lit (its own albedo kept): the sky's light on it (id) at SHK[0], and the lit sand's bounce at SHK[1] and more toward the
 // foot and on faces tipped down, coloured as sunlight (1, .46, .32: the lit sand over its albedo) reflected by the sand twice: red-brown
 const SHK = [.7, .73], SHG = 2, SHB = 2.2, SHR = 3.2, SHT = ['1.3', '.58', '.36'], SHW = ['1.0', '.6', '.3'], SHF = 2.0; // the shade's gain: the sky's light, and the lit sand's bounce onto faces tipped toward it
-const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: 0, grime: 0 }), z); Sd.color.setRGB(1.64, 1.4, .42); // the pool's light falls on it (water.js); desert sand, golden ochre, never cream; no macro field (its 6 m blobs lit at a grazing angle read as frost on the far faces)
+// z.tile marks a pool place (player.js, sound.js): wading, a splash and a wake stir the shared water, as in the cenote (poolMats)
+const Sd = z.tile = tileFX(M(z, 'sand', { vertexColors: true, macro: 0, grime: 0 }), z); Sd.color.setRGB(1.64, 1.4, .42); // the pool's light falls on it (water.js); desert sand, golden ochre, never cream; no macro field (its 6 m blobs lit at a grazing angle read as frost on the far faces)
 // rip (a vertex attribute, 1 on the gentle sand, 0 on a slip face): the ripples' and grain's relief there faded, since avalanching sand lies smooth
 { const fx = Sd.onBeforeCompile; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); const XY = 'xy *= min(1., .98 / max(length(xy), 1e-4));';
   const LC = 'vec3 lC = la.rgb *'; if (!sh.fragmentShader.includes(XY) || !sh.fragmentShader.includes(LC)) throw new Error('desert sand: the library normal changed');
