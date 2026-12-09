@@ -846,5 +846,15 @@ for (const m of z.mats) if (m.userData.envU) m.defines = { ...m.defines, FIXS: '
 for (const m of z.mats) if (m.userData.envU) { m.defines = { ...m.defines, SUNREACH: '' }; Object.assign(m.userData.envU, z.sunReach); }
 // the lanterns' light on the rock and the floor's stone and gravel worked out once at their vertices (the sand stays live: wet by the water, it shows each lantern's own glint) (mat.js bakeFix): nothing there moves,
 // and the live loop ran its ten lanterns (eight reaching, four with a shadow lookup) for every pixel of them every frame
-{ const Rf = M(z, 'caveRock', { color: 0xece9e4, tri: 1, vertexColors: true, triSkip: true }); for (const m of [Rk, Rc, Rf]) m.defines = { ...m.defines, FIXB: '' }; z.afterFix = () => bakeFix(z, [Rk, Rf]); }
+{ const Rf = M(z, 'caveRock', { color: 0xece9e4, tri: 1, vertexColors: true, triSkip: true }); for (const m of [Rk, Rc, Rf]) m.defines = { ...m.defines, FIXB: '' }; z.afterFix = () => { bakeFix(z, [Rk, Rf]); reIndex(); }; }
+// the merged meshes come non-indexed (build.js add), so every corner's vertex shader ran three times, once per triangle meeting there (each
+// picture's vertex work, the pool's three above all): each corner drawn once, an index into the same floats pointing every exact copy (all its
+// attributes equal, bit for bit) at its first (the baked light is made from the position and normal alone, so a copy's is its first's)
+const reIndex = () => { const seen = new Set(); for (const m of scene.children) { const g = m.geometry; if (!m.isMesh || m.isInstancedMesh || m.userData.zone !== z.id || g.index || seen.has(g) || g.attributes.position.count < 3e4 || Object.values(g.attributes).some(a => !a.array)) continue; seen.add(g);
+  const A = Object.values(g.attributes).map(a => new Uint32Array(a.array.buffer, a.array.byteOffset, a.array.byteLength >> 2)), w = A.map(a => a.length / g.attributes.position.count), n = g.attributes.position.count;
+  if (w.some(k => k % 1)) continue; // (half floats in an odd count: left as they are)
+  const S = 1 << Math.ceil(Math.log2(n * 2)), T = new Int32Array(S).fill(-1), ix = new Uint32Array(n), same = (a, b) => A.every((x, j) => { for (let k = 0; k < w[j]; k++) if (x[a * w[j] + k] !== x[b * w[j] + k]) return false; return true; });
+  for (let i = 0; i < n; i++) { let h = 0; for (let j = 0; j < A.length; j++) for (let k = 0; k < w[j]; k++) h = Math.imul(h ^ A[j][i * w[j] + k], 0x9e3779b1) >>> 0;
+    let s = h & (S - 1); while (T[s] >= 0 && !same(T[s], i)) s = (s + 1) & (S - 1); if (T[s] < 0) T[s] = i; ix[i] = T[s]; }
+  g.setIndex(new THREE.BufferAttribute(ix, 1)); } };
 noLamps(z); // no lamp reaches the cenote (the nearest are hundreds of metres off): its materials drop the lamps' loop (mat.js)
