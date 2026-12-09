@@ -460,7 +460,7 @@ add(Lt, new RoundedBoxGeometry(2.6, .5, .28, 4, .035).translate(X0, YB + 2.86, Z
 solid(X0 - 1.18, YB, Z0 + VZ + .3, X0 - .66, YB + 2.62, Z0 + VZ + .52); solid(X0 + .66, YB, Z0 + VZ + .3, X0 + 1.18, YB + 2.62, Z0 + VZ + .52); solid(X0 - 1.3, YB + 2.61, Z0 + VZ + .3, X0 + 1.3, YB + 3.11, Z0 + VZ + .56);
 stop('B', 'cP', liftDoor(z, X0, YB, Z0 + VZ, 0));
 for (const s of [-1, 1]) { add(Lt, new RoundedBoxGeometry(.34, .16, .32, 3, .03).translate(X0 + s * 1.75, YB + 1.72, Z0 + VZ + .44)); solid(X0 + s * 1.75 - .17, YB + 1.64, Z0 + VZ + .3, X0 + s * 1.75 + .17, YB + 1.8, Z0 + VZ + .6);
-  lantern(z, X0 + s * 1.75, YB + 1.8, Z0 + VZ + .46, 0, { power: 9 }); } // its wash on the pale stone a hand off kept warm stone, never white (20 blew it out)
+  lantern(z, X0 + s * 1.75, YB + 1.8, Z0 + VZ + .46, 0, { power: 9, aged: true }); } // its wash on the pale stone a hand off kept warm stone, never white (20 blew it out)
 
 
 // ---------- the timber: a framed landing at the door, the boardwalk, the deck; weathered boards nailed to joists, rim boards round the edges, posts ----------
@@ -517,21 +517,33 @@ const bench = (x, zc, ry) => { const P = (g, ax) => add(Wd, put(grain(g.toNonInd
   for (const s of [-1, 1]) P(new RoundedBoxGeometry(.03, .07, .05, 2, .008).translate(s * .645, .14, 0), 0);
   solidAt(X0 + x, YB, Z0 + zc, ry, 0, .23, 0, 1.5, .46, .46); };
 bench(-1.5, 15.95, PI / 2); bench(-1.5, 18.05, PI / 2); // by the rail, along z, facing over the water at the sunlit patch; the deck behind them stays clear
-const Rp = M(z, 'velvet', { color: 0x8f7a58, sheen: .25, roughness: .9 }), Ir = M(z, 'castIron', { roughness: .6 });
-const post = (x, zc, h, cap) => { // a rail post: its top chamfered, or capped with an iron plate under a lantern
-  add(Wk, put(grain(new RoundedBoxGeometry(.12, cap ? h : h - .03, .12, 2, .012).toNonIndexed(), 1), X0 + x, YB + (cap ? h : h - .03) / 2, Z0 + zc, 0), true);
-  if (cap) add(Ir, new THREE.BoxGeometry(.14, .012, .14).translate(X0 + x, YB + h + .006, Z0 + zc)); else add(Wk, chamfer(.118, .03).translate(X0 + x, YB + h - .015, Z0 + zc), true); };
+const Rp = M(z, 'velvet', { color: 0x8a8070, sheen: .1, roughness: .95, vertexColors: true }), Ir = M(z, 'castIron', { roughness: .6 }), Wp = M(z, 'caveTimber', { color: 0xbdae9a, dirt: .8 }); // hemp gone grey-tan; the posts' timber browner than the joists
+const mount = (x, y, zc, w) => { // under a lantern: an iron plate as wide as its foot, held by four flat bars bolted up the post's faces
+  add(Ir, new RoundedBoxGeometry(.29, .012, .29, 1, .004).translate(X0 + x, y + .006, Z0 + zc));
+  for (const s of [-1, 1]) for (const ax of [0, 1]) { const o = w / 2 + .0025, dx = .135 - o, th = Math.atan2(dx, .15), L = Math.hypot(dx, .15), b = new THREE.BoxGeometry(.005, L, .028);
+    if (ax) b.rotateY(PI / 2).rotateX(s * th); else b.rotateZ(-s * th); const mx = s * (o + dx / 2), my = y - .075;
+    add(Ir, b.translate(X0 + x + (ax ? 0 : mx), my, Z0 + zc + (ax ? mx : 0)));
+    const bolt = new THREE.SphereGeometry(.0085, 10, 4, 0, 2 * PI, 0, PI / 2).scale(1, .4, 1); if (ax) bolt.rotateX(s * PI / 2); else bolt.rotateZ(-s * PI / 2);
+    add(Ir, bolt.translate(X0 + x + (ax ? 0 : s * (o + .002)), y - .14, Z0 + zc + (ax ? s * (o + .002) : 0))); } };
+const post = (x, zc, h, cap) => { // a rail post: its top chamfered, or capped with a lantern's mount
+  add(Wp, put(grain(new RoundedBoxGeometry(.12, cap ? h : h - .03, .12, 2, .02).toNonIndexed(), 1), X0 + x, YB + (cap ? h : h - .03) / 2, Z0 + zc, 0), true);
+  if (cap) mount(x, YB + h, zc, .12); else add(Wp, chamfer(.118, .03).translate(X0 + x, YB + h - .015, Z0 + zc), true); };
 const RAIL = [[-.5, 14.08], [-.5, 15.7], [-.5, 17.3], [-.5, 18.92], [-2.25, 18.92], [-4, 18.92]]; // the deck's water side and the near end of its far side
 for (const [i, [x, zc]] of RAIL.entries()) { post(x, zc, 1, i === 0 || i === 5); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); }
-for (let i = 0; i < RAIL.length - 1; i++) { const [ax, az] = RAIL[i], [bx, bz] = RAIL[i + 1], L = hyp(bx - ax, bz - az); // a hemp rope, three strands laid, sagging 6 cm between posts
-  for (let s = 0; s < 3; s++) { const pts = []; for (let t = 0; t <= 48; t++) { const u = t / 48, a = s * 2.094 + u * L / .05 * 1.2, sag = .06 * 4 * u * (1 - u), r = .009;
-      const dx = (bx - ax) / L, dz = (bz - az) / L; pts.push(new THREE.Vector3(X0 + ax + (bx - ax) * u - dz * r * Math.cos(a), YB + .86 - sag + r * Math.sin(a), Z0 + az + (bz - az) * u + dx * r * Math.cos(a))); }
-    add(Rp, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, .0085, 6, false)); }
+const tone = (g, f) => { const n = g.attributes.position.count, c = new Float32Array(3 * n); for (let i = 0; i < n; i++) { const v = f(i); c.set([v, v * .97, v * .93], 3 * i); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
+for (let i = 0; i < RAIL.length - 1; i++) { const [ax, az] = RAIL[i], [bx, bz] = RAIL[i + 1], L = hyp(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L; // a hemp rope, three strands laid, sagging 10 cm between posts
+  const h0 = .15 + .5 * Math.abs(rnd()), h1 = h0 + .15 + .2 * Math.abs(rnd()), at = u => new THREE.Vector3(X0 + ax + (bx - ax) * u, YB + .86 - .4 * u * (1 - u), Z0 + az + (bz - az) * u); // a stretch darkened by hands
+  for (let s = 0; s < 3; s++) { const pts = [], st = .9 + .12 * rnd(); for (let t = 0; t <= 48; t++) { const u = t / 48, a = s * 2.094 + u * L / .05 * 1.2, r = .009;
+      pts.push(at(u).add(new THREE.Vector3(-dz * r * Math.cos(a), r * Math.sin(a), dx * r * Math.cos(a)))); }
+    add(Rp, tone(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 96, .0085, 6, false), q => { const u = Math.floor(q / 7) / 96; return st * (1 - .38 * ss(h0 - .06, h0, u) * ss(h1 + .06, h1, u)) * (.94 + .06 * Math.sin(u * 40 + s)); })); }
+  for (let f = 0; f < 9; f++) { const u = Math.abs(rnd()), d = new THREE.Vector3(rnd(), rnd() * .6, rnd()).normalize(), l = .012 + .02 * Math.abs(rnd()); // loose fibres standing out of the lay
+    add(Rp, tone(new THREE.CylinderGeometry(.0003, .0008, l, 3).translate(0, l / 2 + .014, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d)).translate(...at(u).toArray()), () => 1.15)); }
   solid(Math.min(ax, bx) + X0 - .05, YB, Math.min(az, bz) + Z0 - .05, Math.max(ax, bx) + X0 + .05, YB + .95, Math.max(az, bz) + Z0 + .05); }
-const LAMP = { power: 24, size: 1.3 };
+for (const [x, zc] of RAIL) for (const dy of [-.012, .01]) add(Rp, tone(new THREE.TorusGeometry(.088, .0095, 6, 24).rotateX(PI / 2).rotateZ((rnd() - .5) * .12).translate(X0 + x, YB + .86 + dy, Z0 + zc), () => .8)); // two turns round each post
+const LAMP = { power: 24, size: 1.3, aged: true };
 for (const [x, zc] of [[-3.25, 2.8], [-3.25, 10.8], [-4.6, 23.4], [3.6, 26.4]]) { const fl = sandAt(x, zc) - .2, h = YB + .75 - fl; // on the sand: by the boardwalk's right side, and on the shore behind the deck
-  add(Wk, put(grain(new RoundedBoxGeometry(.14, h, .14, 2, .015).toNonIndexed(), 1), X0 + x, fl + h / 2, Z0 + zc, 0), true); add(Ir, new THREE.BoxGeometry(.18, .014, .18).translate(X0 + x, fl + h + .007, Z0 + zc));
-  solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .014, Z0 + zc, 0, zc > 20 ? { power: 40, size: 1.5 } : LAMP); } // the far shore's: the corner it lights has no other lamp and only the sunlit patch's bounce
+  add(Wp, put(grain(new RoundedBoxGeometry(.14, h, .14, 2, .022).toNonIndexed(), 1), X0 + x, fl + h / 2, Z0 + zc, 0), true); mount(x, fl + h, zc, .14);
+  solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .012, Z0 + zc, 0, zc > 20 ? { power: 40, size: 1.5, aged: true } : LAMP); } // the far shore's: the corner it lights has no other lamp and only the sunlit patch's bounce
 for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[5], [-6.32, 18.92]]) { if (x < -6 || zc < 10) { post(x, zc, 1, true); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); } // on the boardwalk's water edge and the deck's corners
   lantern(z, X0 + x, YB + 1.012, Z0 + zc, 0, LAMP); }
 

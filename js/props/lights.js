@@ -270,9 +270,11 @@ function neonSign(z, x, y, zc, ry = 0, o = {}) {
 
 // ---------- pierced brass lantern: a hexagonal cage standing on a stepped foot, its six panels pierced in a diamond lattice over a warm
 // frosted chimney, a tented roof with a finial and a carrying ring. 46 cm. Origin at its foot. o: on, power (fixture: the zone's soft light), col (the fixture's colour, over the zone's warm).
+const soot = new Map();
 function lantern(z, x, y, zc, ry = 0, o = {}) {
-  const on = o.on !== false, k = o.size ?? 1, br = M(z, 'brass', { color: 0x9c7440, roughness: .38, dirt: .6 }), A = (m, g, own) => add(m, put(g.scale(k, k, k), x, y, zc, ry), own); // o.size: scaled whole
-  const lat = M(z, 'brass', { color: 0x9c7440, roughness: .38, mesh: [.022, .0035] }), R = .1, H0 = .07, H1 = .34;
+  const on = o.on !== false, k = o.size ?? 1, A = (m, g, own) => add(m, put(g.scale(k, k, k), x, y, zc, ry), own); // o.size: scaled whole
+  const old = o.aged ? { color: 0x5a4532, roughness: .7, dirt: 1.4, dirtCol: [.3, .48, .38], grime: .6, wear: .7, edgeCol: [.62, .46, .24] } : { color: 0x9c7440, roughness: .38 }; // o.aged: years outdoors, dull brown, green in the crevices, bright only where rubbed
+  const br = M(z, 'brass', { dirt: .6, ...old }), lat = M(z, 'brass', { ...old, mesh: [.022, .0035] }), R = .1, H0 = .07, H1 = .34;
   A(br, lathe([[0, 0], [.12, 0], [.125, .01], [.115, .025], [.105, .03], [.11, .05], [.1, H0], [0, H0]], 6).rotateY(PI / 6)); // the stepped foot
   A(br, lathe([[0, H1], [.11, H1], [.115, H1 + .012], [.06, H1 + .075], [.02, H1 + .09], [.025, H1 + .1], [.012, H1 + .125], [0, H1 + .13]], 6).rotateY(PI / 6)); // the tented roof, its finial
   A(br, new THREE.TorusGeometry(.022, .0035, 8, 24).translate(0, H1 + .15, 0));
@@ -281,6 +283,11 @@ function lantern(z, x, y, zc, ry = 0, o = {}) {
     A(lat, q.translate(0, (H0 + H1) / 2, R * Math.cos(PI / 6) - .002).rotateY(PI / 2 - a - PI / 6), true); }
   const glass = on ? volume(M(null, 'frostedGlobe', { uv: [.1, .1] })) : M(z, 'frostedGlobe', { uv: [.1, .1], emit: null, color: 0xd8d4c8 });
   A(glass, new THREE.CylinderGeometry(.045, .05, .2, 24).translate(0, H0 + .12, 0), true);
+  if (o.aged && on) { const g = new THREE.CylinderGeometry(.0472, .0522, .2, 24, 10, true), p = g.attributes.position, c = new Float32Array(p.count * 4), sd = x * 7.1 + zc * 3.3; // soot on the glass: thick and uneven over the flame, thin below, a clear band where the flame shows
+    for (let i = 0; i < p.count; i++) { const h = p.getY(i) / .2 + .5, an = Math.atan2(p.getZ(i), p.getX(i)), n = .5 + .25 * Math.sin(an * 2 + sd) + .25 * Math.sin(an * 5 + h * 7 + sd * 2);
+      c.set([1, 1, 1, Math.min(.94, (1 - Math.exp(-(((h - .3) / .15) ** 2))) * (h > .3 ? .95 : .6) * (.7 + .4 * n))], 4 * i); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 4)); soot.has(z) || soot.set(z, new THREE.MeshBasicMaterial({ color: 0x120b06, vertexColors: true, transparent: true, depthWrite: false }));
+    A(soot.get(z), g.translate(0, H0 + .12, 0)); }
   solidAt(x, y, zc, ry, 0, k * (H1 + .15) / 2, 0, .24 * k, k * (H1 + .15), .24 * k);
   if (on && o.power) fixture(z, x, y + k * (H0 + .13), zc, o.power, undefined, o.col ?? lampCol(z, undefined, 'warm'));
 }
