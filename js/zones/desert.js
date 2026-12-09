@@ -70,6 +70,7 @@ const ang = a => Math.atan2(Math.sin(a), Math.cos(a));
 // downwind at its horns and wandering in height, a long windward face lit toward the door, a slip face at repose behind
 const LM = [55, 50, 8, 40];
 function land(x, zl) { const dx = x - LM[0], dz = zl - LM[1], u = dx * WU[0] + dz * WU[1], v = -dx * WU[1] + dz * WU[0];
+  if (Math.abs(v) > 2.4 * LM[3] || u < -70 || u > 60) return 0; // (beyond its reach: most of the sand, skipped cheaply)
   const H = LM[2] * Math.exp(-((v / LM[3]) ** 2)) * (1 + .3 * (vn(v / 14 + 3, 1.7) - .5)) * sm(30, 52, Math.hypot(x, zl - PCZ)); if (H < .05) return 0;
   const s = u - .005 * v * v - 3 * (vn(v / 18 + 8, 4.1) - .5), Lw = H / .17, a = H * Math.max(0, 1 + s / Lw) ** 1.3, b = H - .54 * s, r = Math.min(1.1, .45 * H), q = Math.max(r - Math.abs(a - b), 0) / r;
   return Math.max(0, Math.min(a, b) - r * q * q / 4); }
