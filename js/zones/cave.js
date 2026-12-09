@@ -413,7 +413,7 @@ for (let i = 0; i < RAIL.length - 1; i++) { const [ax, az] = RAIL[i], [bx, bz] =
 const LAMP = { power: 24, size: 1.3 };
 for (const [x, zc] of [[-3.25, 2.8], [-3.25, 10.8], [-4.6, 23.4]]) { const fl = sandAt(x, zc) - .2, h = YB + .75 - fl; // on the sand: by the boardwalk's right side, and on the shore behind the deck
   add(Wk, put(grain(new RoundedBoxGeometry(.14, h, .14, 2, .015).toNonIndexed(), 1), X0 + x, fl + h / 2, Z0 + zc, 0), true); add(Ir, new THREE.BoxGeometry(.18, .014, .18).translate(X0 + x, fl + h + .007, Z0 + zc));
-  solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .014, Z0 + zc, 0, LAMP); }
+  solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .014, Z0 + zc, 0, zc > 20 ? { power: 40, size: 1.5 } : LAMP); } // the far shore's: the corner it lights has no other lamp and only the sunlit patch's bounce
 for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[3], [-6.32, 18.92]]) { if (x < -6 || zc < 10) { post(x, zc, 1, true); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); } // on the boardwalk's water edge and the deck's corners
   lantern(z, X0 + x, YB + 1.012, Z0 + zc, 0, LAMP); }
 
