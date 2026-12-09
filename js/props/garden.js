@@ -571,7 +571,8 @@ function datePalms(z, list, o = {}) {
   const LOD = 11, lodPairs = []; trunks.forEach((g, i) => { if (!mt[i].length) return; inst(g, Tm, mt[i]); const fine = meshes[meshes.length - 1]; inst(trunkLod[i], Tm, mt[i]); const mid = meshes[meshes.length - 1];
     fine.castShadow = false; lodPairs.push([fine, V().setFromMatrixPosition(mt[i][0])]); // (o.own: one stem a mesh; shared stems switch by their first)
     fine.onBeforeRender = (r, sc, cam, g) => g.setDrawRange(0, cam === camera && fine.userData.near ? Infinity : 0); fine.onAfterRender = (r, sc, cam, g) => g.setDrawRange(0, Infinity);
-    mid.onBeforeRender = (r, sc, cam, g) => g.setDrawRange(0, cam === camera && fine.userData.near ? 0 : Infinity); mid.onAfterRender = (r, sc, cam, g) => g.setDrawRange(0, Infinity); }); // shadow maps call neither hook: the mid level casts inst(nub, Tm, mn); inst(dateG, Dt, mdt); inst(strandG, Ds, mdt);
+    mid.onBeforeRender = (r, sc, cam, g) => g.setDrawRange(0, cam === camera && fine.userData.near ? 0 : Infinity); mid.onAfterRender = (r, sc, cam, g) => g.setDrawRange(0, Infinity); }); // shadow maps call neither hook: the mid level casts
+  inst(nub, Tm, mn); inst(dateG, Dt, mdt); inst(strandG, Ds, mdt);
   const cards = fronds.map((g, i) => { if (i < NC * 3 && mf[i].length) g.setAttribute('aNear', new THREE.InstancedBufferAttribute(new Float32Array(mf[i].length), 1)); inst(g, i < NC * 3 ? Lf : Ld, mf[i], cf[i]); return meshes[meshes.length - 1]; });
   // the near crowns' leaflets: an instanced mesh a shape holding only the fronds of palms within LF1 + 1 m, refilled as that set changes
   const Ll = M(z, 'dateLeaflet', { vertexColors: true, ...(o.leaf ?? {}), leaf: (o.leaf?.leaf ?? .7) / 2 }); // half the cards' light through: every underside took it, sun behind or not, and the crown went gold
