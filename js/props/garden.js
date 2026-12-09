@@ -569,7 +569,7 @@ function datePalms(z, list, o = {}) {
       col.setRGB(k2 * (1 + yl), k2 * (1 + .4 * yl), k2 * (1 - yl)); if (!dead && g0 < .3) col.lerp(new THREE.Color(1, 1, 1).multiplyScalar(col.r * .3 + col.g * .5 + col.b * .2), .35); cf[c].push(col.clone()); }
     round(x + lx * .9, zc + lz * .9, .36, y, y + 3.2); // the stem, leaning: round its middle over the first 3 m
   });
-  for (const [x, y, zc, a] of o.fallen ?? []) { mf[NF].push(new THREE.Matrix4().compose(V(x, y + .015, zc), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(.8 + .3 * R()))); cf[NF].push(col.setRGB(.8 + .3 * R(), .8 + .2 * R(), .75 + .2 * R()).clone()); }
+  for (const [x, y, zc, a] of o.fallen ?? []) { mf[NF].push(new THREE.Matrix4().compose(V(x, y + .015, zc), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(.8 + .3 * R()))); cf[NF].push(col.setRGB(1.9 + .3 * R(), 1.45 + .2 * R(), .8 + .15 * R()).clone()); }
   const meshes = [], inst = (g, m, ms, cs) => { if (!ms.length) return; const im = new THREE.InstancedMesh(g, m, ms.length); ms.forEach((M4, i) => { im.setMatrixAt(i, M4); if (cs) im.setColorAt(i, cs[i]); });
     im.castShadow = im.receiveShadow = true; if (m.userData.depth) { im.customDepthMaterial = m.userData.depth; seeThrough.push(im); } // cut-out cards: out of the AO pass's override (it would draw them whole); post.js draws them there cut out
     im.computeBoundingSphere(); scene.add(im); meshes.push(im); };
