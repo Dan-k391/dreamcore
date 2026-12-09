@@ -178,7 +178,7 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
     { float ckY = vEW.y + .3 * (ckN(vEW.xz / 3.) - .5) + .08 * (ckN(vEW.xz / .9 + 5.) - .5);
       // the pits gathered: the set's pits and cups (its tint mask) kept in clusters a metre or two across and in bands along the beds, filled flush
       // between them (large bare stretches); in the clusters a few pockets 5-12 cm across deep enough to hold shadow, no rim drawn round them
-      float pkP = clamp(1. - la.a, 0., 1.), pkM = smoothstep(.6, .74, .6 * ckN3(vEW / 2.2) + .25 * ckN3(vEW / .7 + 3.) + .3 * ckN(vec2(ckY / .4, 9.)) - .08);
+      float pkP = clamp(1. - la.a, 0., 1.), pkM = smoothstep(.6, .78, .75 * ckN3(vEW / 1.8) + .25 * ckN3(vEW / .6 + 3.)) * smoothstep(.5, .78, ckN(vec2(ckY / .35, 9.) + .25 * ckN(vEW.xz / 2.5))); // only where a porous patch meets a porous bed: a few clusters along the beds
       diffuseColor.rgb *= mix(1. / (1. - .22 * pkP), 1. - .3 * pkP, pkM); lNW = normalize(mix(lNW, lN, clamp(2.5 * pkP, 0., 1.) * (1. - pkM)));
       vec4 pkQ = ckQ(vEW / .3); float pkR = (.1 + .12 * pkQ.w) * step(.55, pkQ.w) * pkM, pkD = length(pkQ.xyz), pkIn = 1. - smoothstep(pkR * .55, pkR, pkD);
       { float lmPx = length(fwidth(vEW)), lmF = (1. - smoothstep(.004, .01, lmPx)) * (1. - smoothstep(.6, .85, abs(lN.y))); // held to about 4 m, gone before it shimmers; faces, not tops
