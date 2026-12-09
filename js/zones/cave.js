@@ -464,7 +464,7 @@ for (const s of [-1, 1]) { add(Lt, new RoundedBoxGeometry(.34, .16, .32, 3, .03)
 
 
 // ---------- the timber: a framed landing at the door, the boardwalk, the deck; weathered boards nailed to joists, rim boards round the edges, posts ----------
-const Wd = M(z, 'caveTimber', { color: 0xe2e6ee }), Wv = M(z, 'caveTimber', { color: 0xe2e6ee, vertexColors: true }), Nr = M(z, 'castIron', { color: 0x7a4020, roughness: .9 }), Wk = M(z, 'caveTimber', { color: 0xc4c6c8, dirt: .5 }), Nl = M(z, 'castIron', { color: 0x3c3632, roughness: .5 }); // boards silver grey, worn warmer down the middle; joists, rims and posts a little darker, damp
+const Wd = M(z, 'caveTimber', { color: 0xe2e6ee }), Wv = M(z, 'caveTimber', { color: 0xe2e6ee, vertexColors: true }), Nr = M(z, 'castIron', { color: 0xc8743a, roughness: .95 }), Wk = M(z, 'caveTimber', { color: 0xc4c6c8, dirt: .5 }), Nl = M(z, 'castIron', { color: 0x3c3632, roughness: .5 }); // boards silver grey, worn warmer down the middle; joists, rims and posts a little darker, damp
 let seed = 1; const rnd = () => (seed = Math.imul(seed, 48271) % 2147483647) / 2147483647;
 // UVs in the timber's set (one unit the set, js/tex/cenote.js): the grain along local axis ax, each piece its own row. A deck board (deck) has its length
 // over the whole of a board row (both ends checked, the middle worn); anything else runs at true scale along a plain row; a face across the grain takes
@@ -487,10 +487,10 @@ const frame = (cx, cz, hw, hd, ends = [1, 1], skirt = []) => { // a platform of 
       paint = g => { const q = new Float32Array(g.attributes.position.count * 3); for (let k = 0; k < q.length; k++) q[k] = col[k % 3]; g.setAttribute('color', new THREE.BufferAttribute(q, 3)); return g; };
     const jt = H(i, 6) < .18 ? (H(i, 7) - .5) * .06 : null, L0 = 2 * hw - .03 * rnd(), sk = (rnd() - .5) * .01, sy = (rnd() - .5) * .006, ox = (rnd() - .5) * .02, oy = YB + (rnd() - .5) * .004; // some boards in two, butted on the middle joist
     for (const [a, b] of jt === null ? [[-L0 / 2, L0 / 2]] : [[-L0 / 2, jt - .002], [jt + .002, L0 / 2]]) P(Wv, paint(board(b - a, w, .045, 0, .006 + .004 * H(i, 8), 1).translate((a + b) / 2, -.0225, 0).rotateX(sk).rotateY(sy)), ox, oy, zz); // each board a little skewed, proud, its ends not in line
-    for (const xx of [-hw + .12, 0, hw - .12]) { const jx = (rnd() - .5) * .05; for (const s of [-1, 1]) { const h = rnd(); if (h > .93) continue; // a pair at each joist, each pair off the joist's line by its own amount, the odd nail lost
-      const nx = X0 + cx + xx + jx + (rnd() - .5) * .03, nz = Z0 + cz + zz + s * w * (.26 + .08 * rnd()), hk = .5 + .5 * hash(Math.round(nx * 1000), Math.round(nz * 1000), 3);
-      nails.push(new THREE.CylinderGeometry(.0045, .005, .004, 7).rotateX((rnd() - .5) * .25).rotateZ((hk - .5) * .3).translate(nx, YB + .0005 + .0015 * h - .0016 * (hk > .75) + .0025 * (hk < .12), nz)); // some sunk, a few proud
-      if (hk < .3) rust.push(new THREE.CircleGeometry(.0045 + .006 * hk, 9).rotateX(-PI / 2).scale(3 + 4 * hk, 1, .7).translate(nx + (hk - .15) * .05, YB + .0022, nz)); } } } // a rust bleed under some, drawn out along the grain
+    for (const xx of [-hw + .12, 0, hw - .12]) { const jx = (rnd() - .5) * .012; for (const s of [-1, 1]) { const h = rnd(); if (h > .96) continue; // a pair across the board over each joist's line, a little off true, the odd screw lost
+      const nx = X0 + cx + xx + jx + (rnd() - .5) * .007, nz = Z0 + cz + zz + s * w * (.28 + .03 * rnd()), hk = .5 + .5 * hash(Math.round(nx * 1000), Math.round(nz * 1000), 3), y = YB + .0005 + .001 * h - .0016 * (hk > .7);
+      nails.push(new THREE.CylinderGeometry(.0042, .0045, .004, 10).rotateX((rnd() - .5) * .12).rotateZ((hk - .5) * .12).translate(nx, y, nz)); // a round head, some sunk below the face
+      if (hk < .35) rust.push(new THREE.CircleGeometry(.0062 + .004 * hk, 12).rotateX(-PI / 2).scale(1.25 + hk, 1, 1).translate(nx + (hk - .17) * .006, YB + .0008, nz)); } } } // a small rust halo round some, drawn a little along the grain
   for (const xx of [-hw + .12, 0, hw - .12]) P(Wk, board(2 * hd, .09, .19, 2, .01), xx, YB - .14, 0); // the joists
   for (const s of [-1, 1]) P(Wk, board(2 * hd + .09, .045, .25, 2, .008), s * (hw + .0225), YB - .115, 0); // the rim boards along the sides, their tops flush
   const sh = YB - .235 - (WY - .08); // the skirt: a board under the rim down into the water, so the water meets timber, never an open edge of its own
