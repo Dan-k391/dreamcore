@@ -95,8 +95,9 @@ function ground0(x, zl) {
   const d = edge(x, zl), u = Math.min(-d, PB), sh = d >= 0 ? WY + .16 * (1 - (1 - Math.min(d / 1.8, 1)) ** 2) : WY - u * (.15 + u * (3 * BD / PB ** 2 - .3 / PB - u * (2 * BD - .15 * PB) / PB ** 3)), k = sm(1.4, 3.6, d);
   return sh * (1 - k) + h * k;
 }
-// the casing (local, round the doorway's plane DL): 2.3 m wide, 2.65 high, its front 0.3 m before the plane, its back 6.5 cm behind
-const CW = 1.15, CT = 2.65, CF = .3, CK = -.015, CBK = -.065, Y0 = ground0(0, DL + .6);
+// the casing (local, round the doorway's plane DL): 2.3 m wide, 2.65 high, 1.2 m deep, its front 0.3 m before the plane, its back 0.9 m behind
+// (absurdly shallow for the car behind its doors, but not a sheet of paper)
+const CW = 1.15, CT = 2.65, CF = .3, CK = -.015, CBK = -.9, Y0 = ground0(0, DL + .6);
 // the sand: level round the casing so its threshold plate sits on it, drifted against its foot (none before the opening, where sand blown
 // up to the plate's edge), scoured into hollows at the two corners the wind (WU) meets first, and a tail drifted out in its lee
 const dCas = (x, zl) => Math.hypot(Math.max(Math.abs(x) - CW, 0), Math.max(DL + CBK - zl, zl - DL - CF, 0)); // metres from the casing's foot
@@ -344,13 +345,14 @@ const PS = { tPS: { value: null }, uPM: { value: new THREE.Matrix4() }, uPS: { v
   pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, lo - .02, 'dA', ['dA']]); }
 
 // ---------- the lift's doorway, alone in the sand: a slim brushed-steel casing round the doors, its front one piece folded round the
-// opening (its edges softly rounded), a plain back panel of two sheets meeting in one seam; 30 cm of it under the sand ----------
+// opening (its edges softly rounded), behind it a box of two halves meeting in one seam down the back; 30 cm of it under the sand ----------
 const St = M(z, 'brushedSteel', { nook: 1, color: 0xb4b3af, roughness: .15, macro: .08, swap: 1, uv: [4, 4], dirt: .25, dirtCol: [.6, .48, .32], floor: Y0 + .1 }), BV = .01, DZ = F0 + DL; // grain upright, 4 times the set's fineness
 { const s = new THREE.Shape(), o = CW - BV; s.moveTo(-o, -.3); s.lineTo(o, -.3); s.lineTo(o, CT - BV); s.lineTo(-o, CT - BV); s.lineTo(-o, -.3);
   const hl = new THREE.Path(), w = .55 + BV, t = 2.25 + BV; hl.moveTo(-w, -.1); hl.lineTo(-w, t); hl.lineTo(w, t); hl.lineTo(w, -.1); hl.lineTo(-w, -.1); s.holes.push(hl);
   add(St, new THREE.ExtrudeGeometry(s, { depth: CF - CK - 2 * BV, bevelEnabled: true, bevelThickness: BV, bevelSize: BV, bevelSegments: 3, curveSegments: 1 }).translate(AX, Y0, DZ + CK + BV));
   for (const sx of [-1, 1]) { const g = new RoundedBoxGeometry(CW, CT + .3, CK - CBK - .0015, 3, .02), p = g.attributes.position, u = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) + sx * CW / 2 + 7.3 * sx, p.getY(i) + (CT - .3) / 2); // UVs in metres as the front's: the box's own 0-1 per face stretched the grain to a plain panel
+    const n = g.attributes.normal; // UVs in metres as the front's, the grain upright on the sides too: the box's own 0-1 per face stretched it to a plain panel
+    for (let i = 0; i < p.count; i++) u.setXY(i, (Math.abs(n.getX(i)) > .5 ? p.getZ(i) : p.getX(i)) + sx * CW / 2 + 7.3 * sx, (Math.abs(n.getY(i)) > .5 ? p.getZ(i) : p.getY(i)) + (CT - .3) / 2);
     add(St, g.translate(AX + sx * CW / 2, Y0 + (CT - .3) / 2, DZ + (CK + CBK - .0015) / 2)); } }
 for (const sx of [-1, 1]) solid(AX + Math.min(sx * .55, sx * CW), Y0 - .3, DZ + CBK, AX + Math.max(sx * .55, sx * CW), Y0 + CT, DZ + CF);
 solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55, Y0 - .3, DZ + CBK, AX + .55, Y0 + 2.25, DZ + CK); // the head; the back, right behind the portal's plane
@@ -365,6 +367,10 @@ solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55
   const bz = DZ + CBK - .0004; // the back: each sheet's joint across at 1.32 m, fixings round its edges and along the middle seam
   add(K, new THREE.PlaneGeometry(2 * CW - .02, .0015).rotateY(PI).translate(AX, Y0 + 1.32, bz));
   for (const x of [-1.07, -.05, .05, 1.07]) for (const y of [.16, 1.2, 1.44, 2.5]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateX(PI / 2).translate(AX + x, Y0 + y, bz - .0008));
+  // each side as the back: its sheet's joint across at 1.32 m, fixings along its front and back edges
+  for (const sx of [-1, 1]) { const xs = AX + sx * (CW + .0004), zm = DZ + (CK + CBK) / 2, zw = CK - CBK;
+    add(K, new THREE.PlaneGeometry(zw - .02, .0015).rotateY(sx * PI / 2).translate(xs, Y0 + 1.32, zm));
+    for (const zl of [CBK + .08, CK - .08]) for (const y of [.16, 1.2, 1.44, 2.5]) add(Fx, new THREE.CylinderGeometry(.0065, .0075, .003, 16).rotateZ(PI / 2).translate(xs + sx * .0008, Y0 + y, DZ + zl)); }
   // the sill: an extruded aluminium threshold the doors run in, 20 cm deep, its top ribbed 6 mm apart, its front nosing eased; worn bright
   // and dusty (a part-diffuse dust film over the metal, so the low sun lights it instead of the deep sky darkening it); the sand in its
   // grooves is the ground's own (grooveSand, the 1 cm patch)
