@@ -119,6 +119,15 @@ const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at th
   mul([1.3, 1.27, 1.2], cal * (1 - .5 * stain)); // pale calcite on the draperies and the drips
   mul([.5, .68, .32], .8 * alg); mul([.8, .7, .58], Math.max(-nY, 0) * .5);
   mul([.66, .6, .52], .75 * ss(.65, .05, y - sand0(x, zc)) * (1 - nearW)); // the foot damp and mineral-stained where the sand meets it (by the water its own bands)
+  // dry above, damp below: the upper walls and the rock by the rim paler and greyer, the lower courses a deeper damp ochre-brown, slowly with height
+  { const hU = Math.max(ss(WY + .8, cy - 1.2, y + .9 * vn3(x / 6, 4, zc / 6)), .7 * ss(4, 1, rimD) * ss(cy - 4, cy - 1, y)), g = (c[0] + c[1] + c[2]) / 3;
+    for (let i = 0; i < 3; i++) c[i] = (c[i] + (g - c[i]) * .55 * hU) * (1.16 * hU + (1 - hU) * [.92, .78, .58][i]); }
+  // rain off the opening's rim: a few broad grey-black streaks down the steep faces below it, soft-edged, narrowing and fading as they go, each its own length
+  { const sL = 7 + 5 * (.5 + .5 * vn3(x * .3 + 5, 2, zc * .3)), dp = Math.min(Math.max((TOP - .4 - y) / sL, 0), 1), sv = vn3(x * .55 + 31, y * .04, zc * .55 + 17) + .15 * vn3(x * 2.2, y * .2, zc * 2.2);
+    const st = steep * ss(9, 2.5, rimD) * ss(-.3, .2, vn3(x * .17 + 7, 1, zc * .17 + 3)) * ss(-.15 + .5 * dp, .2 + .45 * dp, sv) * (1 - dp) ** .6;
+    mul([.2, .2, .21], .9 * st); }
+  // the tide line: a hand's height of dark green-black where the rock meets the lagoon, uneven
+  { const td = nearW * ss(-.05, .01, wl) * (1 - ss(.06, .14, wl - .05 * vn3(x * 2.1, 6, zc * 2.1))) * (.55 + .45 * ss(-.4, .3, vn3(x * .8, 7, zc * .8))); mul([.28, .34, .24], .8 * td); }
   { const t = (y - WY) / 1.428, sun = ss(1.7, .8, hyp((x + .928 * t - 9) / 4.8, (zc + .371 * t - 16.5) / 7.5)); mul([.76, .77, .79], .9 * sun); } // where the beam falls (its footprint traced back up the sun): the stone a little darker and less warm, so the lit faces keep their mid-tones
   return c; };
 // the rock's own occlusion, from the field (the screen's AO reaches 50 cm at most): along the normal and four ways tilted from it, at 0.4, 1.2 and
@@ -291,7 +300,7 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   const um = new THREE.Mesh(mergeGeometries(up), Rk); um.receiveShadow = true; scene.add(um); z.shellTris = I0.length / 3; z.shellGeo = [g, g2]; })();
 
 // ---------- the sand: one height field over the floor, the beach and the lagoon's bed; under the rock's edge it runs on hidden ----------
-const Sd = tileFX(M(z, 'caveSand', { color: 0xeee3d0, macro: .15, grime: .05, vertexColors: true }), z); // pale limestone sand, sheltered (no wind ripples); under the water it takes the caustics
+const Sd = tileFX(M(z, 'caveSand', { color: 0xdde2ea, macro: .15, grime: .05, vertexColors: true }), z); // pale limestone sand, sheltered (no wind ripples); under the water it takes the caustics
 const ROUTE = [[-6.9, 17.3], [-6.5, 20.5], [-4.6, 23.4], [-1.5, 24.8], [1.5, 25.2]]; // trodden: off the deck's steps, round behind it to the far shore
 const segD = (x, zc, P) => { let d = 9; for (let i = 0; i < P.length - 1; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], ux = bx - ax, uz = bz - az, t = Math.min(Math.max(((x - ax) * ux + (zc - az) * uz) / (ux * ux + uz * uz), 0), 1); d = Math.min(d, hyp(x - ax - t * ux, zc - az - t * uz)); } return d; };
 // ---------- the floor's form: over the sand as it was (sand0: the rock's colliders, the shell's hidden underside and the fallen blocks keep it), hummocks
@@ -410,7 +419,7 @@ for (const s of [-1, 1]) { add(Lt, new RoundedBoxGeometry(.34, .16, .32, 3, .03)
 
 
 // ---------- the timber: a framed landing at the door, the boardwalk, the deck; weathered boards nailed to joists, rim boards round the edges, posts ----------
-const Wd = M(z, 'caveTimber', { color: 0xeeeeec }), Wk = M(z, 'caveTimber', { color: 0xd2c8bb, dirt: .5 }), Nl = M(z, 'castIron', { color: 0x3c3632, roughness: .5 }); // boards silver grey, worn warmer down the middle; joists, rims and posts a little darker, damp
+const Wd = M(z, 'caveTimber', { color: 0xe2e6ee }), Wk = M(z, 'caveTimber', { color: 0xc4c6c8, dirt: .5 }), Nl = M(z, 'castIron', { color: 0x3c3632, roughness: .5 }); // boards silver grey, worn warmer down the middle; joists, rims and posts a little darker, damp
 let seed = 1; const rnd = () => (seed = Math.imul(seed, 48271) % 2147483647) / 2147483647;
 // UVs in the timber's set (one unit the set, js/tex/cenote.js): the grain along local axis ax, each piece its own row. A deck board (deck) has its length
 // over the whole of a board row (both ends checked, the middle worn); anything else runs at true scale along a plain row; a face across the grain takes
