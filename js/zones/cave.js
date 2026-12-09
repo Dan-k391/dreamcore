@@ -464,7 +464,7 @@ for (const s of [-1, 1]) { add(Lt, new RoundedBoxGeometry(.34, .16, .32, 3, .03)
 
 
 // ---------- the timber: a framed landing at the door, the boardwalk, the deck; weathered boards nailed to joists, rim boards round the edges, posts ----------
-const Wd = M(z, 'caveTimber', { color: 0xe2e6ee }), Wk = M(z, 'caveTimber', { color: 0xc4c6c8, dirt: .5 }), Nl = M(z, 'castIron', { color: 0x3c3632, roughness: .5 }); // boards silver grey, worn warmer down the middle; joists, rims and posts a little darker, damp
+const Wd = M(z, 'caveTimber', { color: 0xe2e6ee }), Wv = M(z, 'caveTimber', { color: 0xe2e6ee, vertexColors: true }), Nr = M(z, 'castIron', { color: 0x7a4020, roughness: .9 }), Wk = M(z, 'caveTimber', { color: 0xc4c6c8, dirt: .5 }), Nl = M(z, 'castIron', { color: 0x3c3632, roughness: .5 }); // boards silver grey, worn warmer down the middle; joists, rims and posts a little darker, damp
 let seed = 1; const rnd = () => (seed = Math.imul(seed, 48271) % 2147483647) / 2147483647;
 // UVs in the timber's set (one unit the set, js/tex/cenote.js): the grain along local axis ax, each piece its own row. A deck board (deck) has its length
 // over the whole of a board row (both ends checked, the middle worn); anything else runs at true scale along a plain row; a face across the grain takes
@@ -477,13 +477,20 @@ const grain = (g, ax, deck = 0) => { g.computeBoundingBox(); const bb = g.boundi
 const board = (L, W, T, ax, r = .008, deck = 0) => grain(new RoundedBoxGeometry(ax === 0 ? L : W, ax === 1 ? L : T, ax === 2 ? L : W, 2, r).toNonIndexed(), ax, deck);
 const chamfer = (w, h) => { const g = new THREE.CylinderGeometry(w * .3 * Math.SQRT2, w * .5 * Math.SQRT2, h, 4, 1).rotateY(PI / 4).toNonIndexed(), p = g.attributes.position, ec = Math.floor(Math.abs(rnd()) * 15); g.computeVertexNormals(); // a post's top cut to a low pyramid: end grain
   for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, (ec + .5 + .8 * p.getX(i) / w) / 15, (15.5 + .8 * p.getZ(i) / w) / 16); return g; };
-const nails = [];
+const nails = [], rust = [];
 const frame = (cx, cz, hw, hd, ends = [1, 1]) => { // a platform of half sizes hw x hd, boards across x, each nailed twice to each of three joists; rim boards round it (ends: at its near and far ends), posts about every 1.6 m
   const P = (m, g, x, y, zz) => add(m, g.translate(X0 + cx + x, y, Z0 + cz + zz), true), n = Math.round(2 * hd / .146);
-  for (let i = 0; i < n; i++) { const zz = -hd + (i + .5) * 2 * hd / n, w = 2 * hd / n - .005 - .003 * rnd(); // gaps of 5-8 mm
-    P(Wd, board(2 * hw - .03 * rnd(), w, .045, 0, .006 + .004 * rnd(), 1).translate(0, -.0225, 0).rotateX((rnd() - .5) * .01).rotateY((rnd() - .5) * .006), (rnd() - .5) * .02, YB + (rnd() - .5) * .004, zz); // each board a little skewed, proud, its ends not in line
+  const H = (i, k) => .5 + .5 * hash(Math.round(cx * 100) + 7 * i, Math.round(cz * 100), k), ws = []; for (let i = 0; i < n; i++) ws.push(.9 + .2 * H(i, 1)); const wk = 2 * hd / ws.reduce((a, b) => a + b); // widths from mixed stock, a centimetre or two apart
+  let z0 = -hd; for (let i = 0; i < n; i++) { const ww = ws[i] * wk, zz = z0 + ww / 2, w = ww - .005 - .003 * rnd(); z0 += ww; // gaps of 5-8 mm
+    const tn = H(i, 2), wet = Math.max(0, .4 * H(i, 3) - .25) + (sandAt(cx, cz + zz) < WY + .1 ? .15 * H(i, 4) : 0), // each board its own: silvered, browner, a few dark and damp (more over the water)
+      col = (tn < .35 ? [1.04, .86, .7] : tn < .75 ? [.98, .95, .92] : [1.06, 1.04, 1.02]).map(v => v * (.86 + .22 * H(i, 5)) * (1 - 1.6 * wet)),
+      paint = g => { const q = new Float32Array(g.attributes.position.count * 3); for (let k = 0; k < q.length; k++) q[k] = col[k % 3]; g.setAttribute('color', new THREE.BufferAttribute(q, 3)); return g; };
+    const jt = H(i, 6) < .4 ? (H(i, 7) - .5) * .06 : null, L0 = 2 * hw - .03 * rnd(), sk = (rnd() - .5) * .01, sy = (rnd() - .5) * .006, ox = (rnd() - .5) * .02, oy = YB + (rnd() - .5) * .004; // some boards in two, butted on the middle joist
+    for (const [a, b] of jt === null ? [[-L0 / 2, L0 / 2]] : [[-L0 / 2, jt - .002], [jt + .002, L0 / 2]]) P(Wv, paint(board(b - a, w, .045, 0, .006 + .004 * H(i, 8), 1).translate((a + b) / 2, -.0225, 0).rotateX(sk).rotateY(sy)), ox, oy, zz); // each board a little skewed, proud, its ends not in line
     for (const xx of [-hw + .12, 0, hw - .12]) { const jx = (rnd() - .5) * .03; for (const s of [-1, 1]) { const h = rnd(); if (h > .93) continue; // a pair at each joist, each pair off the joist's line by its own amount, the odd nail lost
-      nails.push(new THREE.CylinderGeometry(.0045, .005, .004, 7).rotateX((rnd() - .5) * .25).translate(X0 + cx + xx + jx + (rnd() - .5) * .014, YB + .0005 + .0015 * h, Z0 + cz + zz + s * w * (.26 + .08 * rnd()))); } } }
+      const nx = X0 + cx + xx + jx + (rnd() - .5) * .014, nz = Z0 + cz + zz + s * w * (.26 + .08 * rnd()), hk = .5 + .5 * hash(Math.round(nx * 1000), Math.round(nz * 1000), 3);
+      nails.push(new THREE.CylinderGeometry(.0045, .005, .004, 7).rotateX((rnd() - .5) * .25).rotateZ((hk - .5) * .3).translate(nx, YB + .0005 + .0015 * h - .0012 * (hk > .8), nz));
+      if (hk < .3) rust.push(new THREE.CircleGeometry(.0045 + .008 * hk, 9).rotateX(-PI / 2).scale(2.2 + 3 * hk, 1, .8).translate(nx + (hk - .15) * .04, YB + .0022, nz)); } } } // a rust bleed under some, drawn out along the grain
   for (const xx of [-hw + .12, 0, hw - .12]) P(Wk, board(2 * hd, .09, .19, 2, .01), xx, YB - .14, 0); // the joists
   for (const s of [-1, 1]) P(Wk, board(2 * hd + .09, .045, .25, 2, .008), s * (hw + .0225), YB - .115, 0); // the rim boards along the sides, their tops flush
   ends.forEach((e, k) => { if (e) { const [a, b] = e === 1 ? [-hw, hw] : e; P(Wk, board(b - a, .045, .25, 0, .008).translate((a + b) / 2, 0, 0), 0, YB - .115, (k ? 1 : -1) * (hd + .0225)); } }); // an end rim: whole, or only from a to b
@@ -493,7 +500,7 @@ const frame = (cx, cz, hw, hd, ends = [1, 1]) => { // a platform of half sizes h
 frame(-.45, -1.5, 2.35, 2.1, [0, [.25, 2.35]]); // the landing: 4.7 x 4.2 m, from the door's stone forward
 frame(-1.5, 7.3, 1.3, 6.7, [0, 0]); // the boardwalk: 2.6 m wide, 13.4 m on to the deck, the water on its left
 frame(-3.4, 16.5, 3, 2.5); // the deck: 6 x 5 m, its left side over the shallows
-add(Nl, mergeGeometries(nails));
+add(Nl, mergeGeometries(nails)); add(Nr, mergeGeometries(rust));
 for (let i = 0; i < 2; i++) { const y = YB - .17 * (i + 1), x = -6.45 - .42 * (i + .5); // two broad steps down to the beach off the deck's right side
   for (let b = 0; b < 3; b++) add(Wd, put(board(3 - .03 * rnd(), .135, .045, 2, .007, 1), X0 + x + (b - 1) * .14, y + .1475, Z0 + 16.5 + (rnd() - .5) * .02, 0), true); // three boards on a riser
   add(Wk, put(board(3, .4, .125, 2, .01), X0 + x, y + .0625, Z0 + 16.5, 0), true); solid(X0 + x - .21, -1, Z0 + 15, X0 + x + .21, y + .17, Z0 + 18); }

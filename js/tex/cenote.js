@@ -40,13 +40,16 @@ set('caveTimber', 3, 2048, 2048, .8, .45, `
     vec3 col = mix(mix(brown, groove, .5), mix(groove, silver, .35 + .65 * late), ex) * (.84 + .26 * fib) * (.92 + .14 * mot);
     col *= .86 + .28 * rr.y; // board to board
     col = mix(col, worn * (.85 + .3 * fib), .35 * ss(.55, .8, fbm(vec2(uv.x * 4., Y * .02 + row * 1.7), vec2(4., 4096.), 3, 14))); // warmer patches where the grey has worn off, not only down the path
-    col = mix(col, worn * (.9 + .2 * fib) * (.9 + .12 * late), .75 * path);
+    col = mix(col, mix(worn, vec3(.5, .45, .38), .45) * (.92 + .16 * fib) * (.94 + .08 * late), .8 * path); // the walking line worn paler and smoother
     col = mix(col, vec3(.13, .09, .06) * (.8 + .4 * fib), .9 * kn); col = mix(col, col * vec3(.82, .74, .66), .6 * kring);
     vec4 lv = vor(vec2(uv.x * 60., rv * 1.6), vec2(60., 25.6), 29, 1.); float lich = (dk ? 0. : 1.) * step(lv.z, .06) * (1. - ss(.25, .4, lv.x));
     col = mix(col, vec3(.36, .37, .3), .6 * lich);
+    float dmp = dk ? 1. - ss(2., 16., ed + 6. * vn(vec2(uv.x * 30., row), vec2(30., 4096.), 63)) : 0.; // the edges along the gaps dark and damp, wandering
+    vec4 lsv = vor(vec2(uv.x * 24., rv * 1.25), vec2(24., 20.), 62, 1.); float lst = (dk ? 1. : 0.) * step(lsv.z, .05) * (1. - ss(.05, .32, lsv.x + .08 * vn(uv * vec2(400., 160.), vec2(400., 160.), 64))) * (1. - path * .5); // a leaf's tannin stain here and there
+    col = mix(col, col * vec3(.66, .55, .44), .5 * lst); col *= 1. - .35 * dmp;
     c = col * (1. - .85 * chk) * (1. - .45 * arr);
-    h = mix(.45, .15, path) * late - 2.2 * chk + .9 * cup - .6 * arr + .25 * kn * (1. - kn) + .12 * fib + .2 * lich;
-    r = mix(.82 + .06 * (1. - late), .6, path) + .1 * chk + .05 * arr; m = 0.; t = 1.;
+    h = mix(.45, .15, path) * late - 2.2 * chk + (.9 + (dk ? 2. * step(.72, rr.z) : 0.)) * cup - .6 * arr + .25 * kn * (1. - kn) + .12 * fib + .2 * lich;
+    r = mix(.82 + .06 * (1. - late), .6, path) + .1 * chk + .05 * arr - .2 * dmp; m = 0.; t = 1.;
   }`);
 mat('caveTimber', 'caveTimber', { detail: .12, macro: .06, fine: .002, dirt: .35, uv: [3, 3] });
 
