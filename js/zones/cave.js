@@ -850,9 +850,9 @@ for (const m of z.mats) if (m.userData.envU) m.defines = { ...m.defines, FIXS: '
 for (const m of z.mats) if (m.userData.envU) { m.defines = { ...m.defines, SUNREACH: '' }; Object.assign(m.userData.envU, z.sunReach); }
 // the leaves' light at what a leaf a few pixels across is worth (mat.js; the same picture): one raw tap of the sun's shadow (SUN1), the bounce grid at the
 // vertices (AGV), the probe's reflection as its diffuse light (IBLR). The crowns and the rim's plants hang over 4 m above every lantern, past their
-// reach (fixR 4): no lanterns' loop (NOFIX), and the vertex normal (FLATN). The ferns keep the lanterns
+// reach (fixR 4): no lanterns' loop (NOFIX), and the vertex normal (FLATN). The ferns keep the lanterns, a shadow only from one close by (FIXS 24: over 24 times its range's threshold)
 if (Lc.pos.some((y, i) => i % 3 === 1 && y < Math.max(...z.fix.map(f => f.y)) + 4)) throw new Error('cave.js: a crown leaf within a lantern\'s reach (NOFIX)');
-Cw.defines = { ...Cw.defines, NOFIX: '', SUN1: '', AGV: '', IBLR: '', FLATN: '' }; Fe.defines = { ...Fe.defines, SUN1: '', AGV: '', IBLR: '' };
+Cw.defines = { ...Cw.defines, NOFIX: '', SUN1: '', AGV: '', IBLR: '', FLATN: '' }; Fe.defines = { ...Fe.defines, SUN1: '', AGV: '', IBLR: '', FIXS: '24.' };
 // the lanterns' light on the rock and the floor's stone and gravel worked out once at their vertices (the sand stays live: wet by the water, it shows each lantern's own glint) (mat.js bakeFix): nothing there moves,
 // and the live loop ran its ten lanterns (eight reaching, four with a shadow lookup) for every pixel of them every frame
 { const Rf = M(z, 'caveRock', { color: 0xece9e4, tri: 1, vertexColors: true, triSkip: true }); for (const m of [Rk, Rc, Rf]) m.defines = { ...m.defines, FIXB: '' }; z.afterFix = () => { bakeFix(z, [Rk, Rf]); reIndex(); }; }
