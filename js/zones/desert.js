@@ -145,7 +145,7 @@ const SG = 720, GS = 3, GN = 2 * SG / GS + 1, shade = (() => { const hz = Math.h
 // Its UVs (metres) turned to the wind (the ripples run across it), bent by three scales of slow noise so the 2 m ripple set wanders in
 // direction and spacing and never shows its tile, and by the height itself, so the ripples swing round a dune's flanks as real ones do.
 // The pool's pictures (water.js mirror and lens) draw a copy at a 2 to 4 m step of each tile away from the pool, the eye only the fine one.
-const SHG = 2, SHB = 2.2, SHR = 3.2, SHT = ['1.14', '.62', '.6'], SHW = ['1.0', '.6', '.3'], SHF = 1.3; // the shade's gain: the sky's light, and the lit sand's bounce onto faces tipped toward it
+const SHG = 2, SHB = 2.2, SHR = 3.2, SHT = ['1.3', '.58', '.36'], SHW = ['1.0', '.6', '.3'], SHF = 2.0; // the shade's gain: the sky's light, and the lit sand's bounce onto faces tipped toward it
 const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: .25, grime: 0 }), z); Sd.color.setRGB(1.64, 1.4, .42); // the pool's light falls on it (water.js); desert sand, golden ochre, never cream
 // rip (a vertex attribute, 1 on the gentle sand, 0 on a slip face): the ripples' and grain's relief there faded, since avalanching sand lies smooth
 { const fx = Sd.onBeforeCompile; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); const XY = 'xy *= min(1., .98 / max(length(xy), 1e-4));';
@@ -312,7 +312,7 @@ for (const [NA, gr, mine] of [[1536, 1.013, true], [512, 1.035, false]]) { const
     pos.set([AX + x, r === rings.length - 1 ? Math.max(h, 30) : h, F0 + zl], (r * NA + i) * 3); } });
   for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < NA; i++) { const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, d = b + NA; idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true, shade, amb: [2.0, 2.0, 6.6], ambLit: [.4, .33, .1], foot: [.4, 8, 1.8, 1, .55, .3], air: [2000, .64, .95, .8, .62], dust: DUST, knee: [.2, 3], sunTint: [.84, .64, .4] }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0); // amb: its shade's sky light toward the near sand's (sky.js gave it a redder brown); under: behind the near sand where they overlap
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true, shade, amb: [2.4, 1.85, 3.2], ambLit: [.4, .33, .1], foot: [.4, 8, 1.8, 1, .55, .3], air: [2000, .64, .95, .8, .62], dust: DUST, knee: [.2, 3], sunTint: [.84, .64, .4] }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0); // amb: its shade's sky light toward the near sand's (sky.js gave it a redder brown); under: behind the near sand where they overlap
   scene.add(m); skyOnly.oasis.push(m); }
 // What each camera draws of the oasis, by layers (a hidden mesh costs no draw call, where a zero draw range still cost one): the eye (a
 // portal's, the AO and override passes) the fine sand and all; the pool's mirror (under the water's plane) and the ambient bake the coarse
