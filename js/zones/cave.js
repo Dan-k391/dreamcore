@@ -11,7 +11,7 @@
 // at its crossings' mean pulled onto the field's surface, normals from the field's gradient (no faceting). Collision, the sand's
 // edge and the water's shore come from the same grid.
 import * as THREE from 'three';
-import { WY, zones, defZone, scene } from '../core.js';
+import { WY, zones, defZone, scene, uTime } from '../core.js';
 import { M, poolMats, tileFX, noLamps, noCast } from '../mat.js';
 import { flats, pools, add, box, solid, turned, stop, put, solidAt, RoundedBoxGeometry, seeThrough } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
@@ -212,8 +212,38 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
   const P = [['vec3 n2 = lN * lN; vec3 lW3 = n2 * n2; lW3 /= lW3.x + lW3.y + lW3.z;', 'vec3 lW3 = max(abs(lN) - .42, 0.); lW3 *= lW3; lW3 /= lW3.x + lW3.y + lW3.z;'],
     ['if (w.y > 0.) lTap(vEW.xz * uL0.x, ay, by);', `if (w.y > 0.) { vec2 tp = vEW.xz * uL0.x; vec4 a2, b2; lTap(tp, ay, by); lTap(vec2(tp.y, -tp.x) + .37, a2, b2);
       ay = mix(ay, a2, .5); by = mix(by, vec4(1. - b2.y, b2.x, b2.ba), .5); }`]];
+  // the sun on the shell lit by the stone's own breakage: broken facets 15-40 cm across, each its own plane a few cm proud of or sunk behind its
+  // neighbours, every one turned a little its own way, and the sun's light on each cut off where a neighbour stands higher between it and the sun
+  // (a crisp shadow a few cm wide, from the sun's real direction). Only the sun's direct light: the lamps and the bounce see the plane as it was
+  const FC = `
+    float ckSunK = 1.;
+    #if NUM_DIR_LIGHTS > 0
+    { vec3 fcL = inverseTransformDirection(directionalLights[0].direction, viewMatrix); float fcPx = length(fwidth(vEW)), fcNL = dot(lN, fcL);
+      float fcA = (1. - smoothstep(.02, .045, fcPx)) * (1. - smoothstep(.55, .8, abs(lN.y))) * smoothstep(.02, .15, fcNL) * step(1e-4, vCkJ.x) * (.35 + .65 * smoothstep(.35, .65, ckN3(vEW / 1.6 + 4.))); // broken harder in stretches
+      if (fcA > 0.) { vec3 fcT = fcL - fcNL * lN; float fcTl = length(fcT); fcT /= max(fcTl, 1e-4); float fcRise = fcNL / max(fcTl, .05);
+        vec4 q0 = ckQ(vEW / .27); vec3 h0 = ckH(floor((vEW / .27 + q0.xyz) * 8.) + 17.), s0 = (h0 - .5) * .7; s0 -= dot(s0, lN) * lN;
+        float H0 = .05 * h0.x - dot(s0, q0.xyz * .27), sh = 0.;
+        for (int k = 0; k < 3; k++) { float d = .025 * float(k * k + k + 1); vec3 p = vEW + fcT * d; vec4 q = ckQ(p / .27); vec3 h = ckH(floor((p / .27 + q.xyz) * 8.) + 17.), sv = (h - .5) * .7; sv -= dot(sv, lN) * lN;
+          sh = max(sh, smoothstep(.0, .012, .05 * h.x - dot(sv, q.xyz * .27) - H0 - d * fcRise)); }
+        lNW = normalize(lNW - fcA * s0); ckSunK = 1. - .92 * fcA * sh; } }
+    #endif`;
+  // the patch's rim: the sun a disc, not a point. The shell's lookup into the sun's maps moved each frame across the sun's plane by a point of a disc
+  // as wide as the sun's disc seen from the roof's edge (the patch's outline is the opening's, 7-12 m up the beam), the temporal pass averaging them:
+  // a rim 10-15 cm soft, the receiver taken one radius toward the sun (the plane's correction alone shaded a curved wall). The fallen blocks (uv.y 0) keep the sharp lookup, their leaf shadows as they were
+  const J0 = 'vec4 c = vDirectionalShadowCoord[ i ];', J1 = `vec4 c = vDirectionalShadowCoord[ i ];
+      { float jn = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * floor(ckT * 60.), vec2(.06711056, .00583715)))), jm = fract(jn * 7.31 + .37 * floor(ckT * 60.));
+        vec2 jo = vCkJ.x * sqrt(jn) * vec2(cos(6.2832 * jm), sin(6.2832 * jm)) * vCkJ.yz; c.xy += jo; c.z += (dot(shadowDz, jo) - vCkJ.x * vCkJ.w) * c.w; }`;
   Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0) || P.some(([a]) => !s.fragmentShader.includes(a))) throw new Error('cave rock: pits, foot, projections');
-    s.fragmentShader = 'varying float vDp;\n' + GL + P.reduce((t, [a, b]) => t.replace(a, b), s.fragmentShader).replace(A, A + B).replace(G0, G1); s.vertexShader = 'varying float vDp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;'); }; }
+    s.uniforms.ckT = uTime; let f = s.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin);
+    if (!f.includes(J0) || !f.includes('directLight.color *= t; }')) throw new Error('cave rock: the sun lookup');
+    f = f.replace(J0, J1).replace('directLight.color *= t; }', 'directLight.color *= t * ckSunK; }');
+    s.fragmentShader = 'varying float vDp; varying vec4 vCkJ; uniform float ckT;\n' + GL + P.reduce((t, [a, b]) => t.replace(a, b), f).replace(A, A + B + FC).replace(G0, G1);
+    s.vertexShader = 'varying float vDp; varying vec4 vCkJ;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
+      vCkJ = vec4(0.);
+      #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+      { mat4 jM = directionalShadowMatrix[0]; vec3 jw = (modelMatrix * vec4(transformed, 1.)).xyz; // the disc's radius (0.3 degrees, the sun's own 0.27 and the sky round it) times the way up the sun to the roof's edge
+        vCkJ = vec4(uv.y * clamp(.0055 * (10.6 - jw.y) / .84, .012, .065), length(vec3(jM[0][0], jM[1][0], jM[2][0])), length(vec3(jM[0][1], jM[1][1], jM[2][1])), length(vec3(jM[0][2], jM[1][2], jM[2][2]))); }
+      #endif`); }; }
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A triangle whose edge a neighbour split is cut through the new vertex (no T-junction, no crack).
@@ -292,10 +322,10 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
       B[3 * q] *= 1 - .78 * sh; B[3 * q + 1] *= 1 - .81 * sh; B[3 * q + 2] *= 1 - .85 * sh; }
     // under a lip: rock overhanging this face a little out and up. Its drip streaks (the shader draws them) start there and fade 2.2 m down
     if (used[q] && Math.abs(up) < .75) { const hx = gn.getX(q), hz = gn.getZ(q), hl = hyp(hx, hz) || 1; for (const u of [.25, .6, 1.1, 1.7]) if (Fg(P[3 * q] + hx / hl * .3, P[3 * q + 1] + u, P[3 * q + 2] + hz / hl * .3) > 0) { DP[2 * q] = (1 - u / 2.2) * ss(.6, .3, Math.abs(up)); break; } } }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(DP, 2)); g.translate(X0, 0, Z0);
+  for (let q = 0; q < nv; q++) DP[2 * q + 1] = 1; g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(DP, 2)); g.translate(X0, 0, Z0);
   const p2 = [], n2 = [], c2 = [], u2 = [], gp = g.attributes.position.array; for (const t of FI) { const v = [I0[t], I0[t + 1], I0[t + 2]], fn = fnA.slice(t, t + 3); // the two copies: as wound, then turned over (gp: the shell's own moved floats, no hairline crack)
     for (const sd of [1, -1]) for (const q of sd > 0 ? v : [v[0], v[2], v[1]]) { const s0 = [0, 1, 2].map(s => gn.array[3 * q + s]), ok = s0[0] * fn[0] + s0[1] * fn[1] + s0[2] * fn[2] > .1;
-      p2.push(gp[3 * q], gp[3 * q + 1], gp[3 * q + 2]); n2.push(...(sd > 0 && ok ? s0 : fn.map(x => x * sd))); c2.push(B[3 * q], B[3 * q + 1], B[3 * q + 2]); u2.push(DP[2 * q], 0); } }
+      p2.push(gp[3 * q], gp[3 * q + 1], gp[3 * q + 2]); n2.push(...(sd > 0 && ok ? s0 : fn.map(x => x * sd))); c2.push(B[3 * q], B[3 * q + 1], B[3 * q + 2]); u2.push(DP[2 * q], 1); } }
   const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(n2, 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(u2, 2));
   // the roof above CUT casts no sun shadow of its own: its relief, cast 15 m down onto the sunlit wall through a 2.5 cm filter, drew a fringe of teeth
   // where the sun's disc gives 15 cm. An unseen smoothed stand-in casts it instead (after the talus, below)
