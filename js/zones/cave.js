@@ -582,15 +582,18 @@ const wallR = (th, y, r0 = HR - 3) => { for (let r = r0; r < HR + 2.6; r += .05)
 const groundY = (x, zc, y0 = TOP + 4) => { for (let y = y0; y > -3; y -= .04) if (Fg(x, y, zc) > 0) return y; return null; };
 const Lc = { pos: [], nrm: [], col: [], uv: [], idx: [] }; // sprays of leaves on cut-out cards (caveLeaf), drawn with the crown option: each lit partly as its own plane, mostly as part of its crown's rounded mass
 let sunGap = 0; // while set: a leaf whose shadow would fall on the sunlit patch (the talus and its shallows) is mostly left out: the crowns dapple it, never put it out
+// a card's corners: its spray (and its mip levels' spread) never reaches past .7 of the card's half-width, so the card stops at .78 of it, the same plane
+// and the same texture on what is left (a fifth fewer pixels shaded only to be cut away)
+const SPR = [[0, -.78], [0, 0], [0, .78], [1, -.78], [1, 0], [1, .78]];
 const leaf = (c, ax0, up, L, mid, tone, S = 0) => { if (sunGap) { const t = (c.y - WY) / 1.428, u = (c.x - X0 + .928 * t - 9) / 4.8, w = (c.z - Z0 + .371 * t - 16.5) / 7.5; if (u * u + w * w < 1 && rnd() > sunGap) return; }
   const ax = V(ax0.x, ax0.y * .35 - .08, ax0.z).normalize(), sd = V().crossVectors(ax, up).normalize(), fu = V().crossVectors(sd, ax).normalize(), W = L * (.34 + .1 * rnd()), on = c.clone().sub(mid).normalize(); // (W: a draw kept so the rest of the place stays as it was)
   if (fu.dot(on) < 0) fu.negate(); const n = fu.clone().multiplyScalar(.35).addScaledVector(on, .65).normalize(), g = .8 + .4 * rnd(); if (!S || !W) return; // S: a card S long (a spray), else only the draws
   const cell = tone > .86 ? 5 : tone < .05 ? 6 : Math.min(4, Math.floor(tone * 5.2)), cu = cell % 4 / 4, cv = Math.floor(cell / 4) / 4, h = S / 2, b0 = Lc.pos.length / 3, tn = tone > .7 ? [1.08, 1.06, .9] : tone > .3 ? [1, 1, 1] : [.84, .9, .92];
-  for (const [a, s] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { const p = c.clone().addScaledVector(ax, S * a).addScaledVector(sd, s * h * .7).addScaledVector(fu, -Math.abs(s) * h * .16 - a * S * .06); // its sides and tip drooping
+  for (const [a, s] of SPR) { const p = c.clone().addScaledVector(ax, S * a).addScaledVector(sd, s * h * .7).addScaledVector(fu, -Math.abs(s) * h * .16 - a * S * .06); // its sides and tip drooping
     Lc.pos.push(p.x, p.y, p.z); Lc.nrm.push(n.x, n.y, n.z); Lc.col.push(tn[0] * g, tn[1] * g, tn[2] * g); Lc.uv.push(cu + .25 * (.005 + .99 * a), cv + .25 * (.5 + .35 * s)); }
   Lc.idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5);
   { const b1 = Lc.pos.length / 3, lt = S < .35 ? 1.35 : 1.08; // a second card crossed on the first, so seen edge-on it never thins to a dark dash or a paper-thin plane; a vine's small spray its green lifted
-    for (const [a, s] of [[0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) { const p = c.clone().addScaledVector(ax, S * a).addScaledVector(fu, s * h * .7).addScaledVector(sd, Math.abs(s) * h * .16 - a * S * .04);
+    for (const [a, s] of SPR) { const p = c.clone().addScaledVector(ax, S * a).addScaledVector(fu, s * h * .7).addScaledVector(sd, Math.abs(s) * h * .16 - a * S * .04);
       Lc.pos.push(p.x, p.y, p.z); Lc.nrm.push(n.x, n.y, n.z); Lc.col.push(tn[0] * g * lt, tn[1] * g * lt, tn[2] * g * lt); Lc.uv.push(cu + .25 * (.005 + .99 * a), cv + .25 * (.5 + .35 * s)); }
     Lc.idx.push(b1, b1 + 3, b1 + 1, b1 + 1, b1 + 3, b1 + 4, b1 + 1, b1 + 4, b1 + 2, b1 + 2, b1 + 4, b1 + 5);
     for (let q = b0; q < b1; q++) for (let t = 0; t < 3; t++) Lc.col[3 * q + t] *= lt; } };
