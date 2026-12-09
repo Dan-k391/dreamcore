@@ -156,6 +156,12 @@ float ckN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(ckH(vec3(i, 7.)).x, ckH(vec3(i + vec2(1, 0), 7.)).x, f.x), mix(ckH(vec3(i + vec2(0, 1), 7.)).x, ckH(vec3(i + vec2(1), 7.)).x, f.x), f.y); }
 float ckN3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); float a = 0.;
   for (int k = 0; k < 8; k++) { vec3 o = vec3(float(k & 1), float((k >> 1) & 1), float(k >> 2)), w = mix(1. - f, f, o); a += w.x * w.y * w.z * ckH(i + o).x; } return a; }
+float lamL(float y, vec2 xz, float L, float sd) { // one family of laminations L thick: going up, a short underside out to a crisp lip, then the face sloping back to the next; some runs absent
+  float b = y / L + 1.2 * ckN(xz / 1.3 + sd), bi = floor(b), f = b - bi, a = smoothstep(.55, .8, ckN(xz / .55 + vec2(bi * 1.7 + sd, bi * 3.1)));
+  return a * smoothstep(0., .4, f) * (1. - f); }
+float lamH(vec3 p) { // the fine relief, metres: laminations 1.5-5 cm along the beds, wandering and breaking off; a few hairline fractures crossing them
+  float y = p.y + .03 * ckN(p.xz / .45 + 2.), cr = 1. - smoothstep(.0, .012, abs(ckN3(vec3(p.x / .4, p.y / 1.4, p.z / .4)) - .5)); cr *= smoothstep(.55, .75, ckN3(p / 2.3 + 9.));
+  return .007 * lamL(y, p.xz, .043, 0.) + .003 * lamL(y + .011, p.xz, .017, 5.) - .0015 * cr; }
 vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 = 1e9; // the nearest of a jittered lattice's points: [offset to it, its hash]
   for (int i = 0; i < 8; i++) { vec3 c = b + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2)), h = ckH(c + 41.), q = c + .5 + .6 * (h - .5); float d = dot(p - q, p - q); if (d < d1) { d1 = d; q1 = q; h1 = h; } }
   return vec4(q1 - p, h1.x * .5 + h1.y * .5); }
@@ -166,6 +172,9 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
       float pkP = clamp(1. - la.a, 0., 1.), pkM = smoothstep(.6, .74, .6 * ckN3(vEW / 2.2) + .25 * ckN3(vEW / .7 + 3.) + .3 * ckN(vec2(ckY / .4, 9.)) - .08);
       diffuseColor.rgb *= mix(1. / (1. - .22 * pkP), 1. - .3 * pkP, pkM); lNW = normalize(mix(lNW, lN, clamp(2.5 * pkP, 0., 1.) * (1. - pkM)));
       vec4 pkQ = ckQ(vEW / .3); float pkR = (.1 + .12 * pkQ.w) * step(.55, pkQ.w) * pkM, pkD = length(pkQ.xyz), pkIn = 1. - smoothstep(pkR * .55, pkR, pkD);
+      { float lmPx = length(fwidth(vEW)), lmF = (1. - smoothstep(.004, .01, lmPx)) * (1. - smoothstep(.6, .85, abs(lN.y))); // held to about 4 m, gone before it shimmers; faces, not tops
+        if (lmF > 0.) { float e = max(.0015, .6 * lmPx), h0 = lamH(vEW); vec3 lmG = vec3(lamH(vEW + vec3(e, 0, 0)), lamH(vEW + vec3(0, e, 0)), lamH(vEW + vec3(0, 0, e))) - h0;
+          lmG /= e; lNW = normalize(lNW - lmF * (lmG - dot(lmG, lN) * lN)); diffuseColor.rgb *= 1. - lmF * .15 * smoothstep(.3, 2., -lmG.y); } } // the grooves' own occlusion, only there
       if (vDp > .02) { vec2 dpW = pow(abs(lN.xz) + 1e-3, vec2(8.)); dpW /= dpW.x + dpW.y; // along the wall: z on a face looking along x, x on one looking along z (a curve of the normal bent the streaks into scribbles)
         float dpZ = vEW.z + .025 * ckN(vec2(vEW.y / .4, 3.)), dpX = vEW.x + .025 * ckN(vec2(vEW.y / .4, 7.)); // a little wander, never ruled
         float dpS = dpW.x * smoothstep(.5, .9, ckN(vec2(dpZ / .07, vEW.y / 1.8 + 3.))) * smoothstep(.55, .8, ckN(vec2(dpZ / 1.3, 17.)))
