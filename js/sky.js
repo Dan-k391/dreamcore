@@ -104,14 +104,20 @@ function* bakeClouds(s) { // a strip of the march each step (its own draw: no on
   for (let i = 0; i < CS; i++) { raw.scissorTest = true; raw.scissor.set(0, i * CH / CS, CW, CH / CS); draw(cq, raw); yield; }
   rt.texture.generateMipmaps = true; draw(cf, rt); raw.dispose(); s.clouds = rt.texture;
 }
-const dome = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...domeU, uOpen: { value: new THREE.Vector3() }, uBaking: bakingU },
+const dome = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...domeU, uOpen: { value: new THREE.Vector4() }, uBaking: bakingU },
   vertexShader: 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `varying vec3 vD; uniform vec3 uOpen; uniform float uBaking; ${SKY}
+  fragmentShader: `varying vec3 vD; uniform vec4 uOpen; uniform float uBaking; ${SKY}
+    float wn(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+    float wisp(vec2 p) { p = mat2(.8, .6, -.6, .8) * p; vec2 q = p * vec2(.9, 3.2) + vec2(.6 * wn(p * .7), 0.); // cirrus: soft streaks drawn out along the wind, combed into fibres
+      float a = .55 * wn(q) + .3 * wn(q * 2.1 + 5.) + .15 * wn(q * 4.3 + 9.), b = wn(vec2(q.x * .6, q.y * 9.) + 3.);
+      return smoothstep(.46, .74, a) * (.55 + .45 * b) * smoothstep(.15, .55, wn(p * .35 + 17.)); }
     void main() { vec3 d = normalize(vD), c = skyCol(d);
       // uOpen (a sky's open, opt-in): daylight seen from a dark place, as the eye sees it and not as the bakes do: gain, paled toward a clean pale blue
       // (a grey mix read lavender), going to a hot near-white toward the sun across the opening; that side's light far over 1, so the bloom wraps it round the rim's leaves
       if (uOpen.x > 0. && uBaking < .5) { float s = max(dot(d, uSun), 0.), l = dot(c, vec3(.3, .5, .2)); c = mix(c, l * vec3(.58, .8, 1.16), uOpen.y);
-        c = mix(c, l * vec3(1.1, 1.04, .94), smoothstep(.55, .97, s)) * uOpen.x * (1. + uOpen.z * pow(s, 4.)); }
+        c = mix(c, l * vec3(1.1, 1.04, .94), smoothstep(.55, .97, s)) * uOpen.x * (1. + uOpen.z * pow(s, 4.));
+        if (uOpen.w > 0.) { c = mix(c, c * vec3(.8, .9, 1.03), uOpen.w * smoothstep(.96, .4, s)); // uOpen.w (opt-in): a real sky's gradient, deeper blue away from the sun, and a few thin high clouds drifting
+          float k = uOpen.w * wisp(d.xz / max(d.y, .2) * 2.2 + vec2(uTime * .006, uTime * .002)) * smoothstep(.05, .3, d.y); c = mix(c, vec3(max(c.r, max(c.g, c.b))) * vec3(1.2, 1.18, 1.13), k); } }
       gl_FragColor = vec4(c, 1.); }` }));
 // Still far water out to the horizon (a place's skyOnly mesh with userData.mirror = its deep colour): the sky above mirrored with
 // Fresnel over that colour, so it meets a still pool's own mirror with no seam. Nothing but sky is reflected: keep it clear of things to reflect.
@@ -212,7 +218,7 @@ const skies = { // sun direction, strength, colour; middle and half-size of the 
   lido: { dir: [.22, .5, -.68], light: 15, color: 0xffeed2, at: [-1376, -1382], r: [34, 30], sky: [[.04, .17, .95], [.55, .78, 1.15], [1.9, 1.7, 1.4], 0, [.5, .9999, .99996, 18]], show: [dome, ...skyOnly.lido] }, // the open pool court: high sun, deep blue, cumulus
   courts: { dir: [-.86, -.2, -.5], light: 0, color: 0x8090c0, at: [1408, -1420], r: [36, 28], sky: [[.008, .04, .26], [.07, .1, .3], [2.4, .95, .3], .35, [0, .99955, .9998, 0]], show: [dome, ...skyOnly.courts] }, // the floodlit courts at blue hour: the sun just under the west horizon (no sunlight, its afterglow a band), deep blue overhead, the first stars
   lounge: { dir: [3, 3.94, -2], light: 22, color: 0xffd8a4, at: [1409.9, 1409.7], r: [20, 20], sky: [[.2, .4, 1.1], [.8, .92, 1.15], [1.7, 1.4, 1], 0], show: [dome, ...skyOnly.lounge] }, // the sunken lounge: a high warm sun straight down its oculus; its map covers the room (outside counts as shade), its texels about a real sun's penumbra
-  cenote: { dir: [-.928, 1.428, -.371], light: 14.5, color: 0xffdfb8, at: [-1992, 2017], r: [11, 11], sky: [[.2, .42, 1.15], [.8, .9, 1.1], [.5, .43, .34], 0], open: [4.5, .8, 3.5], show: [dome, ...skyOnly.cenote] }, // the cenote (js/zones/cave.js): a warm sun 55 degrees up from the right and a little behind the door, its shaft crossing the view down to the left onto the lagoon, the talus and the left wall; its map covers the shaft and the sunlit patch (outside counts as shade)
+  cenote: { dir: [-.928, 1.428, -.371], light: 14.5, color: 0xffdfb8, at: [-1992, 2017], r: [11, 11], sky: [[.2, .42, 1.15], [.8, .9, 1.1], [.5, .43, .34], 0], open: [4.5, .8, 3.5, 1], show: [dome, ...skyOnly.cenote] }, // the cenote (js/zones/cave.js): a warm sun 55 degrees up from the right and a little behind the door, its shaft crossing the view down to the left onto the lagoon, the talus and the left wall; its map covers the shaft and the sunlit patch (outside counts as shade)
   oasis: { dir: [-.8203, .2079, .5327], light: 23, color: 0xffb46e, at: [0, -2382.7], r: [232, 64], sky: [[.04, .16, .6], [1.5, 1.08, .74], [2.3, 1.6, .45], 0], mid: [.42, .72, 1.12, .32], aur: [.75, .34, -.04, 11], haze: [1.5, 1.05, .7, 1], disc: [.99995, .99999, 14], sun: [3.2, 2.0, .7, 2.5], nearM: 112, show: [dome, ...skyOnly.oasis] }, // the oasis (js/zones/desert.js) at golden hour: the sun 12 degrees up, 57 to the right of the view from the lift (out of its first view), a warm low light; a cloudless sky pale gold at the horizon deepening to blue overhead through a soft pale stop; its map covers the near sand to 226 m round the pool, all of it the player can see drawn by the library (outside a sun's map counts as shade); its near map 112 m across (2.7 cm texels: palm fronds' and the door's shadows crisp to 40 m)
   night: { dir: [.4, .45, -.6], light: 1.3, color: 0x9db4ff, at: [712, 15], r: [46, 30], sky: [[.004, .007, .018], [.02, .03, .06], [.5, .55, .7], 1], show: [dome, ...skyOnly.night] },
 };
@@ -243,7 +249,7 @@ const spotOf = (k, p) => p && spots.find(q => q[0] === k && inR(p.x, p.z, q[1], 
 function aim(k, o = null) { // the sun, its shadow camera and the dome as sky k has them (o: a spot of k's)
   const s = skies[k], at = o ? o[5] : s.at, r = o ? o[6] : s.r, d = Math.max(40, 1.6 * r[0]); aimed = o;
   sunDir.set(...s.dir).normalize();
-  if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; v.uHaze.value.set(...(s.haze || [0, 0, 0, 0])); v.uMid.value.set(...(s.mid || [0, 0, 0, 0])); v.uDisc.value.set(...(s.sun || [0, 0, 0, 0])); v.uAur.value.set(...(s.aur || [0, 0, 0, 0])); dome.material.uniforms.uOpen.value.set(...(s.open || [0, 0, 0])); v.uCl.value.set(...(s.sky[4] || [0, ...(s.disc || [.99955, .9998, 9])])); v.tCl.value = s.clouds || null; }
+  if (s.sky) { const v = dome.material.uniforms; v.uZen.value.set(...s.sky[0]); v.uHor.value.set(...s.sky[1]); v.uGlow.value.set(...s.sky[2]); v.uStars.value = s.sky[3]; v.uHaze.value.set(...(s.haze || [0, 0, 0, 0])); v.uMid.value.set(...(s.mid || [0, 0, 0, 0])); v.uDisc.value.set(...(s.sun || [0, 0, 0, 0])); v.uAur.value.set(...(s.aur || [0, 0, 0, 0])); dome.material.uniforms.uOpen.value.set(...[...(s.open || []), 0, 0, 0, 0].slice(0, 4)); v.uCl.value.set(...(s.sky[4] || [0, ...(s.disc || [.99955, .9998, 9])])); v.tCl.value = s.clouds || null; }
   sun.color.set(s.color); sun.position.copy(sunDir).multiplyScalar(d).add(sun.target.position.set(at[0], 2, at[1]));
   Object.assign(sun.shadow.camera, { left: -r[0], right: r[0], top: r[1], bottom: -r[1], near: 1, far: Math.max(90, 2.2 * d) }); sun.shadow.camera.updateProjectionMatrix();
 }
