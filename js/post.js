@@ -25,6 +25,7 @@ const scenePass = new RenderPass(scene, camera), sceneRender = scenePass.render.
 // a depth pre-pass (opt-in: a material's userData.prepass) for a place whose costly surfaces overlap on screen: their depth first, so each
 // pixel shades only the nearest. Opaque ones only (a leaf card's cut-out drawn first thickened the canopy: its alpha to coverage cuts finer)
 const pre = { on: true, list: [], n: -1 }, preScene = new THREE.Scene(), preDepth = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false }); preScene.matrixWorldAutoUpdate = false;
+{ const m = new THREE.Mesh(new THREE.BufferGeometry(), preDepth); preScene.add(m); renderer.setRenderTarget(msaa); renderer.compile(preScene, camera); renderer.setRenderTarget(null); preScene.remove(m); } // its program at load, not on the first pre-pass (a hitch)
 const preDraw = (r, list, m) => { preScene.children = list; preScene.overrideMaterial = m; r.render(preScene, camera); };
 scenePass.render = (r, w, read, ...x) => {
   if (scene.children.length !== pre.n) { pre.n = scene.children.length; pre.list = scene.children.filter(o => o.isMesh && o.material?.userData?.prepass && !o.material.transparent); }
