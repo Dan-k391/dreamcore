@@ -343,8 +343,9 @@ const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken pl
   const byCut = (geo, tr) => { const y = geo.attributes.position.array, lo = [], hi = []; for (let t = 0; t < tr.length; t += 3) (y[3 * tr[t] + 1] + y[3 * tr[t + 1] + 1] + y[3 * tr[t + 2] + 1] > 3 * CUT ? hi : lo).push(tr[t], tr[t + 1], tr[t + 2]); return [lo, hi]; };
   const up = []; for (const [geo, tr] of [[g, OI], [g2, [...Array(p2.length / 3).keys()]]]) { const [lo, hi] = byCut(geo, tr); geo.setIndex(lo); add(Rk, geo, true); geo.setIndex(hi); up.push(geo.toNonIndexed()); }
   const um = new THREE.Mesh(mergeGeometries(up), Rk); um.receiveShadow = true; scene.add(um);
-  // never drawn: the load's warm-up (lights.js) compiles Rc with the scene, not on the pool's first picture (a hitch)
-  { const pc = new THREE.Mesh(um.geometry, Rc); pc.visible = false; scene.add(pc); } z.shellTris = I0.length / 3; z.shellGeo = [g, g2]; })();
+  // the load's warm-up (lights.js) compiles Rc with the scene, not on the pool's first picture (a hitch): a mesh with the shell's attributes and no
+  // vertices (shown or hidden, it draws nothing: sharing the shell's geometry, it drew over it wherever a sky's change showed it)
+  { const e = new THREE.BufferGeometry(); for (const k in um.geometry.attributes) e.setAttribute(k, new THREE.BufferAttribute(new Float32Array(0), um.geometry.attributes[k].itemSize)); const pc = new THREE.Mesh(e, Rc); pc.visible = false; scene.add(pc); } z.shellTris = I0.length / 3; z.shellGeo = [g, g2]; })();
 
 // ---------- the sand: one height field over the floor, the beach and the lagoon's bed; under the rock's edge it runs on hidden ----------
 const Sd = tileFX(M(z, 'caveSand', { color: 0xdde2ea, macro: .15, grime: .05, vertexColors: true }), z); // pale limestone sand, sheltered (no wind ripples); under the water it takes the caustics
