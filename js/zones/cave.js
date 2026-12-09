@@ -117,7 +117,7 @@ const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at th
   const um = ss(-.45, .45, vn3(x / 6 + 11, y / 4.5, zc / 6)); mul([.8, .75, .68], .6 * (1 - um)); mul([1.1, 1.09, 1.05], um); // whole stretches of wall deep umber, others pale cream
   let cal = 0; for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) cal = Math.max(cal, ss(1.6, .9, hyp((al ? x - cx : zc - cz) / hw, (y - cy) / hh, (al ? zc - cz : x - cx) / (dp + .6)))); for (const [cx, cz] of TITES) cal = Math.max(cal, ss(.7, .3, hyp(x - cx, zc - cz)) * ss(ceilAt(cx, cz) - 2.5, ceilAt(cx, cz) - 1, y));
   mul([1.3, 1.27, 1.2], cal * (1 - .5 * stain)); // pale calcite on the draperies and the drips
-  mul([.5, .68, .32], .8 * alg); mul([.86, .84, .82], Math.max(-nY, 0) * .5);
+  mul([.5, .68, .32], .8 * alg); mul([.8, .7, .58], Math.max(-nY, 0) * .5);
   mul([.66, .6, .52], .75 * ss(.65, .05, y - sand0(x, zc)) * (1 - nearW)); // the foot damp and mineral-stained where the sand meets it (by the water its own bands)
   { const t = (y - WY) / 1.428, sun = ss(1.7, .8, hyp((x + .928 * t - 9) / 4.8, (zc + .371 * t - 16.5) / 7.5)); mul([.76, .77, .79], .9 * sun); } // where the beam falls (its footprint traced back up the sun): the stone a little darker and less warm, so the lit faces keep their mid-tones
   return c; };
@@ -188,7 +188,14 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
   const G0 = 'vec4 ag = agBounce(vEW, inverseTransformDirection(normal, viewMatrix));', G1 = G0 + `
         { vec3 fN = inverseTransformDirection(normal, viewMatrix); float fF = 1. - smoothstep(${(WY + 1.2).toFixed(2)}, ${(WY + 1.8).toFixed(2)}, vEW.y), fD = fN.y < 0. ? fN.y * fN.y : 0.;
           if (fF > 0. && ag.a > 0.) { vec3 fP = vec3(vEW.x, max(vEW.y, ${(WY + .7).toFixed(2)}), vEW.z); vec4 fS = agBounce(fP, normalize(vec3(fN.x, max(fN.y, 0.), fN.z) + vec3(0., .01, 0.))), fU = agBounce(fP, vec3(0., 1., 0.));
-            ag.rgb = mix(ag.rgb, mix(fS.rgb, fU.rgb * vec3(.34, .29, .21), fD), fF * fS.a); } }`;
+            ag.rgb = mix(ag.rgb, mix(fS.rgb, fU.rgb * vec3(.34, .29, .21), fD), fF * fS.a); }
+          // every ledge's underside and undercut above it: the grid's light from below there is the sky's, pale and blue. What reaches a face looking
+          // down is what the floor and the lit wall send up, the colour of warm sand and limestone, dimmer than what falls from above
+          float uD = (1. - fF) * smoothstep(.05, .6, -fN.y);
+          if (uD > 0. && ag.a > 0.) ag.rgb = mix(ag.rgb, dot(ag.rgb, vec3(.3, .59, .11)) * vec3(.62, .5, .34), uD);
+          // the rest of the wall: light that reached it in the cave came mostly off warm limestone, not straight from the patch of sky (the grid's
+          // colour is the sky's): half its blue taken back, so a ledge's nose seen from below shows no pale blue lip
+          if (ag.a > 0.) ag.rgb = mix(ag.rgb, dot(ag.rgb, vec3(.3, .59, .11)) * vec3(1.1, .98, .8), .5 * (1. - uD) * step(ag.r, ag.b)); }`;
   Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0)) throw new Error('cave rock: pits, foot');
     s.fragmentShader = 'varying float vDp;\n' + GL + s.fragmentShader.replace(A, A + B).replace(G0, G1); s.vertexShader = 'varying float vDp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;'); }; }
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
