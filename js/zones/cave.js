@@ -805,4 +805,6 @@ z.skin.ferns = cards(M(z, 'caveLeaf', { vertexColors: true }), Fn); z.skin.wood 
 { const n0 = colliders.length, gap = (k, x, zc) => Math.hypot(Math.max(k[0] - x, 0, x - k[2]), Math.max(k[1] - zc, 0, zc - k[3]));
   for (const [x, zc, r, y1, y2, i, fl] of RS) if (colliders.every((k, j) => k[5] < fl + .35 || k[4] > y2 || (j >= n0 ? k.id === i : 0) || (j >= n0 ? Math.hypot(x - (k[0] + k[2]) / 2, zc - (k[1] + k[3]) / 2) - k[6] : gap(k, x, zc)) - r > .45)) round(x, zc, r, y1, y2), colliders[colliders.length - 1].id = i;
   z.skin.rootSolids = colliders.length - n0; }
+// the shell and the sand overlap on screen and shade dearly: depth first (post.js pre-pass), so a pixel shades only the nearest
+for (const m of z.mats) if (['caveRock', 'caveSand'].includes(m.userData.lib)) m.userData.prepass = true;
 noLamps(z); // no lamp reaches the cenote (the nearest are hundreds of metres off): its materials drop the lamps' loop (mat.js)

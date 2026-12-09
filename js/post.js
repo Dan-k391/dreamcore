@@ -22,7 +22,17 @@ const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, 
 composer.renderTarget2.dispose(); composer.renderTarget2 = composer.readBuffer = composer.writeBuffer = composer.renderTarget1;
 const msaa = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true, resolveDepthBuffer: false, resolveStencilBuffer: false }); // stencil/depth used only while drawing (resolving them is slow on D3D)
 const scenePass = new RenderPass(scene, camera), sceneRender = scenePass.render.bind(scenePass);
-scenePass.render = (r, w, read, ...x) => sceneRender(r, w, msaa, ...x);
+// a depth pre-pass (opt-in: a material's userData.prepass) for a place whose costly surfaces overlap on screen: their depth first, so each
+// pixel shades only the nearest. Opaque ones only (a leaf card's cut-out drawn first thickened the canopy: its alpha to coverage cuts finer)
+const pre = { on: true, list: [], n: -1 }, preScene = new THREE.Scene(), preDepth = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false }); preScene.matrixWorldAutoUpdate = false;
+const preDraw = (r, list, m) => { preScene.children = list; preScene.overrideMaterial = m; r.render(preScene, camera); };
+scenePass.render = (r, w, read, ...x) => {
+  if (scene.children.length !== pre.n) { pre.n = scene.children.length; pre.list = scene.children.filter(o => o.isMesh && o.material?.userData?.prepass && !o.material.transparent); }
+  const vis = pre.on ? pre.list.filter(o => o.visible && o.layers.test(camera.layers)) : [];
+  if (!vis.length) return sceneRender(r, w, msaa, ...x);
+  r.setRenderTarget(msaa); r.clear(); const ac = r.autoClear; r.autoClear = false;
+  try { preDraw(r, vis, preDepth); } finally { r.autoClear = ac; preScene.children = []; preScene.overrideMaterial = null; }
+  scenePass.clear = false; try { return sceneRender(r, w, msaa, ...x); } finally { scenePass.clear = true; } };
 composer.addPass(scenePass);
 const quality = { scale: 1, msaa: 4, ao: 1 }; // render scale, scene samples, AO resolution: High, what the game always drew (settings.js sets the rest)
 const noAO = seeThrough; // the AO pass sees the water's surface (water.js skips its pictures for override passes); other see-through meshes stay hidden
@@ -241,4 +251,4 @@ function setQuality(q) { Object.assign(quality, q); if (msaa.samples !== quality
 }
 performance.mark('load: passes compiled');
 
-export { composer, ao, look, atmos, bloom, film, setQuality };
+export { composer, ao, look, atmos, bloom, film, setQuality, pre };
