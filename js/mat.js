@@ -141,7 +141,10 @@ const fixPars = `
       return s.a > .001 ? vec4(s.rgb / s.a * uAGk, 1. - clamp(e - 1., 0., 1.)) : vec4(0.); }
   #endif
   #ifdef NL
-    uniform highp sampler2D tFixP; uniform vec3 uLampCol; uniform float uFixBase, uFixMin, uFixK, uFixS; uniform int uNL;
+    uniform highp sampler2D tFixP; uniform vec3 uLampCol; uniform float uFixBase, uFixMin, uFixK; uniform int uNL;
+    #ifndef FIXS
+      #define FIXS 3. // a fixture's shadow looked up only where its light is over this many times its range's threshold (a zone may set its own: the cenote)
+    #endif
     #ifdef FIXR
       uniform float uFixR; // (M's fixR) only the fixtures within this distance, squared: a leaf's crown takes its own lamps, not the whole zone's
     #endif
@@ -202,7 +205,7 @@ const fixMain = `
         if (pw > 0.) { float c0 = D.w - 2. * q - 1.; lobe = pow(clamp((dot(D.xyz, dL) / (pw * max(length(dL), 1e-4)) - c0) / (1. - c0), 0., 1.), pw); }
         float la = (1. - bk) * lobe, ke = (la + bk) * k; if (ke < fw) continue; k *= smoothstep(fw, 2. * fw, ke); // fading out over its range's last part: no edge
         float dLen = length(dW), nd = max(dot(nW, -dW) / max(dLen, 1e-4), 0.);
-        vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = ke < max(.01, uFixS * fw) ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one (under uFixS times its range's threshold): its shadow would not show
+        vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = ke < max(.01, FIXS * fw) ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one: its shadow would not show
         float vis = la * vv.x + bk * vv.y; if (vis <= 0.) continue;
         #ifdef STANDARD
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
@@ -222,7 +225,7 @@ const fixMain = `
 // lights.js's bake fills the uniforms from the zone. Every material a zone lights runs this (library ones inside libCompile).
 const uFixK = { value: 1 }; // every fixture's range threshold times this, one for all: water.js raises it for the pools' mirror and underwater pictures, where faint light does not show
 const envBoxU = () => ({ uEMin: { value: V(1, 1, 1) }, uEMax: { value: V(-1, -1, -1) }, uEP: { value: V(0, 0, 0) }, // min > max: no box
-  uNL: { value: 0 }, uFixMin: { value: .01 }, uFixK, uFixS: { value: 3 }, tFixP: { value: null }, uLampCol: { value: new THREE.Color() }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
+  uNL: { value: 0 }, uFixMin: { value: .01 }, uFixK, tFixP: { value: null }, uLampCol: { value: new THREE.Color() }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
   uAG0: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1) }, uAG1: { value: new THREE.Vector4(1, 1, 1, 1) }, uAG2: { value: new THREE.Vector4() }, uAGk: { value: 1 }, uAGb: { value: 0 } });
 // A library material made with a shade offset (M's option shade: [x, y, z]) is lit as if it stood that far back: every lookup by world
 // position (the sun's and lamps' shadows, the lamps, fixtures, ambient grid, reflection box, and the library's world-space pattern) takes

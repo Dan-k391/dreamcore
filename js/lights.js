@@ -226,7 +226,6 @@ const fixP = new Float32Array(16 * Math.max(1, nFix)); { let r = 0; for (const z
 const fixPT = new THREE.DataTexture(fixP, 4, Math.max(1, nFix), THREE.RGBAFormat, THREE.FloatType); fixPT.needsUpdate = true;
 { let base = 0; for (const z of fixZ) {
   const u = { uNL: { value: z.fix.length }, uFixMin: { value: .006 * (z.fixMin || 1) / z.exp }, // z.fixMin (opt-in, default 1): a zone whose fixtures reach every wall raises it (their faint far light and its shadow lookups) // a fixture's range: where its light (k, before albedo) falls to what shows at the zone's exposure
-    uFixS: { value: z.fixShadow || 3 }, // z.fixShadow (opt-in, default 3): a fixture's shadow looked up only where its light is over this many times its range's threshold
     tFixP: { value: fixPT }, uLampCol: { value: lampBase(z) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
   for (const m of z.mats) if (m.userData.envU) setU(m, u);
   base += z.fix.length; }
