@@ -102,16 +102,18 @@ const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at th
   const k = 1 + .1 * Math.sin(y * 4.05 + 1.5 * vn3(x / 5, y / 8, zc / 5)) + .07 * vn3(x / 2, y / 6, zc / 2), buff = ss(-.25, .55, vn3(x / 9 + 3, y / 3.2, zc / 9));
   let c = [k * (1 + .04 * buff), k * (1 - .02 * buff), k * (1 - .1 * buff)];
   const rimD = hyp(x - HX, zc - HZ) - HR, wl = y - WY, nearW = ss(-2, -.6, shore(x, zc)), fr = ((y + .35 * vn3(x / 7, 0, zc / 7)) / 1.55) % 1;
-  const vs = Math.max(ss(-.15, .45, vn3(x * 1.5, y * .045 + 20, zc * 1.5)), .8 * ss(.2, .6, vn3(x * 4.5, y * .07 + 9, zc * 4.5))) * (1 - .6 * ss(.4, .8, nY)); // runs of water down the faces
   const steep = ss(-.85, -.45, nY), cy = ceilAt(x, zc); // streaks run down steep faces only: on a roof the same noise lay in blotches
-  const stain = vs * steep * Math.max(ss(8, 1, rimD) * ss(cy - 8, cy - 1.2, y) * ss(1.5, 3, y), // from the rim down, fading as they go,
-    .75 * ss(-.1, .5, vn3(x * .45, 3, zc * .45)) * ss(1.2, 2.5, y) * ss(.1, .9, fr)); // and from each ledge's lip down its bed
-  const rust = ss(.4, .8, vn3(x * 1.9 + 7, y * .06, zc * 1.9 + 3)) * ss(1, 3, y) * (1 - .7 * stain) * steep, ochre = ss(.3, .75, vn3(x * .7 + 1, y * .5, zc * .7)) * .5;
+  // a few long thin streaks, each from a drip point at a ledge's lip or the rim straight down, narrowing and fading as it goes (no blotches, no repeat:
+  // a streak only where a sparse gate a few metres across lets one start)
+  const rimS = ss(8, 1, rimD) * ss(cy - 8, cy - 1.2, y) * ss(1.5, 3, y), lipS = ss(1.2, 2.5, y) * ss(.05, .95, fr), run = Math.max(rimS * ss(cy - 9, cy - 1.5, y), lipS);
+  const line = w => ss(w, w + .06, vn3(x * 7.5, y * .028 + 20, zc * 7.5)), gate = ss(.35, .7, vn3(x * .42 + 13, 3, zc * .42 + 5)) * ss(.2, .6, vn3(x * 1.6 + 2, 7, zc * 1.6));
+  const stain = steep * gate * Math.max(rimS, .8 * lipS) * line(.86 - .2 * run) * (1 - .6 * ss(.4, .8, nY));
+  const rust = .7 * ss(.55, .8, vn3(x * 1.1 + 7, 1, zc * 1.1 + 3)) * line(.82 - .14 * lipS) * ss(1, 3, y) * steep * lipS, ochre = ss(.3, .75, vn3(x * .7 + 1, y * .5, zc * .7)) * .5;
   const dark = nearW * ss(-.35, .02, wl) * (1 - ss(.45, .9, wl + .15 * vn3(x * 1.3, 1, zc * 1.3))), pale = nearW * ss(.5, .56, wl) * (1 - ss(.6, .68, wl)) * ss(-.2, .3, vn3(x * .9, 2, zc * .9)), wet = nearW * ss(.1, -.3, wl); // a dark wet base half a metre up, a thin broken line of mineral over it
   const day = Math.max(ss(3.5, .5, Math.abs(rimD + .6)) * ss(ceilAt(x, zc) - 2.5, ceilAt(x, zc) - .5, y), ss(10, 5, hyp(x - 2.3, zc - 21)) * ss(3, .5, wl) * ss(.25, .7, nY), .7 * ss(.55, .9, nY) * ss(12, 7, hyp(x - 2.3, zc - 19)) * ss(8, 5, y));
   const alg = day * ss(-.3, .35, vn3(x * .9, y * .9 + 4, zc * .9));
   const mul = (m, t) => { for (let i = 0; i < 3; i++) c[i] *= 1 + (m[i] - 1) * t; };
-  mul([.95, .82, .62], .55 * ochre); mul([.92, .66, .42], .6 * rust); mul([.2, .19, .18], .88 * stain); mul([.42, .41, .38], .85 * dark); mul([1.1, 1.09, 1.05], pale); mul([.62, .64, .6], .6 * wet);
+  mul([.95, .82, .62], .55 * ochre); mul([.92, .66, .42], .6 * rust); mul([.3, .28, .26], .8 * stain); mul([.42, .41, .38], .85 * dark); mul([1.1, 1.09, 1.05], pale); mul([.62, .64, .6], .6 * wet);
   const um = ss(-.45, .45, vn3(x / 6 + 11, y / 4.5, zc / 6)); mul([.8, .75, .68], .6 * (1 - um)); mul([1.1, 1.09, 1.05], um); // whole stretches of wall deep umber, others pale cream
   let cal = 0; for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) cal = Math.max(cal, ss(1.6, .9, hyp((al ? x - cx : zc - cz) / hw, (y - cy) / hh, (al ? zc - cz : x - cx) / (dp + .6)))); for (const [cx, cz] of TITES) cal = Math.max(cal, ss(.7, .3, hyp(x - cx, zc - cz)) * ss(ceilAt(cx, cz) - 2.5, ceilAt(cx, cz) - 1, y));
   mul([1.3, 1.27, 1.2], cal * (1 - .5 * stain)); // pale calcite on the draperies and the drips
@@ -155,7 +157,7 @@ const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, be
   let d, cav = 0;
   if (hard) { d = -.02 * ss(.75, 1, bf) - (hd(bi - 1) ? .012 * (1 - ss(0, .18, bf)) : 0); // a rounded top shoulder, a parting from the hard bed under it
     if (Math.abs(ny) < .65) { const b3 = Math.floor(bi / 3), tz = Math.abs(nx) > Math.abs(nz), s = tz ? zc : x, Lj = 1.2 + 2.2 * (.5 + .5 * hash(b3, 9, 2)), u = (s + .1 * vn3(x * 2, y * 2, zc * 2) + 3 * hash(b3, 10, 3)) / Lj, f = u - Math.floor(u), dist = Math.min(f, 1 - f) * Lj; // vertical joints through a few beds at a time, wandering a little
-      if (hash(b3, Math.round(u), 4) > .2) { const j = 1 - ss(.02, .09, dist); d -= .05 * j; cav = Math.max(cav, j); } } }
+      if (hash(b3, Math.round(u), 4) > .2) { const j = 1 - ss(.02, .09, dist); d -= .05 * j; cav = Math.max(cav, .4 * j); } } } // (a joint's grime light: full, its row of dark dashes read as stains repeated down the walls)
   else { d = -Math.max(A * (.45 * ss(0, .14, bf) + .55 * ss(.15, .8, bf)) * (1 - ss(.8, 1, bf)), .02 * (1 - ss(0, .14, bf))) - .028 * ss(.3, .7, vn3(x / .13, y / .13, zc / .13)); cav = ss(.4, .9, bf) * (1 - ss(.85, 1, bf)) * A / .1; } // worn back deepest under the hard lip above, rounding into it over 7 cm (a step the 6 cm grid cannot hold tore into a saw), pitted
   d *= 1 - .75 * ss(.45, .8, Math.abs(ny)); // the beds' steps on the faces, not across a ledge's top or underside (there they cut slabs out of the lip)
   const pk = ss(.5, .85, vn3(x / .5 + 3, y / .5, zc / .5)); d -= .08 * pk; cav = Math.max(cav, pk); // solution pockets
