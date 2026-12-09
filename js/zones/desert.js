@@ -168,11 +168,23 @@ const DUST = [100, 260];
     + ' vec3 hz = vec3(1.5, 1.08, .74) + vec3(.75, .34, -.04) * pow(az, 3.) * exp(-4. * dv.y) + vec3(2.3, 1.6, .45) * .22 * pow(sd, 5.);'
     + ' gl_FragColor.rgb = mix(gl_FragColor.rgb, hz, 1. - exp(-max(length(vViewPosition) - ' + DUST[0].toFixed(1) + ', 0.) / ' + DUST[1].toFixed(1) + ')); }'); };
   Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'dust'; }
+// The ripples' strength by place (after the hook above): patches of smooth sand between ripple fields (rpP, two noises 23 m and 7 m), faded on
+// faces steeper than about 25 degrees and over crests (the smoothed normal turning fast), and their troughs' dark in the set eased toward the
+// sand's mean, so a trough at the low sun reads as warm shade, not an ink line
+{ const fx = Sd.onBeforeCompile, k = Sd.customProgramCacheKey; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r);
+  const A = 'xy *= mix(.5, 1., vRip)', B = 'la.rgb, mix(.6, 1., vRip'; if (!sh.fragmentShader.includes(A) || !sh.fragmentShader.includes(B)) throw new Error('desert sand: the ripple hook changed');
+  const N = 'float rpH(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453); } float rpN(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f); return mix(mix(rpH(i), rpH(i + vec2(1., 0.)), u.x), mix(rpH(i + vec2(0., 1.)), rpH(i + 1.), u.x), u.y); }'
+    + ' float rpP(vec2 p) { return smoothstep(.28, .62, .65 * rpN(p / 23.) + .35 * rpN(p / 7. + 5.)); }';
+  sh.fragmentShader = N + String.fromCharCode(10) + sh.fragmentShader.replace(B, 'la.rgb, (.5 + .3 * rpP(vSL)) * mix(.6, 1., vRip')
+    .replace(A, '{ float ny = inverseTransformDirection(nonPerturbedNormal, viewMatrix).y, cv = length(fwidth(nonPerturbedNormal)) / max(length(fwidth(vViewPosition)), 1e-4);'
+      + ' xy *= .72 * mix(.2, 1., rpP(vSL)) * mix(.25, 1., smoothstep(.86, .95, ny)) * mix(.35, 1., 1. - smoothstep(.04, .14, cv)); } ' + A); };
+  Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'rpA'; }
 // At a crest (the smoothed normal turning fast for the metres a pixel spans) the lit side keeps its slope's light right up to the fold and the
 // sun leaves it there in a crisp line, where the vertex step's normals had rounded it off into a soft band (facet normals drew a sawtooth)
 // (the set's damp patches and shell bits caught the low sun as white blobs, like spilled paint)
-const ruv = (x, zl) => [x + 2.2 * (vn(x / 17 + 5, zl / 17) - .5) + .8 * (vn(x / 5.5 + 9, zl / 5.5 + 2) - .5) + .25 * (vn(x / 1.9, zl / 1.9 + 4) - .5),
-  zl + 2.6 * (vn(x / 14 + 1, zl / 14 + 6) - .5) + .9 * (vn(x / 4.5 + 3, zl / 4.5 + 8) - .5) + .3 * (vn(x / 1.7 + 6, zl / 1.7) - .5)];
+// (the 8 m warp over 45 m: the ripples' spacing and heading drift by a fifth and ten degrees from place to place)
+const ruv = (x, zl) => [x + 8 * (vn(x / 45 + 2, zl / 45 + 7) - .5) + 2.2 * (vn(x / 17 + 5, zl / 17) - .5) + .8 * (vn(x / 5.5 + 9, zl / 5.5 + 2) - .5) + .25 * (vn(x / 1.9, zl / 1.9 + 4) - .5),
+  zl + 8 * (vn(x / 45 + 11, zl / 45 + 3) - .5) + 2.6 * (vn(x / 14 + 1, zl / 14 + 6) - .5) + .9 * (vn(x / 4.5 + 3, zl / 4.5 + 8) - .5) + .3 * (vn(x / 1.7 + 6, zl / 1.7) - .5)];
 // edge() in the shader, per pixel: the damp band 20 cm to 1 m wide along the shore, fading softly into the dry sand, the ripples gone smooth
 // under it (the 0.5 m tiles' vertices are too coarse to carry it; a strip laid over them was hidden under their chords)
 const SHORE = `float shoreD(vec2 p, out float a) { float u = p.x / ${PA.toFixed(1)}, w = (p.y - ${PCZ.toFixed(1)}) / ${PB.toFixed(1)}, q = max(length(vec2(u, w)), 1e-6); a = atan(u, w);
