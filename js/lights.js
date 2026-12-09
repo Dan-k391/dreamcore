@@ -775,22 +775,35 @@ function bnWork({ grids, AW, H, R, RB, WY }) {
 }
 function bakeFixtures() {
   const t0 = performance.now(), cube = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.03, 40, cube);
-  const dist = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uP: { value: V(0, 0, 0) } },
+  const cubeB = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }), camB = new THREE.CubeCamera(.03, 40, cubeB); // a flame lantern's view with its own body left out
+  const dist = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uP: { value: V(0, 0, 0) }, uCut: { value: 0 } },
     vertexShader: `varying vec3 vW; void main() { vec4 w = vec4(position, 1.);
       #ifdef USE_INSTANCING
         w = instanceMatrix * w;
       #endif
       w = modelMatrix * w; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: 'uniform vec3 uP; varying vec3 vW; void main() { gl_FragColor = vec4(length(vW - uP)); }' });
-  const oct = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tC: { value: cube.texture } }, depthTest: false, depthWrite: false,
+    fragmentShader: 'uniform vec3 uP; uniform float uCut; varying vec3 vW; void main() { if (uCut > 0. && length(vW.xz - uP.xz) < .14 * uCut && abs(vW.y - uP.y) < .35 * uCut) discard; gl_FragColor = vec4(length(vW - uP)); }' });
+  const oct = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tC: { value: cube.texture }, tB: { value: cubeB.texture }, uF: { value: 0 } }, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     // red: the distance to the nearest surface that way; green: the share of the 7 x 7 directions round it (6 texels across, about 9 degrees) that meet
     // the fitting's own body within .25 m (a lantern's cage posts), pre-filtered here: mat.js fixVis dims by it instead of a hard, magnified shadow
-    fragmentShader: `uniform samplerCube tC; varying vec2 vU;
+    // A flame lantern (props/lights.js lantern o.flame, uF its size): a 2 cm flame, not a point. Its roof casts nothing (the wall above takes the
+    // wash); its bars only a 1-texel line at the core of each (red: what lies behind them elsewhere, tB), so close in a faint thin line the
+    // compares' spread softens, gone on the way out; green: the share of bars, foot and what holds it over a window 4 times as wide (about 75
+    // degrees), at .9 straight down fading out by 35 degrees: below a post a soft round darker patch, no star of wedges and no black pool (sideways
+    // the bars dim nothing past 1.2 m); red within the body .2, so mat.js fixVis takes it for the body from .6 m on.
+    fragmentShader: `uniform samplerCube tC, tB; uniform float uF; varying vec2 vU;
       vec3 dir(vec2 u) { vec2 o = clamp(u, 0., 1.) * 2. - 1.; vec3 n = vec3(o.x, 1. - abs(o.x) - abs(o.y), o.y);
         if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.); return normalize(n); }
       float near(vec2 u) { float d = textureCube(tC, dir(u)).r; return d > 0. && d < .25 ? 1. : 0.; }
+      float body(vec2 u) { vec3 n = dir(u); float d = textureCube(tC, n).r; return d > 0. && length(n.xz) * d < .14 * uF && n.y * d < .125 * uF && n.y * d > -.35 * uF ? 1. : 0.; }
       void main() { float d = textureCube(tC, dir(vU)).r, g = 0.;
+        if (uF > 0.) { vec3 n = dir(vU); float b = textureCube(tB, n).r, e = 1. / ${FT}., h = n.y * d; bool bd = body(vU) > 0., bar = bd && h > -.125 * uF;
+          bool core = body(vU + vec2(e, 0.)) * body(vU - vec2(e, 0.)) * body(vU + vec2(0., e)) * body(vU - vec2(0., e)) > 0.;
+          for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) g += body(vU + (vec2(i, j) - 3.) * 4. / ${FT}.);
+          bool roof = d > 0. && length(n.xz) * d < .14 * uF && h >= .125 * uF && h < .35 * uF; float r = d > 0. ? d : 1e4, rb = b > 0. ? b : 1e4;
+          if (bd) r = !bar || core ? min(d, .2) : rb; else if (roof) r = rb;
+          gl_FragColor = vec4(r, .9 * g / 49. * smoothstep(.82, .96, -n.y), 0., 0.); return; }
         for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) g += near(vU + (vec2(i, j) - 3.) / ${FT}.);
         gl_FragColor = vec4(d > 0. ? d : 1e4, g / 49., 0., 0.); }` })), octScene = new THREE.Scene(), octCam = new THREE.Camera();
   octScene.add(oct); oct.frustumCulled = false;
@@ -805,7 +818,8 @@ function bakeFixtures() {
       scene.traverse(o => { if (o.visible && (o.isPoints || o.isSprite || o.isLine || (o.isMesh && (!o.castShadow || [o.material].flat().every(m => noCast.has(m) || m.transparent))))) { hid.push(o); o.visible = false; } });
       for (const b of dyn) if (b.visible) { hid.push(b); b.visible = false; }
       for (const p of z.fix) {
-        dist.uniforms.uP.value.copy(p); cam.position.copy(p); cam.update(renderer, scene);
+        dist.uniforms.uP.value.copy(p); cam.position.copy(p); cam.update(renderer, scene); oct.material.uniforms.uF.value = p.flame ?? 0;
+        if (p.flame) { dist.uniforms.uCut.value = p.flame; camB.position.copy(p); camB.update(renderer, scene); dist.uniforms.uCut.value = 0; }
         const x = (i % FA) * FT, y = Math.floor(i / FA) * FT; i++;
         fixRT.viewport.set(x, y, FT, FT); fixRT.scissor.set(x, y, FT, FT); fixRT.scissorTest = true; renderer.setRenderTarget(fixRT); renderer.render(octScene, octCam);
       }
@@ -815,7 +829,7 @@ function bakeFixtures() {
     }
   }
   renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; renderer.shadowMap.enabled = sm; renderer.setClearColor(cc, ca);
-  cube.dispose(); dist.dispose(); oct.material.dispose(); oct.geometry.dispose();
+  cube.dispose(); cubeB.dispose(); dist.dispose(); oct.material.dispose(); oct.geometry.dispose();
   performance.measure('load: fixture shadows', { start: t0 });
 }
 const env0 = pmrem.fromCubemap(cubeRT.texture), shown = [];

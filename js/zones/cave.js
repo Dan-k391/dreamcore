@@ -460,7 +460,7 @@ add(Lt, new RoundedBoxGeometry(2.6, .5, .28, 4, .035).translate(X0, YB + 2.86, Z
 solid(X0 - 1.18, YB, Z0 + VZ + .3, X0 - .66, YB + 2.62, Z0 + VZ + .52); solid(X0 + .66, YB, Z0 + VZ + .3, X0 + 1.18, YB + 2.62, Z0 + VZ + .52); solid(X0 - 1.3, YB + 2.61, Z0 + VZ + .3, X0 + 1.3, YB + 3.11, Z0 + VZ + .56);
 stop('B', 'cP', liftDoor(z, X0, YB, Z0 + VZ, 0));
 for (const s of [-1, 1]) { add(Lt, new RoundedBoxGeometry(.34, .16, .32, 3, .03).translate(X0 + s * 1.75, YB + 1.72, Z0 + VZ + .44)); solid(X0 + s * 1.75 - .17, YB + 1.64, Z0 + VZ + .3, X0 + s * 1.75 + .17, YB + 1.8, Z0 + VZ + .6);
-  lantern(z, X0 + s * 1.75, YB + 1.8, Z0 + VZ + .46, 0, { power: 9, aged: true }); } // its wash on the pale stone a hand off kept warm stone, never white (20 blew it out)
+  lantern(z, X0 + s * 1.75, YB + 1.8, Z0 + VZ + .46, 0, { power: 9, aged: true, flame: true }); } // its wash on the pale stone a hand off kept warm stone, never white (20 blew it out)
 
 
 // ---------- the timber: a framed landing at the door, the boardwalk, the deck; weathered boards nailed to joists, rim boards round the edges, posts ----------
@@ -540,10 +540,10 @@ for (let i = 0; i < RAIL.length - 1; i++) { const [ax, az] = RAIL[i], [bx, bz] =
     add(Rp, tone(new THREE.CylinderGeometry(.0003, .0008, l, 3).translate(0, l / 2 + .009, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d)).translate(...at(u).toArray()), () => 1.15)); }
   solid(Math.min(ax, bx) + X0 - .05, YB, Math.min(az, bz) + Z0 - .05, Math.max(ax, bx) + X0 + .05, YB + .95, Math.max(az, bz) + Z0 + .05); }
 for (const [x, zc] of RAIL) for (const dy of [-.012, .01]) add(Rp, tone(new THREE.TorusGeometry(.088, .0095, 6, 24).rotateX(PI / 2).rotateZ((rnd() - .5) * .12).translate(X0 + x, YB + .86 + dy, Z0 + zc), () => .8)); // two turns round each post
-const LAMP = { power: 24, size: 1.3, aged: true };
+const LAMP = { power: 24, size: 1.3, aged: true, flame: true };
 for (const [x, zc] of [[-3.25, 2.8], [-3.25, 10.8], [-4.6, 23.4], [3.6, 26.4]]) { const fl = sandAt(x, zc) - .2, h = YB + .75 - fl; // on the sand: by the boardwalk's right side, and on the shore behind the deck
   add(Wp, put(grain(new RoundedBoxGeometry(.14, h, .14, 2, .022).toNonIndexed(), 1), X0 + x, fl + h / 2, Z0 + zc, 0), true); mount(x, fl + h, zc, .14);
-  solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .012, Z0 + zc, 0, zc > 20 ? { power: 40, size: 1.5, aged: true } : LAMP); } // the far shore's: the corner it lights has no other lamp and only the sunlit patch's bounce
+  solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .012, Z0 + zc, 0, zc > 20 ? { power: 40, size: 1.5, aged: true, flame: true } : LAMP); } // the far shore's: the corner it lights has no other lamp and only the sunlit patch's bounce
 for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[5], [-6.32, 18.92]]) { if (x < -6 || zc < 10) { post(x, zc, 1, true); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); } // on the boardwalk's water edge and the deck's corners
   lantern(z, X0 + x, YB + 1.012, Z0 + zc, 0, LAMP); }
 

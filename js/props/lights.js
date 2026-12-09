@@ -269,7 +269,7 @@ function neonSign(z, x, y, zc, ry = 0, o = {}) {
 }
 
 // ---------- pierced brass lantern: a hexagonal cage standing on a stepped foot, its six panels pierced in a diamond lattice over a warm
-// frosted chimney, a tented roof with a finial and a carrying ring. 46 cm. Origin at its foot. o: on, power (fixture: the zone's soft light), col (the fixture's colour, over the zone's warm).
+// frosted chimney, a tented roof with a finial and a carrying ring. 46 cm. Origin at its foot. o: on, power (fixture: the zone's soft light), col (the fixture's colour, over the zone's warm), flame (its own shadows a 2 cm flame's).
 const soot = new Map();
 function lantern(z, x, y, zc, ry = 0, o = {}) {
   const on = o.on !== false, k = o.size ?? 1, A = (m, g, own) => add(m, put(g.scale(k, k, k), x, y, zc, ry), own); // o.size: scaled whole
@@ -289,7 +289,7 @@ function lantern(z, x, y, zc, ry = 0, o = {}) {
     g.setAttribute('color', new THREE.BufferAttribute(c, 4)); soot.has(z) || soot.set(z, new THREE.MeshBasicMaterial({ color: 0x120b06, vertexColors: true, transparent: true, depthWrite: false }));
     A(soot.get(z), g.translate(0, H0 + .12, 0)); }
   solidAt(x, y, zc, ry, 0, k * (H1 + .15) / 2, 0, .24 * k, k * (H1 + .15), .24 * k);
-  if (on && o.power) fixture(z, x, y + k * (H0 + .13), zc, o.power, undefined, o.col ?? lampCol(z, undefined, 'warm'));
+  if (on && o.power) { fixture(z, x, y + k * (H0 + .13), zc, o.power, undefined, o.col ?? lampCol(z, undefined, 'warm')); if (o.flame) z.fix.at(-1).flame = k; } // o.flame: its shadows a small flame's (lights.js bakeFixtures)
 }
 
 function yard(plot) { // the lights plot in the dev yard (js/zones/yard.js): one of each fitting, lamps glowing in its dark corner
