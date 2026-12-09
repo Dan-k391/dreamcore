@@ -478,7 +478,7 @@ const board = (L, W, T, ax, r = .008, deck = 0) => grain(new RoundedBoxGeometry(
 const chamfer = (w, h) => { const g = new THREE.CylinderGeometry(w * .3 * Math.SQRT2, w * .5 * Math.SQRT2, h, 4, 1).rotateY(PI / 4).toNonIndexed(), p = g.attributes.position, ec = Math.floor(Math.abs(rnd()) * 15); g.computeVertexNormals(); // a post's top cut to a low pyramid: end grain
   for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, (ec + .5 + .8 * p.getX(i) / w) / 15, (15.5 + .8 * p.getZ(i) / w) / 16); return g; };
 const nails = [], rust = [];
-const frame = (cx, cz, hw, hd, ends = [1, 1]) => { // a platform of half sizes hw x hd, boards across x, each nailed twice to each of three joists; rim boards round it (ends: at its near and far ends), posts about every 1.6 m
+const frame = (cx, cz, hw, hd, ends = [1, 1], skirt = []) => { // a platform of half sizes hw x hd, boards across x, each nailed twice to each of three joists; rim boards round it (ends: at its near and far ends), posts about every 1.6 m
   const P = (m, g, x, y, zz) => add(m, g.translate(X0 + cx + x, y, Z0 + cz + zz), true), n = Math.round(2 * hd / .146);
   const H = (i, k) => .5 + .5 * hash(Math.round(cx * 100) + 7 * i, Math.round(cz * 100), k), ws = []; for (let i = 0; i < n; i++) ws.push(.9 + .2 * H(i, 1)); const wk = 2 * hd / ws.reduce((a, b) => a + b); // widths from mixed stock, a centimetre or two apart
   let z0 = -hd; for (let i = 0; i < n; i++) { const ww = ws[i] * wk, zz = z0 + ww / 2, w = ww - .005 - .003 * rnd(); z0 += ww; // gaps of 5-8 mm
@@ -493,13 +493,15 @@ const frame = (cx, cz, hw, hd, ends = [1, 1]) => { // a platform of half sizes h
       if (hk < .3) rust.push(new THREE.CircleGeometry(.0045 + .008 * hk, 9).rotateX(-PI / 2).scale(2.2 + 3 * hk, 1, .8).translate(nx + (hk - .15) * .04, YB + .0022, nz)); } } } // a rust bleed under some, drawn out along the grain
   for (const xx of [-hw + .12, 0, hw - .12]) P(Wk, board(2 * hd, .09, .19, 2, .01), xx, YB - .14, 0); // the joists
   for (const s of [-1, 1]) P(Wk, board(2 * hd + .09, .045, .25, 2, .008), s * (hw + .0225), YB - .115, 0); // the rim boards along the sides, their tops flush
+  const sh = YB - .235 - (WY - .08); // the skirt: a board under the rim down into the water, so the water meets timber, never an open edge of its own
+  for (const sk of skirt) { if (sk === 'x') P(Wk, board(2 * hd + .09, .04, sh, 2, .008), hw + .02, YB - .235 - sh / 2, 0); else P(Wk, board(2 * hw + .08, .04, sh, 0, .008), 0, YB - .235 - sh / 2, hd + .02); }
   ends.forEach((e, k) => { if (e) { const [a, b] = e === 1 ? [-hw, hw] : e; P(Wk, board(b - a, .045, .25, 0, .008).translate((a + b) / 2, 0, 0), 0, YB - .115, (k ? 1 : -1) * (hd + .0225)); } }); // an end rim: whole, or only from a to b
   for (const s of [-1, 1]) { const m = Math.max(1, Math.round((2 * hd - .4) / 1.6)); for (let i = 0; i <= m; i++) { const zz = -hd + .2 + i * (2 * hd - .4) / m, xx = s * (hw - .12), fl = sandAt(cx + xx, cz + zz) - .3, L = YB - .235 - fl; // posts down into the sand or the lagoon's bed
     P(Wk, board(L, .15, .15, 1, .014).translate(0, fl + L / 2, 0), xx, 0, zz); P(Wk, board(.5, .05, .17, 1, .006).translate(0, YB - .29, 0), xx - s * .1, 0, zz); } } // and a cleat bolted up the joist's side
   turned(X0 + cx, Z0 + cz, hw, hd, 0, -2.5, YB); };
 frame(-.45, -1.5, 2.35, 2.1, [0, [.25, 2.35]]); // the landing: 4.7 x 4.2 m, from the door's stone forward
-frame(-1.5, 7.3, 1.3, 6.7, [0, 0]); // the boardwalk: 2.6 m wide, 13.4 m on to the deck, the water on its left
-frame(-3.4, 16.5, 3, 2.5); // the deck: 6 x 5 m, its left side over the shallows
+frame(-1.5, 7.3, 1.3, 6.7, [0, 0], ['x']); // the boardwalk: 2.6 m wide, 13.4 m on to the deck, the water on its left
+frame(-3.4, 16.5, 3, 2.5, [1, 1], ['x', 'z']); // the deck: 6 x 5 m, its left side over the shallows
 add(Nl, mergeGeometries(nails)); add(Nr, mergeGeometries(rust));
 for (let i = 0; i < 2; i++) { const y = YB - .17 * (i + 1), x = -6.45 - .42 * (i + .5); // two broad steps down to the beach off the deck's right side
   for (let b = 0; b < 3; b++) add(Wd, put(board(3 - .03 * rnd(), .135, .045, 2, .007, 1), X0 + x + (b - 1) * .14, y + .1475, Z0 + 16.5 + (rnd() - .5) * .02, 0), true); // three boards on a riser
@@ -520,7 +522,7 @@ const post = (x, zc, h, cap) => { // a rail post: its top chamfered, or capped w
   add(Wk, put(grain(new RoundedBoxGeometry(.12, cap ? h : h - .03, .12, 2, .012).toNonIndexed(), 1), X0 + x, YB + (cap ? h : h - .03) / 2, Z0 + zc, 0), true);
   if (cap) add(Ir, new THREE.BoxGeometry(.14, .012, .14).translate(X0 + x, YB + h + .006, Z0 + zc)); else add(Wk, chamfer(.118, .03).translate(X0 + x, YB + h - .015, Z0 + zc), true); };
 const RAIL = [[-.5, 14.08], [-.5, 15.7], [-.5, 17.3], [-.5, 18.92], [-2.25, 18.92], [-4, 18.92]]; // the deck's water side and the near end of its far side
-for (const [i, [x, zc]] of RAIL.entries()) { post(x, zc, 1, i === 0 || i === 3); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); }
+for (const [i, [x, zc]] of RAIL.entries()) { post(x, zc, 1, i === 0 || i === 5); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); }
 for (let i = 0; i < RAIL.length - 1; i++) { const [ax, az] = RAIL[i], [bx, bz] = RAIL[i + 1], L = hyp(bx - ax, bz - az); // a hemp rope, three strands laid, sagging 6 cm between posts
   for (let s = 0; s < 3; s++) { const pts = []; for (let t = 0; t <= 48; t++) { const u = t / 48, a = s * 2.094 + u * L / .05 * 1.2, sag = .06 * 4 * u * (1 - u), r = .009;
       const dx = (bx - ax) / L, dz = (bz - az) / L; pts.push(new THREE.Vector3(X0 + ax + (bx - ax) * u - dz * r * Math.cos(a), YB + .86 - sag + r * Math.sin(a), Z0 + az + (bz - az) * u + dx * r * Math.cos(a))); }
@@ -530,7 +532,7 @@ const LAMP = { power: 24, size: 1.3 };
 for (const [x, zc] of [[-3.25, 2.8], [-3.25, 10.8], [-4.6, 23.4], [3.6, 26.4]]) { const fl = sandAt(x, zc) - .2, h = YB + .75 - fl; // on the sand: by the boardwalk's right side, and on the shore behind the deck
   add(Wk, put(grain(new RoundedBoxGeometry(.14, h, .14, 2, .015).toNonIndexed(), 1), X0 + x, fl + h / 2, Z0 + zc, 0), true); add(Ir, new THREE.BoxGeometry(.18, .014, .18).translate(X0 + x, fl + h + .007, Z0 + zc));
   solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .014, Z0 + zc, 0, zc > 20 ? { power: 40, size: 1.5 } : LAMP); } // the far shore's: the corner it lights has no other lamp and only the sunlit patch's bounce
-for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[3], [-6.32, 18.92]]) { if (x < -6 || zc < 10) { post(x, zc, 1, true); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); } // on the boardwalk's water edge and the deck's corners
+for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[5], [-6.32, 18.92]]) { if (x < -6 || zc < 10) { post(x, zc, 1, true); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); } // on the boardwalk's water edge and the deck's corners
   lantern(z, X0 + x, YB + 1.012, Z0 + zc, 0, LAMP); }
 
 // ---------- what grows in the light: roots and vines hung from the rim (some reaching toward the water), ferns along the rim, on the talus and on the far shore ----------
