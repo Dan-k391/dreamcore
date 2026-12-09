@@ -492,27 +492,27 @@ const nearOff = m => { const f = m.onBeforeCompile, k = m.customProgramCacheKey;
   m.onBeforeCompile = function (s, r) { f?.call(this, s, r); s.vertexShader = 'attribute float aNear; varying float vNr;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvNr = aNear;');
     s.fragmentShader = 'varying float vNr;\n' + s.fragmentShader.replace('void main() {', 'void main() { if (vNr > .5) discard;'); };
   m.customProgramCacheKey = () => (k ? k.call(m) : '') + 'nearOff'; m.needsUpdate = true; };
-// the boots, as the dateTrunk set draws them (js/tex/earth.js, bootField: keep the two the same): 13 round, a row every 10 cm, each row
-// turned 13/30 of a boot (the leaves' spiral), but every boot its own: nudged a third of a boot either way, its own width, length and
+// the boots, as the dateTrunk set draws them (js/tex/earth.js, bootField: keep the two the same): 17 round, a row every 7.5 cm, each row
+// turned 17/40 of a boot (the leaves' spiral), but every boot its own: nudged a third of a boot either way, its own width, length and
 // stand-out, its cut slanted its own way, one in four snapped short and one in eight gone; the spiral itself wandering up the stem.
-// Periodic over 13 round and 3 m up (the set tiles there); each stem starts its own stretch of it (datePalms).
+// Periodic over 17 round and 3 m up (the set tiles there); each stem starts its own stretch of it (datePalms).
 // stubH(f, y): how far the boots stand out at f of the way round and y m up: 0 deep between them, to about 1.3 at a big boot's cut
 const md = (a, n) => ((a % n) + n) % n, fr = x => x - Math.floor(x);
 const bh3 = (a, b, k) => { let x = fr(a * .1031), y = fr(b * .103), z = fr(k * .0973); const d = x * (z + 31.32) + y * (y + 31.32) + z * (x + 31.32); x += d; y += d; z += d; return fr((x + y) * z); }; // = the set's bh3
 // y0: below it the boots worn and fallen away
 function stubH(f, y, y0 = -9) {
-  const yr = y / .1, uc = f * 13 + .35 * Math.sin(6.2832 * yr / 15 + 1.3) + .2 * Math.sin(6.2832 * yr / 6 + .4); let bh = 0;
+  const yr = y / .075, uc = f * 17 + .35 * Math.sin(6.2832 * yr / 15 + 1.3) + .2 * Math.sin(6.2832 * yr / 6 + .4); let bh = 0;
   for (let j = Math.ceil(yr - 1); j <= yr + 2.9; j++) for (let ii = -1; ii <= 1; ii++) {
-    const i = Math.floor(uc - j * 13 / 30 + .5) + ii, im = md(i, 13), jm = md(j, 30), r = k => bh3(im, jm, k);
-    const dx = uc - j * 13 / 30 - i - .64 * (r(1) - .5), lf = .65 + .7 * r(4), dy = yr - j - .7 * (r(2) - .5) - .9 * (r(7) - .5) * dx, L = 1.7 * lf;
-    const hw = (.22 + .32 * Math.min(1, Math.max(0, (dy + L) / L))) * (.7 + .6 * r(3)), ac = 1 - dx * dx / (hw * hw); if (ac <= 0 || dy <= -L) continue;
-    const a = dy < 0 ? (dy + L) / L : Math.max(0, 1 - dy / .3), st = r(6), sh = (.45 + .85 * r(5)) * (st < .12 ? 0 : st < .37 ? .25 + .25 * r(8) : 1);
+    const i = Math.floor(uc - j * 17 / 40 + .5) + ii, im = md(i, 17), jm = md(j, 40), r = k => bh3(im, jm, k);
+    const dx = uc - j * 17 / 40 - i - .85 * (r(1) - .5), lf = .45 + 1.1 * r(4), dy = yr - j - .9 * (r(2) - .5) - 1.5 * (r(7) - .5) * dx, L = 1.7 * lf;
+    const hw = (.22 + .32 * Math.min(1, Math.max(0, (dy + L) / L))) * (.5 + .95 * r(3)), ac = 1 - dx * dx / (hw * hw); if (ac <= 0 || dy <= -L) continue;
+    const a = dy < 0 ? (dy + L) / L : Math.max(0, 1 - dy / .3), st = r(6), sh = (.45 + .85 * r(5)) * (st < .2 ? 0 : st < .5 ? .2 + .3 * r(8) : 1);
     bh = Math.max(bh, sh * a * Math.min(1, 2.4 * (1 - Math.sqrt(1 - ac))) * (.12 + .88 * ss(y0, y0 + .9, y + .3 * (r(9) - .5)))); }
   return bh;
 }
 function datePalms(z, list, o = {}) {
   const Tm = M(z, 'dateTrunk', { vertexColors: true, ...(o.bark ?? {}) }), Lf = M(z, 'dateFrond', { vertexColors: true, ...(o.leaf ?? {}) }), Ld = M(z, 'dateFrond', { vertexColors: true, roughness: .62, ...(o.leaf ?? {}) });
-  const Dt = M(z, 'plaster', { color: 0xd9761c, roughness: .42, macro: 0, grime: 0, detail: .05 }), Ds = M(z, 'plaster', { color: 0xc99a3a, roughness: .7, macro: 0, grime: 0 }); // dates (khalal, orange) and their strands
+  const Dt = M(z, 'plaster', { color: 0x7d5530, roughness: .8, macro: 0, grime: 0, detail: .05 }), Ds = M(z, 'plaster', { color: 0x8a6a3c, roughness: .85, macro: 0, grime: 0 }); // dates (ripening, dull amber-brown, matt) and their strands
   const R = rng(o.seed ?? 31), HV = [6, 8.2, 10.4], tops = [], r0 = t => .23 + .1 * Math.pow(1 - t, 8) + .03 * ss(.85, 1, t);
   Lf.color.setRGB(.97, 1, 1); Ld.color.setRGB(2.3, 1.62, 1.12); // the dead: weathered tan straw over the set's grey-green (paler read as cream cards)
   const curve = (H, t) => V(H * (.035 * Math.sin(Math.PI * t) - .02 * t), H * t, 0);
@@ -610,11 +610,13 @@ function yard(plot) { // the garden plot in the dev yard (js/zones/yard.js)
 // A spring's growth, non-solid (you walk through it): reed clumps, grass tufts. reeds, tufts: lists of [x, y, z, scale, turn]; each three
 // crossed cut-out cards of the reeds set (its left half the reeds, its right the grass), leaning out a little, each instance its own tone.
 function spring(z, reeds, tufts) {
-  const Md = M(z, 'reeds'), R = rng(77), meshes = [], col = new THREE.Color();
-  // five cards a clump, each its own width, height, offset and turn, so the clump's outline is ragged and its stems at several heights
-  const clump = u0 => { const gs = [], Rc = rng(u0 ? 9 : 4); for (let k = 0; k < 5; k++) { const g = new THREE.PlaneGeometry(1, 1, 2, 6).translate(0, .5, 0), p = g.attributes.position, uv = g.attributes.uv, b = (k & 1 ? 1 : -1) * (.1 + .05 * k);
-      for (let i = 0; i < p.count; i++) { const yy = p.getY(i); p.setZ(i, b * yy * yy + .03 * Math.sin(p.getX(i) * 5 + k)); uv.setX(i, u0 + .002 + (k & 1 ? 1 - uv.getX(i) : uv.getX(i)) * .496); } // each card bowed out, every other one mirrored
-      g.scale(.55 + .55 * Rc(), k ? .55 + .5 * Rc() : 1, 1).translate((Rc() - .5) * .25, 0, (Rc() - .5) * .25).rotateY(k * Math.PI / 5 + .6 * Rc()); g.computeVertexNormals(); gs.push(g); } return mergeGeometries(gs); };
+  const Md = M(z, 'reeds', { vertexColors: true }), R = rng(77), meshes = [], col = new THREE.Color();
+  // eight cards a clump, each its own width, height, offset, turn and tilt, so the clump has depth and its stems stand at several heights: the
+  // inner three narrow and darker (the clump's own shade), every card darker toward its foot, and two bowed far over (bent and broken stems)
+  const clump = u0 => { const gs = [], Rc = rng(u0 ? 9 : 4); for (let k = 0; k < 8; k++) { const g = new THREE.PlaneGeometry(1, 1, 2, 6).translate(0, .5, 0), p = g.attributes.position, uv = g.attributes.uv, inner = k < 3, b = (k & 1 ? 1 : -1) * (k > 5 ? .45 + .2 * Rc() : .08 + .04 * k), c = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { const yy = p.getY(i), v = (inner ? .6 : 1) * (.38 + .62 * ss(0, .55, yy)); p.setZ(i, b * yy * yy + .03 * Math.sin(p.getX(i) * 5 + k)); uv.setX(i, u0 + .002 + (k & 1 ? 1 - uv.getX(i) : uv.getX(i)) * .496); c.set([v, v, v * .95], i * 3); } // each card bowed out, every other one mirrored
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      g.scale((inner ? .35 : .5) + .5 * Rc(), k ? .45 + .65 * Rc() : 1, 1).rotateX((Rc() - .5) * .35).translate((Rc() - .5) * (inner ? .1 : .35), 0, (Rc() - .5) * (inner ? .1 : .35)).rotateY(k * Math.PI / 8 * 2.4 + .6 * Rc()); g.computeVertexNormals(); gs.push(g); } return mergeGeometries(gs); };
   for (const [list, g, wh] of [[reeds, clump(0), [1.1, 2.1]], [tufts, clump(.5), [1.1, 1]]]) { if (!list.length) continue;
     const im = new THREE.InstancedMesh(g, Md, list.length);
     // each clump leaning its own way, narrower one way than the other, a few gone dry and straw-brown among the green

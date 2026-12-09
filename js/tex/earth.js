@@ -2,18 +2,18 @@
 import { set, mat } from './registry.js';
 
 set('dateTrunk', 3, 1024, 2048, .9, .4, `
-  // a date palm's stem (u once round, 3 m up): clad all over in the cut-off bases of old fronds (boots), 13 round, a row every 10 cm,
-  // each row turned 13/30 of a boot on the last (the leaves' spiral), every boot nudged, sized, slanted, snapped or gone its own way and
+  // a date palm's stem (u once round, 3 m up): clad all over in the cut-off bases of old fronds (boots), 17 round, a row every 7.5 cm,
+  // each row turned 17/40 of a boot on the last (the leaves' spiral), every boot nudged, sized, slanted, snapped or gone its own way and
   // the spiral wandering: the same field as stubH() in js/props/garden.js, whose geometry carries the boots' shape; this draws what they
   // are: weathered grey-brown flanks run with fibres, their margins torn into fibre; the cut top a fibrous face, ragged at its edge;
   // between them, deep down, the brown fibre mat, its strands hanging out from under the boots
-  const float NS = 13., SH = 13. / 30.;
-  float yr = uv.y * 30., uc = uv.x * NS + .35 * sin(6.2832 * yr / 15. + 1.3) + .2 * sin(6.2832 * yr / 6. + .4), bh = 0., bx = 0., by = -2., ba = 0., bl = 1.; vec2 bid = vec2(0.);
+  const float NS = 17., SH = 17. / 40.;
+  float yr = uv.y * 40., uc = uv.x * NS + .35 * sin(6.2832 * yr / 15. + 1.3) + .2 * sin(6.2832 * yr / 6. + .4), bh = 0., bx = 0., by = -2., ba = 0., bl = 1.; vec2 bid = vec2(0.);
   for (int jj = 0; jj < 5; jj++) { float j = ceil(yr - 1.) + float(jj); if (j > yr + 2.9) continue;
-    for (int ii = -1; ii <= 1; ii++) { float i = floor(uc - j * SH + .5) + float(ii), jm = mod(j, 30.), im = mod(i, 13.);
-      float dx = uc - j * SH - i - .64 * (bh3(im, jm, 1.) - .5), lf = .65 + .7 * bh3(im, jm, 4.), dy = yr - j - .7 * (bh3(im, jm, 2.) - .5) - .9 * (bh3(im, jm, 7.) - .5) * dx, L = 1.7 * lf;
-      float hw = (.22 + .32 * clamp((dy + L) / L, 0., 1.)) * (.7 + .6 * bh3(im, jm, 3.)), ac = 1. - dx * dx / (hw * hw); if (ac <= 0. || dy <= -L) continue;
-      float a = dy < 0. ? (dy + L) / L : max(0., 1. - dy / .3), st = bh3(im, jm, 6.), hh = (.45 + .85 * bh3(im, jm, 5.)) * (st < .12 ? 0. : st < .37 ? .25 + .25 * bh3(im, jm, 8.) : 1.) * a * min(1., 2.4 * (1. - sqrt(1. - ac)));
+    for (int ii = -1; ii <= 1; ii++) { float i = floor(uc - j * SH + .5) + float(ii), jm = mod(j, 40.), im = mod(i, 17.);
+      float dx = uc - j * SH - i - .85 * (bh3(im, jm, 1.) - .5), lf = .45 + 1.1 * bh3(im, jm, 4.), dy = yr - j - .9 * (bh3(im, jm, 2.) - .5) - 1.5 * (bh3(im, jm, 7.) - .5) * dx, L = 1.7 * lf;
+      float hw = (.22 + .32 * clamp((dy + L) / L, 0., 1.)) * (.5 + .95 * bh3(im, jm, 3.)), ac = 1. - dx * dx / (hw * hw); if (ac <= 0. || dy <= -L) continue;
+      float a = dy < 0. ? (dy + L) / L : max(0., 1. - dy / .3), st = bh3(im, jm, 6.), hh = (.45 + .85 * bh3(im, jm, 5.)) * (st < .2 ? 0. : st < .5 ? .2 + .3 * bh3(im, jm, 8.) : 1.) * a * min(1., 2.4 * (1. - sqrt(1. - ac)));
       if (hh > bh) { bh = hh; bx = dx / hw; by = dy; ba = a; bl = L; bid = vec2(im, jm); } } }
   vec4 rr = hr(bid, 3);
   // no long streaks: the flanks' fibres short (5:1), the cut face's fibre ends drawn three times finer up than across (the geometry
@@ -23,12 +23,12 @@ set('dateTrunk', 3, 1024, 2048, .9, .4, `
   float strand = vn(vec2(uv.x * 2200., uv.y * 90.), vec2(2200., 90.), 10), wv = vn(uv * vec2(300., 150.), vec2(300., 150.), 13);
   vec2 wp = vec2(uc, yr) * 9. + 1.2 * (wv - .5); float w1 = 1. - ss(.12, .42, abs(fract(wp.x + wp.y) - .5)), w2 = 1. - ss(.12, .42, abs(fract(wp.x - wp.y) - .5));
   float ov = step(.5, fract(.5 * (floor(wp.x + wp.y) + floor(wp.x - wp.y)))), weave = max(w1 * mix(.6, 1., ov), w2 * mix(1., .6, ov));
-  float gap = 1. - ss(.05, .2, bh), cut = ss(.0, .03, by + .04 * (fr2 - .5)) * (1. - gap), rag = ss(.7, 1., abs(bx) + .25 * (fl - .5)), wth = ss(.05, .75, rr.x);
+  float gap = 1. - ss(.05, .2, bh), cut = ss(.0, .03, by + .16 * (fr2 - .5) + .1 * (fl2 - .5)) * (1. - gap), rag = ss(.7, 1., abs(bx) + .25 * (fl - .5)), wth = ss(.05, .75, rr.x);
   vec3 side = mix(vec3(.13, .095, .068), vec3(.215, .195, .175), wth) * (.84 + .3 * fl) * (.85 + .3 * fl2) * (.82 + .36 * mo) * (.45 + .55 * ss(0., .8, ba)); // weathered grey-brown, darker low down where it leaves the boot below
   side = mix(side, vec3(.17, .115, .07) * (.75 + .6 * fl2), rag * .7); // the margins frayed to brown fibre
   float rimc = ss(.05, .0, by) + ss(.8, 1., abs(bx)); // the rind round the cut: a dark line, sharp
   vec3 cutc = mix(vec3(.47, .39, .28), vec3(.37, .29, .2), rr.y) * (.6 + .55 * cf) * (.85 + .25 * cf2) * (1. - .55 * min(rimc, 1.)); // pale fibre ends
-  float hang = ss(.55, .8, strand) * (1. - ss(.0, .6, -by / bl)) * ss(.0, .1, bh) * step(.45, rr.w); // fibre hanging from under some boots
+  float hang = ss(.45, .75, strand) * (1. - ss(.0, .8, -by / bl)) * ss(.0, .1, bh) * step(.15, rr.w); // fibre hanging from under most boots
   vec3 mt = mix(vec3(.19, .125, .075), vec3(.12, .08, .05), rr.z) * mix(.25, 1.1, weave) * (.8 + .4 * wv);
   c = mix(mix(side, cutc, cut), mt, max(gap, hang * .8 * (1. - cut))) * (.45 + .55 * ss(.1, .85, bh)); // deep in the crevices between the boots, shade
   h = mix(mix(.5 * fl + .3 * fl2 + .3 * mo - 1. * rag, .5 * cf + .3 * cf2 - 1.5 * min(rimc, 1.) + .8, cut), weave - 1.6, gap); r = mix(.88, .95, cut); t = 1.;`, `
