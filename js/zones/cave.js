@@ -148,6 +148,27 @@ tA.push(performance.now() - t0); const idx = [], quad = (a, b, c, d) => { if (a 
   if (s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
   if (s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); } })();
 tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xeeebe7, tri: 1, vertexColors: true, triSkip: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
+// the pits gathered, per pixel in the stone's colour and normal only (the shell's vertices stay as they are)
+{ const prev = Rk.onBeforeCompile, A = 'diffuseColor.rgb = lC * (gl_FrontFacing ? 1. : uL3.y);', GL = `
+vec3 ckH(vec3 p) { p = fract(p * vec3(.1031, .103, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+float ckN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(ckH(vec3(i, 7.)).x, ckH(vec3(i + vec2(1, 0), 7.)).x, f.x), mix(ckH(vec3(i + vec2(0, 1), 7.)).x, ckH(vec3(i + vec2(1), 7.)).x, f.x), f.y); }
+float ckN3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); float a = 0.;
+  for (int k = 0; k < 8; k++) { vec3 o = vec3(float(k & 1), float((k >> 1) & 1), float(k >> 2)), w = mix(1. - f, f, o); a += w.x * w.y * w.z * ckH(i + o).x; } return a; }
+vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 = 1e9; // the nearest of a jittered lattice's points: [offset to it, its hash]
+  for (int i = 0; i < 8; i++) { vec3 c = b + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2)), h = ckH(c + 41.), q = c + .5 + .6 * (h - .5); float d = dot(p - q, p - q); if (d < d1) { d1 = d; q1 = q; h1 = h; } }
+  return vec4(q1 - p, h1.x * .5 + h1.y * .5); }
+`, B = `
+    { float ckY = vEW.y + .3 * (ckN(vEW.xz / 3.) - .5) + .08 * (ckN(vEW.xz / .9 + 5.) - .5);
+      // the pits gathered: the set's pits and cups (its tint mask) kept in clusters a metre or two across and in bands along the beds, filled flush
+      // between them (large bare stretches); in the clusters a few pockets 5-12 cm across deep enough to hold shadow, no rim drawn round them
+      float pkP = clamp(1. - la.a, 0., 1.), pkM = smoothstep(.6, .74, .6 * ckN3(vEW / 2.2) + .25 * ckN3(vEW / .7 + 3.) + .3 * ckN(vec2(ckY / .4, 9.)) - .08);
+      diffuseColor.rgb *= mix(1. / (1. - .22 * pkP), 1. - .3 * pkP, pkM); lNW = normalize(mix(lNW, lN, clamp(2.5 * pkP, 0., 1.) * (1. - pkM)));
+      vec4 pkQ = ckQ(vEW / .3); float pkR = (.1 + .12 * pkQ.w) * step(.55, pkQ.w) * pkM, pkD = length(pkQ.xyz), pkIn = 1. - smoothstep(pkR * .55, pkR, pkD);
+      if (pkIn > 0.) { vec3 pkV = pkQ.xyz - dot(pkQ.xyz, lN) * lN; lNW = normalize(lNW + 2.2 * pkIn * pkV / max(pkR, 1e-3) * (1. - smoothstep(.5, 1., pkD / pkR))); diffuseColor.rgb *= 1. - .55 * pkIn * (1. - .6 * pkD / pkR); }
+    }`;
+  Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A)) throw new Error('cave rock: pits');
+    s.fragmentShader = GL + s.fragmentShader.replace(A, A + B); }; }
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A triangle whose edge a neighbour split is cut through the new vertex (no T-junction, no crack).
@@ -552,9 +573,9 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
     g.rotateX(tx).rotateZ(tz).rotateY(ry).translate(bx, y, bz); g.computeVertexNormals(); g.computeBoundingBox(); gs.push(g);
     if (big) { const q = g.boundingBox; solid(X0 + q.min.x, q.min.y, Z0 + q.min.z, X0 + q.max.x, q.max.y, Z0 + q.max.z); if (hy > .4 && q.max.y > WY + .3) tops.push([bx, y + hy * .92, bz]); } });
   const g = mergeGeometries(gs), p = g.attributes.position, n = g.attributes.normal, cv = g.attributes.cav, c = [];
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), zc = p.getZ(i), ny = n.getY(i), t = tint(x, y, zc, ny), wl = y - WY; // the walls' colour, then the slab's own: pits and worn beds grimy,
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), zc = p.getZ(i), ny = n.getY(i), t = tint(x, y, zc, ny), wl = y - WY; // the walls' colour, then the slab's own: pits (grimy in clusters, faint between) and worn beds grimy,
     const ao = occl([x, y, zc], [n.getX(i), ny, n.getZ(i)]), fresh = ss(-.2, .5, vn3(x * 2.2, y * 2.2, zc * 2.2)), moss = ss(.65, .9, ny) * ss(.1, .5, vn3(x * 3 + 5, y, zc * 3)) * ss(.2, .6, wl); // a fresh face pale, moss on the tops,
-    let k = ao * (1 - .4 * cv.getX(i)) * (1 + .12 * fresh) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .25 * ss(.6, .05, wl)); // a dark wet foot where the water reaches
+    let k = ao * (1 - .4 * cv.getX(i) * (.2 + .8 * ss(.05, .5, vn3(x / 2.2 + 7, y / 2.2, zc / 2.2)))) * (1 + .12 * fresh) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .25 * ss(.6, .05, wl)); // a dark wet foot where the water reaches
     const mo = .85 * moss; c.push(t[0] * k * (1 - mo) + .2 * mo, t[1] * k * (1 - mo) + .27 * mo, t[2] * k * (1 - mo) + .09 * mo); } // moss a deep green, not a tint
   g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); add(Rk, g.translate(X0, 0, Z0), true); z.skin.talus = g.index.count / 3;
   for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); })(); // on the fallen blocks

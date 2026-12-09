@@ -41,6 +41,6 @@ set('caveRock', 2, 2048, 1024, .85, .8, `
   col = mix(col, vec3(.8, .77, .7), .55 * shell + .35 * crust * (.6 + .4 * pop)); // shell and crust pale
   vec2 fe = stain(w + .3, 5., .25, 75); col = mix(col, col * vec3(.94, .82, .66), .35 * fe.x); // iron soaked in, here and there
   col *= 1. - .22 * frac - .12 * cup - .1 * cup2 - .2 * pore;
-  c = col; r = .9 - .1 * crust - .08 * hard * lip + .05 * crumb; t = 1. - .5 * cup - .3 * pore - .3 * frac;`);
+  c = col; r = .9 - .1 * crust - .08 * hard * lip + .05 * crumb; t = 1. - .55 * cup - .45 * cup2 - .4 * pore;`); // t: the pits and cups alone (the cenote's rock gathers them in clusters by it, js/zones/cave.js)
 mat('caveRock', 'caveRock', { detail: .55, macro: .05, grime: .04, dirt: 0, vary: 0, fine: .003 });
 
