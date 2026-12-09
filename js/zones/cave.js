@@ -212,37 +212,44 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
   const P = [['vec3 n2 = lN * lN; vec3 lW3 = n2 * n2; lW3 /= lW3.x + lW3.y + lW3.z;', 'vec3 lW3 = max(abs(lN) - .42, 0.); lW3 *= lW3; lW3 /= lW3.x + lW3.y + lW3.z;'],
     ['if (w.y > 0.) lTap(vEW.xz * uL0.x, ay, by);', `if (w.y > 0.) { vec2 tp = vEW.xz * uL0.x; vec4 a2, b2; lTap(tp, ay, by); lTap(vec2(tp.y, -tp.x) + .37, a2, b2);
       ay = mix(ay, a2, .5); by = mix(by, vec4(1. - b2.y, b2.x, b2.ba), .5); }`]];
-  // the sun on the shell lit by the stone's own breakage: broken facets 15-40 cm across, each its own plane a few cm proud of or sunk behind its
-  // neighbours, every one turned a little its own way, and the sun's light on each cut off where a neighbour stands higher between it and the sun
-  // (a crisp shadow a few cm wide, from the sun's real direction). Only the sun's direct light: the lamps and the bounce see the plane as it was
+  // the sun on the shell lit by the stone's own breakage, on its direct light only (the lamps, the bounce, the reflections and the occlusion see the
+  // shell as it was): broad quiet faces 50-90 cm long laid along the beds, in stretches broken into smaller pieces, each a plane a few cm proud of or
+  // sunk behind its neighbours and turned a little its own way; the sun cut off where a neighbour stands higher between a point and the sun
   const FC = `
     float ckSunK = 1.;
     #if NUM_DIR_LIGHTS > 0
     { vec3 fcL = inverseTransformDirection(directionalLights[0].direction, viewMatrix); float fcPx = length(fwidth(vEW)), fcNL = dot(lN, fcL);
-      float fcA = (1. - smoothstep(.02, .045, fcPx)) * (1. - smoothstep(.55, .8, abs(lN.y))) * smoothstep(.02, .15, fcNL) * step(1e-4, vCkJ.x) * (.35 + .65 * smoothstep(.35, .65, ckN3(vEW / 1.6 + 4.))); // broken harder in stretches
+      float fcA = (1. - smoothstep(.02, .045, fcPx)) * (1. - smoothstep(.55, .8, abs(lN.y))) * smoothstep(.02, .15, fcNL) * step(1e-4, vCkJ.x);
       if (fcA > 0.) { vec3 fcT = fcL - fcNL * lN; float fcTl = length(fcT); fcT /= max(fcTl, 1e-4); float fcRise = fcNL / max(fcTl, .05);
-        vec4 q0 = ckQ(vEW / .27); vec3 h0 = ckH(floor((vEW / .27 + q0.xyz) * 8.) + 17.), s0 = (h0 - .5) * .7; s0 -= dot(s0, lN) * lN;
-        float H0 = .05 * h0.x - dot(s0, q0.xyz * .27), sh = 0.;
-        for (int k = 0; k < 3; k++) { float d = .025 * float(k * k + k + 1); vec3 p = vEW + fcT * d; vec4 q = ckQ(p / .27); vec3 h = ckH(floor((p / .27 + q.xyz) * 8.) + 17.), sv = (h - .5) * .7; sv -= dot(sv, lN) * lN;
-          sh = max(sh, smoothstep(.0, .012, .05 * h.x - dot(sv, q.xyz * .27) - H0 - d * fcRise)); }
-        lNW = normalize(lNW - fcA * s0); ckSunK = 1. - .92 * fcA * sh; } }
-    #endif`;
-  // the patch's rim: the sun a disc, not a point. The shell's lookup into the sun's maps moved each frame across the sun's plane by a point of a disc
-  // as wide as the sun's disc seen from the roof's edge (the patch's outline is the opening's, 7-12 m up the beam), the temporal pass averaging them:
-  // a rim 10-15 cm soft, the receiver taken one radius toward the sun (the plane's correction alone shaded a curved wall). The fallen blocks (uv.y 0) keep the sharp lookup, their leaf shadows as they were
-  const J0 = 'vec4 c = vDirectionalShadowCoord[ i ];', J1 = `vec4 c = vDirectionalShadowCoord[ i ];
-      { float jn = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * floor(ckT * 60.), vec2(.06711056, .00583715)))), jm = fract(jn * 7.31 + .37 * floor(ckT * 60.));
-        vec2 jo = vCkJ.x * sqrt(jn) * vec2(cos(6.2832 * jm), sin(6.2832 * jm)) * vCkJ.yz; c.xy += jo; c.z += (dot(shadowDz, jo) - vCkJ.x * vCkJ.w) * c.w; }`;
+        float fcBr = smoothstep(.5, .7, ckN3(vEW / 2.4 + 4.)) * (1. - smoothstep(.009, .02, fcPx)); // the broken stretches, their small pieces gone before they speckle
+        vec3 fcS; float H0 = fcH(vEW, lN, fcBr, fcS), sh = 0.; vec3 dmy;
+        for (int k = 0; k < 3; k++) { float d = .03 * float(k * k + k + 1); sh = max(sh, smoothstep(.0, .01, fcH(vEW + fcT * d, lN, fcBr, dmy) - H0 - d * fcRise)); }
+        vec3 fcN = normalize(lNW - fcA * fcS); float nl0 = dot(lNW, fcL);
+        ckSunK = clamp(max(dot(fcN, fcL), 0.) / max(nl0, .05), 0., 1.6) * (1. - .9 * fcA * sh); if (nl0 <= 0.) ckSunK = 1.; } }
+    #endif`, FG = `
+float fcP(vec3 p, vec3 sc, float sd, float tl, vec3 n, out vec3 s) { vec3 u = p / sc; vec4 q = ckQ(u + sd); vec3 h = ckH(floor((u + sd + q.xyz) * 8.) + 17.); // one layer of faces: [its height at p, its slope]
+  s = (h - .5) * tl; s -= dot(s, n) * n; return .045 * h.x - dot(s, q.xyz * sc); }
+float fcH(vec3 p, vec3 n, float br, out vec3 s) { vec3 s2; float y = p.y + .25 * ckN(p.xz / 1.7); // the beds' faces, long and low; the broken pieces on them
+  float h = fcP(vec3(p.x, y, p.z), vec3(.75, .32, .75), 0., .35, n, s); if (br > 0.) { h += br * fcP(p, vec3(.2, .14, .2), 31., .5, n, s2); s += br * s2; } return h; }
+`;
+  // the patch's rim: the sun a disc, not a point. The shell's lookup into the sun's maps taken at four points of a disc as wide as the sun's disc seen
+  // from the roof's edge (the patch's outline is the opening's, 7-12 m up the beam), the pattern turned per pixel and per frame (the temporal pass
+  // smooths it; a single frame shows a fine four-step rim): a rim 10-15 cm soft, each point taken one radius toward the sun (the plane's correction
+  // alone shaded a curved wall). The fallen blocks (uv.y 0) keep one sharp lookup, their leaf shadows as they were
+  const J0 = 'vec4 c = vDirectionalShadowCoord[ i ];', J9 = 'directLight.color *= t; }';
   Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0) || P.some(([a]) => !s.fragmentShader.includes(a))) throw new Error('cave rock: pits, foot, projections');
     s.uniforms.ckT = uTime; let f = s.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin);
-    if (!f.includes(J0) || !f.includes('directLight.color *= t; }')) throw new Error('cave rock: the sun lookup');
-    f = f.replace(J0, J1).replace('directLight.color *= t; }', 'directLight.color *= t * ckSunK; }');
-    s.fragmentShader = 'varying float vDp; varying vec4 vCkJ; uniform float ckT;\n' + GL + P.reduce((t, [a, b]) => t.replace(a, b), f).replace(A, A + B + FC).replace(G0, G1);
+    const i0 = f.indexOf(J0), i1 = f.indexOf(J9, i0); if (i0 < 0 || i1 < 0) throw new Error('cave rock: the sun lookup');
+    f = f.slice(0, i0) + `vec2 jz = shadowDz; float jt = 0.; int jK = vCkJ.x > 0. ? 4 : 1; float ja = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + .618 * floor(ckT * 60.));
+      for (int jk = 0; jk < 4; jk++) { if (jk >= jK) break; shadowDz = jz; ${J0} float jr = sqrt((float(jk) + .5) / 4.), jb = ja + 2.39996 * float(jk);
+        vec2 jo = vCkJ.x * jr * vec2(cos(jb), sin(jb)) * vCkJ.yz; c.xy += jo; c.z += (dot(jz, jo) - vCkJ.x * vCkJ.w) * c.w;` + f.slice(i0 + J0.length, i1) + `jt += t; }
+      directLight.color *= jt / float(jK) * ckSunK; }` + f.slice(i1 + J9.length);
+    s.fragmentShader = 'varying float vDp; varying vec4 vCkJ; uniform float ckT;\n' + GL + FG + P.reduce((t, [a, b]) => t.replace(a, b), f).replace(A, A + B + FC).replace(G0, G1);
     s.vertexShader = 'varying float vDp; varying vec4 vCkJ;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
       vCkJ = vec4(0.);
       #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
       { mat4 jM = directionalShadowMatrix[0]; vec3 jw = (modelMatrix * vec4(transformed, 1.)).xyz; // the disc's radius (0.3 degrees, the sun's own 0.27 and the sky round it) times the way up the sun to the roof's edge
-        vCkJ = vec4(uv.y * clamp(.0055 * (10.6 - jw.y) / .84, .012, .065), length(vec3(jM[0][0], jM[1][0], jM[2][0])), length(vec3(jM[0][1], jM[1][1], jM[2][1])), length(vec3(jM[0][2], jM[1][2], jM[2][2]))); }
+        vCkJ = vec4(uv.y * clamp(.0048 * (10.6 - jw.y) / .84, .012, .055), length(vec3(jM[0][0], jM[1][0], jM[2][0])), length(vec3(jM[0][1], jM[1][1], jM[2][1])), length(vec3(jM[0][2], jM[1][2], jM[2][2]))); }
       #endif`); }; }
 // ---------- the shell's relief: each triangle split once (12 cm) or twice (6 cm) where it is seen, the new vertices put on the field's surface, then every
 // vertex pushed into the rock (never out: the colliders and the eye stay where they were) by the bedding, joints and pockets, and round the opening by the
