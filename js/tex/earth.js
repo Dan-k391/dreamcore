@@ -1,7 +1,7 @@
 // The oasis's own sets (js/zones/desert.js): the date palm's trunk and fronds, the reeds. Imported last so no showroom station moves.
 import { set, mat } from './registry.js';
 
-set('dateTrunk', 3, 1024, 2048, .9, .4, `
+set('dateTrunk', 3, 1024, 2048, .96, .22, `
   // a date palm's stem (u once round, 3 m up): clad all over in the cut-off bases of old fronds (boots), 17 round, a row every 7.5 cm,
   // each row turned 17/40 of a boot on the last (the leaves' spiral), every boot nudged, sized, slanted, snapped or gone its own way and
   // the spiral wandering: the same field as stubH() in js/props/garden.js, whose geometry carries the boots' shape; this draws what they
@@ -24,14 +24,15 @@ set('dateTrunk', 3, 1024, 2048, .9, .4, `
   vec2 wp = vec2(uc, yr) * 9. + 1.2 * (wv - .5); float w1 = 1. - ss(.12, .42, abs(fract(wp.x + wp.y) - .5)), w2 = 1. - ss(.12, .42, abs(fract(wp.x - wp.y) - .5));
   float ov = step(.5, fract(.5 * (floor(wp.x + wp.y) + floor(wp.x - wp.y)))), weave = max(w1 * mix(.6, 1., ov), w2 * mix(1., .6, ov));
   float gap = 1. - ss(.05, .2, bh), cut = ss(.0, .03, by + .16 * (fr2 - .5) + .1 * (fl2 - .5)) * (1. - gap), rag = ss(.7, 1., abs(bx) + .25 * (fl - .5)), wth = ss(.05, .75, rr.x);
-  vec3 side = mix(vec3(.13, .095, .068), vec3(.215, .195, .175), wth) * (.84 + .3 * fl) * (.85 + .3 * fl2) * (.82 + .36 * mo) * (.45 + .55 * ss(0., .8, ba)); // weathered grey-brown, darker low down where it leaves the boot below
-  side = mix(side, vec3(.17, .115, .07) * (.75 + .6 * fl2), rag * .7); // the margins frayed to brown fibre
+  vec3 side = mix(vec3(.26, .2, .145), vec3(.42, .36, .29), wth) * (.8 + .36 * fl) * (.82 + .34 * fl2) * (.8 + .4 * mo) * (.6 + .4 * ss(0., .8, ba)); // sun-bleached grey-brown, darker low down where it leaves the boot below
+  side = mix(side, vec3(.26, .18, .11) * (.7 + .7 * fl2) * (.75 + .5 * strand), rag * .8); // the margins frayed to brown fibre, strand by strand
+  side *= mix(vec3(1.), vec3(1.08, 1.05, 1.), ss(.55, .9, mo)) * (1. - .12 * ss(.6, .95, wv)); // dust in patches, uneven wear
   float rimc = ss(.05, .0, by) + ss(.8, 1., abs(bx)); // the rind round the cut: a dark line, sharp
-  vec3 cutc = mix(vec3(.47, .39, .28), vec3(.37, .29, .2), rr.y) * (.6 + .55 * cf) * (.85 + .25 * cf2) * (1. - .55 * min(rimc, 1.)); // pale fibre ends
-  float hang = ss(.45, .75, strand) * (1. - ss(.0, .8, -by / bl)) * ss(.0, .1, bh) * step(.15, rr.w); // fibre hanging from under most boots
-  vec3 mt = mix(vec3(.19, .125, .075), vec3(.12, .08, .05), rr.z) * mix(.25, 1.1, weave) * (.8 + .4 * wv);
-  c = mix(mix(side, cutc, cut), mt, max(gap, hang * .8 * (1. - cut))) * (.45 + .55 * ss(.1, .85, bh)); // deep in the crevices between the boots, shade
-  h = mix(mix(.5 * fl + .3 * fl2 + .3 * mo - 1. * rag, .5 * cf + .3 * cf2 - 1.5 * min(rimc, 1.) + .8, cut), weave - 1.6, gap); r = mix(.88, .95, cut); t = 1.;`, `
+  vec3 cutc = mix(vec3(.5, .43, .33), vec3(.38, .31, .23), rr.y) * (.6 + .55 * cf) * (.85 + .25 * cf2) * (1. - .55 * min(rimc, 1.)); // pale fibre ends
+  float hang = ss(.3, .7, strand) * (1. - ss(.0, 1.1, -by / bl)) * ss(.0, .1, bh) * step(.1, rr.w); // fibre hanging from under most boots, a hairy mat
+  vec3 mt = mix(vec3(.27, .19, .12), vec3(.18, .125, .08), rr.z) * mix(.45, 1.15, weave) * (.75 + .5 * strand) * (.8 + .4 * wv);
+  c = mix(mix(side, cutc, cut), mt, max(gap, hang * .85 * (1. - cut))) * (.66 + .34 * ss(.1, .85, bh)); // deep in the crevices between the boots, shade (the rest is the boots' own relief in the light)
+  h = mix(mix(.5 * fl + .3 * fl2 + .3 * mo - 1. * rag, .5 * cf + .3 * cf2 - 1.5 * min(rimc, 1.) + .8, cut), weave - 1.6, gap); r = mix(.96, .99, cut); t = 1.;`, `
   float bh3(float a, float b, float k) { vec3 p = fract(vec3(a, b, k) * vec3(.1031, .103, .0973)); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); } // = garden.js bh3`);
 
 set('dateFrond', 1, 2048, 1024, .5, .08, `

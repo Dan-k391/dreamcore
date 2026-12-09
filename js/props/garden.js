@@ -524,10 +524,12 @@ function datePalms(z, list, o = {}) {
     // twice: as above for an eye within LOD m, and with half the points round and rings 4 and 10 cm apart for everything else (the eye farther
     // off, the shadow maps, the pool's pictures): a quarter of the triangles, the boots' silhouette still there
     const lod = [[.015, .05, 104], [.04, .1, 52]].map(([s0, s1, NR], q) => { const ys = []; for (let y = 0; y < H - .01; y += y < 2.2 ? s0 : s1) ys.push(y); ys.push(H); const pts = ys.map(y => curve(H, y / H)); if (!q) tops.push(pts[pts.length - 1]);
-    const g = sweep(pts, i => { const y = ys[i], t = y / H, D = .09 * (.25 + .75 * ss(.25, 2.2, y)) * (1 + .3 * ss(H - 2, H - .4, y));
+    const g = sweep(pts, i => { const y = ys[i], t = y / H, D = .09 * (.25 + .75 * ss(.25, 2.2, y)) * (1 + .3 * ss(H - 2, H - .4, y) + (own ? .3 * ss(H - 2.8, H - .3, y) : 0));
       return Array.from({ length: NR }, (_, j) => { const f = j / NR, r = (r0(t) - .075 + .11 * Math.exp(-y / .28) * (1 + .25 * Math.sin(5 * f * 6.2832 + 1.7 * n))) * gw + D * stubH(f, y + ov, y0 + ov); return [r * Math.cos(f * 6.2832), r * Math.sin(f * 6.2832)]; }); },
     V(1, 0, 0), { uvf: (i, L, f) => [3 * f, ys[i] + ov] }), p = g.attributes.position, c = new Float32Array(p.count * 3);
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i), w = own ? 1 - ss(y0 - .4, y0 + 1.4, y) : 0, k = 1 - .1 * w; c.set([k * (1 - .14 * w) + .1 * w, k * (1 - .08 * w) + .08 * w, k + .1 * w], i * 3); } // sun-bleached grey low down
+    const tv = own ? [fr(n * .6180 + .21), fr(n * .7548 + .57)] : [.5, .5], kt = .9 + .2 * tv[0], wm = .06 * (tv[1] - .5); // each stem its own tone: lighter or darker, warmer or greyer
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i), w = own ? 1 - ss(y0 - .4, y0 + 1.4, y) : 0, k = (1 - .1 * w) * kt, d = own ? .12 * (1 - ss(.1, .7, y)) : 0; // sun-bleached grey low down; sand dust at the foot
+      c.set([k * (1 - .14 * w + wm) + .1 * w + d * 1.1, k * (1 - .08 * w) + .08 * w + d * .85, k * (1 - wm) + .1 * w + d * .5], i * 3); }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }); trunkLod.push(lod[1]); return lod[0]; });
   const nub = new THREE.SphereGeometry(1, 8, 5).scale(.17, .07, .075).translate(.14, 0, 0), mn = []; nub.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nub.attributes.position.count * 3).fill(.9), 3));
   // a bunch of dates: a stout stalk arching out from under the crown and hanging, a broom of strands from its end, dates along them
