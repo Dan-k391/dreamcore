@@ -202,7 +202,7 @@ function sandCol(x, zl, nx, nz, l, dd, dC, coarse) {
   const dm = 0, f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
   // (no tint on the faces turned from the sun: under the cast shadows it drew the slip faces khaki against grey, two shades of shade)
   return [(1 - dm) * (1 - .4 * f), (1 - dm * 1.1) * (1 - .45 * f), (1 - dm * 1.25) * (1 - .56 * f)].map(c => c * (1 - .38 * (1 - sm(0, .5, dC)))); } // darker where the casing shuts out the sky
-function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1]) { // sides: which edges (z0, +x, +z, x0) get a skirt // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
+function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1], out = null) { // sides: which edges (z0, +x, +z, x0) get a skirt // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
   const n = Math.round(w / st), N = n + 3, hg = new Float32Array(N * N);
   for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) hg[i * N + k] = ground(x0 + (k - 1) * st, z0 + (i - 1) * st);
   const nv = (n + 1) ** 2, pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), rip = new Float32Array(nv * 2), far = new Uint8Array(nv), idx = [];
@@ -224,22 +224,48 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1]) { // s
     const b0 = P.length / 3; ring.forEach(v => { P.push(pos[v * 3], pos[v * 3 + 1] - .6, pos[v * 3 + 2]); Nn.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]); C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]); U.push(uv[v * 2], uv[v * 2 + 1]); Rp.push(rip[v * 2], rip[v * 2 + 1]); });
     ring.forEach((v, j) => { const w = ring[(j + 1) % ring.length], bv = b0 + j, bw = b0 + (j + 1) % ring.length; if (sides[Math.floor(j / n)]) idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv); }); } // both ways round
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('rip', new THREE.Float32BufferAttribute(Rp, 2)); g.setIndex(idx); return g; }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('rip', new THREE.Float32BufferAttribute(Rp, 2)); g.setIndex(idx); if (out) out(hg, N); return g; }
 const sandMesh = (gs, cast) => { const g = mergeGeometries(gs); g.computeBoundingSphere(); const m = new THREE.Mesh(g, Sd); m.receiveShadow = true; m.castShadow = cast; scene.add(m); sandMeshes.push(m); return m; };
 // Drawn as a few merged meshes, each for its own cameras (sight(), below): the eye's fine sand in 96 m chunks (culled whole, and the near sun
 // map's redraw takes only the chunk or two under it), the casing's fine patches with its chunk; the mirror's coarse copy (2 to 4 m a vertex,
 // the pool's own tiles at 0.5 m) one mesh; and the lens and deep pictures, which see only the water's bed, one 36 m patch of it
 const chunks = new Map(), pic = [];
+// the eye tiles' own heights (bilinear between their vertices) on a 1 m grid out to NR m round the pool, for the near shade (below)
+const NR = 240, NN = 2 * NR + 1, NH = new Float32Array(NN * NN);
+const toNH = (x0, z0, st, hg, N) => { const oz = Math.round(z0 - PCZ) + NR;
+  for (let j = 0; j <= TS; j++) for (let k = 0; k <= TS; k++) { const u = k / st + 1, v = j / st + 1, a = Math.min(Math.floor(u), N - 2), i = Math.min(Math.floor(v), N - 2), f = u - a, g = v - i, o = i * N + a;
+    NH[(oz + j) * NN + x0 + k + NR] = (hg[o] * (1 - f) + hg[o + 1] * f) * (1 - g) + (hg[o + N] * (1 - f) + hg[o + N + 1] * f) * g; } };
 // a tile's vertex step by its nearest distance from the pool (0: no tile); a skirt only where the neighbour's differs or there is none (between
 // equal steps the skirt is not needed, and seen edge-on from a camera in its plane it drew a thin dark line up a dune)
 const stepAt = (ti, tk) => { const x0 = ti * TS, z0 = PCZ + tk * TS, dmin = Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); return dmin > RJ ? 0 : dmin > 110 ? 1.5 : dmin > 55 ? 1 : .5; };
 for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
   const x0 = ti * TS, z0 = PCZ + tk * TS, dmin = Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); if (dmin > RJ) continue;
-  const st = stepAt(ti, tk), key = (ti >> 1) + ',' + (tk >> 1), g = tile(x0, z0, st, st > .5, TS, 0, [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => +(stepAt(ti + a, tk + b) !== st))); // coarser with distance (skirted: no crack where two steps meet)
+  const st = stepAt(ti, tk), key = (ti >> 1) + ',' + (tk >> 1), g = tile(x0, z0, st, st > .5, TS, 0, [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => +(stepAt(ti + a, tk + b) !== st)), (hg, N) => toNH(x0, z0, st, hg, N)); // coarser with distance (skirted: no crack where two steps meet)
   chunks.has(key) || chunks.set(key, []); chunks.get(key).push(g); pic.push(dmin < 30 ? g : tile(x0, z0, dmin > 100 ? 4 : 2, true)); } // the pool's own tiles: in its pictures as they are
 chunks.get('-1,-1').push(tile(-4, DL - 4, .05, false, 8, .5), // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
   tile(-.7, DL - .1, .01, false, 1.4, .05)); // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
-const sandEye = [...chunks.values()].map(gs => sandMesh(gs, true)), sandPic = sandMesh([...pic, tile(-4, DL - 4, .5, false, 8, .5)], false), sandBed = sandMesh([tile(-18, PCZ - 18, .5, false, 36)], false);
+const sandEye = [...chunks.values()].map(gs => sandMesh(gs, false)), sandPic = sandMesh([...pic, tile(-4, DL - 4, .5, false, 8, .5)], false), sandBed = sandMesh([tile(-18, PCZ - 18, .5, false, 36)], false);
+// The near sand's cast shadows not from the sun's map (whose texels, stretched five times along the ground by the low sun, drew every
+// brink's shadow as a staircase) but as the far sand's (shade, above): the sun's grazing line's height on a 1 m grid turned to the sun (each
+// row one march toward it, a step a node), compared per pixel with the pixel's own height, so the edge is a smooth line, its softness the
+// sun's disc over the distance to the caster (the grid's second channel). The sand casts nothing into the map; the palms, reeds and door do
+const R2 = 228, NG = 2 * R2 + 1, SH = Math.hypot(SUN[0], SUN[2]), SX = SUN[0] / SH, SZ = SUN[2] / SH, nearShade = (() => { const tn = SUN[1] / SH, L = new Uint16Array(2 * NG * NG), T = THREE.DataUtils.toHalfFloat;
+  const nh = (x, zl) => { const u = Math.min(Math.max(x + NR, 0), NN - 1.001), w = Math.min(Math.max(zl - PCZ + NR, 0), NN - 1.001), k = Math.floor(u), i = Math.floor(w), f = u - k, g = w - i, o = i * NN + k;
+    return (NH[o] * (1 - f) + NH[o + 1] * f) * (1 - g) + (NH[o + NN] * (1 - f) + NH[o + NN + 1] * f) * g; };
+  for (let j = 0; j < NG; j++) { const b = j - R2; let G = -1e3, d = 0, hp = -1e3;
+    for (let i = NG - 1; i >= 0; i--) { const a = i - R2, x = a * SX - b * SZ, zl = PCZ + a * SZ + b * SX;
+      if (hp > G) { G = hp; d = 0; } G -= tn; d++;
+      if (Math.hypot(a, b) > RJ - 10) { const f = shade.h(x, zl); if (f > G + .05) { G = f; d = 20; } } // past the tiles' reach, the far grid's line (the ranges' shadows)
+      hp = nh(x, zl); L[2 * (j * NG + i)] = T(G); L[2 * (j * NG + i) + 1] = T(d); } }
+  const t = new THREE.DataTexture(L, NG, NG, THREE.RGFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
+{ const fx = Sd.onBeforeCompile, k = Sd.customProgramCacheKey; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); sh.uniforms.tNG = { value: nearShade };
+  if (!sh.fragmentShader.includes('#include <lights_fragment_end>') || !sh.vertexShader.includes('#include <begin_vertex>')) throw new Error('desert sand: the shader changed');
+  sh.vertexShader = 'varying float vWY;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vWY = (modelMatrix * vec4(transformed, 1.)).y;');
+  sh.fragmentShader = 'uniform sampler2D tNG; varying float vWY;' + String.fromCharCode(10) + sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + String.fromCharCode(10)
+    + '{ vec2 q = vSL - vec2(0., ' + PCZ.toFixed(2) + '), u = (vec2(dot(q, vec2(' + SX.toFixed(5) + ', ' + SZ.toFixed(5) + ')), dot(q, vec2(' + (-SZ).toFixed(5) + ', ' + SX.toFixed(5) + '))) + ' + (R2 + .5).toFixed(1) + ') / ' + NG.toFixed(1) + ';'
+    + ' vec2 gd = texture2D(tNG, u).rg; float e = vWY - gd.r + .02, w = max(.006 + .0047 * gd.g, fwidth(e)), c = smoothstep(-w, w, e);'
+    + ' reflectedLight.directDiffuse *= c; reflectedLight.directSpecular *= c; }'); };
+  Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'ng'; }
 pools.push([AX - PA - .8, F0 + PCZ - PB - .8, AX + PA + .8, F0 + PCZ + PB + .8, WY - 1.62, 'dA', ['dA']]);
 
 // ---------- the lift's doorway, alone in the sand: a slim brushed-steel casing round the doors, its front one piece folded round the
