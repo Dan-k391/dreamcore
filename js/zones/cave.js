@@ -12,8 +12,8 @@
 // edge and the water's shore come from the same grid.
 import * as THREE from 'three';
 import { WY, zones, defZone, scene, uTime } from '../core.js';
-import { M, poolMats, tileFX, noLamps, noCast } from '../mat.js';
-import { flats, pools, add, box, solid, round, turned, colliders, stop, put, solidAt, RoundedBoxGeometry, seeThrough } from '../build.js';
+import { M, libMat, poolMats, tileFX, noLamps, noCast } from '../mat.js';
+import { flats, pools, add, box, solid, round, turned, colliders, stop, put, solidAt, RoundedBoxGeometry, seeThrough, onMerged } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { lantern } from '../props/lights.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -159,7 +159,10 @@ tA.push(performance.now() - t0); const idx = [], quad = (a, b, c, d) => { if (a 
   if (s0 !== F[I(i, j, k + 1)] > 0) quad(vid[C(i - 1, j - 1, k)], vid[C(i, j - 1, k)], vid[C(i, j, k)], vid[C(i - 1, j, k)]); } })();
 tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xeeebe7, tri: 1, vertexColors: true, triSkip: true }); // one-sided: a triangle folded over where the surface turns tightly (a ledge's lip) is turned back to face the air below
 // the pits gathered, per pixel in the stone's colour and normal only (the shell's vertices stay as they are)
-{ const prev = Rk.onBeforeCompile, A = 'diffuseColor.rgb = lC * (gl_FrontFacing ? 1. : uL3.y);', GL = `
+// Rc: the same stone for the pool's pictures (the mirror, the lens and the deep picture, below): without the fine layers (the pits, laminations, drip
+// streaks, the sun's broken faces) or the sun's disc, none of which a rippled reflection or the water's lens shows
+const Rc = libMat('caveRock', { color: 0xeeebe7, tri: 1, vertexColors: true, triSkip: true }); z.mats.push(Rc);
+for (const [Rm, pic] of [[Rk, false], [Rc, true]]) { const prev = Rm.onBeforeCompile, A = 'diffuseColor.rgb = lC * (gl_FrontFacing ? 1. : uL3.y);', GL = `
 vec3 ckH(vec3 p) { p = fract(p * vec3(.1031, .103, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
 float ckN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(ckH(vec3(i, 7.)).x, ckH(vec3(i + vec2(1, 0), 7.)).x, f.x), mix(ckH(vec3(i + vec2(0, 1), 7.)).x, ckH(vec3(i + vec2(1), 7.)).x, f.x), f.y); }
@@ -237,14 +240,15 @@ float fcH(vec3 p, vec3 n, float br, out vec3 s) { vec3 s2; float y = p.y + .25 *
   // smooths it; a single frame shows a fine four-step rim): a rim 10-15 cm soft, each point taken one radius toward the sun (the plane's correction
   // alone shaded a curved wall). Where the first point is wholly lit or wholly shaded the disc is taken as that (only the rim pays for four). The fallen blocks (uv.y 0) keep one sharp lookup, their leaf shadows as they were
   const J0 = 'vec4 c = vDirectionalShadowCoord[ i ];', J9 = 'directLight.color *= t; }';
-  Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0) || P.some(([a]) => !s.fragmentShader.includes(a))) throw new Error('cave rock: pits, foot, projections');
+  if (pic) Rm.customProgramCacheKey = () => 'cavePic|' + prev.toString();
+  Rm.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0) || P.some(([a]) => !s.fragmentShader.includes(a))) throw new Error('cave rock: pits, foot, projections');
     s.uniforms.ckT = uTime; let f = s.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin);
     const i0 = f.indexOf(J0), i1 = f.indexOf(J9, i0); if (i0 < 0 || i1 < 0) throw new Error('cave rock: the sun lookup');
-    f = f.slice(0, i0) + `vec2 jz = shadowDz; float jt = 0.; int jK = vCkJ.x > 0. ? 4 : 1; float ja = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + .618 * floor(ckT * 60.));
+    f = f.slice(0, i0) + `vec2 jz = shadowDz; float jt = 0.; int jK = ${pic ? 1 : 'vCkJ.x > 0. ? 4 : 1'}; float ja = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + .618 * floor(ckT * 60.));
       for (int jk = 0; jk < 4; jk++) { if (jk >= jK) break; shadowDz = jz; ${J0} float jr = sqrt((float(jk) + .5) / 4.), jb = ja + 2.39996 * float(jk);
         vec2 jo = vCkJ.x * jr * vec2(cos(jb), sin(jb)) * vCkJ.yz; c.xy += jo; c.z += (dot(jz, jo) - vCkJ.x * vCkJ.w) * c.w;` + f.slice(i0 + J0.length, i1) + `jt += t; if (jk == 0 && (t <= 0. || t >= 1.)) { jK = 1; break; } }
       directLight.color *= jt / float(jK) * ckSunK; }` + f.slice(i1 + J9.length);
-    s.fragmentShader = 'varying float vDp; varying vec4 vCkJ; uniform float ckT;\n' + GL + FG + P.reduce((t, [a, b]) => t.replace(a, b), f).replace(A, A + B + FC).replace(G0, G1);
+    s.fragmentShader = 'varying float vDp; varying vec4 vCkJ; uniform float ckT;\n' + GL + FG + P.reduce((t, [a, b]) => t.replace(a, b), f).replace(A, pic ? A + 'float ckSunK = 1.;' : A + B + FC).replace(G0, G1);
     s.vertexShader = 'varying float vDp; varying vec4 vCkJ;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
       vCkJ = vec4(0.);
       #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -807,4 +811,14 @@ z.skin.ferns = cards(M(z, 'caveLeaf', { vertexColors: true }), Fn); z.skin.wood 
   z.skin.rootSolids = colliders.length - n0; }
 // the shell and the sand overlap on screen and shade dearly: depth first (post.js pre-pass), so a pixel shades only the nearest
 for (const m of z.mats) if (['caveRock', 'caveSand'].includes(m.userData.lib)) m.userData.prepass = true;
+// the pool's pictures (water.js: the mirror, the lens and the deep picture) draw the cavern again: their cameras (known by the targets they draw
+// into) take the shell in Rc for the length of their render; the mirror leaves out the small things (screws, nails, bolts, rope, the dry leaves,
+// the gravel), the lens and the deep picture all that stands wholly above the water
+onMerged(() => { const kind = new Map(), zm = scene.children.filter(m => m.isMesh && m.userData.zone === z.id), shell = zm.filter(m => m.material === Rk), st = [], was = scene.onBeforeRender, wa = scene.onAfterRender;
+  const small = zm.filter(m => ['castIron', 'velvet'].includes(m.material.userData?.lib) || (m.material.userData?.lib === 'caveRock' && noCast.has(m.material)));
+  const above = zm.filter(m => new THREE.Box3().setFromObject(m).min.y > WY + .05), bx = new THREE.Box3();
+  let pm; scene.onBeforeRender = function (r, s, cam, rt, ...a) { was.call(this, r, s, cam, rt, ...a);
+    if (!kind.has(cam) && rt) { if (!pm) scene.traverse(o => { pm ||= o.material?.uniforms?.tMirror && o.material.uniforms; }); if (pm?.tMirror.value === rt.texture) kind.set(cam, small); else if ([pm?.tUnder, pm?.tDeep].some(u => u?.value === rt.texture)) kind.set(cam, above); }
+    const on = kind.get(cam)?.filter(m => m.visible); st.push(on); if (on) { for (const m of shell) m.material = Rc; for (const m of on) m.visible = false; } };
+  scene.onAfterRender = function (...a) { const on = st.pop(); if (on) { for (const m of shell) m.material = Rk; for (const m of on) m.visible = true; } wa.apply(this, a); }; });
 noLamps(z); // no lamp reaches the cenote (the nearest are hundreds of metres off): its materials drop the lamps' loop (mat.js)
