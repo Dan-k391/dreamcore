@@ -118,19 +118,31 @@ for (const [map, sh, coord, sun] of [['spotShadowMap', 'spotLightShadow', 'vSpot
   const from = `directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( ${map}[ i ], ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.shadowRadius, ${coord}[ i ] ) : 1.0;`;
   if (!THREE.ShaderChunk.lights_fragment_begin.includes(from)) throw new Error("three's lights_fragment_begin changed");
   THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(from, `
-    ${sun ? `shadowDz = shadowGrad( ${coord}[ i ] ); // screen derivatives here, outside the branch` : ''}
+    ${sun ? `shadowDz = shadowGrad( ${coord}[ i ] ); // screen derivatives here, outside the branch
+    #ifdef SUNREACH
+      sunR = sunReach();
+    #endif` : ''}
     if ( directLight.visible && receiveShadow && ( dot( geometryNormal, directLight.direction ) > 0.0
     #ifdef USE_CLEARCOAT
       || dot( geometryClearcoatNormal, directLight.direction ) > 0.0
     #endif
     ) ) ${sun ? `{
-      // the near map inside its drawn box (sunNearMax) and the sky's own map's frustum (outside that, shade: enclosed zones stay dark), the far one past it, both across the fade
+      #ifdef SUNREACH
+        if ( ! sunR ) directLight.color = vec3( 0.0 ); else
+      #endif
+      { // the near map inside its drawn box (sunNearMax) and the sky's own map's frustum (outside that, shade: enclosed zones stay dark), the far one past it, both across the fade
       vec4 c = ${coord}[ i ]; vec2 n = c.xy * sunNearAt.xy + sunNearAt.zw, q = min( n, sunNearMax - n );
       float m = c.x >= 0.0 && c.x <= 1.0 && c.y >= 0.0 && c.y <= 1.0 ? clamp( ${(NEAR_M / FADE_M).toFixed(1)} * min( q.x, q.y ) - ${(NEAR_M / FADE_M * 6 / NEAR_T).toFixed(4)}, 0.0, 1.0 ) : 0.0; // 0 within 6 texels of its drawn rim: the kernel's taps stay inside
       vec2 dz = shadowDz; float t = 0.0;
       for ( int j = 0; j < 2; j ++ ) { bool nr = j == 1; float w = nr ? m : 1.0 - m; if ( w > 0.0 ) { shadowDz = nr ? dz / sunNearAt.xy : dz;
         t += w * getSunShadow( ${map}[ i ], sunNearMap[ 0 ], nr, nr ? vec2( ${NEAR_T}.0 ) : ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.sunDepthPerMetre, nr ? vec4( n, c.zw ) : c ); } }
-      directLight.color *= t; }` : `directLight.color *= getShadow( lampShadowMap, ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.lampAtlasBlock, ${coord}[ i ] );`}`);
+      directLight.color *= t; } }` : `directLight.color *= getShadow( lampShadowMap, ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.lampAtlasBlock, ${coord}[ i ] );`}`);
 }
+
+// (SUNREACH, opt-in: the cenote) where the zone's map of the sun's reach says it never gets here, the sun's light is not worked out at all (mat.js
+// sunReach). A leaf keeps its light through from behind as before (facing away, the sun was never shadowed there)
+{ const L = THREE.ShaderChunk.lights_fragment_begin, i = L.indexOf('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )'), R = 'RE_Direct( directLight, geometryPosition', j = L.indexOf(R, i);
+  if (i < 0 || j < 0) throw new Error("three's lights_fragment_begin changed");
+  THREE.ShaderChunk.lights_fragment_begin = L.slice(0, j) + '\n#if defined( SUNREACH ) && ! defined( LEAF )\nif ( sunR )\n#endif\n' + L.slice(j); }
 
 export { sunNear, NEAR_M, lampDepth, LAMP_ATLAS, LAMP_NEAR };

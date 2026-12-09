@@ -237,6 +237,12 @@ function envBox(s, u) {
   const begin = sh ? LB.replace(at, 'vec3 geometryPosition = - vViewPosition - (viewMatrix * vec4(uShade, 0.)).xyz;') : '#include <lights_fragment_begin>';
   s.vertexShader = sh + 'varying vec3 vEW;\n' + s.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + (sh && 'worldPosition.xyz -= uShade;\n') + 'vEW = worldPosition.xyz;');
   s.fragmentShader = sh + `varying vec3 vEW; uniform vec3 uEMin, uEMax, uEP;
+    #ifdef SUNREACH
+      // (opt-in, a zone's sunReach: the cenote) a map of the lines along the sun by where they cross y = 0, each the height its roof's sun caster
+      // starts at (less a margin, the least of a metre round): below that the sun never reaches, so shadow-shaders.js skips its lookups and light
+      uniform sampler2D tSunR; uniform vec4 uSunR0; uniform vec2 uSunR1; bool sunR = true;
+      bool sunReach() { return vEW.y > textureLod(tSunR, vEW.xz * uSunR1 + vEW.y * uSunR0.xy + uSunR0.zw, 0.).r; }
+    #endif
     vec3 eBox(vec3 d) { if (uEMax.x < uEMin.x) return d; vec3 m = max((uEMax - vEW) / d, (uEMin - vEW) / d); float t = min(min(m.x, m.y), m.z);
       return t > 0. ? vEW + d * t - uEP : d; } // a point outside the box (a shop behind its glass): the plain lookup
   ${fixPars}` + s.fragmentShader.replace('#include <lights_fragment_begin>', begin + fixMain).replace('#include <lights_fragment_end>', `#if defined(AG) && defined(STANDARD)

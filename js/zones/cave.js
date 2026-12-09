@@ -35,6 +35,7 @@ const vn3 = (x, y, zc) => { const i = Math.floor(x), j = Math.floor(y), k = Math
   let p = hs(a0, b0, c0), e00 = p + (hs(a1, b0, c0) - p) * u; p = hs(a0, b1, c0); const e10 = p + (hs(a1, b1, c0) - p) * u; p = hs(a0, b0, c1); const e01 = p + (hs(a1, b0, c1) - p) * u; p = hs(a0, b1, c1); const e11 = p + (hs(a1, b1, c1) - p) * u;
   e00 = e00 + (e10 - e00) * v; const f1 = e01 + (e11 - e01) * v; return e00 + (f1 - e00) * w; }; // value noise, -1..1 (no closures: it runs half a million times at load)
 const RX = 13.5, RZ = 17.2, CX = .5, CZ = 13; // the chamber's half sizes and middle
+const SUN = [-.928, 1.428, -.371]; // toward the sun (sky.js skies.cenote.dir: a zone cannot import sky.js)
 const HX = 3, HZ = 15.5, HR = 6.5, TOP = 13; // the opening's middle and radius, the ground up there
 const ceilAt = (x, zc) => { const q = hyp((x - CX) / RX, (zc - CZ) / RZ); return 7.5 + 2.5 * ss(-3, 9, zc) - 2.2 * q * q; }; // 6-7 m by the door, 10 round the opening, lower toward the walls
 const shore = (x, zc) => 2.3 - hyp(Math.max(Math.abs(x - 5.3) - 4.8, 0), Math.max(Math.abs(zc - 13.6) - 7.6, 0)) + .7 * vn3(x * .35, 5, zc * .35); // > 0 in the lagoon: left and middle, z 3.5..23.5, its right edge under the boardwalk
@@ -223,7 +224,7 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
     #if NUM_DIR_LIGHTS > 0
     { vec3 fcL = inverseTransformDirection(directionalLights[0].direction, viewMatrix); float fcPx = length(fwidth(vEW)), fcNL = dot(lN, fcL);
       float fcA = (1. - smoothstep(.02, .045, fcPx)) * (1. - smoothstep(.55, .8, abs(lN.y))) * smoothstep(.02, .15, fcNL) * step(1e-4, vCkJ.x);
-      if (fcA > 0.) { vec3 fcT = fcL - fcNL * lN; float fcTl = length(fcT); fcT /= max(fcTl, 1e-4); float fcRise = fcNL / max(fcTl, .05);
+      if (fcA > 0. && sunReach()) { vec3 fcT = fcL - fcNL * lN; float fcTl = length(fcT); fcT /= max(fcTl, 1e-4); float fcRise = fcNL / max(fcTl, .05);
         float fcBr = smoothstep(.5, .7, ckN3(vEW / 2.4 + 4.)) * (1. - smoothstep(.009, .02, fcPx)); // the broken stretches, their small pieces gone before they speckle
         vec3 fcS; float H0 = fcH(vEW, lN, fcBr, fcS), sh = 0.; vec3 dmy;
         for (int k = 0; k < 3; k++) { float d = .03 * float(k * k + k + 1); sh = max(sh, smoothstep(.0, .01, fcH(vEW + fcT * d, lN, fcBr, dmy) - H0 - d * fcRise)); }
@@ -801,7 +802,21 @@ add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); { const g2 = leafG(T2.pos, T2.u
   const fb = (x, y, zc) => { const gx = (x - ox) / S, gy = (y - oy) / S, gz = (zc - oz) / S, i = cl(Math.floor(gx), nx - 2), j = cl(Math.floor(gy), ny - 2), k = cl(Math.floor(gz), nz - 2), a = gx - i, b = gy - j, c = gz - k; let f = 0;
     for (let q = 0; q < 8; q++) f += (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c) * Bf[I(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))]; return f; };
   const cy = (CUT - .5 + 19) / 2, cz = 14, pg = nets((x, y, zc) => [Math.max(.15 - fb(x, y + cy, zc + cz), CUT - y - cy), 0], 15.75, 19 - cy, 19, .5);
-  pg.deleteAttribute('cav'); pg.translate(X0, cy, Z0 + cz); const pm = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide })); pm.castShadow = true; seeThrough.push(pm); scene.add(pm); z.skin.proxy = pg.index.count / 3; }
+  pg.deleteAttribute('cav'); pg.translate(X0, cy, Z0 + cz); const pm = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide })); pm.castShadow = true; seeThrough.push(pm); scene.add(pm); z.skin.proxy = pg.index.count / 3;
+  // the sun's reach (mat.js SUNREACH): every line along the sun, by where it crosses y = 0 on a 50 cm grid, marched down from the sky to the first
+  // rock of this stand-in, the roof that shades the cavern (the walls below CUT also cast; left out, they only make the map say "maybe" more).
+  // Each cell keeps the least such height within a metre round it (the stand-in's 50 cm mesh, the filters' and the disc's spread, the leaves'
+  // soft edges all lie inside that), less half a metre: below it every lookup into the sun's maps is shade, so the shader skips them
+  const kx = -SUN[0] / SUN[1], kz = -SUN[2] / SUN[1], G = .5, W = 96, H = 92, qx0 = -18.5, qz0 = -6.5, h = new Float32Array(W * H), R = new Float32Array(W * H).fill(-1e4);
+  // past the sky's map (skies.cenote at and r: 11 m round local (8, 2, 17), across the sun) the sun counts as shade as well: its lines are never
+  const dl = hyp(...SUN), ax = [-SUN[2] / dl, 0, SUN[0] / dl], al = hyp(...ax), ux = ax.map(v => v / al), dz = SUN.map(v => v / dl), vy = [dz[1] * ux[2] - dz[2] * ux[1], dz[2] * ux[0] - dz[0] * ux[2], dz[0] * ux[1] - dz[1] * ux[0]];
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const qx = qx0 + (i + .5) * G, qz = qz0 + (j + .5) * G; let top = -1e4;
+    const px = qx - 8, py = -2, pz = qz - 17; if (Math.abs(px * ux[0] + pz * ux[2]) > 11 || Math.abs(px * vy[0] + py * vy[1] + pz * vy[2]) > 11) { h[i + W * j] = 1e4; continue; }
+    for (let y = 19; y >= CUT; y -= .1) { const x = qx - kx * y, zc = qz - kz * y; if (Math.abs(x) <= 15.75 && zc >= -5 && zc <= 33 && fb(x, y, zc) > .15) { top = y; break; } }
+    h[i + W * j] = top; }
+  for (let j = 2; j < H - 2; j++) for (let i = 2; i < W - 2; i++) { let m = 1e4; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) m = Math.min(m, h[i + a + W * (j + b)]); R[i + W * j] = m - .5; }
+  const t = new THREE.DataTexture(R, W, H, THREE.RedFormat, THREE.FloatType); t.needsUpdate = true;
+  z.sunReach = { tSunR: { value: t }, uSunR0: { value: new THREE.Vector4(kx / (G * W), kz / (G * H), -(X0 + qx0) / (G * W), -(Z0 + qz0) / (G * H)) }, uSunR1: { value: new THREE.Vector2(1 / (G * W), 1 / (G * H)) } }; }
 add(Lf, leafG(Lv.pos, Lv.uv, Lv.idx), true);
 const cards = (m, o, nrm) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2)); g.setIndex(o.idx);
   if (nrm) g.setAttribute('normal', new THREE.Float32BufferAttribute(o.nrm, 3)); else g.computeVertexNormals(); if (o.col) g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3));
@@ -827,4 +842,6 @@ onMerged(() => { const kind = new Map(), zm = scene.children.filter(m => m.isMes
   scene.onAfterRender = function (...a) { const on = st.pop(); if (on) { for (const m of shell) m.material = Rk; for (const m of on) m.visible = true; } wa.apply(this, a); }; });
 // the lanterns' shadows only where their light is over six times their range's threshold (mat.js FIXS, 3 elsewhere): fainter, a shadow is a level or two at most
 for (const m of z.mats) if (m.userData.envU) m.defines = { ...m.defines, FIXS: '6.' };
+// the sun only where it can reach (z.sunReach, above; mat.js SUNREACH): most of the cavern never sees it, and every pixel filtered two sun maps to learn that
+for (const m of z.mats) if (m.userData.envU) { m.defines = { ...m.defines, SUNREACH: '' }; Object.assign(m.userData.envU, z.sunReach); }
 noLamps(z); // no lamp reaches the cenote (the nearest are hundreds of metres off): its materials drop the lamps' loop (mat.js)
