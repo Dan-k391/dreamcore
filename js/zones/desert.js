@@ -161,6 +161,26 @@ const Sd = tileFX(M(z, 'sand', { vertexColors: true, macro: 0, grime: 0 }), z); 
   sh.vertexShader = 'attribute vec2 rip; varying float vRip, vFoot; varying vec2 vSL;' + String.fromCharCode(10) + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + String.fromCharCode(10) + 'vRip = rip.x; vFoot = rip.y; vSL = (modelMatrix * vec4(transformed, 1.)).xz - vec2(' + AX.toFixed(2) + ', ' + F0.toFixed(2) + ');');
   sh.fragmentShader = 'varying float vRip, vFoot; varying vec2 vSL; float kWet = 0.;' + String.fromCharCode(10) + SHORE + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + String.fromCharCode(10) + 'if (length((vSL - vec2(0., ' + PCZ.toFixed(2) + ')) / vec2(' + (PA + 4).toFixed(1) + ', ' + (PB + 4).toFixed(1) + ')) < 1.) { float a, dd = shoreD(vSL, a), w = .2 + .8 * smoothstep(.15, .85, .5 + .3 * sin(3. * a + 1.) + .2 * sin(7. * a + 2.3) + .12 * sin(17. * a + .4)), dm = .6 * smoothstep(-.5, .05, dd) * (1. - smoothstep(.15 * w, w, dd)); kWet = 1. - smoothstep(.6 * w, w + .1, dd); diffuseColor.rgb *= vec3(1. - dm, 1. - 1.1 * dm, 1. - 1.25 * dm); }')
     .replace(XY, XY + ' xy *= mix(.5, 1., vRip) * (1. - .9 * kWet); ' + XY).replace(LC, 'vec3 lC = mix(vec3(.43, .36, .24), la.rgb, mix(.6, 1., vRip * (1. - kWet))) *').replace('roughnessFactor *= lR;', 'roughnessFactor *= lR; roughnessFactor = max(roughnessFactor, mix(.93, .72, kWet));'); }; } // and their dark troughs eased to the sand's mean; dry sand everywhere but the wet band by the water, darker, smooth, a little glossier
+// Wind forms between the ripples and the dunes (per pixel, in the normal only): megaripples 1.4 and 2.6 m apart and 2 to 3 cm high, their
+// crests sinuous, breaking into segments and forking where the two sets meet, in patches; fullest on gentle windward sand, none on a slip
+// face. They fade in from 8 m (the 10 cm ripples carry the near ground) and out by 150 m, and each set fades where its crests come closer
+// than a few pixels, so the low sun gives each a lit rim toward it and a soft shade away without aliasing
+{ const fx = Sd.onBeforeCompile, k = Sd.customProgramCacheKey; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r);
+  const E = '#include <emissivemap_fragment>'; if (!sh.fragmentShader.includes(E)) throw new Error('desert sand: the shader changed');
+  const W = WU.map(v => v.toFixed(3)).join(', ');
+  const F = 'float mgN(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f); float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453), b = fract(sin(dot(i + vec2(1., 0.), vec2(127.1, 311.7))) * 43758.5453),'
+    + ' c = fract(sin(dot(i + vec2(0., 1.), vec2(127.1, 311.7))) * 43758.5453), d = fract(sin(dot(i + 1., vec2(127.1, 311.7))) * 43758.5453); return mix(mix(a, b, u.x), mix(c, d, u.x), u.y); }' + String.fromCharCode(10)
+    + 'float mgP(float ph) { float f = fract(ph); return f < .72 ? smoothstep(0., .72, f) : smoothstep(1., .72, f); }' + String.fromCharCode(10)
+    + 'vec2 mgPh(vec2 p) { vec2 w = vec2(' + W + '); float a = dot(p, w), b = dot(p, vec2(-w.y, w.x)), n2 = mgN(p / 23. + 7.);'
+    + ' return vec2(a / 1.4 + 2.4 * mgN(p / 9.) + .9 * mgN(p / 3.7 + 2.) + 1.6 * n2 + .7 * sin(b / 5.3 + 3. * n2), a / 2.6 + 2. * mgN(p / 11. + 3.) + .7 * mgN(p / 4.3 + 6.) + 1.3 * n2 + .5 * sin(b / 7.1 + 1.7)); }' + String.fromCharCode(10)
+    + 'float mgH(vec2 p, vec2 am) { vec2 ph = mgPh(p), w = vec2(' + W + '); float a = dot(p, w), b = dot(p, vec2(-w.y, w.x)), fk = smoothstep(.35, .65, mgN(p / 14. + 11.));'
+    + ' float br = smoothstep(.3, .7, mgN(vec2(a / 1.8, b / 2.6) + 17.)), pt = .1 + .9 * smoothstep(.4, .75, mgN(p / 17. + 5.));'
+    + ' return pt * (.3 + .7 * br) * mix(.02 * am.x * mgP(ph.x), .028 * am.y * mgP(ph.y), fk); }';
+  sh.fragmentShader = F + String.fromCharCode(10) + sh.fragmentShader.replace(E, '{ float dv = length(vViewPosition); vec2 fw = fwidth(mgPh(vSL));'
+    + ' vec2 am = (1. - smoothstep(.12, .3, fw)) * smoothstep(6., 12., dv) * (1. - smoothstep(120., 155., dv)) * smoothstep(.35, .85, vRip) * (1. - kWet);'
+    + ' if (am.x + am.y > .001) { float h0 = mgH(vSL, am), e = .08; vec2 g = vec2(mgH(vSL + vec2(e, 0.), am) - h0, mgH(vSL + vec2(0., e), am) - h0) / e;'
+    + ' normal = normalize(normal + mat3(viewMatrix) * vec3(-g.x, 0., -g.y)); } }' + String.fromCharCode(10) + E); };
+  Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'mg'; }
 // Warm dust in the air past DUST[0] metres (as sky.js dunes() o.dust on the far mesh): the near sand's far reach going over to the oasis sky just
 // above the horizon behind it (sky.js skyCol at that height: uHor, the aureole toward the sun, the glow's wide term), so the two meet at the rim
 const DUST = [100, 260];
