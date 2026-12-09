@@ -66,6 +66,10 @@ set('caveSand', 2, 1024, 1024, .93, .2, `
   h += item * 1.4 * sqrt(sat(1. - dmm * dmm / (rad * rad)));
   vec4 v2 = vor(uv * 150., vec2(150), 51, 1.); float d2 = v2.x * 2000. / 150., r2 = .5 + 1.1 * v2.w; // grit a millimetre or two, thick in the coarse stretches
   float it2 = step(.8 - .35 * mot, v2.z) * aa(d2, r2), k2 = fract(v2.z * 53.); c = mix(c, k2 > .5 ? vec3(.66, .62, .54) : vec3(.3, .27, .22), it2 * .85); h += it2 * .8 * sqrt(sat(1. - d2 * d2 / (r2 * r2)));
+  // the grain as it reads from standing height: grains of 2-6 mm in mixed tones, tighter and darker in clumps a few cm across, small crumbs proud
+  vec4 gq = vor(uv * 420., vec2(420), 52, 1.); float clump = ss(.35, .75, fbm(uv * 60., vec2(60), 3, 53));
+  c *= (.86 + .28 * gq.z) * (.9 + .2 * fbm(uv * 160., vec2(160), 2, 54)) * (1. - .12 * clump);
+  h += 1.3 * clump + .9 * (1. - ss(.15, .45, gq.x)) * gq.w - 1.6 * ss(.55, .8, fbm(uv * 35. + 2., vec2(35), 3, 55));
   float wet = ss(.58, .7, fbm(uv * 2. + 5., vec2(2), 4, 49) + .25 * lump - .1); c *= 1. - .22 * wet;
   r = .95 - .25 * wet - .2 * item * step(.6, kind); t = 1.;`);
 mat('caveSand', 'caveSand', { detail: .5, macro: .1 });

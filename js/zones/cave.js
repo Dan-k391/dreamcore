@@ -311,10 +311,10 @@ const ST = new Float32Array(125 * 148 * 2); for (let k = 0; k < 148; k++) for (l
 const sandAt = (x, zc) => { const gx = (x + 15.5) * 4, gz = (zc + 4.25) * 4; if (!(gx >= 0 && gz >= 0 && gx < 124 && gz < 147)) return sandF(x, zc)[0];
   const i = Math.floor(gx), k = Math.floor(gz), a = gx - i, b = gz - k, w = 2 * (i + 125 * k), L = o => (ST[w + o] * (1 - a) + ST[w + 2 + o] * a) * (1 - b) + (ST[w + 250 + o] * (1 - a) + ST[w + 252 + o] * a) * b;
   return L(0) + .015 * L(1) * vn3(x * 2.7, 8, zc * 2.7); }; // the finest lumps on the way
-const sandCol = (x, y, zc) => { const wl = y - WY, damp = wl > 0 ? ss(.5, .04, wl) : .35 * ss(-.3, 0, wl), tr = ss(.9, .25, segD(x, zc, TRAIL) + .25 * vn3(x * 2, 1, zc * 2)) * (wl > .03), wall = ss(-.9, -.15, Fg(x, y + .3, zc)); // the water's damp, a trodden way, grit at the rock's foot
+const sandCol = (x, y, zc) => { const wl = y - WY, damp = wl > 0 ? ss(.5, .04, wl) : .35 * ss(-.3, 0, wl), tr = ss(.9, .25, segD(x, zc, TRAIL) + .25 * vn3(x * 2, 1, zc * 2)) * (wl > .03), wall = ss(-.9, -.15, Fg(x, y + .3, zc) + .18 * vn3(x * 3.3, 3, zc * 3.3) + .08 * vn3(x * 9, 5, zc * 9)); // the water's damp, a trodden way, grit at the rock's foot
   let drip = 0; for (const [cx, cz] of TITES) drip = Math.max(drip, ss(.5, .12, hyp(x - cx, zc - cz) + .15 * vn3(x * 3, 2, zc * 3))); // wet spots under the drips
   const hol = holAt(x, zc), ap = apron(x, zc, y), dry = ss(.15, .55, wl), edge = ss(.14, 0, wl) * ss(-.08, 0, wl), silt = ss(.2, .05, wl) * ss(-.25, -.05, wl); // a damp hollow's humus, grit under the rubble, the beach dry up top, the wet margin, a film of silt
-  const k = (1 - .45 * damp) * (1 - .1 * tr) * (1 - .14 * wall) * (1 - .2 * drip * (wl > 0)) * (1 + .04 * ss(HR + 1, HR - 2, hyp(x - HX, zc - HZ))) * (1 + .05 * vn3(x * .8, 4, zc * .8) + .05 * vn3(x * 3.1, 6, zc * 3.1))
+  const k = (1 - .45 * damp) * (1 - .1 * tr) * (1 - .32 * wall) * (1 - .2 * drip * (wl > 0)) * (1 + .04 * ss(HR + 1, HR - 2, hyp(x - HX, zc - HZ))) * (1 + .05 * vn3(x * .8, 4, zc * .8) + .05 * vn3(x * 3.1, 6, zc * 3.1))
     * (1 - .5 * hol) * (1 - .14 * ap) * (1 + .12 * dry) * (1 - .22 * edge);
   return [k * (1 + .02 * tr - .06 * silt - .04 * ap), k * (1 - .05 * damp - .1 * hol - .03 * ap), k * (1 - .14 * damp - .03 * wall - .2 * hol + .03 * silt)]; }; // damp sand a deeper brown, a hollow's humus darker still, silt and grit greyer
 (() => { const sx = .125, x1 = -15.5, z1 = -4.25, cx = 248, cz = 294, h = [], nm = [], keep = [], cl = [], ys = [];
@@ -651,6 +651,12 @@ const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one 
   let np = 0; for (let i = 0; i < 40000 && np < 760; i++) { const x = -14.5 + 29 * R(), zc = 1 + 31 * R(), y = sandAt(x, zc), d = clu(x, zc);
     if (d < .04 || R() > d || y < WY - .1 || Fg(x, y + .06, zc) > -.02 || onTimber(x, zc) || zc < 3.5 && x > -5.5) continue; const si = Math.min(4, Math.floor(5 * R() ** (2.8 - 1.6 * d)));
     if (si > 2 ? !clearOf(x, zc, .1) : segD(x, zc, TRAIL) < .45) continue; piece(x, zc, si, .45 + .2 * R()); np++; }
+  // fallen fragments 2-15 cm off the walls, thick at their foot and thinning out over the floor, sunk half into the sand (no ring of sand round them);
+  // the walls' own colour where each lies, the bigger ones casting the sun's shadow
+  let nf = 0; for (let i = 0; i < 300000 && nf < 7000; i++) { const x = -14.5 + 29 * R(), zc = 1 + 31 * R(), y = sandAt(x, zc), f = Fg(x, y + .25, zc), d = (ss(-1.6, -.12, f) ** 1.5 + .06 * ss(-3.5, -1, f)) * (.45 + .55 * ss(-.3, .5, vn3(x * .7 + 2, 9, zc * .7)));
+    if (R() > d || y < WY + .02 || Fg(x, y + .05, zc) > -.02 || onTimber(x, zc) || zc < 3.5 && x > -5.5 || segD(x, zc, TRAIL) < .55 || !WALK.every(P => segD(x, zc, P) > .7)) continue;
+    const si = R() < .35 ? 0 : R() < .45 ? 1 : 2, [g0, hy] = PR[si][Math.floor(4 * R()) % 4], g = g0.clone(), sc = (.6 + .8 * R()) * (.7 + .4 * d);
+    g.scale(sc * (.8 + .4 * R()), sc * (.6 + .4 * R()), sc * (.8 + .4 * R())).rotateX((R() - .5) * .6).rotateZ((R() - .5) * .6).rotateY(rnd() * PI).translate(x, y + hy * sc * (.35 - .45 * R()), zc); place(g, x, zc, y, false, si < 2); nf++; }
   const g = mergeGeometries(gs); add(Rf, g.translate(X0, 0, Z0), true); z.skin.floor = [nl, nr, np, g.attributes.position.count / 3];
   const Rs = M(z, 'caveRock', { color: 0xece9e4, tri: 1, vertexColors: true, triSkip: true }), gS = mergeGeometries(gsS); noCast.add(Rs); add(Rs, gS.translate(X0, 0, Z0), true); z.skin.floor.push(gS.attributes.position.count / 3); // the gravel: too small to cast the sun's shadow
   const gc = new THREE.BufferGeometry(); gc.setAttribute('position', new THREE.Float32BufferAttribute(CO.pos, 3)); gc.setAttribute('color', new THREE.Float32BufferAttribute(CO.col, 3)); gc.setAttribute('uv', new THREE.Float32BufferAttribute(CO.pos.length / 3 * 2, 2)); gc.setIndex(CO.idx); gc.computeVertexNormals(); add(Sd, gc.translate(X0, 0, Z0), true); }
