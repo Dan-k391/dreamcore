@@ -99,7 +99,7 @@ const atmos = new THREE.ShaderMaterial({ // multi-bounce AO, distance fog per zo
   uniforms: { tDiffuse: { value: null }, tAO: { value: null }, tDepth: { value: ao.depthTexture }, tShaft: { value: shaftRT.texture }, uPI: { value: camera.projectionMatrixInverse }, uCW: { value: camera.matrixWorld },
               uCam: { value: camera.position }, uFog: { value: [zone.fog.clone(), zone.fog.clone(), zone.fog.clone()] }, uFogW: { value: new THREE.Vector3(1, 0, 0) }, uShaft: shaftMat.uniforms.uShaft, uShaftG: shaftMat.uniforms.uShaftG, uShaftS: shaftMat.uniforms.uShaftS, uShaftC: { value: new THREE.Vector3(1, .93, .8) } }, // uShaftG: the forward glare toward the sun (a zone's shaftG, else .05; only the shaft pass reads it)
   vertexShader: quadVS,
-  fragmentShader: `uniform sampler2D tDiffuse, tAO, tShaft; uniform highp sampler2D tDepth; uniform mat4 uPI, uCW; uniform vec3 uCam, uFogW; uniform vec4 uFog[3]; uniform float uShaft; uniform vec3 uShaftC; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse, tAO, tShaft; uniform highp sampler2D tDepth; uniform mat4 uPI, uCW; uniform vec3 uCam, uFogW; uniform vec4 uFog[3]; uniform float uShaft, uShaftS; uniform vec3 uShaftC; varying vec2 vUv;
     void main() {
       vec3 c = texture2D(tDiffuse, vUv).rgb; float aoV = texture2D(tAO, vUv).r;
       // multi-bounce colored AO (Jimenez): applied only to well-lit surfaces so dark crevices stay deeply grounded while bright tiles/plaster bounce warmly
@@ -131,7 +131,12 @@ const atmos = new THREE.ShaderMaterial({ // multi-bounce AO, distance fog per zo
           float w = exp(-.45 * dot(off, off) - 2. * dz * dz);
           shSum += s.x * w; wSum += w;
         }
-        col += uShaftC * (wSum > 1e-4 ? shSum / wSum : bestS);
+        float mk = 1.;
+        if (uShaftS > 0.) { // a streaked beam (opt-in, the cenote's) is seen only against dark rock: nothing over the sky it comes from, fading toward the opening's bright rim
+          float sk = 0.; for (int i = 0; i < 12; i++) { float a = float(i) * 2.39996, r = .006 + .0045 * float(i); sk += step(.99999, texture2D(tDepth, vUv + r * vec2(cos(a) * .5625, sin(a))).x); }
+          mk = (1. - step(.99999, texture2D(tDepth, vUv).x)) * (1. - smoothstep(0., 6., sk)) * (1. - smoothstep(.35, 1.6, dot(col, vec3(.2126, .7152, .0722))));
+        }
+        col += mk * uShaftC * (wSum > 1e-4 ? shSum / wSum : bestS);
       }
       gl_FragColor = vec4(col, 1.);
     }`,
