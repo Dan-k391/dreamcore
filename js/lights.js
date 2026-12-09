@@ -868,6 +868,7 @@ performance.mark('load: scene compiled');
 await libBaked; // the bakes draw with the library's textures
 for (const w of ponds) w.visible = false; // a pool's nested renders would reset the active cube face
 bakeFixtures(); // before the zone bakes, which see the fixtures' light
+for (const z of fixZ) z.afterFix?.(); // a zone's own use of the fixtures' maps (the cenote's light baked at its vertices, mat.js bakeFix)
 if (agJob) { const t0 = performance.now(), res = await agJob.done; performance.measure('load: ambient grids, waited', { start: t0 });
   agJob.ms = res.map(r => r.ms); agJob.patches = res.reduce((n, r) => n + r.grids.reduce((m, g) => m + g.patches, 0), 0); // for the probes: each worker's [rays and direct light, bounces and gather] ms
   for (const r of res) for (const g of r.grids) { const t = new THREE.DataTexture(g.out, AW, g.rows, THREE.RGBAFormat, THREE.HalfFloatType); renderer.copyTextureToTexture(t, fixRT.texture, null, new THREE.Vector2(0, fixH + g.y0)); t.dispose(); } } // the grids under the fixtures' maps

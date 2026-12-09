@@ -175,6 +175,13 @@ const fixPars = `
   #endif
 `;
 const fixMain = `
+  #ifdef FIXB
+    { float bl = dot(vFxC.rgb, vec3(.2126, .7152, .0722)); // the fixtures' light baked at the vertices (bakeFix, below): its colour, and its dominant way times how much of it comes that way (s)
+      if (bl > 0.) { vec3 bD = (viewMatrix * vec4(vFxD, 0.)).xyz, bC = uLampCol * vFxC.rgb * (uFixK > 1. ? vFxC.a : 1.); float dl = length(bD), s = min(dl / bl, 1.); // (a: the share left where the pool's pictures raise every range, water.js)
+        if (s > .001) { bD /= dl; IncidentLight fx; fx.direction = bD; fx.color = bC * s / max(dot(nonPerturbedNormal, bD), .05); fx.visible = true; // so the vertex's own plane gets exactly its share
+          RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); }
+        reflectedLight.directDiffuse += (1. - s) * bC * BRDF_Lambert(material.diffuseColor); } }
+  #endif
   #ifdef NL
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
       for (int i = 0; i < NL; i++) { if (i >= uNL) break; int fi = int(uFixBase) + i; vec4 FP = texelFetch(tFixP, ivec2(0, fi), 0);
@@ -187,6 +194,9 @@ const fixMain = `
         vec3 dW = vEW - FP.xyz;
         #ifdef FIXR
           if (dot(dW, dW) > uFixR) continue;
+        #endif
+        #ifdef FIXB
+          if (dot(dW, dW) > 16.) continue; // (baked) past 4 m its light is in the vertices'; nearer, where it turns and falls off faster than they could hold, it fades in here
         #endif
         vec4 T = texelFetch(tFixP, ivec2(1, fi), 0); float a = dot(dW, T.xyz);
         vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (tFixP texel 1: its direction, half length); a point: dW
@@ -204,6 +214,11 @@ const fixMain = `
         vec4 D = texelFetch(tFixP, ivec2(2, fi), 0); float pw = length(D.xyz), q = floor(D.w * .5), bk = q * .001, lobe = 1.;
         if (pw > 0.) { float c0 = D.w - 2. * q - 1.; lobe = pow(clamp((dot(D.xyz, dL) / (pw * max(length(dL), 1e-4)) - c0) / (1. - c0), 0., 1.), pw); }
         float la = (1. - bk) * lobe, ke = (la + bk) * k; if (ke < fw) continue; k *= smoothstep(fw, 2. * fw, ke); // fading out over its range's last part: no edge
+        #ifdef FIXB
+          k *= 1. - smoothstep(2.5, 4., length(dW));
+        #elif defined(FIXBAKE)
+          k *= smoothstep(2.5, 4., length(dW));
+        #endif
         float dLen = length(dW), nd = max(dot(nW, -dW) / max(dLen, 1e-4), 0.);
         vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = ke < max(.01, FIXS * fw) ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one: its shadow would not show
         float vis = la * vv.x + bk * vv.y; if (vis <= 0.) continue;
@@ -235,8 +250,11 @@ function envBox(s, u) {
   const sh = u.uShade ? 'uniform vec3 uShade;\n' : '', LB = THREE.ShaderChunk.lights_fragment_begin, at = 'vec3 geometryPosition = - vViewPosition;';
   if (sh && !LB.includes(at)) throw new Error("shade: three's lights_fragment_begin changed");
   const begin = sh ? LB.replace(at, 'vec3 geometryPosition = - vViewPosition - (viewMatrix * vec4(uShade, 0.)).xyz;') : '#include <lights_fragment_begin>';
-  s.vertexShader = sh + 'varying vec3 vEW;\n' + s.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + (sh && 'worldPosition.xyz -= uShade;\n') + 'vEW = worldPosition.xyz;');
+  s.vertexShader = sh + 'varying vec3 vEW;\n#ifdef FIXB\n  attribute vec4 fxC, fxD; varying vec4 vFxC; varying vec3 vFxD;\n#endif\n' + s.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + (sh && 'worldPosition.xyz -= uShade;\n') + 'vEW = worldPosition.xyz;\n#ifdef FIXB\n  vFxC = fxC; vFxD = fxD.xyz;\n#endif');
   s.fragmentShader = sh + `varying vec3 vEW; uniform vec3 uEMin, uEMax, uEP;
+    #ifdef FIXB
+      varying vec4 vFxC; varying vec3 vFxD;
+    #endif
     #ifdef SUNREACH
       // (opt-in, a zone's sunReach: the cenote) a map of the lines along the sun by where they cross y = 0, each the height its roof's sun caster
       // starts at (less a margin, the least of a metre round): below that the sun never reaches, so shadow-shaders.js skips its lookups and light
@@ -364,6 +382,34 @@ function noLamps(z) {
     m.userData.noLamps = true; m.customProgramCacheKey = () => 'noLamps|' + k();
     m.onBeforeCompile = function (s, r) { f.call(this, s, r); for (const t of ['vertexShader', 'fragmentShader']) { let c = s[t]; for (const n of spotChunks) c = c.replaceAll(`#include <${n}>`, THREE.ShaderChunk[n]); s[t] = c.replace(SPOT, '0'); } }; }
 }
+// bakeFix(z, mats) (opt-in, the cenote; the material carries the define FIXB from the start, so its program is made at load): nothing a zone's fixtures light
+// on these materials moves, so their light is worked out once per vertex, after lights.js has baked the fixtures' shadow maps, by the same
+// code as the live loop (fixMain, its light summed instead of shaded): the colour (before uLampCol, which stays live) and the dominant way
+// times how directional it is, both in world space, as two half-float attributes (the colour's fourth: the share of it left in the
+// pool's pictures, which raise every fixture's range threshold fourfold, uFixK). The shader (fixMain, FIXB) shades the directional share
+// as one light from that way (the surface's own relief and its highlight answer to it) and the rest as even diffuse light. A fixture's light
+// within 4 m stays live (fading over 2.5-4 m, the bake's share the rest): there it turns and falls off faster than the vertices could hold.
+const bakeMain = [['{ vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix);', '{ vec3 nW = vBN;'],
+  [/IncidentLight fx; fx\.direction = normalize\(\(viewMatrix \* vec4\(-dL, 0\.\)\)\.xyz\); fx\.color = uLampCol \* (texelFetch\(tFixP, ivec2\(3, fi\), 0\)\.rgb \* wt \* k \* vis); fx\.visible = true;\s*RE_Direct\([^;]*;/,
+    'vec3 fd = normalize(-dL), fc = $1 * max(dot(nW, fd), 0.); bC += fc; float fl = dot(fc, vec3(.2126, .7152, .0722)); bD += fd * fl; bS += ke < 4. * fw ? 0. : fl * smoothstep(4. * fw, 8. * fw, ke) / max(smoothstep(fw, 2. * fw, ke), 1e-6);']]
+  .reduce((t, [a, b]) => { const u = t.replace(a, b); if (u === t) throw new Error('mat.js: fixMain changed under bakeFix'); return u; }, fixMain);
+function bakeFix(z, mats) {
+  const t0 = performance.now(), W = 4096, geos = new Set(); scene.traverse(o => { if (!o.isMesh || !mats.includes(o.material)) return; if (!o.matrixWorld.equals(new THREE.Matrix4())) throw new Error('bakeFix: meshes in world space'); geos.add(o.geometry); });
+  const u = { ...mats[0].userData.envU, uLampCol: { value: new THREE.Color(1, 1, 1) }, uW: { value: W } };
+  const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: u, defines: { FIXBAKE: '', ...(mats[0].defines?.FIXS ? { FIXS: mats[0].defines.FIXS } : {}) }, blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+    vertexShader: `uniform int uW, uH; out vec3 vEW, vBN; void main() { vEW = position; vBN = normalize(normal); int i = gl_VertexID;
+      gl_Position = vec4((vec2(i % uW, i / uW) + .5) / vec2(uW, uH) * 2. - 1., 0., 1.); gl_PointSize = 1.; }`,
+    fragmentShader: `#include <common>\n${fixPars}\n in vec3 vEW, vBN; layout(location = 0) out highp uvec4 bOut;
+      void main() { vec3 bC = vec3(0.), bD = vec3(0.); float bS = 0.; ${bakeMain} bOut = uvec4(packHalf2x16(bC.rg), packHalf2x16(vec2(bC.b, bS / max(dot(bC, vec3(.2126, .7152, .0722)), 1e-9))), packHalf2x16(bD.xy), packHalf2x16(vec2(bD.z, 0.))); }` });
+  const sc = new THREE.Scene(), cam = new THREE.Camera(), gl = renderer.getContext(), was = renderer.getRenderTarget(), sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false; // (a draw with shadows on would take a sun map's pending redraw)
+  for (const g of geos) { const n = g.attributes.position.count, H = Math.ceil(n / W), rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedIntType, format: THREE.RGBAIntegerFormat, internalFormat: 'RGBA32UI', depthBuffer: false });
+    if (g.index || !g.attributes.normal) throw new Error('bakeFix: a non-indexed geometry with normals (the vertex is its texel)');
+    u.uH = { value: H }; const p = new THREE.Points(g, m); p.frustumCulled = false; sc.add(p); renderer.setRenderTarget(rt); renderer.render(sc, cam); sc.remove(p);
+    const px = new Uint32Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA_INTEGER, gl.UNSIGNED_INT, px); rt.dispose();
+    const c = new Uint32Array(2 * n), d = new Uint32Array(2 * n); for (let i = 0; i < n; i++) { c[2 * i] = px[4 * i]; c[2 * i + 1] = px[4 * i + 1]; d[2 * i] = px[4 * i + 2]; d[2 * i + 1] = px[4 * i + 3]; }
+    for (const [k, a] of [['fxC', c], ['fxD', d]]) g.setAttribute(k, new THREE.Float16BufferAttribute(new Uint16Array(a.buffer), 4).onUpload(function () { this.array = null; })); }
+  renderer.resetState(); renderer.setRenderTarget(was); renderer.shadowMap.enabled = sm; m.dispose(); performance.measure('load: fixtures baked at the vertices', { start: t0 });
+}
 const libCache = new Map();
 // M(zone, name, options): the library material `name` (see LIB) for that zone, which then takes the zone's baked light and
 // reflections. The same call returns the same material. zone null: a material no zone lights (emitters).
@@ -456,4 +502,4 @@ function paintedBall(z, r, paint, o) {
 const beachBall = z => paintedBall(z, .25, (x, y, zc) => Math.abs(y) > .93 ? 0xf4f0e6 : [0xe8402e, 0xf4f0e6, 0xf6c22b, 0xf4f0e6, 0x2f7fd8, 0xf4f0e6][Math.floor((Math.atan2(zc, x) / Math.PI + 1) * 3) % 6], { roughness: .28 }); // six vinyl gores, white caps
 const wallMat = (z, color, o) => M(z, 'plaster', { color, ...o }); // painted plaster in any colour
 
-export { FT, FA, NL, uFixK, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, noLamps, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };
+export { FT, FA, NL, uFixK, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, noLamps, bakeFix, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };

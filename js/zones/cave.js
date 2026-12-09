@@ -12,7 +12,7 @@
 // edge and the water's shore come from the same grid.
 import * as THREE from 'three';
 import { WY, zones, defZone, scene, uTime } from '../core.js';
-import { M, libMat, poolMats, tileFX, noLamps, noCast } from '../mat.js';
+import { M, libMat, poolMats, tileFX, noLamps, noCast, bakeFix } from '../mat.js';
 import { flats, pools, add, box, solid, round, turned, colliders, stop, put, solidAt, RoundedBoxGeometry, seeThrough, onMerged } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { lantern } from '../props/lights.js';
@@ -844,4 +844,7 @@ onMerged(() => { const kind = new Map(), zm = scene.children.filter(m => m.isMes
 for (const m of z.mats) if (m.userData.envU) m.defines = { ...m.defines, FIXS: '6.' };
 // the sun only where it can reach (z.sunReach, above; mat.js SUNREACH): most of the cavern never sees it, and every pixel filtered two sun maps to learn that
 for (const m of z.mats) if (m.userData.envU) { m.defines = { ...m.defines, SUNREACH: '' }; Object.assign(m.userData.envU, z.sunReach); }
+// the lanterns' light on the rock and the floor's stone and gravel worked out once at their vertices (the sand stays live: wet by the water, it shows each lantern's own glint) (mat.js bakeFix): nothing there moves,
+// and the live loop ran its ten lanterns (eight reaching, four with a shadow lookup) for every pixel of them every frame
+{ const Rf = M(z, 'caveRock', { color: 0xece9e4, tri: 1, vertexColors: true, triSkip: true }); for (const m of [Rk, Rc, Rf]) m.defines = { ...m.defines, FIXB: '' }; z.afterFix = () => bakeFix(z, [Rk, Rf]); }
 noLamps(z); // no lamp reaches the cenote (the nearest are hundreds of metres off): its materials drop the lamps' loop (mat.js)
