@@ -188,7 +188,7 @@ const dunes = o => { const m = new THREE.ShaderMaterial({ uniforms: { ...domeU, 
       vec3 hz = skyCol(normalize(vec3(v.x, max(v.y, .002), v.z))); hz = mix(hz, vec3(.46, .27, .22) * (.6 + dot(hz, vec3(.6))), .2 * (1. - pow(max(dot(v, uSun), 0.), 12.))); // far off the haze turns a warm rose, round the sun it keeps the glow's gold
       // aerial perspective: the air between scatters the sky's light in and veils what is behind; the shade lifts toward a soft blue-violet
       // (the sky's own colour in the air), the lit faces pale toward the warm horizon
-      float fa = 1. - exp(-dist / ${o.air ? o.air[0].toFixed(1) : '1100.'}); vec3 air = mix(hz, vec3(.62, .64, .86) * dot(hz, vec3(.3, .5, .2)), .4 * (1. - smoothstep(.1, .9, ndl * lit)));
+      float fa = 1. - exp(-dist / ${o.air ? o.air[0].toFixed(1) : '1100.'}); vec3 air = mix(hz, vec3(.62, .64, .86) * dot(hz, vec3(.3, .5, .2)), 0. * (1. - smoothstep(.1, .9, ndl * lit)));
       ${o.air ? `air *= mix(vec3(1.), vec3(${o.air.slice(2).join(', ')}), smoothstep(.1, .9, ndl * lit));` : ''} // o.air (optional): how far the haze reaches, its strongest veil, and a tint for the lit faces' share of it
       gl_FragColor = vec4(mix(c, air, fa * ${o.air ? o.air[1].toFixed(3) : '.85'}), 1.);
       ${o.dust ? `gl_FragColor.rgb = mix(gl_FragColor.rgb, skyCol(normalize(vec3(v.x, max(v.y, 0.) + .015, v.z))), 1. - exp(-max(dist - ${o.dust[0].toFixed(1)}, 0.) / ${o.dust[1].toFixed(1)}));` : ''}
