@@ -167,7 +167,7 @@ const DUST = [100, 260];
 { const fx = Sd.onBeforeCompile, k = Sd.customProgramCacheKey; Sd.onBeforeCompile = function (sh, r) { fx.call(this, sh, r); if (!sh.fragmentShader.includes('#include <opaque_fragment>')) throw new Error('desert sand: the shader changed');
   sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>' + String.fromCharCode(10) + '{ vec3 dv = inverseTransformDirection(-vViewPosition, viewMatrix), su = vec3(' + SUN.map(v => v.toFixed(4)).join(', ') + ');'
     + ' dv = normalize(vec3(dv.x, max(dv.y, 0.) + .015 * length(dv.xz), dv.z)); float az = .5 + .5 * dot(normalize(dv.xz), normalize(su.xz)), sd = max(dot(dv, su), 0.);'
-    + ' vec3 hz = vec3(1.5, 1.08, .74) + vec3(.75, .34, -.04) * pow(az, 3.) * exp(-4. * dv.y) + vec3(2.3, 1.6, .45) * .22 * pow(sd, 5.);'
+    + ' vec3 hz = vec3(1.5, 1.08, .74) + vec3(.75, .34, -.04) * pow(az, 3.) * exp(-11. * dv.y) + vec3(2.3, 1.6, .45) * .22 * pow(sd, 5.);'
     + ' gl_FragColor.rgb = mix(gl_FragColor.rgb, hz, 1. - exp(-max(length(vViewPosition) - ' + DUST[0].toFixed(1) + ', 0.) / ' + DUST[1].toFixed(1) + ')); }'); };
   Sd.customProgramCacheKey = () => (k ? k.call(Sd) : '') + 'dust'; }
 // The ripples' strength by place (after the hook above): patches of smooth sand between ripple fields (rpP, two noises 23 m and 7 m), faded on
