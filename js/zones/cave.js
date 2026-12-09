@@ -305,7 +305,7 @@ float cvFeet(float s, float lat) { float h = 0.; // a print: heel and ball press
 float cvHgt(vec2 p, float wl, float s, float lat) { float h = 0.;
   float rA = (1. - smoothstep(.03, .14, wl)) * smoothstep(-.35, -.05, wl) * smoothstep(.3, .55, cvN(p * .6 + 3.)), ph = dot(p, vec2(.55, .835)) / .075 + 1.8 * cvN(p * 1.1) + .6 * cvN(p * 3.7);
   h += .0032 * rA * (pow(.5 + .5 * sin(6.2832 * ph + .8 * sin(6.2832 * ph)), 1.6) - .4); // ripples, their lee faces steeper
-  float cA = smoothstep(.035, .07, wl) * (1. - smoothstep(.17, .3, wl)) * smoothstep(.42, .62, cvN(p * .9 + 11.)), cr = cvCrack(p * 6.5 + .3 * vec2(cvN(p * 4.), cvN(p * 4. + 5.)));
+  float cA = 0. * smoothstep(.035, .07, wl) * (1. - smoothstep(.17, .3, wl)) * smoothstep(.42, .62, cvN(p * .9 + 11.)), cr = cvCrack(p * 6.5 + .3 * vec2(cvN(p * 4.), cvN(p * 4. + 5.)));
   h -= .0028 * cA * (1. - smoothstep(0., .07, cr)) - .0008 * cA * smoothstep(.1, .4, cr); // cracks, the plates between curled a little
   if (abs(lat) < .45 && wl > .025) h += cvFeet(s, lat) * smoothstep(.025, .06, wl);
   return h; }`;
@@ -315,7 +315,7 @@ float cvHgt(vec2 p, float wl, float s, float lat) { float h = 0.;
       vec2 cvP = vEW.xz - vec2(${f3(X0)}, ${f3(Z0)}); float cvWl = vEW.y - ${f3(WY)}, cvS, cvLat; vec2 cvD; cvTrail(cvP, cvS, cvLat, cvD);
       const float cvE = .006; float cvH0 = cvHgt(cvP, cvWl, cvS, cvLat), cvHx = cvHgt(cvP + vec2(cvE, 0), cvWl, cvS + cvD.x * cvE, cvLat - cvD.y * cvE), cvHz = cvHgt(cvP + vec2(0, cvE), cvWl, cvS + cvD.y * cvE, cvLat + cvD.x * cvE);
       vec2 cvG = vec2(cvHx - cvH0, cvHz - cvH0) / cvE;
-      float cvCA = smoothstep(.035, .07, cvWl) * (1. - smoothstep(.17, .3, cvWl)) * smoothstep(.42, .62, cvN(cvP * .9 + 11.)), cvCr = cvCrack(cvP * 6.5 + .3 * vec2(cvN(cvP * 4.), cvN(cvP * 4. + 5.)));
+      float cvCA = 0. * smoothstep(.035, .07, cvWl) * (1. - smoothstep(.17, .3, cvWl)) * smoothstep(.42, .62, cvN(cvP * .9 + 11.)), cvCr = cvCrack(cvP * 6.5 + .3 * vec2(cvN(cvP * 4.), cvN(cvP * 4. + 5.)));
       diffuseColor.rgb *= (1. - 7. * clamp(-cvH0, 0., .012)) * (1. + 9. * clamp(cvH0, 0., .004)) * (1. - .4 * cvCA * (1. - smoothstep(0., .05, cvCr)));`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor *= 1. - .55 * (1. - smoothstep(.006, .045, cvWl)) * smoothstep(-.03, 0., cvWl);`)
