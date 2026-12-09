@@ -416,7 +416,7 @@ function frondCard(len, el, bend, vee, droop, twist) {
     for (let i = 0; i < b - a; i++) for (let k = 0; k < 4; k++) { const v = b0 + i * 5 + k; idx.push(v, v + 5, v + 1, v + 1, v + 5, v + 6); } }
   const nCard = pos.length / 3;
   for (const [a, b, r0] of [[0, 6, 0], [6, 12, .5]]) { const b0 = pos.length / 3; // the rachis, its whole length: a stalk flat above, keeled below, standing proud of the leaflets' V, tapering to the tip
-    for (let i = a; i <= b; i++) { const s = i / n, P = frame(s), tp = Math.pow(1 - s, .8), w = (.006 + .022 * tp) * len / 4, d = (.004 + .014 * tp) * len / 4, U = Math.min(.999, Math.max(.001, 2 * s - 2 * r0));
+    for (let i = a; i <= b; i++) { const s = i / n, P = frame(s), tp = Math.pow(1 - s, .8), pb = Math.pow(1 - ss(0, .22, s), 1.5), w = (.006 + .022 * tp + .024 * pb) * len / 4, d = (.004 + .014 * tp + .02 * pb) * len / 4, U = Math.min(.999, Math.max(.001, 2 * s - 2 * r0));
       for (const [x, y] of [[1, .3], [0, 1], [-1, .3], [0, -1]]) { const Q = P.clone().addScaledVector(_S2, x * w).addScaledVector(_N2, y * d + .3 * d); pos.push(Q.x, Q.y, Q.z); uv.push(U, r0 + .25); ao.push(lerp(.45, 1, ss(0, .6, s))); } }
     for (let i = 0; i < b - a; i++) for (let k = 0; k < 4; k++) { const p = b0 + i * 4 + k, q = b0 + i * 4 + (k + 1) % 4; idx.push(p, q, p + 4, q, q + 4, p + 4); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -440,7 +440,7 @@ function frondLeaf(len, el, bend, vee, droop, twist, age, R) {
   const ao = s => lerp(.62, 1, ss(0, .6, s)), vtx = (Q, u, v, k, tint) => { pos.push(Q.x, Q.y, Q.z); uv.push(u, v); col.push(k * tint[0], k * tint[1], k * tint[2]); };
   // the rachis: 6 round, its top flattening and its keel standing out past a sixth of its length; straw at its base, greener out along it
   const RS = 24, RA = [90, 30, -30, -90, -150, 150].map(d => d * Math.PI / 180), r0 = pos.length / 3;
-  for (let i = 0; i <= RS; i++) { const s = i / RS, P = frame(s), tp = Math.pow(1 - s, .8), w = (.006 + .022 * tp) * k4, tri = ss(.1, .4, s), tint = [lerp(1.12, .95, ss(0, .5, s)), lerp(1.1, 1, ss(0, .5, s)), lerp(.85, .95, ss(0, .5, s))];
+  for (let i = 0; i <= RS; i++) { const s = i / RS, P = frame(s), tp = Math.pow(1 - s, .8), w = (.006 + .022 * tp + .024 * Math.pow(1 - ss(0, .22, s), 1.5)) * k4, tri = ss(.1, .4, s), tint = [lerp(1.12, .95, ss(0, .5, s)), lerp(1.1, 1, ss(0, .5, s)), lerp(.85, .95, ss(0, .5, s))];
     RA.forEach((a, j) => { const rr = w * (j === 0 ? lerp(1, .5, tri) : j === 3 ? lerp(1, 1.15, tri) : 1), Q = P.clone().addScaledVector(S, Math.cos(a) * rr).addScaledVector(N, Math.sin(a) * rr * .8 + .3 * w);
       vtx(Q, .05 + s * .1, .16, ao(s), tint); }); }
   for (let i = 0; i < RS; i++) for (let j = 0; j < 6; j++) { const a = r0 + i * 6 + j, b = r0 + i * 6 + (j + 1) % 6; idx.push(a, b, a + 6, b, b + 6, a + 6); }
@@ -514,7 +514,7 @@ function datePalms(z, list, o = {}) {
   const Tm = M(z, 'dateTrunk', { vertexColors: true, ...(o.bark ?? {}) }), Lf = M(z, 'dateFrond', { vertexColors: true, ...(o.leaf ?? {}) }), Ld = M(z, 'dateFrond', { vertexColors: true, roughness: .62, ...(o.leaf ?? {}) });
   const Dt = M(z, 'plaster', { color: 0x7d5530, roughness: .8, macro: 0, grime: 0, detail: .05 }), Ds = M(z, 'plaster', { color: 0x8a6a3c, roughness: .85, macro: 0, grime: 0 }); // dates (ripening, dull amber-brown, matt) and their strands
   const R = rng(o.seed ?? 31), HV = [6, 8.2, 10.4], tops = [], r0 = t => .23 + .1 * Math.pow(1 - t, 8) + .03 * ss(.85, 1, t);
-  Lf.color.setRGB(.97, 1, 1); Ld.color.setRGB(2.3, 1.62, 1.12); // the dead: weathered tan straw over the set's grey-green (paler read as cream cards)
+  Lf.color.setRGB(.97, 1, 1); Ld.color.setRGB(2.05, 1.38, .86); // the dead: weathered tan-brown straw over the set's grey-green (paler read as cream cards)
   const curve = (H, t) => V(H * (.035 * Math.sin(Math.PI * t) - .02 * t), H * t, 0);
   // the stems: a core of fibre with the boots standing out of it (stubH), worn small near the foot, longest under the crown; rings
   // 2.5 cm apart to 2.2 m (seen at arm's length), 6 cm above; 78 round (6 to a boot: 4 showed facets)
@@ -548,22 +548,25 @@ function datePalms(z, list, o = {}) {
     const args = [(c === 0 ? 3.3 : 3.6 + .9 * Math.sin(Math.PI * Math.min(1, a * 1.15))) * (.94 + .12 * Rf()), c === 0 ? 1.4 : lerp(1.25, -.6, a) + .25 * (Rf() - .5), c === 0 ? .22 : lerp(.35, 1.25, a) * (.75 + .5 * Rf()),
       .62 - .25 * a + .1 * (Rf() - .5), .35 + .35 * a, (Rf() - .5) * .5];
     fronds.push(frondCard(...args)); leafy.push(frondLeaf(...args, a, rng(c * 11 + v * 97 + 3))); }
-  for (let v = 0; v < 3; v++) fronds.push(frondCard(2.4 + .4 * v, -1.4 - .08 * v, .1, 1.2, .55, (v - 1) * .5)); // hanging close down the stem, leaflets folded up and curled
+  for (let v = 0; v < 3; v++) fronds.push(frondCard(2.3 + .4 * v, -1.18 - .1 * v, .12, .75, .45, (v - 1) * .5)); // hanging down the stem and flaring a little, leaflets half folded and curled
   const NF = fronds.length; fronds.push(frondCard(2.9, .07, .14, .06, .25, .4)); // a dry frond fallen flat on the sand (o.fallen: [x, y, z, turn])
   const mt = trunks.map(() => []), mf = fronds.map(() => []), cf = fronds.map(() => []), pf = fronds.map(() => []), up = V(0, 1, 0), X = V(1, 0, 0), Q = (ax, a) => new THREE.Quaternion().setFromAxisAngle(ax, a), col = new THREE.Color();
   list.forEach(([x, y, zc, H, lx, lz], pi) => {
     const v = own ? pi : H < 7.1 ? 0 : H < 9.3 ? 1 : 2, ln = Math.hypot(lx, lz), lean = Q(ln > 1e-6 ? V(lz / ln, 0, -lx / ln) : X, ln);
     const T = new THREE.Matrix4().compose(V(x, y - .15, zc), lean.clone().multiply(Q(up, R() * 6.2832)), V(1, own ? 1 : H / HV[v], 1)); mt[v].push(T);
     for (let i = 0; i < 22; i++) { const a = i / 22 * 6.2832 + R() * .3; mn.push(new THREE.Matrix4().compose(V(x + .24 * Math.cos(a), y - .03 - .04 * R(), zc - .24 * Math.sin(a)), Q(up, a).multiply(Q(V(0, 0, 1), -.25 - .2 * R())), V(1, 1, 1).multiplyScalar(.7 + .6 * R()))); }
-    const top = tops[v].clone().applyMatrix4(T), full = own ? R() : .5, nf = own ? 78 + Math.floor(full * 56) : 112 + Math.floor(R() * 18), nd = own ? 8 + Math.floor(R() * 34) : 26 + Math.floor(R() * 12), hue = R() - .5;
+    const top = tops[v].clone().applyMatrix4(T), full = own ? R() : .5, nf = own ? 78 + Math.floor(full * 56) : 112 + Math.floor(R() * 18), nd = own ? (R() < .2 ? 3 + Math.floor(R() * 6) : 26 + Math.floor(R() * 26)) : 26 + Math.floor(R() * 12), hue = R() - .5;
     const cs = own ? .8 + .4 * R() : 1, dr = own ? (R() - .35) * 2.2 : 0; // each crown its own size, fullness, droop and skirt of dead fronds
     for (let k = 0, n = 2 + Math.floor(R() * 2); k < n; k++) { const a = R() * 6.2832; // the bunches, hanging among the oldest green fronds' stalks
       mdt.push(new THREE.Matrix4().compose(top.clone().add(V(.26 * Math.cos(a), -.5 - .2 * R(), -.26 * Math.sin(a))), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(1.35 + .3 * R()))); }
     for (let k = 0; k < nf + nd; k++) { const dead = k >= nf, a = dead ? 1 : k / (nf - 1), fa = k * 2.39996 + R() * .3;
       const c = dead ? NC * 3 + Math.floor(R() * 3) : Math.min(NC - 1, Math.max(0, Math.round(a * (NC - 1) + (R() - .5) * 1.2 + dr * a))) * 3 + Math.floor(R() * 3);
-      const off = V(Math.sin(fa) * (dead ? .26 : .05 + .17 * a), dead ? -.5 - .75 * R() : .25 - .95 * a, Math.cos(fa) * (dead ? .26 : .05 + .17 * a)).applyQuaternion(lean);
-      pf[c].push(pi); mf[c].push(new THREE.Matrix4().compose(top.clone().add(off), lean.clone().multiply(Q(up, fa)).multiply(Q(X, (R() - .5) * .14)), V(1, 1, 1).multiplyScalar((.9 + .2 * R()) * cs * (dead ? .8 + .4 * R() : 1))));
-      const k2 = .88 + .2 * R(), yl = dead ? .3 * (R() - .5) : .06 * a * a + .04 * hue; cf[c].push(col.setRGB(k2 * (1 + yl), k2 * (1 + .4 * yl), k2 * (1 - yl)).clone()); } // older fronds a little yellower; each palm its own cast
+      const off = V(Math.sin(fa) * (dead ? .3 : .05 + .17 * a), dead ? -.75 - 1.1 * Math.pow(R(), .7) : .25 - .95 * a, Math.cos(fa) * (dead ? .3 : .05 + .17 * a)).applyQuaternion(lean);
+      pf[c].push(pi); mf[c].push(new THREE.Matrix4().compose(top.clone().add(off), lean.clone().multiply(Q(up, fa)).multiply(Q(X, (R() - .5) * (dead ? .4 : .14))), V(1, 1, 1).multiplyScalar((.9 + .2 * R()) * cs * (dead ? .8 + .4 * R() : 1))));
+      // the spear and young fronds in the heart darker and deeper green, the oldest green yellowing toward straw (more on some), some grey-green;
+      // the dead each its own tan, grey-brown or pale straw
+      const g0 = R(), k2 = (.86 + .24 * R()) * (dead ? .75 + .35 * R() : .8 + .2 * ss(0, .45, a)), yl = dead ? .3 * (R() - .5) : .05 * a * a + .04 * hue + ss(.7, 1, a) * (.12 + .3 * R() * R());
+      col.setRGB(k2 * (1 + yl), k2 * (1 + .4 * yl), k2 * (1 - yl)); if (!dead && g0 < .3) col.lerp(new THREE.Color(1, 1, 1).multiplyScalar(col.r * .3 + col.g * .5 + col.b * .2), .35); cf[c].push(col.clone()); }
     round(x + lx * .9, zc + lz * .9, .36, y, y + 3.2); // the stem, leaning: round its middle over the first 3 m
   });
   for (const [x, y, zc, a] of o.fallen ?? []) { mf[NF].push(new THREE.Matrix4().compose(V(x, y + .015, zc), Q(up, a).multiply(Q(V(0, 0, 1), (R() - .5) * .3)), V(1, 1, 1).multiplyScalar(.8 + .3 * R()))); cf[NF].push(col.setRGB(.8 + .3 * R(), .8 + .2 * R(), .75 + .2 * R()).clone()); }
