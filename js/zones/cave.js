@@ -235,14 +235,14 @@ float fcH(vec3 p, vec3 n, float br, out vec3 s) { vec3 s2; float y = p.y + .25 *
   // the patch's rim: the sun a disc, not a point. The shell's lookup into the sun's maps taken at four points of a disc as wide as the sun's disc seen
   // from the roof's edge (the patch's outline is the opening's, 7-12 m up the beam), the pattern turned per pixel and per frame (the temporal pass
   // smooths it; a single frame shows a fine four-step rim): a rim 10-15 cm soft, each point taken one radius toward the sun (the plane's correction
-  // alone shaded a curved wall). The fallen blocks (uv.y 0) keep one sharp lookup, their leaf shadows as they were
+  // alone shaded a curved wall). Where the first point is wholly lit or wholly shaded the disc is taken as that (only the rim pays for four). The fallen blocks (uv.y 0) keep one sharp lookup, their leaf shadows as they were
   const J0 = 'vec4 c = vDirectionalShadowCoord[ i ];', J9 = 'directLight.color *= t; }';
   Rk.onBeforeCompile = function (s, r) { prev.call(this, s, r); if (!s.fragmentShader.includes(A) || !s.fragmentShader.includes(G0) || P.some(([a]) => !s.fragmentShader.includes(a))) throw new Error('cave rock: pits, foot, projections');
     s.uniforms.ckT = uTime; let f = s.fragmentShader.replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin);
     const i0 = f.indexOf(J0), i1 = f.indexOf(J9, i0); if (i0 < 0 || i1 < 0) throw new Error('cave rock: the sun lookup');
     f = f.slice(0, i0) + `vec2 jz = shadowDz; float jt = 0.; int jK = vCkJ.x > 0. ? 4 : 1; float ja = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + .618 * floor(ckT * 60.));
       for (int jk = 0; jk < 4; jk++) { if (jk >= jK) break; shadowDz = jz; ${J0} float jr = sqrt((float(jk) + .5) / 4.), jb = ja + 2.39996 * float(jk);
-        vec2 jo = vCkJ.x * jr * vec2(cos(jb), sin(jb)) * vCkJ.yz; c.xy += jo; c.z += (dot(jz, jo) - vCkJ.x * vCkJ.w) * c.w;` + f.slice(i0 + J0.length, i1) + `jt += t; }
+        vec2 jo = vCkJ.x * jr * vec2(cos(jb), sin(jb)) * vCkJ.yz; c.xy += jo; c.z += (dot(jz, jo) - vCkJ.x * vCkJ.w) * c.w;` + f.slice(i0 + J0.length, i1) + `jt += t; if (jk == 0 && (t <= 0. || t >= 1.)) { jK = 1; break; } }
       directLight.color *= jt / float(jK) * ckSunK; }` + f.slice(i1 + J9.length);
     s.fragmentShader = 'varying float vDp; varying vec4 vCkJ; uniform float ckT;\n' + GL + FG + P.reduce((t, [a, b]) => t.replace(a, b), f).replace(A, A + B + FC).replace(G0, G1);
     s.vertexShader = 'varying float vDp; varying vec4 vCkJ;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
