@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { WY, zones, defZone, scene, uTime } from '../core.js';
 import { M, poolMats, tileFX, noLamps, noCast } from '../mat.js';
-import { flats, pools, add, box, solid, turned, stop, put, solidAt, RoundedBoxGeometry, seeThrough } from '../build.js';
+import { flats, pools, add, box, solid, round, turned, colliders, stop, put, solidAt, RoundedBoxGeometry, seeThrough } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { lantern } from '../props/lights.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -590,6 +590,7 @@ const foliage = (tips, mid, n, Lm, spread) => { const per = Math.ceil(n / tips.l
   for (const [e] of tips) for (let j = 0; j < per; j++) { if (j % 6 === 0) { sp0.copy(e).add(V(rnd() - .5, rnd() - .4, rnd() - .5).multiplyScalar(2 * spread)); spd.copy(sp0).sub(mid).normalize().multiplyScalar(.8).add(V(rnd() - .5, rnd() * .6 - .2, rnd() - .5)).normalize(); spp.crossVectors(spd, V(rnd() - .5, 1, rnd() - .5)).normalize(); }
     const c = sp0.clone().addScaledVector(spd, (j % 6 >> 1) * Lm * .45), ax = spd.clone().multiplyScalar(.7).addScaledVector(spp, j & 1 ? .7 : -.7).add(V(0, -.25 * rnd(), 0)).normalize();
     leaf(c, ax, V(rnd() - .5, 1.5, rnd() - .5).addScaledVector(c.clone().sub(mid).normalize(), .6).normalize(), Lm * (.75 + .5 * rnd()), mid, rnd(), j % 6 ? 0 : Lm * 2.4); } }; // one card a spray of six
+const RS = []; // the roots' solids, kept until every other solid is placed
 for (let i = 0; i < 72; i++) { const th = i * 2.39996 + .3 * rnd(), r1 = wallR(th, TOP - .5); if (r1 === null || Math.sin(th) < -.3 && rnd() < .75) continue; // most on the far and side faces, in the sun // each root comes over the rim from the ground outside, down the shaft's face, then hangs free
   const c = Math.cos(th), s = Math.sin(th), pts = [], o = (r, y) => V(X0 + HX + r * c, y, Z0 + HZ + r * s), gy = groundY(HX + (r1 + .5) * c, HZ + (r1 + .5) * s);
   const ov = rnd() > -.4; if (gy !== null && ov) { const q0 = o(r1 + .35 + 1.3 * Math.abs(rnd()), gy - .12).addScaledVector(V(-s, 0, c), .9 * rnd()), d1 = .04 + .2 * Math.abs(rnd()), y1 = gy - .05 - .1 * Math.abs(rnd()); pts.push(q0, o(r1 + d1 + .25, y1 + .02), o(r1 + d1 * .5, y1 - .12)); } // over the rim in one smooth roll (from under the ground outside, out over the lip and down), or out of a crack lower down
@@ -604,6 +605,10 @@ for (let i = 0; i < 72; i++) { const th = i * 2.39996 + .3 * rnd(), r1 = wallR(t
   const eP = pts[pts.length - 1], rooted = eP.y < Math.max(sandAt(eP.x - X0, eP.z - Z0), WY) + .3;
   if (rooted) pts.push(V(eP.x + .03 * hash(i, 1, 304), Math.max(sandAt(eP.x - X0, eP.z - Z0), WY) - .3, eP.z + .03 * hash(i, 2, 304))); // into the water or the sand, not stood on it
   const r0 = .05 + .085 * rnd() ** 2, cv = strand(T2, pts, r0, rooted ? r0 * .3 : .003, .1, 12, 1.5, .1), tg = V(-s, 0, c), inw = V(-c, 0, -s); // a woody bundle: two or three strands braided round the main one, thinning as they go down
+  { const r1 = rooted ? r0 * .3 : .003, len = cv.getLength(), m = Math.ceil(len / .25); let q0 = null, w0 = 0; // its solid where a body reaches it: a chain of short upright cylinders down its line (its braid within 1 cm), only where over 4 cm thick
+    for (let k = m; k >= 0; k--) { const t = k / m, q = cv.getPointAt(t), w = r0 + (r1 - r0) * t ** 1.5, fl = Math.max(sandAt(q.x - X0, q.z - Z0), WY);
+      if (q0 && w > .02 && w0 > .02 && Math.min(q.y, q0.y) < fl + 2.5) RS.push([(q.x + q0.x) / 2, (q.z + q0.z) / 2, Math.max(w, w0) + .01 + Math.hypot(q.x - q0.x, q.z - q0.z) / 2, Math.min(q.y, q0.y) - (k === m - 1 ? .5 : 0), Math.max(q.y, q0.y), i, fl]);
+      if (q.y > fl + 2.5) break; q0 = q; w0 = w; } }
   for (let b = 0, nb = 2 + (rnd() < .5); b < nb; b++) { const rr = r0 * (.9 + .5 * rnd()), ph = b * 2.4 + rnd() * 6, bt = r0 * (.6 + .25 * rnd());
     strand(T2, pts.slice(0, Math.max(3, Math.round(pts.length * (.6 + .2 * hash(i, b, 305))))).map((q, k) => { const f = 1 - .6 * k / pts.length, a = ph + k * .8; return q.clone().addScaledVector(tg, .8 * Math.cos(a) * rr * f).addScaledVector(inw, .8 * Math.sin(a) * rr * f); }), bt, .002, .12, 9, 1.3, .08); } // each wound strand thinning out and merging before the tip // wound round the main one: a round bundle, not strands side by side (a flat strap)
   if (pts.length > 6) for (let fk = 0; fk < 1 + (rnd() < .4); fk++) { const m = Math.max(1, Math.floor(pts.length * (.3 + .4 * Math.abs(rnd())))), sd = (rnd() < .5 ? -1 : 1) * (.25 + .35 * rnd()), q0 = pts[m], fp = [q0]; // forks: rootlets leaving the bundle
@@ -796,4 +801,8 @@ const cards = (m, o, nrm) => { const g = new THREE.BufferGeometry(); g.setAttrib
   const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; me.customDepthMaterial = m.userData.depth; seeThrough.push(me); scene.add(me); return o.idx.length / 3; };
 z.skin.broad = cards(M(z, 'caveLeaf', { roughness: .55, fixR: 4, crown: true, vertexColors: true, leafSoft: 3 }), Lc, true); // the crowns, vines and the rim's plants: lit as their crowns, their shadow soft (leaves metres up)
 z.skin.ferns = cards(M(z, 'caveLeaf', { vertexColors: true }), Fn); z.skin.wood = T.idx.length / 3; z.skin.leaves = Lv.idx.length / 3;
+// the roots' solids: a stretch within 45 cm of rock, a post or a root already solid is left passable, so a body is never caught between them
+{ const n0 = colliders.length, gap = (k, x, zc) => Math.hypot(Math.max(k[0] - x, 0, x - k[2]), Math.max(k[1] - zc, 0, zc - k[3]));
+  for (const [x, zc, r, y1, y2, i, fl] of RS) if (colliders.every((k, j) => k[5] < fl + .35 || k[4] > y2 || (j >= n0 ? k.id === i : 0) || (j >= n0 ? Math.hypot(x - (k[0] + k[2]) / 2, zc - (k[1] + k[3]) / 2) - k[6] : gap(k, x, zc)) - r > .45)) round(x, zc, r, y1, y2), colliders[colliders.length - 1].id = i;
+  z.skin.rootSolids = colliders.length - n0; }
 noLamps(z); // no lamp reaches the cenote (the nearest are hundreds of metres off): its materials drop the lamps' loop (mat.js)
