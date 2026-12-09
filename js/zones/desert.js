@@ -7,7 +7,7 @@
 // side (the zone's wrap, js/player.js).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { WY, zones, defZone, scene, camera, renderer } from '../core.js';
+import { WY, zones, defZone, scene, camera } from '../core.js';
 import { M, P, tileFX, noLamps } from '../mat.js';
 import { flats, pools, skyOnly, add, solid, stop, onMerged, boxUV, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
@@ -280,24 +280,27 @@ for (const [NA, gr, mine] of [[1536, 1.013, true], [512, 1.035, false]]) { const
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true, shade, amb: [1.3, 3.1, 15.6], ambLit: [.4, .4, .25], air: [2000, .64, 1, .86, .7], knee: [.2, 2.5] }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0); // amb: its shade's sky light toward the near sand's (sky.js gave it a redder brown); under: behind the near sand where they overlap
   scene.add(m); skyOnly.oasis.push(m); }
-// What each camera draws of the oasis, by layers (the zone's bit, or none: a hidden mesh costs no draw call, where a zero draw range still
-// cost one): the eye (a portal's, the AO and override passes) the fine sand and all; the pool's mirror (under the water's plane) and the
-// ambient bake the coarse sand, palms, reeds and door; the lens and deep pictures (above it) the bed, the bank's stones and the reeds only.
-// The shadow maps, drawn inside whichever render comes first in a frame, always see the eye's casters.
+// What each camera draws of the oasis, by layers (a hidden mesh costs no draw call, where a zero draw range still cost one): the eye (a
+// portal's, the AO and override passes) the fine sand and all; the pool's mirror (under the water's plane) and the ambient bake the coarse
+// sand, palms, reeds and door; the lens and deep pictures (above it) the bed, the bank's stones and the reeds only. The eye's set keeps the
+// zone's bit (so a mesh drawn on its own with the eye's camera, post.js's cut-out cards, still is); the mirror's and the lens's are bits of
+// their own (29, 30, above the zones'), the meshes keeping theirs for good; a mirror or lens camera that sees the zone's bit trades it for
+// its kind's for the length of its render, an eye drops the other two (its mask back after). Shadow maps draw every layer (shadow-pass.js), so they always see the eye's casters (the
+// coarse sand, the bed and the fine stems cast nothing), however they are drawn. A camera that does not see the zone is left alone.
 onMerged(() => {
-  const zm = scene.children.filter(m => m.isMesh && m.userData.zone === z.id && !sandMeshes.includes(m)), mask = zm.find(m => !m.isInstancedMesh)?.layers.mask ?? 1;
+  const zm = scene.children.filter(m => m.isMesh && m.userData.zone === z.id && !sandMeshes.includes(m)), Z = zm.find(m => !m.isInstancedMesh)?.layers.mask ?? 1;
+  const Mi = 1 << 29, L = 1 << 30, K = Mi | L;
+  console.assert(!scene.children.some(m => m.layers.mask !== -1 && m.layers.mask & K), 'desert.js: a zone took the oasis layer bits 29-30');
   for (const m of sandMeshes) m.userData.zone = z.id;
-  const all = [...new Set([...zm, ...sandMeshes, ...palmMeshes])], bed = new Set([sandBed, ...zm.filter(m => /^(limestone|reeds)$/.test(m.material?.userData?.lib))]), eyeOnly = new Set(sandEye);
+  const bed = new Set([sandBed, ...zm.filter(m => /^(limestone|reeds)$/.test(m.material?.userData?.lib))]);
+  for (const m of new Set([...zm, ...sandMeshes, ...palmMeshes])) m.layers.mask = m === sandBed ? L : m === sandPic ? Mi : sandEye.includes(m) ? Z : Z | Mi | (bed.has(m) ? L : 0);
   for (const m of palmMeshes) if (m.material?.transparent && m.material.alphaTest > 0) m.material.forceSinglePass = true; // the crowns' cut-out leaves, unblended, depth written: one pass draws both faces as two did (not the reeds: their back faces darkened)
-  let cur = '';
   // each stem's two levels (datePalms, in pairs: fine, mid): the fine for the eye within its reach, else the mid, which alone casts
   const tr = palmMeshes.filter(m => m.material?.userData?.lib === 'dateTrunk'), pairs = []; for (let i = 0; i + 1 < tr.length; i += 2) pairs.push([tr[i], tr[i + 1]]);
-  const trunks = k => { for (const [f, m] of pairs) { const n = k === 'eye' && f.userData.near; f.layers.mask = n ? mask : 0; m.layers.mask = n || k === 'lens' ? 0 : mask; } };
-  const put = k => { if (k !== cur) { cur = k; for (const m of all) m.layers.mask = (k === 'lens' ? bed.has(m) : m !== sandBed && (k === 'eye' ? m !== sandPic : !eyeOnly.has(m))) ? mask : 0; } trunks(k); };
-  put('eye');
-  const st = [], was = scene.onBeforeRender, wa = scene.onAfterRender; scene.onBeforeRender = function (r, s, cam, ...a) { was.call(this, r, s, cam, ...a); st.push(cur);
-    put(eye(cam) || !cam.isPerspectiveCamera ? 'eye' : cam.parent?.type === 'CubeCamera' || cam.matrixWorld.elements[13] < WY ? 'mir' : 'lens'); };
-  scene.onAfterRender = function (...a) { wa.apply(this, a); put(st.pop() || 'eye'); }; // the pool's pictures are drawn inside the eye's render: its set back after
-  const sm = renderer.shadowMap, sr = sm.render; sm.render = function (...a) { const k = cur; put('eye'); trunks('shadow'); try { return sr.apply(this, a); } finally { put(k); } }; });
+  const st = [], was = scene.onBeforeRender, wa = scene.onAfterRender; scene.onBeforeRender = function (r, s, cam, ...a) { was.call(this, r, s, cam, ...a);
+    const m0 = cam.layers.mask; if (!(m0 & Z)) { st.push(null); return; } st.push([cam, m0]);
+    for (const [f, m] of pairs) { f.layers.mask = f.userData.near ? Z : 0; m.layers.mask = f.userData.near ? Mi : Z | Mi; } // garden.js near(), just run: which stems the eye holds within reach
+    cam.layers.mask = eye(cam) || !cam.isPerspectiveCamera ? m0 & ~K : m0 & ~(Z | K) | (cam.parent?.type === 'CubeCamera' || cam.matrixWorld.elements[13] < WY ? Mi : L); };
+  scene.onAfterRender = function (...a) { const e = st.pop(); if (e) e[0].layers.mask = e[1]; wa.apply(this, a); }; });
 noLamps(z); // no lamp reaches the oasis (it has none; the nearest are far off): its materials drop the lamps' loop (mat.js)
 export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP };
