@@ -610,7 +610,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       if (uTest == 4.) { gl_FragColor = vec4(refl * F, 1.); return; } // ?dev: the reflected share alone (dev.mirrorCheck)
       vec3 col = mix(refr, refl, F);
       if (body < 1. && !hole(here)) col = mix(texture2D(tUnder, here).rgb, col, body); // thin water shows what is under it, unbent and untinted
-      col += refl * .3 * smoothstep(0., .015, gap) * (1. - smoothstep(.015, .06, gap)); // a wet glint along the contact line
+      col += refl * .3 * texture2D(tPlan, plan(vW.xz)).a * smoothstep(0., .015, gap) * (1. - smoothstep(.015, .06, gap)); // a wet glint along the contact line, where direct light reaches it (the plan's alpha): none in shade
       gl_FragColor = vec4(col, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
