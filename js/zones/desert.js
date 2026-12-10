@@ -16,7 +16,13 @@ import { datePalms, spring, rng } from '../props/garden.js';
 const PI = Math.PI, AX = 0, F0 = -2401.2, DL = -14; // local z 0; the lift's doorway plane (local z), 25 m from the water's near shore
 const PCZ = 18.5, PA = 12, PB = 7.5, RJ = 226, WRAP = 150; // the pool's middle (local z) and half axes; where the far mesh takes over; the walk's reach
 const hs = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+const HASH_R = 128, HASH_W = 2 * HASH_R;
+// The terrain bake revisits these lattice points through many noise scales. Keep the hash doubles and the interpolation order.
+let hashes = new Float64Array(HASH_W * HASH_W);
+for (let y = -HASH_R; y < HASH_R; y++) for (let x = -HASH_R; x < HASH_R; x++) hashes[(y + HASH_R) * HASH_W + x + HASH_R] = hs(x, y);
 const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), w = g * g * (3 - 2 * g);
+  if (hashes && i >= -HASH_R && i < HASH_R - 1 && j >= -HASH_R && j < HASH_R - 1) { const a = (j + HASH_R) * HASH_W + i + HASH_R;
+    return (hashes[a] * (1 - u) + hashes[a + 1] * u) * (1 - w) + (hashes[a + HASH_W] * (1 - u) + hashes[a + HASH_W + 1] * u) * w; }
   return (hs(i, j) * (1 - u) + hs(i + 1, j) * u) * (1 - w) + (hs(i, j + 1) * (1 - u) + hs(i + 1, j + 1) * u) * w; };
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // a dune across the wind, t in periods of about P metres: a long windward slope to a knife-edge crest, then a slip face of slope k (the angle
@@ -86,10 +92,15 @@ function land(x, zl) { const dx = x - LM[0], dz = zl - LM[1], u = dx * WU[0] + d
   return Math.max(0, Math.min(a, b) - r * q * q / 4); }
 const BD = 1.6; // the pool's depth at its middle: wadeable but for its middle (player.js FLOAT), as the cenote's lagoon
 function ground0(x, zl) {
-  const r = Math.hypot(x, zl - PCZ), th = Math.atan2(x, zl - PCZ);
+  const r = Math.hypot(x, zl - PCZ);
   let h = .08 + .1 * (vn(x / 7 + 3, zl / 7) - .5) + .05 * (vn(x / 2.5, zl / 2.5 + 7) - .5);
-  if (r > 16) { const lane = Math.exp(-((ang(th - PI) / .55) ** 2)) * (1 - sm(40, 85, r)), back = Math.exp(-((ang(th) / .9) ** 2)) * sm(30, 70, r) * (1 - sm(120, 170, r));
-    h += 1.4 * sm(16, 50, r) + 1.8 * Math.exp(-((x / 13) ** 2 + ((zl - DL) / 15) ** 2)) * sm(16, 26, r); h = Math.max(h + sea(x, zl, sm(18, 60, r) * (1 - .55 * lane) * (1 - .25 * back)), h + land(x, zl)); }
+  if (r > 16) { const th = r < 170 ? Math.atan2(x, zl - PCZ) : 0;
+    const lane = r < 85 ? Math.exp(-((ang(th - PI) / .55) ** 2)) * (1 - sm(40, 85, r)) : 0;
+    const back = r < 170 ? Math.exp(-((ang(th) / .9) ** 2)) * sm(30, 70, r) * (1 - sm(120, 170, r)) : 0;
+    h += 1.4 * sm(16, 50, r) + 1.8 * Math.exp(-((x / 13) ** 2 + ((zl - DL) / 15) ** 2)) * sm(16, 26, r);
+    h = Math.max(h + (r > 18 ? sea(x, zl, sm(18, 60, r) * (1 - .55 * lane) * (1 - .25 * back)) : 0), h + land(x, zl)); }
+  // With the maximum shore warp (1.137), r >= 21 implies edge >= (21 / (12 * 1.137) - 1) * 7.5 > 3.6.
+  if (r >= 21) return h;
   // the pool: a sand beach shelving evenly to BD m at the middle (u metres in from the shore, PB at most), leaving the water's plane at a slope
   // of .15 (level there, the water cut the 0.5 m facets into a jagged polygon) and levelling out at the middle (no crease along its long axis)
   const d = edge(x, zl), u = Math.min(-d, PB), sh = d >= 0 ? WY + .16 * (1 - (1 - Math.min(d / 1.8, 1)) ** 2) : WY - u * (.15 + u * (3 * BD / PB ** 2 - .3 / PB - u * (2 * BD - .15 * PB) / PB ** 3)), k = sm(1.4, 3.6, d);
@@ -127,12 +138,12 @@ flats.push([AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172, (x, zz) => groun
 // ---------- past the cut to the horizon: the same sand sea (sea(), its swells and dunes) running on, and from RJ out ranges of greater
 // dunes rising over it, crest behind crest: transverse ridges 420 m apart and 10 to 26 m high, megadunes 1.1 km apart past 700 m, and three
 // star dunes on the skyline (one into the sun, one ahead past the oasis, one behind), none a wall ----------
-const STARS = [[-1.05, 2500, 105, 560], [.42, 2900, 80, 470], [2.5, 2300, 90, 520]]; // bearing from the pool (0 ahead), metres out, height, reach
+const STARS = [[-1.05, 2500, 105, 560], [.42, 2900, 80, 470], [2.5, 2300, 90, 520]].map(([a, d, H, R]) => [a, d * Math.sin(a), d * Math.cos(a), H, R]); // bearing from the pool (0 ahead), centre, height, reach
 const big = (x, zl, r) => { const w = 1.3 * (fb(x / 900 + 7, zl / 900) - .5) + .7 * (fb(x / 260 + 2, zl / 260 + 6) - .5);
-  let h = dune((x * .88 - zl * .47) / 420 + w + .3 + .3 * (fb(x / 110 + 1, zl / 110 + 3) - .5), (10 + 16 * fb(x / 700, zl / 700 + 5)) * (.55 + .9 * fb(x / 170 + 4, zl / 170 + 8)), 420, .6, .8) * sm(.28, .6, fb(x / 450 + 3, zl / 450 + 9)) * sm(RJ, RJ + 280, r)
-    + dune((x * .93 - zl * .37) / 1100 + .8 * w + .6 + .2 * (fb(x / 240 + 5, zl / 240 + 1) - .5), (18 + 26 * fb(x / 1600 + 9, zl / 1600)) * (.6 + .8 * fb(x / 380 + 2, zl / 380 + 6)), 1100, .55, .8) * sm(700, 1600, r) * sm(.25, .6, vn(x / 2100 + 1, zl / 2100 + 4));
+  let h = (r > RJ ? dune((x * .88 - zl * .47) / 420 + w + .3 + .3 * (fb(x / 110 + 1, zl / 110 + 3) - .5), (10 + 16 * fb(x / 700, zl / 700 + 5)) * (.55 + .9 * fb(x / 170 + 4, zl / 170 + 8)), 420, .6, .8) * sm(.28, .6, fb(x / 450 + 3, zl / 450 + 9)) * sm(RJ, RJ + 280, r) : 0)
+    + (r > 700 ? dune((x * .93 - zl * .37) / 1100 + .8 * w + .6 + .2 * (fb(x / 240 + 5, zl / 240 + 1) - .5), (18 + 26 * fb(x / 1600 + 9, zl / 1600)) * (.6 + .8 * fb(x / 380 + 2, zl / 380 + 6)), 1100, .55, .8) * sm(700, 1600, r) * sm(.25, .6, vn(x / 2100 + 1, zl / 2100 + 4)) : 0);
   h += dune((x * .9 - zl * .43) / 190 + .8 * w + .2 * (fb(x / 80 + 3, zl / 80 + 7) - .5), (4 + 7 * fb(x / 300 + 2, zl / 300 + 4)) * (.6 + .8 * fb(zl / 60 + 2 * x / 190, x / 260 + 5)), 190, .6, .8) * sm(RJ - 10, RJ + 170, r) * sm(.3, .62, fb(x / 350 + 8, zl / 350 + 2)); // a middle range 190 m apart, so ridge stands behind ridge from the walk's rim to the great ranges
-  for (const [a, d, H, R] of STARS) { const dx = x - d * Math.sin(a), dz = zl - PCZ - d * Math.cos(a), q = Math.hypot(dx, dz) / R; // three arms, concave flanks
+  for (const [a, X, Z, H, R] of STARS) { const dx = x - X, dz = zl - PCZ - Z, q = Math.hypot(dx, dz) / R; // three arms, concave flanks
     if (q < 1.2) { const u = Math.max(0, 1 - q * (1 + .6 * (1 - Math.abs(Math.cos(1.5 * Math.atan2(dx, dz) + a)) ** 3))); h += H * (.65 * S3(u) + .35 * u ** 1.9); } } // the summit rounded (the bare cone stood on the skyline as a rocky pinnacle)
   return h; };
 // The far sand has no shadow map: past RJ only its slip faces went dark (thin lines) where the near sand showed each crest's whole cast
@@ -228,7 +239,7 @@ const sandMeshes = [], TS = 48, eye = c => c === camera || !!c.userData.portal;
 // glow gold at the top of the curve instead of clipping to cream
 // the ripples' relief: none on a slip face, fullest (past 1) on a windward slope rising into the wind (the wet band's in the shader)
 const ripK = (nx, nz) => (1 - sm(.3, .5, Math.hypot(nx, nz))) * (1 + .5 * sm(0, .2, -(nx * WU[0] + nz * WU[1])));
-function sandCol(x, zl, nx, nz, l, dd, dC, coarse) {
+function sandCol(nx, nz, l, dC) {
   const dm = 0, f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
   // (no tint on the faces turned from the sun: under the cast shadows it drew the slip faces khaki against grey, two shades of shade)
   return [(1 - dm) * (1 - .4 * f), (1 - dm * 1.1) * (1 - .45 * f), (1 - dm * 1.25) * (1 - .56 * f)].map(c => c * (1 - .38 * (1 - sm(0, .5, dC)))); } // darker where the casing shuts out the sky
@@ -240,16 +251,16 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1], out = 
     if (snap && (i === 0 || k === 0 || i === n || k === n)) { const t = (i === 0 || i === n ? x : zl) / snap, a = Math.floor(t + 1e-6), f = t - a;
       y = i === 0 || i === n ? ground(a * snap, zl) * (1 - f) + ground((a + 1) * snap, zl) * f : ground(x, a * snap) * (1 - f) + ground(x, (a + 1) * snap) * f; }
     const r = Math.hypot(x, zl - PCZ); if (r > RJ) { far[v] = 1; x *= RJ / r; zl = PCZ + (zl - PCZ) * RJ / r; y = ground(x, zl); } // past the cut: onto its circle
-    const nx = -(hg[c + 1] - hg[c - 1]) / (2 * st), nz = -(hg[c + N] - hg[c - N]) / (2 * st), l = Math.hypot(nx, 1, nz), dd = edge(x, zl);
+    const nx = -(hg[c + 1] - hg[c - 1]) / (2 * st), nz = -(hg[c + N] - hg[c - N]) / (2 * st), l = Math.hypot(nx, 1, nz);
     pos.set([AX + x, y, F0 + zl], v * 3); nrm.set([nx / l, 1 / l, nz / l], v * 3); const dC = dCas(x, zl); uv.set(ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] - .7 * y + .7 * Math.exp(-dC / 1.1)), v * 2); // the ripples swing round the casing
     // damp sand darker in a band 30 to 60 cm wide above the water, its edge soft and wandering; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
     // top of the curve instead of clipping to cream
-    col.set(sandCol(x, zl, nx, nz, l, dd, dC, w === TS && st >= .5), v * 3);
+    col.set(sandCol(nx, nz, l, dC), v * 3);
     const lap = (hg[c + 1] + hg[c - 1] + hg[c + N] + hg[c - N] - 4 * hg[c]) / (st * st); // a crest's rounding: the ripples soften over it, as wind-scoured sand does
     rip[v * 2] = ripK(nx, nz) * sm(.05, .45, dC) * (1 - .75 * sm(.1, .5, -lap));
     rip[v * 2 + 1] = sm(.3, 4, shade.h(x, zl) - y) * (.7 + .3 * sm(0, .05, lap)); } // the foot: how deep under the sun's grazing line, lower down a slip face or a cast shadow, where it sees more lit sand (more still in a hollow) // the drift at its foot smooth
   for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, c = a + n + 1, e = c + 1; if (far[a] && far[b] && far[c] && far[e]) continue; const cx = x0 + (k + .5) * st, cz = z0 + (i + .5) * st; if (w === TS && Math.abs(cx) < 4 && Math.abs(cz - DL) < 4 || w === 8 && Math.abs(cx) < .7 && cz > DL - .1 && cz < DL + 1.3) continue; idx.push(a, c, b, b, c, e); } // the casing's ground: its own finer patch
-  let P = [...pos], Nn = [...nrm], C = [...col], U = [...uv], Rp = [...rip];
+  const P = coarse ? [...pos] : pos, Nn = coarse ? [...nrm] : nrm, C = coarse ? [...col] : col, U = coarse ? [...uv] : uv, Rp = coarse ? [...rip] : rip;
   if (coarse) { const ring = []; for (let k = 0; k < n; k++) ring.push(k); for (let i = 0; i < n; i++) ring.push(i * (n + 1) + n); for (let k = n; k > 0; k--) ring.push(n * (n + 1) + k); for (let i = n; i > 0; i--) ring.push(i * (n + 1));
     const b0 = P.length / 3; ring.forEach(v => { P.push(pos[v * 3], pos[v * 3 + 1] - .6, pos[v * 3 + 2]); Nn.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]); C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]); U.push(uv[v * 2], uv[v * 2 + 1]); Rp.push(rip[v * 2], rip[v * 2 + 1]); });
     ring.forEach((v, j) => { const w = ring[(j + 1) % ring.length], bv = b0 + j, bw = b0 + (j + 1) % ring.length; if (sides[Math.floor(j / n)]) idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv); }); } // both ways round
@@ -438,6 +449,7 @@ for (const [NA, gr, mine] of [[1536, 1.013, true], [512, 1.035, false]]) { const
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true, shade, amb: [2.6, 1.75, 1.6], ambLit: [.4, .33, .1], foot: [.4, 8, 1.8, 1, .55, .3], air: [2000, .64, .95, .8, .62], dust: DUST, knee: [.2, 3], sunTint: [.6, .66, .42] }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0); // amb: its shade's sky light toward the near sand's (sky.js gave it a redder brown); under: behind the near sand where they overlap
   scene.add(m); skyOnly.oasis.push(m); }
+hashes = null; // the runtime terrain queries use the hash directly after the meshes and height fields are built
 // What each camera draws of the oasis, by layers (a hidden mesh costs no draw call, where a zero draw range still cost one): the eye (a
 // portal's, the AO and override passes) the fine sand and all; the pool's mirror (under the water's plane) and the ambient bake the coarse
 // sand, palms, reeds and door; the lens and deep pictures (above it) the bed, the bank's stones and the reeds only. The eye's set keeps the
