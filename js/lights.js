@@ -846,7 +846,9 @@ const env0 = pmrem.fromCubemap(cubeRT.texture), shown = [];
 for (const m of [seaMat, ...Object.values(zones).flatMap(z => z.mats)]) m.envMap = env0.texture;
 scene.traverse(o => { shown.push([o, o.visible]); o.visible = true; });
 renderer.setRenderTarget(cubeRT);
-const compiled = (async () => renderer.compileAsync?.(scene, camera))(); // (a throw becomes a rejection) the GPU compiles them while the rest goes on
+const compiled = (async () => renderer.compileAsync?.(scene, camera))()
+  .catch(e => { console.warn('compiling ahead failed, compiling as drawn instead', e); })
+  .then(() => performance.mark('load: scene compiled'));
 renderer.setRenderTarget(null);
 for (const [o, v] of shown) o.visible = v; // collected synchronously above: restored before the await, while other modules run
 // Openings: the stretches of a shared zone edge a body can walk straight through (free of solids from 0.8 m before the edge to
@@ -873,12 +875,12 @@ const agJob = agZ.length ? ambientGrid() : null, bnJob = bnZ.length ? bounceGrid
 libBaked.then(() => { if (bnJob) { const t0 = performance.now(); bnJob.send({ pal: agPalette(bnJob.mats), sky: agSky(bnJob.skies) }); performance.measure('load: bounce, colours and skies', { start: t0 }); }
   if (!agJob) return; const t0 = performance.now(); agJob.send(agPalette(agJob.mats)); performance.measure('load: ambient grids, colours', { start: t0 }); }); // the materials' colours, for the bounces, as soon as the library is baked
 warmWater(); // its programs went to the GPU before the scene's last ones
-try { await compiled; } catch (e) { console.warn('compiling ahead failed, compiling as drawn instead', e); }
-performance.mark('load: scene compiled');
-await libBaked; // the bakes draw with the library's textures
+await libBaked; // the palette and sky jobs already queued on this promise run before the captures
 for (const w of ponds) w.visible = false; // a pool's nested renders would reset the active cube face
-bakeFixtures(); // before the zone bakes, which see the fixtures' light
-for (const z of fixZ) z.afterFix?.(); // a zone's own use of the fixtures' maps (the cenote's light baked at its vertices, mat.js bakeFix)
+// Fixture distances and vertex lighting have their own shaders. Run them while the scene's material programs compile.
+bakeFixtures();
+for (const z of fixZ) z.afterFix?.();
+await compiled; // the probes and plans draw with the scene's material programs
 if (agJob) { const t0 = performance.now(), res = await agJob.done; performance.measure('load: ambient grids, waited', { start: t0 });
   agJob.ms = res.map(r => r.ms); agJob.patches = res.reduce((n, r) => n + r.grids.reduce((m, g) => m + g.patches, 0), 0); // for the probes: each worker's [rays and direct light, bounces and gather] ms
   for (const r of res) for (const g of r.grids) { const t = new THREE.DataTexture(g.out, AW, g.rows, THREE.RGBAFormat, THREE.HalfFloatType); renderer.copyTextureToTexture(t, fixRT.texture, null, new THREE.Vector2(0, fixH + g.y0)); t.dispose(); } } // the grids under the fixtures' maps
