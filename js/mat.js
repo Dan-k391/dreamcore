@@ -199,8 +199,12 @@ const fixMain = `
         #ifdef FIXB
           if (dot(dW, dW) > 16.) continue; // (baked) past 4 m its light is in the vertices'; nearer, where it turns and falls off faster than they could hold, it fades in here
         #endif
-        vec4 T = texelFetch(tFixP, ivec2(1, fi), 0); float a = dot(dW, T.xyz);
-        vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (tFixP texel 1: its direction, half length); a point: dW
+        #ifdef FIXWHITE
+          vec3 dL = dW;
+        #else
+          vec4 T = texelFetch(tFixP, ivec2(1, fi), 0); float a = dot(dW, T.xyz);
+          vec3 dL = dW - T.xyz * clamp(a, -T.w, T.w); // from the nearest point of a line fixture (tFixP texel 1: its direction, half length); a point: dW
+        #endif
         #ifdef USE_CLEARCOAT
           if (dot(nW, dL) >= 0. && dot(inverseTransformDirection(geometryClearcoatNormal, viewMatrix), dL) >= 0.) continue;
         #else
@@ -208,13 +212,18 @@ const fixMain = `
         #endif
         float k = FP.w / (dot(dL, dL) + .2); // exact for point fixtures, strict upper bound for line fixtures
         if (k < fw) continue; // past its range (lights.js uFixMin, times uFixK: what the eye can see at the zone's exposure)
+        #ifdef FIXWHITE
+          float ke = k;
+        #else
         if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = FP.w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < fw) continue; } // its power spread evenly along it, so lines end to end make one even strip
         // its emission profile (tFixP texel 2, build.js fixture shape): xyz its axis times the lobe's power p (0: all round); w packs the cosine where the lobe
         // ends, c0 (w's part below 2, less 1), and the share it glows all round through its shade (w's even part / 2000). Lobe ((c - c0) / (1 - c0))^p:
         // c0 0, p 1 a cosine hemisphere (an opening); c0 cos(a) a cone of half-angle a with a soft edge
         vec4 D = texelFetch(tFixP, ivec2(2, fi), 0); float pw = length(D.xyz), q = floor(D.w * .5), bk = q * .001, lobe = 1.;
         if (pw > 0.) { float c0 = D.w - 2. * q - 1.; lobe = pow(clamp((dot(D.xyz, dL) / (pw * max(length(dL), 1e-4)) - c0) / (1. - c0), 0., 1.), pw); }
-        float la = (1. - bk) * lobe, ke = (la + bk) * k; if (ke < fw) continue; k *= smoothstep(fw, 2. * fw, ke); // fading out over its range's last part: no edge
+        float la = (1. - bk) * lobe, ke = (la + bk) * k; if (ke < fw) continue;
+        #endif
+        k *= smoothstep(fw, 2. * fw, ke); // fading out over its range's last part: no edge
         #ifdef FIXB
           k *= 1. - smoothstep(2.5, 4., length(dW));
         #elif defined(FIXBAKE)
@@ -222,8 +231,13 @@ const fixMain = `
         #endif
         float dLen = length(dW), nd = max(dot(nW, -dW) / max(dLen, 1e-4), 0.);
         vec3 dO = dW + nW * (.03 + .025 * dLen * (1. - nd)); vec2 vv = ke < max(.01, FIXS * fw) ? vec2(1.) : fixVis(uFixBase + float(i), dO, length(dO), nd); // a faint far one: its shadow would not show
-        float vis = la * vv.x + bk * vv.y; if (vis <= 0.) continue;
-        #ifdef STANDARD
+        #ifdef FIXWHITE
+          float vis = vv.x;
+        #else
+          float vis = la * vv.x + bk * vv.y;
+        #endif
+        if (vis <= 0.) continue;
+        #if defined(STANDARD) && !defined(FIXWHITE)
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
             vec3 c = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * wt * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
             float rd = dot(r, Ld); vec3 Ls = L0 + Ld * clamp((dot(r, L0) * rd - dot(L0, Ld)) / max(dot(Ld, Ld) - rd * rd, 1e-6), 0., 1.), Lp = normalize((viewMatrix * vec4(-dL, 0.)).xyz);
@@ -231,8 +245,14 @@ const fixMain = `
             float a2 = pow2(material.roughness), nz = a2 / saturate(a2 + T.w / length(Ls)); Ls = normalize(Ls); // the streak's energy spread along the line (Karis 2013)
             reflectedLight.directSpecular += nz * saturate(dot(geometryNormal, Ls)) * c * BRDF_GGX(Ls, geometryViewDir, geometryNormal, material); continue; } // (no clearcoat or sheen from lines)
         #endif
-        IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * wt * k * vis; fx.visible = true;
-        RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); } }
+        #ifdef FIXWHITE
+          IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * wt * k * vis; fx.visible = true;
+          RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+        #else
+          IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * wt * k * vis; fx.visible = true;
+          RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+        #endif
+      } }
   #endif
 `;
 // Box-projected (parallax-corrected) reflections: the zone's probe is a picture of the room from one point, so a reflected ray is

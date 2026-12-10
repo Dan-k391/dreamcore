@@ -227,7 +227,17 @@ const fixPT = new THREE.DataTexture(fixP, 4, Math.max(1, nFix), THREE.RGBAFormat
 { let base = 0; for (const z of fixZ) {
   const u = { uNL: { value: z.fix.length }, uFixMin: { value: .006 * (z.fixMin || 1) / z.exp }, // z.fixMin (opt-in, default 1): a zone whose fixtures reach every wall raises it (their faint far light and its shadow lookups) // a fixture's range: where its light (k, before albedo) falls to what shows at the zone's exposure
     tFixP: { value: fixPT }, uLampCol: { value: lampBase(z) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
-  for (const m of z.mats) if (m.userData.envU) setU(m, u);
+  // In rooms with many plain white points each fragment needs only their positions and powers.
+  const plain = z.fix.length > 8 && z.fix.every(p => !p.seg && !p.D && (p.col ?? 0xffffff) === 0xffffff);
+  for (const m of z.mats) if (m.userData.envU) {
+    const simple = plain && m.defines?.FIXB === undefined && m.defines?.NOFIX === undefined;
+    if (simple !== (m.defines?.FIXWHITE !== undefined)) {
+      if (simple) m.defines = { ...m.defines, FIXWHITE: '' };
+      else delete m.defines.FIXWHITE;
+      m.needsUpdate = true;
+    }
+    setU(m, u);
+  }
   base += z.fix.length; }
   for (const z of agZ) { const { lo, n, per, y0 } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / AG_H) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: 1 } }; // uAGk: look.js light.bounce
     for (const m of z.mats) if (m.userData.envU) setU(m, u); }
