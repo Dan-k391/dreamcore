@@ -364,12 +364,29 @@ const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, be
   // turn, or pushed past its neighbour), a lip thinner than the grid's cell (one sheet, air both sides) seen from below, one whose smooth normal turned
   // against its face (lit as if it faced into the rock: blue specks under the ledges). Those and every triangle touching one get two one-sided copies,
   // each with the normal of the side it faces (the smooth one where it agrees)
-  const bad = new Uint8Array(nv), FI = [], OI = [], fnA = []; let nb = 0;
-  for (let t = 0; t < I0.length; t += 3) { const a = I0[t], b = I0[t + 1], c = I0[t + 2], u = [0, 1, 2].map(s => P[3 * b + s] - P[3 * a + s]), w = [0, 1, 2].map(s => P[3 * c + s] - P[3 * a + s]);
-    const cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = hyp(...cr) || 1, fn = cr.map(v => v / l); fnA.push(...fn); let dn = 0, vb = false;
-    for (const q of [a, b, c]) { let d = 0; for (let s = 0; s < 3; s++) { dn += fn[s] * N[3 * q + s]; d += fn[s] * gn.array[3 * q + s]; } if (d < .1) vb = true; }
-    let thin = false; if (!vb && dn >= 0) { const m = [0, 1, 2].map(s => (P[3 * a + s] + P[3 * b + s] + P[3 * c + s]) / 3); for (let d = .05; d <= .45 && !thin; d += .05) thin = Fg(m[0] - fn[0] * d, m[1] - fn[1] * d, m[2] - fn[2] * d) < -.01; }
-    if (dn < 0 || vb || thin) { bad[a] = bad[b] = bad[c] = 1; nb++; } }
+  const G = gn.array, bad = new Uint8Array(nv), FI = [], OI = [], fnA = new Float64Array(I0.length); let nb = 0;
+  for (let t = 0; t < I0.length; t += 3) {
+    const a = I0[t], b = I0[t + 1], c = I0[t + 2], i = 3 * a, j = 3 * b, k = 3 * c;
+    const ux = P[j] - P[i], uy = P[j + 1] - P[i + 1], uz = P[j + 2] - P[i + 2];
+    const wx = P[k] - P[i], wy = P[k + 1] - P[i + 1], wz = P[k + 2] - P[i + 2];
+    const cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx, l = hyp(cx, cy, cz) || 1;
+    const fx = cx / l, fy = cy / l, fz = cz / l;
+    fnA[t] = fx; fnA[t + 1] = fy; fnA[t + 2] = fz;
+    let dn = 0, vb = false;
+    for (let corner = t; corner < t + 3; corner++) {
+      const q = 3 * I0[corner];
+      dn += fx * N[q]; dn += fy * N[q + 1]; dn += fz * N[q + 2];
+      let d = 0;
+      d += fx * G[q]; d += fy * G[q + 1]; d += fz * G[q + 2];
+      if (d < .1) vb = true;
+    }
+    let thin = false;
+    if (!vb && dn >= 0) {
+      const x = (P[i] + P[j] + P[k]) / 3, y = (P[i + 1] + P[j + 1] + P[k + 1]) / 3, zc = (P[i + 2] + P[j + 2] + P[k + 2]) / 3;
+      for (let d = .05; d <= .45 && !thin; d += .05) thin = Fg(x - fx * d, y - fy * d, zc - fz * d) < -.01;
+    }
+    if (dn < 0 || vb || thin) { bad[a] = bad[b] = bad[c] = 1; nb++; }
+  }
   for (let t = 0; t < I0.length; t += 3) if (bad[I0[t]] || bad[I0[t + 1]] || bad[I0[t + 2]]) FI.push(t); else OI.push(I0[t], I0[t + 1], I0[t + 2]);
   z.shellFlips = [nb, FI.length];
   for (let q = 0; q < nv; q++) { const cav = info[3 * q], hf = info[3 * q + 1], hard = Math.min(hf, 1), fresh = Math.max(hf - 1, 0) / 2, bi = info[3 * q + 2], up = gn.getY(q); // the relief in the colour: hollows grimy, hard beds paler, their tops paler still, fresh breaks clean
@@ -382,10 +399,24 @@ const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, be
     // under a lip: rock overhanging this face a little out and up. Its drip streaks (the shader draws them) start there and fade 2.2 m down
     if (used[q] && Math.abs(up) < .75) { const hx = gn.getX(q), hz = gn.getZ(q), hl = hyp(hx, hz) || 1; for (const u of [.25, .6, 1.1, 1.7]) if (Fg(P[3 * q] + hx / hl * .3, P[3 * q + 1] + u, P[3 * q + 2] + hz / hl * .3) > 0) { DP[2 * q] = (1 - u / 2.2) * ss(.6, .3, Math.abs(up)); break; } } }
   for (let q = 0; q < nv; q++) DP[2 * q + 1] = 1; g.setAttribute('color', new THREE.Float32BufferAttribute(B, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(DP, 2)); g.translate(X0, 0, Z0);
-  const p2 = [], n2 = [], c2 = [], u2 = [], gp = g.attributes.position.array; for (const t of FI) { const v = [I0[t], I0[t + 1], I0[t + 2]], fn = fnA.slice(t, t + 3); // the two copies: as wound, then turned over (gp: the shell's own moved floats, no hairline crack)
-    for (const sd of [1, -1]) for (const q of sd > 0 ? v : [v[0], v[2], v[1]]) { const s0 = [0, 1, 2].map(s => gn.array[3 * q + s]), ok = s0[0] * fn[0] + s0[1] * fn[1] + s0[2] * fn[2] > .1;
-      p2.push(gp[3 * q], gp[3 * q + 1], gp[3 * q + 2]); n2.push(...(sd > 0 && ok ? s0 : fn.map(x => x * sd))); c2.push(B[3 * q], B[3 * q + 1], B[3 * q + 2]); u2.push(DP[2 * q], 1); } }
-  const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(n2, 3)); g2.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(u2, 2));
+  const count = FI.length * 6, p2 = new Float32Array(3 * count), n2 = new Float32Array(3 * count), c2 = new Float32Array(3 * count), u2 = new Float32Array(2 * count), gp = g.attributes.position.array;
+  let cursor = 0; // Each flagged triangle has a front and a back, in that order.
+  for (const t of FI) {
+    const fx = fnA[t], fy = fnA[t + 1], fz = fnA[t + 2];
+    for (const side of [1, -1]) {
+      const front = side > 0;
+      for (let corner = 0; corner < 3; corner++, cursor++) {
+        // The back copy reverses the winding and uses the reversed face normal.
+        const q = I0[t + (front || corner === 0 ? corner : 3 - corner)], i = 3 * q, dst = 3 * cursor;
+        const nx = G[i], ny = G[i + 1], nz = G[i + 2], smooth = front && nx * fx + ny * fy + nz * fz > .1;
+        p2[dst] = gp[i]; p2[dst + 1] = gp[i + 1]; p2[dst + 2] = gp[i + 2];
+        n2[dst] = smooth ? nx : fx * side; n2[dst + 1] = smooth ? ny : fy * side; n2[dst + 2] = smooth ? nz : fz * side;
+        c2[dst] = B[i]; c2[dst + 1] = B[i + 1]; c2[dst + 2] = B[i + 2];
+        u2[2 * cursor] = DP[2 * q]; u2[2 * cursor + 1] = 1;
+      }
+    }
+  }
+  const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.BufferAttribute(p2, 3)); g2.setAttribute('normal', new THREE.BufferAttribute(n2, 3)); g2.setAttribute('color', new THREE.BufferAttribute(c2, 3)); g2.setAttribute('uv', new THREE.BufferAttribute(u2, 2));
   // the roof above CUT casts no sun shadow of its own: its relief, cast 15 m down onto the sunlit wall through a 2.5 cm filter, drew a fringe of teeth
   // where the sun's disc gives 15 cm. An unseen smoothed stand-in casts it instead (after the talus, below)
   const byCut = (geo, tr) => { const y = geo.attributes.position.array, lo = [], hi = []; for (let t = 0; t < tr.length; t += 3) (y[3 * tr[t] + 1] + y[3 * tr[t + 1] + 1] + y[3 * tr[t + 2] + 1] > 3 * CUT ? hi : lo).push(tr[t], tr[t + 1], tr[t + 2]); return [lo, hi]; };
