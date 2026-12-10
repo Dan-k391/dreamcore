@@ -1,5 +1,5 @@
 // The oasis at golden hour: open desert all round, gently rolling sand to the horizon, and in a shallow dip a spring pool ringed by date
-// palms and reeds. The lift (js/zones/lift.js, stop T) opens out of a lone brushed-steel casing standing straight out of the sand 25 m
+// palms and reeds. The lift (js/zones/lift.js, stop O) opens out of a lone brushed-steel casing standing straight out of the sand 25 m
 // back from the water, nothing else man-made in sight. It stands far out at x 0, z -2400, under its own sky ('oasis'): the pool lies on
 // the one plane WY. Local frame: x across (+x is the left seen from the door), z forward (toward the water) from F0. The sand is one height
 // function, ground(), drawn by one tiled mesh to RJ m round the pool and walked on as a flat; the rolling sand past it and the far ranges to
@@ -380,7 +380,7 @@ solid(AX - .55, Y0 + 2.25, DZ + CBK, AX + .55, Y0 + CT, DZ + CF); solid(AX - .55
   for (let zr = SL[1] + .004; zr < SL[2] - .003; zr += .006) add(Al, boxUV(new RoundedBoxGeometry(sw, .0045, .0026, 1, .0008).translate(AX, Y0 + .0058, F0 + zr))); }
 // the doors' brass brushed fine and even, upright, as the casing: a soft smear of sky and sand in it, dulled only low in the corners
 const bb = (color, roughness) => M(z, 'brushedSteel', { nook: 1, color, roughness, swap: 1, uv: [4, 4], macro: .06, dirt: .35, dirtCol: [.5, .4, .28], floor: Y0 });
-stop('T', 'dA', liftDoor(z, AX, Y0, DZ, 0, { brass: [bb(0x9a7449, .15), bb(0x86643f, .17)] }));
+stop('O', 'dA', liftDoor(z, AX, Y0, DZ, 0, { brass: [bb(0x9a7449, .15), bb(0x86643f, .17)] }));
 
 // ---------- the palms: eleven date palms: two either side of the view from the door, groups on the left and far banks, the axis open ----------
 const palms = [[8.4, 8.2, 8.8], [-9.3, 7.4, 10.4], // framing the view from the door
