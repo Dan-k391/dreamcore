@@ -606,6 +606,16 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
     ${seenGLSL}
     float deepSeen(vec2 u) { float d = texture2D(tDeepZ, u).x; return d > .999999 ? 1e4 : 1. / dot(uDeepW, vec4(u * 2. - 1., d * 2. - 1., 1.)); } // the same for the deep picture
     bool off(vec2 u) { return any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.))); }
+    // Read four independent depths before choosing the first crossing along the ray.
+    bool lensCrossing(vec4 c, float st) {
+      vec2 u = wide(c); float dz = off(u) ? -1. : c.w - seen(u);
+      return dz > 0. && dz < .1 + st;
+    }
+    bool deepCrossing(vec4 c, float st) {
+      vec2 u = c.xy / c.w * .5 + .5; float dz = off(u) ? -1. : c.w - deepSeen(u);
+      return dz > 0. && dz < .1 + st;
+    }
+    int firstCrossing(bvec4 hits) { return hits.x ? 0 : hits.y ? 1 : hits.z ? 2 : 3; } // at least one hit
     bool hole(vec2 u) { vec2 h = .5 / vec2(textureSize(tUnderZ, 0)); return max(max(seen(u + h), seen(u - h)), max(seen(u + vec2(h.x, -h.y)), seen(u - vec2(h.x, -h.y)))) > 1e3; }
     bool deepHole(vec2 u) { vec2 h = .5 / vec2(textureSize(tDeepZ, 0)); return max(max(deepSeen(u + h), deepSeen(u - h)), max(deepSeen(u + vec2(h.x, -h.y)), deepSeen(u - vec2(h.x, -h.y)))) > 1e3; } // the same for the deep picture // a texel the eye's picture's lookup there blends holds nothing (a seam under the water, the clip at the waterline): its sky must not show
     vec2 onScreen(vec2 from, vec2 to) { vec2 d = to - from, room = max(mix(from, 1. - from, step(0., d)), 1e-4); return from + sign(d) * room * (1. - exp(-abs(d) / room)); } // a lookup that would leave the picture is eased toward its edge; clamping smears streaks
@@ -668,25 +678,39 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       }
       float tH = t; // the height map's answer
       vec4 cStep = projectionMatrix * viewMatrix * vec4(T, 0.);
-      if (uMain > 0.) { float lo = 0., st = t / 16.; // the height map's columns are their colliders, a few cm proud of the stone, and it has no rails or rungs: so the
-        for (int i = 1; i <= 16; i++) { float ti = st * float(i); vec4 cq = c0 + cStep * ti; vec2 uq = wide(cq); float dz = off(uq) ? -1. : cq.w - seen(uq); // first point the ray reaches
-          if (dz > 0. && dz < .1 + st) { float hi = ti; for (int k = 0; k < 4; k++) { float tm = .5 * (lo + hi); vec4 cm = c0 + cStep * tm; if (cm.w > seen(wide(cm))) hi = tm; else lo = tm; }
-            if (seen(wide(c0 + cStep * lo)) - seen(wide(c0 + cStep * hi)) < .1 + .03 * cq.w) t = hi; break; } // just behind the
-          lo = ti; } // underwater picture's surface is what it really meets, and the picture holds it; the height map stays the fallback where the picture has nothing
+      if (uMain > 0.) { float st = t / 16.; // the height map's columns are their colliders, a few cm proud of the stone, and it has no rails or rungs: so the
+        for (int i = 1; i <= 16; i += 4) {
+          vec4 ts = st * (vec4(float(i)) + vec4(0., 1., 2., 3.));
+          bvec4 hits = bvec4(lensCrossing(c0 + cStep * ts.x, st), lensCrossing(c0 + cStep * ts.y, st),
+                            lensCrossing(c0 + cStep * ts.z, st), lensCrossing(c0 + cStep * ts.w, st));
+          if (!any(hits)) continue;
+          int j = firstCrossing(hits);
+          float hi = ts[j], lo = st * float(i + j - 1);
+          vec4 cq = c0 + cStep * hi;
+          for (int k = 0; k < 4; k++) { float tm = .5 * (lo + hi); vec4 cm = c0 + cStep * tm; if (cm.w > seen(wide(cm))) hi = tm; else lo = tm; }
+          if (seen(wide(c0 + cStep * lo)) - seen(wide(c0 + cStep * hi)) < .1 + .03 * cq.w) t = hi; // just behind the
+          break; // underwater picture's surface is what it really meets, and the picture holds it; the height map stays the fallback where the picture has nothing
+        }
       } // ...unless the picture's depth jumps there: then the ray went behind an edge the camera sees over (a step's nosing), not into a surface, and the height map's point stands
       vec3 hit = vW + T * t; vec4 ch = c0 + cStep * t; vec2 hu = wide(ch);
       float dv = ch.w - seen(hu), live = off(hu) ? 0. : uMain * (1. - smoothstep(.05 + .02 * ch.w, .14 + .05 * ch.w, abs(dv))); // can the camera see the point the ray reached? (its depth there must match)
       if (dv > 0.) live *= 1. - smoothstep(.03, .08, dv * abs(cameraPosition.y - hit.y) / ch.w); // behind the picture's surface and lower than it: hidden under a nosing. A low step seen from above is nearer in depth than the tolerance, and the upper tread's joints showed faintly on the lower one
       if (hole(hu)) live = 0.;
       vec3 eye = texture2D(tUnder, hu).rgb, dc = vec3(0.); float dl = 0.;
-      if (uMain > 0. && live < 1.) { float lo = 0., st = (tH + .05) / 16.; // the eye's picture cannot see where the ray went: follow it through the deep picture
+      if (uMain > 0. && live < 1.) { float st = (tH + .05) / 16.; // the eye's picture cannot see where the ray went: follow it through the deep picture
         vec4 d0 = uDeep * vec4(vW, 1.), dStep = uDeep * vec4(T, 0.);
-        for (int i = 1; i <= 16; i++) { float ti = st * float(i); vec4 cq = d0 + dStep * ti; vec2 uq = cq.xy / cq.w * .5 + .5; float dz = off(uq) ? -1. : cq.w - deepSeen(uq);
-          if (dz > 0. && dz < .1 + st) { float hi = ti; for (int k = 0; k < 5; k++) { float tm = .5 * (lo + hi); vec4 cm = d0 + dStep * tm; if (cm.w > deepSeen(cm.xy / cm.w * .5 + .5)) hi = tm; else lo = tm; }
-            vec4 c2 = d0 + dStep * hi; vec2 u2 = c2.xy / c2.w * .5 + .5;
-            dl = off(u2) ? 0. : 1. - smoothstep(.05 + .02 * c2.w, .14 + .05 * c2.w, abs(c2.w - deepSeen(u2))); vec4 dd = texture2D(tDeep, u2); vec2 u3 = wide(c0 + cStep * hi); dc = dd.rgb + (1. - dd.a) * texture2D(tUnder, u3).rgb; if (hole(u3) || deepHole(u2)) dl = 0.; // what is clear there the eye's picture holds
-            t = mix(hi, t, live); hit = vW + T * t; break; }
-          lo = ti; }
+        for (int i = 1; i <= 16; i += 4) {
+          vec4 ts = st * (vec4(float(i)) + vec4(0., 1., 2., 3.));
+          bvec4 hits = bvec4(deepCrossing(d0 + dStep * ts.x, st), deepCrossing(d0 + dStep * ts.y, st),
+                            deepCrossing(d0 + dStep * ts.z, st), deepCrossing(d0 + dStep * ts.w, st));
+          if (!any(hits)) continue;
+          int j = firstCrossing(hits);
+          float hi = ts[j], lo = st * float(i + j - 1);
+          for (int k = 0; k < 5; k++) { float tm = .5 * (lo + hi); vec4 cm = d0 + dStep * tm; if (cm.w > deepSeen(cm.xy / cm.w * .5 + .5)) hi = tm; else lo = tm; }
+          vec4 c2 = d0 + dStep * hi; vec2 u2 = c2.xy / c2.w * .5 + .5;
+          dl = off(u2) ? 0. : 1. - smoothstep(.05 + .02 * c2.w, .14 + .05 * c2.w, abs(c2.w - deepSeen(u2))); vec4 dd = texture2D(tDeep, u2); vec2 u3 = wide(c0 + cStep * hi); dc = dd.rgb + (1. - dd.a) * texture2D(tUnder, u3).rgb; if (hole(u3) || deepHole(u2)) dl = 0.; // what is clear there the eye's picture holds
+          t = mix(hi, t, live); hit = vW + T * t; break;
+        }
       }
       vec4 plan4 = texture2D(tPlan, plan(hit.xz)); vec3 still = plan4.rgb * uLook.w; // the plan is a still, so it gets the same moving light the tiles give the live picture: drifting pattern plus the real ripples
       vec3 hp = causticPath(hit); float cz = texture2D(tLight, (hp.xy - uPond.xy) / (uPond.zw - uPond.xy)).r - 1.; // as the tiles have it
