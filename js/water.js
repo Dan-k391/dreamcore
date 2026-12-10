@@ -26,6 +26,7 @@ import './level.js';
 // shows columns and steps only from above, is not used for them.
 // Where the water is thin against a step or wall it fades out, so the shoreline is soft instead of a hard cut.
 const OVER = 1.45;
+const MIRROR_REACH = 9, MIRROR_MIN_Y = .03;
 // All pools are on WY. With every pool hidden, their wide mirror/lens cameras see the same pictures.
 // Reuse a capture only within this scene render; a second render at the same time may have moved the
 // camera, changed the lights, or changed the scene (dev.waterCheck does all three). reuse false (every pool
@@ -258,7 +259,7 @@ const hidden = (w, c) => {
 };
 const FACES = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]], CV = Array.from({ length: 8 }, () => new THREE.Vector4()), EYE = new THREE.Vector3();
 const NEAR = [[0, 0, 1, -.01]], WIDE = [...NEAR, [-1, 0, OVER, 0], [1, 0, OVER, 0], [0, -1, OVER, 0], [0, 1, OVER, 0]], SCREEN = [...NEAR, [-1, 0, 1, 0], [1, 0, 1, 0], [0, -1, 1, 0], [0, 1, 1, 0]];
-const screenOf = c => { const r = c.userData.rect; return r ? [...NEAR, [1, 0, -r[0], 0], [-1, 0, r[2], 0], [0, 1, -r[1], 0], [0, -1, r[3], 0]] : SCREEN; }; // a far picture's screen: its opening's rectangle (NDC) // (x, y, w, 1) in clip space: in front of the eye, inside the wide pictures, on the screen
+const screenOf = (c, dx = 0, dy = 0) => { const r = c.userData.rect; return r ? [...NEAR, [1, 0, dx - r[0], 0], [-1, 0, dx + r[2], 0], [0, 1, dy - r[1], 0], [0, -1, dy + r[3], 0]] : SCREEN; }; // a far picture's screen: its opening's rectangle (NDC) // (x, y, w, 1) in clip space: in front of the eye, inside the wide pictures, on the screen
 const _clipA = new Float64Array(16 * 5), _clipB = new Float64Array(16 * 5); // flat scratch buffers for 5-float clipped vertices [x, y, w, X, Z]
 const clipFlat = (n, planes) => {
   let src = _clipA, dst = _clipB;
@@ -300,7 +301,8 @@ const project = (lo, hi, c, r, cut = 0, xz) => { // widen r (u0, v0, u1, v1 in t
 };
 const scissor = (rt, r, flip) => { // past the bound by the mirror's four taps (half a texel) and bilinear filtering, plus one
   const W = rt.width, H = rt.height, m = 2, c = v => Math.min(1, Math.max(0, v)), x0 = Math.max(0, Math.floor(c(flip ? 1 - r[2] : r[0]) * W) - m), x1 = Math.min(W, Math.ceil(c(flip ? 1 - r[0] : r[2]) * W) + m);
-  const y0 = Math.max(0, Math.floor(c(r[1]) * H) - m), y1 = Math.min(H, Math.ceil(c(r[3]) * H) + m);
+  const padY = flip ? Math.ceil(.5 * H / W + .5) + 1 : m; // the mirror's vertical tap is also half a texel of its width in UV
+  const y0 = Math.max(0, Math.floor(c(r[1]) * H) - padY), y1 = Math.min(H, Math.ceil(c(r[3]) * H) + padY);
   rt.scissor.set(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)); rt.scissorTest = true;
 };
 // Where a refracted ray can go (waterFS holds it there): seen from above, flat water bends it away from the eye's foot by A0 metres per metre down (tan of the
@@ -308,6 +310,37 @@ const scissor = (rt, r, flip) => { // past the bound by the mirror's four taps (
 // (measured: a run and a jump into the pool hall's water reach .27 and .15); only steeper splashes are held to that.
 const SLACK = [.4, .3], A0 = (l, h) => { const s = .75 * l / Math.hypot(l, h); return s / Math.sqrt(1 - s * s); }; // l: from the eye's foot, h: the eye over the surface
 const _scM = [1, 1, 0, 0], _scL = [1, 1, 0, 0], _scD = [1, 1, 0, 0];
+const surfaceOnScreen = (o, e, planes) => {
+  const xW = e[4] * WY + e[12], yW = e[5] * WY + e[13], wW = e[7] * WY + e[15];
+  for (let i = 0; i < 4; i++) {
+    const x = i === 1 || i === 2 ? o.z : o.x, z = i >= 2 ? o.w : o.y, at = i * 5;
+    _clipA[at] = e[0] * x + e[8] * z + xW;
+    _clipA[at + 1] = e[1] * x + e[9] * z + yW;
+    _clipA[at + 2] = e[3] * x + e[11] * z + wW;
+    _clipA[at + 3] = x; _clipA[at + 4] = z;
+  }
+  return clipFlat(4, planes);
+};
+const mirrorBounds = (o, c, waves) => {
+  const e = M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements;
+  // A portal rounds its scissor outwards by up to two pixels. Include those origins before bounding the rays they cast.
+  const rt = renderer.getRenderTarget(), dx = 4 / (rt?.width ?? BUF.x), dy = 4 / (rt?.height ?? BUF.y);
+  const [poly, pn] = surfaceOnScreen(o, e, screenOf(c, dx, dy));
+  const side = waves ? MIRROR_REACH : 0, drop = MIRROR_REACH * (waves ? 1 : MIRROR_MIN_Y);
+  // A flat ray continues the line from the eye through the surface. Its downward clamp moves its projection by at most the
+  // shift of the origin itself by reach × min slope. Moving rays can reach the whole box of offsets around each origin.
+  for (let j = 0; j < (waves ? 8 : 2); j++) {
+    const x = j & 2 ? side : -side, y = j & 1 ? -drop : 0, z = j & 4 ? side : -side;
+    const sx = e[0] * x + e[4] * y + e[8] * z, sy = e[1] * x + e[5] * y + e[9] * z, sw = e[3] * x + e[7] * y + e[11] * z;
+    for (let i = 0; i < pn; i++) {
+      const at = i * 5, w = poly[at + 2] + sw;
+      if (w < .01) return false; // perspective can become unbounded near the eye: keep the wider box
+      const u = (poly[at] + sx) / w * HALF_OVER + .5, v = (poly[at + 1] + sy) / w * HALF_OVER + .5;
+      _scM[0] = Math.min(_scM[0], u); _scM[1] = Math.min(_scM[1], v); _scM[2] = Math.max(_scM[2], u); _scM[3] = Math.max(_scM[3], v);
+    }
+  }
+  return true;
+};
 const reach = (o, c, floor, squash, r) => { // widen r by every point a ray from this pool's surface on screen can reach, to the sheet's deepest floor (and 10 cm past it, the
   // deep march's overshoot), squashed for the deep picture; false if that cannot be bounded so (some of it near or behind the eye)
   const e = M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements, H = WY - floor + .1, ex = c.matrixWorld.elements[12], ez = c.matrixWorld.elements[14];
@@ -319,13 +352,7 @@ const reach = (o, c, floor, squash, r) => { // widen r by every point a ray from
     if (u < r[0]) r[0] = u; if (v < r[1]) r[1] = v; if (u > r[2]) r[2] = u; if (v > r[3]) r[3] = v;
     return true;
   };
-  const cx0 = o.x, cz0 = o.y, cx1 = o.z, cz1 = o.w;
-  const e4W = e4 * WY + e12, e5W = e5 * WY + e13, e7W = e7 * WY + e15;
-  _clipA[0] = e0 * cx0 + e8 * cz0 + e4W; _clipA[1] = e1 * cx0 + e9 * cz0 + e5W; _clipA[2] = e3 * cx0 + e11 * cz0 + e7W; _clipA[3] = cx0; _clipA[4] = cz0;
-  _clipA[5] = e0 * cx1 + e8 * cz0 + e4W; _clipA[6] = e1 * cx1 + e9 * cz0 + e5W; _clipA[7] = e3 * cx1 + e11 * cz0 + e7W; _clipA[8] = cx1; _clipA[9] = cz0;
-  _clipA[10] = e0 * cx1 + e8 * cz1 + e4W; _clipA[11] = e1 * cx1 + e9 * cz1 + e5W; _clipA[12] = e3 * cx1 + e11 * cz1 + e7W; _clipA[13] = cx1; _clipA[14] = cz1;
-  _clipA[15] = e0 * cx0 + e8 * cz1 + e4W; _clipA[16] = e1 * cx0 + e9 * cz1 + e5W; _clipA[17] = e3 * cx0 + e11 * cz1 + e7W; _clipA[18] = cx0; _clipA[19] = cz1;
-  const [poly, pn] = clipFlat(4, screenOf(c));
+  const [poly, pn] = surfaceOnScreen(o, e, screenOf(c));
   if (!pn) return true; // none of it on screen
   const hy = c.matrixWorld.elements[13] - WY, D = Math.hypot(A0(.3, hy) + SLACK[0], SLACK[1]) * H + .02; // right under the eye the outward direction is any: a square that holds every way
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -359,8 +386,7 @@ const reach = (o, c, floor, squash, r) => { // widen r by every point a ray from
 };
 const scissors = (users, c) => { // the pictures cut to what these pools' pixels can sample (waterFS). The lens is read along the bent ray, from a bit of surface on
   // screen to its end (reach); the deep picture along the same ray squashed. Only from above: below the plane the pictures are whole. The mirror at a point
-  // 9 m along the mirrored ray (below the surface, further from the eye than the surface), eased toward the picture's edge one axis at a time, never past it:
-  // so there the whole box in front of the eye counts, unclipped by the picture's sides. On still water only the surface's own place (its sheet's stir 0)
+  // up to 9 m along the mirrored ray, eased toward the picture's edge one axis at a time, never past it.
   _scM[0] = _scM[1] = _scL[0] = _scL[1] = _scD[0] = _scD[1] = 1; _scM[2] = _scM[3] = _scL[2] = _scL[3] = _scD[2] = _scD[3] = 0;
   const above = c.matrixWorld.elements[13] > WY + .001;
   for (let i = 0; i < users.length; i++) {
@@ -369,8 +395,11 @@ const scissors = (users, c) => { // the pictures cut to what these pools' pixels
       project(LO.set(rect.x, floor - .1, rect.y), HI.set(rect.z, WY, rect.w), c, _scL, WIDE);
       project(LO.set(rect.x, WY - SQUASH * (WY - floor + .1), rect.y), HI.set(rect.z, WY, rect.w), c, _scD, WIDE);
     }
-    const m = users[i].sheet.stir ? 9 : 0; // still water: the mirrored ray runs on along the line of sight, so the mirror is read where the surface itself lies (and a hair under it, where a grazing ray is held, R.y)
-    project(LO.set(o.x - m, WY - Math.max(m, .3), o.y - m), HI.set(o.z + m, WY, o.w + m), c, _scM, NEAR);
+    const waves = !!users[i].sheet.stir;
+    if (!above || !mirrorBounds(o, c, waves)) {
+      const m = waves ? MIRROR_REACH : 0;
+      project(LO.set(o.x - m, WY - Math.max(m, .3), o.y - m), HI.set(o.z + m, WY, o.w + m), c, _scM, NEAR);
+    }
   }
   if (!above) { _scL[0] = _scL[1] = _scD[0] = _scD[1] = 0; _scL[2] = _scL[3] = _scD[2] = _scD[3] = 1; }
   scissor(mirrorRT, _scM, true); scissor(under, _scL, false); scissor(deep, _scD, false);
@@ -539,7 +568,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       vec4 delta = projectionMatrix * viewMatrix * vec4(ray, 0.);
       float lo = 0.;
       for (int i = 1; i <= 24; i++) {
-        float u = float(i) * (1. / 24.), hi = 9. * u * u;
+        float u = float(i) * (1. / 24.), hi = ${MIRROR_REACH.toFixed(1)} * u * u;
         vec4 sampleClip = start + delta * hi;
         if (sampleClip.w <= .01) break;
         vec2 uv = mirrorUV(sampleClip);
@@ -555,7 +584,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
         }
         lo = hi;
       }
-      vec2 fallback = onScreen(here, wide(start + delta * 9.));
+      vec2 fallback = onScreen(here, wide(start + delta * ${MIRROR_REACH.toFixed(1)}));
       return vec2(1. - fallback.x, fallback.y);
     }
     vec2 plan(vec2 xz) { vec2 s = (xz - uPond.xy) / (uPond.zw - uPond.xy); return vec2(s.x, 1. - s.y); } // a world position's place in the pool's top-down picture
@@ -569,7 +598,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       float hx = texture2D(tSim, s - vec2(uPx.x, 0.)).r - texture2D(tSim, s + vec2(uPx.x, 0.)).r, hz = texture2D(tSim, s - vec2(0., uPx.y)).r - texture2D(tSim, s + vec2(0., uPx.y)).r;
       vec3 n = normalize(vec3(hx * 10. * body * uLook.z, 1., hz * 10. * body * uLook.z)), V = normalize(cameraPosition - vW);
       if (uTest > 0.) n = vec3(0., 1., 0.); // ?dev measurement: flat
-      vec3 R = reflect(-V, n); R.y = -max(R.y, .03); // mirrored: the mirror picture shows the room upside-down below the surface
+      vec3 R = reflect(-V, n); R.y = -max(R.y, ${MIRROR_MIN_Y.toFixed(2)}); // mirrored: the mirror picture shows the room upside-down below the surface
       vec2 ru = reflectionUV(R, here, c0), o = vec2(.5 / float(textureSize(tMirror, 0).x), 0.); // four taps half a texel apart: a 2 x 2 box, the picture's own sharpness
       vec3 refl = (texture2D(tMirror, ru + o.xy).rgb + texture2D(tMirror, ru - o.xy).rgb + texture2D(tMirror, ru + o.yx).rgb + texture2D(tMirror, ru - o.yx).rgb) * .25;
       vec3 T = refract(-V, n, uTest == 1. ? 1. : .75); // air to water (?dev measurement: straight through)
