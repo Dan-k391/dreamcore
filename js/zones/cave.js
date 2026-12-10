@@ -466,7 +466,7 @@ box(Ls, X0 - 2.7, YB - .8, Z0 + VZ - .3, X0 - .55, YB + 4, Z0 + VZ + .3); box(Ls
 for (const s of [-1, 1]) add(Lt, new RoundedBoxGeometry(.5, 2.62, .24, 4, .03).translate(X0 + s * .92, YB + 1.31, Z0 + VZ + .4)); // the jambs, standing 22 cm proud
 add(Lt, new RoundedBoxGeometry(2.6, .5, .28, 4, .035).translate(X0, YB + 2.86, Z0 + VZ + .42)); // the lintel, its lugs past the jambs
 solid(X0 - 1.18, YB, Z0 + VZ + .3, X0 - .66, YB + 2.62, Z0 + VZ + .52); solid(X0 + .66, YB, Z0 + VZ + .3, X0 + 1.18, YB + 2.62, Z0 + VZ + .52); solid(X0 - 1.3, YB + 2.61, Z0 + VZ + .3, X0 + 1.3, YB + 3.11, Z0 + VZ + .56);
-stop('B', 'cP', liftDoor(z, X0, YB, Z0 + VZ, 0));
+stop('B', 'cP', liftDoor(z, X0, YB, Z0 + VZ, 0, { plate: [-.205, .22] })); // the call plate on the left jamb's face: at the wall's own face the jamb's stone buried it
 for (const s of [-1, 1]) { add(Lt, new RoundedBoxGeometry(.34, .16, .32, 3, .03).translate(X0 + s * 1.75, YB + 1.72, Z0 + VZ + .44)); solid(X0 + s * 1.75 - .17, YB + 1.64, Z0 + VZ + .3, X0 + s * 1.75 + .17, YB + 1.8, Z0 + VZ + .6);
   lantern(z, X0 + s * 1.75, YB + 1.8, Z0 + VZ + .46, 0, { power: 9, aged: true, flame: true }); } // its wash on the pale stone a hand off kept warm stone, never white (20 blew it out)
 

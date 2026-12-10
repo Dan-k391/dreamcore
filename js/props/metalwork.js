@@ -259,7 +259,7 @@ function lettering(z, texts) {
 // a reveal lined in brass, a grooved aluminium sill, a brass architrave, a floor dial over it and a call plate beside it. Own frame: origin at
 // the middle of the sill on the back plane of the reveal (where a portal's end goes), the room on +z; the wall face is at z = o.depth (0.3).
 // The wall round the opening (1.1 x 2.25 clear) is the room's own: its jambs must be at least 0.6 m wide (0.25 at the face, the leaves slide on
-// behind it) so the leaves vanish into them. o.plate false: no call plate (a cabin's own doors). o.brass: [trim, leaves], materials in place of the hotel's brass. Returns the handle: set(f) slides the leaves
+// behind it) so the leaves vanish into them. o.plate false: no call plate (a cabin's own doors); o.plate [dx, dz]: the plate moved along the wall and out from its face (onto a surround standing proud of it). o.brass: [trim, leaves], materials in place of the hotel's brass. Returns the handle: set(f) slides the leaves
 // (0 shut, 1 open; their solids follow), needle(v) points the dial at the v-th of its labels (fractional while travelling), call(on) lights the
 // call button, labels(texts) writes the dial's numbers (once, before the level is merged), at the button's world point and the leaves' meshes.
 function liftDoor(z, x, y, zc, ry = 0, o = {}) {
@@ -282,12 +282,12 @@ function liftDoor(z, x, y, zc, ry = 0, o = {}) {
   const H = { zone: z, x, y, zc, ry, depth: D, w: 2 * hw, h: oh, f: 0, meshes: [nd], k: [], at: null, call: () => {},
     needle(v) { nd.rotation.set(0, ry, ang(v), 'YXZ'); },
     labels(texts) { n = texts.length; const num = lettering(z, texts); texts.forEach((_, i) => { const t = ang(i), [m, q] = num(i, .07, .035); A(m, q.translate(.145 * Math.cos(t), dy + .145 * Math.sin(t), D + .0165), true); }); this.needle(0); } };
-  if (o.plate !== false) { const cx = -(hw + .165); // the call station beside the doors: a brass plate, two buttons in bezels, the lower a pilot always lit, the upper lit while the lift is called
-    A(Br, new RoundedBoxGeometry(.07, .17, .012, 2, .004).translate(cx, 1.1, D + .004));
+  if (o.plate !== false) { const [px, pz] = o.plate ?? [0, 0], cx = -(hw + .165) + px, W = D + pz; // the call station beside the doors: a brass plate, two buttons in bezels, the lower a pilot always lit, the upper lit while the lift is called
+    A(Br, new RoundedBoxGeometry(.07, .17, .012, 2, .004).translate(cx, 1.1, W + .004));
     const lit = M(null, 'opalPanel'), dim = M(z, 'opalPanel', { emit: null, color: 0xd0ccc0 }), btn = new THREE.CylinderGeometry(.0145, .0145, .006, 32).rotateX(Math.PI / 2);
-    for (const [by, on] of [[1.14, 0], [1.06, 1]]) { A(Br, new THREE.TorusGeometry(.0165, .003, 8, 32).translate(cx, by, D + .0105)); if (on) A(lit, btn.clone().translate(cx, by, D + .011), true); }
-    const cb = new THREE.Mesh(put(btn.clone().translate(cx, 1.14, D + .011), x, y, zc, ry), dim); scene.add(cb); H.meshes.push(cb);
-    H.call = on => { cb.material = on ? lit : dim; }; H.at = world(cx, 1.1, D + .02); }
+    for (const [by, on] of [[1.14, 0], [1.06, 1]]) { A(Br, new THREE.TorusGeometry(.0165, .003, 8, 32).translate(cx, by, W + .0105)); if (on) A(lit, btn.clone().translate(cx, by, W + .011), true); }
+    const cb = new THREE.Mesh(put(btn.clone().translate(cx, 1.14, W + .011), x, y, zc, ry), dim); scene.add(cb); H.meshes.push(cb);
+    H.call = on => { cb.material = on ? lit : dim; }; H.at = world(cx, 1.1, W + .02); }
   // the two leaves, an inlaid brass frame and rail on each: meshes of their own, built where they stand shut and slid along the wall by set()
   const lw = hw - .002, slide = [], dir = V3(Math.cos(ry), 0, -Math.sin(ry));
   for (const s of [-1, 1]) { const lx = s * (hw / 2 + .001), parts = new Map(), p = (m, g) => { g = boxUV(put(g.index ? g.toNonIndexed() : g, x, y, zc, ry)); parts.has(m) ? parts.get(m).push(g) : parts.set(m, [g]); };
