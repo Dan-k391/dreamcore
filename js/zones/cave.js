@@ -19,7 +19,7 @@ import { lantern } from '../props/lights.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const PI = Math.PI, X0 = -2000, Z0 = 2000, VZ = -3.9, YB = .4; // the lift's doorway plane, the timber's top (the door's sill)
-defZone('cP', { music: 'vault', sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', fringe: .25, fixMin: 3.5 /* the lanterns reach every wall: their faintest far light (under a level on screen) left out, and with it 9 shadow lookups a pixel */, lampBase: 'neutral', bounce: .8 /* its grid at .8 (the bake gathers with it too): the sunlit patch's light falls off across the room, warm, never black */, k: .15, exp: .56, bloom: .18,
+defZone('cP', { music: 'vault', grain: .4, sky: 'cenote', step: 'stone', amb: { water: .3, drips: .45 }, grp: 'cp', curve: 'neutral', fringe: .25, fixMin: 3.5 /* the lanterns reach every wall: their faintest far light (under a level on screen) left out, and with it 9 shadow lookups a pixel */, lampBase: 'neutral', bounce: .8 /* its grid at .8 (the bake gathers with it too): the sunlit patch's light falls off across the room, warm, never black */, k: .15, exp: .56, bloom: .18,
   fog: [.018, .016, .014, .0008], shaft: 13, shaftC: [1.3, .86, .42], shaftS: 1, shaftG: .01 /* a strong beam seen side-on without the glare toward the sun clipping the sky */, wet: .8, water: .25, band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   box: [X0 - 15.75, Z0 + VZ, X0 + 15.75, Z0 + 33], probe: [X0 - 2, 2.5, Z0 + 8], env: [[X0 - 14, -2.4, Z0 + VZ], [X0 + 14, 15, Z0 + 32]] });
 const z = zones.cP;
