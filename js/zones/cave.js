@@ -32,7 +32,9 @@ const hash = (i, j, k) => { let h = Math.imul(i, 374761393) + Math.imul(j, 66826
 const hs = (a, b, c) => { let h = a + b + c | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) & 0xffff) / 32767.5 - 1; }; // hash from its three products
 const vn3 = (x, y, zc) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(zc), a = x - i, b = y - j, c = zc - k, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), w = c * c * (3 - 2 * c);
   const a0 = Math.imul(i, 374761393), a1 = a0 + 374761393 | 0, b0 = Math.imul(j, 668265263), b1 = b0 + 668265263 | 0, c0 = Math.imul(k, 1274126177), c1 = c0 + 1274126177 | 0; // hash's products, each once
-  let p = hs(a0, b0, c0), e00 = p + (hs(a1, b0, c0) - p) * u; p = hs(a0, b1, c0); const e10 = p + (hs(a1, b1, c0) - p) * u; p = hs(a0, b0, c1); const e01 = p + (hs(a1, b0, c1) - p) * u; p = hs(a0, b1, c1); const e11 = p + (hs(a1, b1, c1) - p) * u;
+  let p = hs(a0, b0, c0), e00 = p + (hs(a1, b0, c0) - p) * u; p = hs(a0, b0, c1); const e01 = p + (hs(a1, b0, c1) - p) * u;
+  if (v === 0) return e00 + (e01 - e00) * w; // many of the stains sample a fixed horizontal lattice plane
+  p = hs(a0, b1, c0); const e10 = p + (hs(a1, b1, c0) - p) * u; p = hs(a0, b1, c1); const e11 = p + (hs(a1, b1, c1) - p) * u;
   e00 = e00 + (e10 - e00) * v; const f1 = e01 + (e11 - e01) * v; return e00 + (f1 - e00) * w; }; // value noise, -1..1 (no closures: it runs half a million times at load)
 const RX = 13.5, RZ = 17.2, CX = .5, CZ = 13; // the chamber's half sizes and middle
 const SUN = [-.928, 1.428, -.371]; // toward the sun (sky.js skies.cenote.dir: a zone cannot import sky.js)
@@ -48,19 +50,23 @@ const TITES = []; for (const [cx, cz, n] of [[-5.8, 8.6, 5], [-6.4, 21.8, 4], [1
 const rbox = (x, y, zc, [cx, cy, cz, hx, hy, hz, ry]) => { const c = Math.cos(ry), s = Math.sin(ry), t = .45 * Math.sin(ry * 3.7), ct = Math.cos(t), st = Math.sin(t), dx = x - cx, dy = y - cy, dz = zc - cz, u = c * dx - s * dz, w0 = s * dx + c * dz, v = ct * dy - st * w0, w = st * dy + ct * w0; // turned, then tipped
   const qx = Math.abs(u) - hx + .22, qy = Math.abs(v) - hy + .22, qz = Math.abs(w) - hz + .22; return hyp(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - .22; }; // a block rounded 22 cm, < 0 inside
 // what of the field depends on x and z alone, worked out once a column (the grid asks each column 40 to 90 times), the same arithmetic
-const TB = TITES.map(([cx, cz, L]) => ceilAt(cx, cz) - .2 - L);
+const TC = TITES.map(([cx, cz]) => ceilAt(cx, cz)), TB = TITES.map(([, , L], i) => TC[i] - .2 - L);
 const rockCol = (x, zc) => { const th = Math.atan2(zc - HZ, x - HX);
+  const td = [];
+  for (let i = 0; i < TITES.length; i++) { const [cx, cz, L, R] = TITES[i], d = hyp(x - cx, zc - cz);
+    if (d < R + 1) td.push(d, L, R, TB[i]); }
   return { q: hyp((x - CX) / RX, (zc - CZ) / RZ), door: ss(2, 7, hyp(x, zc - VZ)), yA: .9 * vn3(x / 9, 0, zc / 9), yB: .25 * vn3(x / 3, 2, zc / 3), yC: 1.55 + .5 * vn3(x / 14, 7, zc / 14),
     wet: shore(x, zc) > -2, ce: ceilAt(x, zc), r: hyp(x - HX, zc - HZ), c1: Math.cos(th) * 1.6, s1: Math.sin(th) * 1.6, c5: Math.cos(th) * 5, s5: Math.sin(th) * 5,
     cd: COLS.map(([cx, cz]) => hyp(x - cx, zc - cz)), rb: hyp((x - 9.2) / 3.4, (zc - 16.2) / 6.5),
     du: DRAPES.map(([cx, , cz, al, hw]) => (al ? x - cx : zc - cz) / hw), dc: DRAPES.map(([cx, , cz, al]) => Math.cos((al ? x - cx : zc - cz) * 6.5)), dd: DRAPES.map(([cx, , cz, al, , , dp]) => (al ? zc - cz : x - cx) / dp),
-    td: TITES.map(([cx, cz]) => hyp(x - cx, zc - cz)) }; };
+    td }; };
 const rock = (x, y, zc, C = rockCol(x, zc)) => {
   const q = C.q, door = C.door; // rougher away from the door's dressed stone
-  const n = door * (.7 * vn3(x / 6.5, y / 5, zc / 6.5) + .3 * vn3(x / 2.4 + 7, y / 2.4, zc / 2.4) + .12 * vn3(x / 1.1, y / 1.1 + 3, zc / 1.1) - .2 * Math.abs(vn3(x / 1.7 + 4, y / 3.4, zc / 1.7)) // broad forms, runnels worn down the rock,
-    - .2 * ss(.2, .75, vn3(x / 1.2 + 2, y / 1.3, zc / 1.2))); // solution hollows a metre or two across
+  const n = door ? door * (.7 * vn3(x / 6.5, y / 5, zc / 6.5) + .3 * vn3(x / 2.4 + 7, y / 2.4, zc / 2.4) + .12 * vn3(x / 1.1, y / 1.1 + 3, zc / 1.1) - .2 * Math.abs(vn3(x / 1.7 + 4, y / 3.4, zc / 1.7)) // broad forms, runnels worn down the rock,
+    - .2 * ss(.2, .75, vn3(x / 1.2 + 2, y / 1.3, zc / 1.2))) : 0; // solution hollows a metre or two across
   const yb = (y + C.yA + C.yB) / C.yC, l = Math.floor(yb), fr = yb - l; // the bedding: beds 1.55 m thick, each standing out 0.3-1 m from the one above, overhung below and shelving on top
-  const ledge = (1.2 * ss(-.15, .5, vn3(x / 4.5 + l * 1.7, l * 3.1, zc / 4.5))) * ss(0, .1, fr) * (1 - ss(.7, .86, fr)) * ss(WY + .6, WY + 1.5, y) * door;
+  const ledge = door && fr > 0 && fr < .86 && y > WY + .6
+    ? (1.2 * ss(-.15, .5, vn3(x / 4.5 + l * 1.7, l * 3.1, zc / 4.5))) * ss(0, .1, fr) * (1 - ss(.7, .86, fr)) * ss(WY + .6, WY + 1.5, y) * door : 0;
   let wall = (q - 1) * 13 + ledge;
   if (C.wet) wall -= .45 * Math.exp(-(((y - WY - .1) / .35) ** 2)); // a notch worn at the water's line
   let a = smax(wall, y - C.ce, 3); // air < 0: the chamber, its vault rounding into the walls
@@ -75,18 +81,24 @@ const rock = (x, y, zc, C = rockCol(x, zc)) => {
   { const d = C.rb; if (d < 2.6) f = smax(f, -.9 + 1.9 * (1 - d) - y, 1); } // the rubble bank under them, sinking under the lagoon's bed by its edge
   for (let i = 0; i < DRAPES.length; i++) { const [, cy, , , , hh, dp] = DRAPES[i], d = hyp(C.du[i], (y - cy) / hh, C.dd[i]);
     if (d < 2.5) f = smax(f, (1 - d) * dp + .09 * C.dc[i] * Math.max(1 - d, 0), .7); } // fluted curtains
-  for (let i = 0; i < TITES.length; i++) { const [, , L, R] = TITES[i], d = C.td[i]; if (d < R + 1) { const tb = TB[i]; if (y > tb - .4) f = smax(f, Math.min(R * ss(tb - .05, tb + L * .9, y) - d + .07, tb + L + 1.5 - y), .25); } } // each ends in the roof's body
+  for (let i = 0; i < C.td.length; i += 4) { const d = C.td[i], L = C.td[i + 1], R = C.td[i + 2], tb = C.td[i + 3];
+    if (y > tb - .4) f = smax(f, Math.min(R * ss(tb - .05, tb + L * .9, y) - d + .07, tb + L + 1.5 - y), .25); } // each ends in the roof's body
   return f; };
 
 // ---------- the grid, then the shell (one vertex a cell) ----------
 const CUT = 8, t0 = performance.now(), S = .25, nx = 127, ny = 89, nz = 153, ox = -15.75, oy = -3, oz = -5, F = new Float32Array(nx * ny * nz), I = (i, j, k) => i + nx * (j + ny * k);
-(() => { const lo = q => q - (q & 1), hi = (q, n) => Math.min(q - (q & 1) + 2, n - 1), on = (q, n) => !(q & 1) || q === n - 1, done = new Uint8Array(nx * ny * nz);
-  const cols = [], at = (i, j, k) => { const w = I(i, j, k); if (!done[w]) { F[w] = rock(ox + i * S, oy + j * S, oz + k * S, cols[i + nx * k] ||= rockCol(ox + i * S, oz + k * S)); done[w] = 1; } return F[w]; };
-  for (let k = 0; k < nz; k++) if (on(k, nz)) for (let j = 0; j < ny; j++) if (on(j, ny)) for (let i = 0; i < nx; i++) if (on(i, nx)) at(i, j, k); // every other node first
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const w = I(i, j, k); if (done[w]) continue; // then the rest only near the surface (the field is about a distance)
-    let mn = 1e9, mx = -1e9, sm = 0; const k0 = lo(k), k1 = hi(k, nz), j0 = lo(j), j1 = hi(j, ny), i0 = lo(i), i1 = hi(i, nx); // (no arrays: 1.7 million nodes)
-    for (let q = 0; q < 8; q++) { const f = F[I(q & 1 ? i1 : i0, q & 2 ? j1 : j0, q & 4 ? k1 : k0)]; mn = Math.min(mn, f); mx = Math.max(mx, f); sm += f; }
-    F[w] = mn > 1 || mx < -1 ? sm / 8 : at(i, j, k); } })();
+(() => { const cols = [], at = (i, j, k) => rock(ox + i * S, oy + j * S, oz + k * S, cols[i + nx * k] ||= rockCol(ox + i * S, oz + k * S));
+  for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) for (let i = 0; i < nx; i += 2) F[I(i, j, k)] = at(i, j, k); // every other node first
+  // The seven in-between nodes of a coarse cell all use its same eight corners.
+  for (let k = 0; k < nz; k += 2) for (let j = 0; j < ny; j += 2) for (let i = 0; i < nx; i += 2) {
+    const i1 = Math.min(i + 2, nx - 1), j1 = Math.min(j + 2, ny - 1), k1 = Math.min(k + 2, nz - 1);
+    let mn = 1e9, mx = -1e9, sm = 0;
+    for (let q = 0; q < 8; q++) { const f = F[I(q & 1 ? i1 : i, q & 2 ? j1 : j, q & 4 ? k1 : k)]; mn = Math.min(mn, f); mx = Math.max(mx, f); sm += f; }
+    const avg = mn > 1 || mx < -1, mean = sm / 8;
+    const di = Math.min(i + 1, i1), dj = Math.min(j + 1, j1), dk = Math.min(k + 1, k1);
+    for (let z = k; z <= dk; z++) for (let y = j; y <= dj; y++) for (let x = i; x <= di; x++)
+      if (x !== i || y !== j || z !== k) F[I(x, y, z)] = avg ? mean : at(x, y, z);
+  } })();
 const tA = [performance.now() - t0], cl = (v, n) => Math.min(Math.max(v, 0), n - 1);
 const Fg = (x, y, zc) => { const gx = (x - ox) / S, gy = (y - oy) / S, gz = (zc - oz) / S, i = cl(Math.floor(gx), nx - 2), j = cl(Math.floor(gy), ny - 2), k = cl(Math.floor(gz), nz - 2), a = gx - i, b = gy - j, c = gz - k; // the field, trilinear from the grid
   const w = I(i, j, k), dj = nx, dk = nx * ny; let p = F[w], e00 = p + (F[w + 1] - p) * a; p = F[w + dj]; const e10 = p + (F[w + dj + 1] - p) * a; // (no closures: it runs millions of times at load)
@@ -116,7 +128,8 @@ const tint = (x, y, zc, nY, algae = 1) => { // the shell's colour over the libra
   const mul = (m, t) => { for (let i = 0; i < 3; i++) c[i] *= 1 + (m[i] - 1) * t; };
   mul([.95, .82, .62], .55 * ochre); mul([.92, .66, .42], .6 * rust); mul([.3, .28, .26], .8 * stain); mul([.42, .41, .38], .85 * dark); mul([1.1, 1.09, 1.05], pale); mul([.62, .64, .6], .6 * wet);
   const um = ss(-.45, .45, vn3(x / 6 + 11, y / 4.5, zc / 6)); mul([.8, .75, .68], .6 * (1 - um)); mul([1.1, 1.09, 1.05], um); // whole stretches of wall deep umber, others pale cream
-  let cal = 0; for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) cal = Math.max(cal, ss(1.6, .9, hyp((al ? x - cx : zc - cz) / hw, (y - cy) / hh, (al ? zc - cz : x - cx) / (dp + .6)))); for (const [cx, cz] of TITES) cal = Math.max(cal, ss(.7, .3, hyp(x - cx, zc - cz)) * ss(ceilAt(cx, cz) - 2.5, ceilAt(cx, cz) - 1, y));
+  let cal = 0; for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) cal = Math.max(cal, ss(1.6, .9, hyp((al ? x - cx : zc - cz) / hw, (y - cy) / hh, (al ? zc - cz : x - cx) / (dp + .6))));
+  for (let i = 0; i < TITES.length; i++) { const [cx, cz] = TITES[i], d = hyp(x - cx, zc - cz); if (d < .7) cal = Math.max(cal, ss(.7, .3, d) * ss(TC[i] - 2.5, TC[i] - 1, y)); }
   mul([1.3, 1.27, 1.2], cal * (1 - .5 * stain)); // pale calcite on the draperies and the drips
   mul([.5, .68, .32], .8 * algae * alg); mul([.8, .7, .58], Math.max(-nY, 0) * .5);
   mul([.66, .6, .52], .75 * ss(.65, .05, y - sand0(x, zc)) * (1 - nearW)); // the foot damp and mineral-stained where the sand meets it (by the water its own bands)
@@ -148,12 +161,18 @@ const occl = (p, n) => { const t = Math.abs(n[1]) < .9 ? [n[2], 0, -n[0]] : [1, 
   for (let it = 0; it < 3; it++) { const f = Fg(...p), g = grad(...p).map(q => q / .12), gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; if (gg < 1e-8 || Math.abs(f) < 1e-4) break; // onto the surface
     p = p.map((q, t) => q - f * g[t] / gg); p = [Math.min(Math.max(p[0], x0), x0 + S), Math.min(Math.max(p[1], y0), y0 + S), Math.min(Math.max(p[2], z0), z0 + S)]; }
   const nn = normal(...p), tc = tint(p[0], p[1], p[2], nn[1]), ao = occl(p, nn); vid[C(i, j, k)] = pos.length / 3; pos.push(...p); nor.push(...nn); col.push(tc[0] * ao, tc[1] * ao, tc[2] * ao); } })();
-tA.push(performance.now() - t0); const idx = [], quad = (a, b, c, d) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; // four cells' vertices round a crossed edge: two triangles, each turned to face the air, split on the diagonal that keeps both facing it
-  const P = q => [pos[3 * q], pos[3 * q + 1], pos[3 * q + 2]], fc = (p, q, r) => { const A = P(p), u = P(q).map((x, t) => x - A[t]), w = P(r).map((x, t) => x - A[t]), cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-    let dn = 0; for (const vv of [p, q, r]) for (let t = 0; t < 3; t++) dn += cr[t] * nor[3 * vv + t]; return [dn, hyp(...cr) || 1]; };
-  const tri = (p, q, r) => { const [dn] = fc(p, q, r); if (dn < 0) idx.push(p, r, q); else idx.push(p, q, r); };
-  const sc = (p, q, r) => { const [dn, l] = fc(p, q, r); return Math.abs(dn) / l; };
-  if (Math.min(sc(a, b, c), sc(a, c, d)) >= Math.min(sc(a, b, d), sc(b, c, d))) { tri(a, b, c); tri(a, c, d); } else { tri(a, b, d); tri(b, c, d); } };
+tA.push(performance.now() - t0); const idx = [];
+const faceScore = (a, b, c) => {
+  const i = 3 * a, j = 3 * b, k = 3 * c, ux = pos[j] - pos[i], uy = pos[j + 1] - pos[i + 1], uz = pos[j + 2] - pos[i + 2],
+    vx = pos[k] - pos[i], vy = pos[k + 1] - pos[i + 1], vz = pos[k + 2] - pos[i + 2],
+    x = uy * vz - uz * vy, y = uz * vx - ux * vz, zc = ux * vy - uy * vx;
+  const dn = 0 + x * nor[i] + y * nor[i + 1] + zc * nor[i + 2] + x * nor[j] + y * nor[j + 1] + zc * nor[j + 2] + x * nor[k] + y * nor[k + 1] + zc * nor[k + 2];
+  return dn / (hyp(x, y, zc) || 1); };
+const tri = (a, b, c, score) => { if (score < 0) idx.push(a, c, b); else idx.push(a, b, c); };
+const quad = (a, b, c, d) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; // two triangles wound toward the air, along the diagonal that keeps both facing it
+  const abc = faceScore(a, b, c), acd = faceScore(a, c, d), abd = faceScore(a, b, d), bcd = faceScore(b, c, d);
+  if (Math.min(Math.abs(abc), Math.abs(acd)) >= Math.min(Math.abs(abd), Math.abs(bcd))) { tri(a, b, c, abc); tri(a, c, d, acd); }
+  else { tri(a, b, d, abd); tri(b, c, d, bcd); } };
 (() => { for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const s0 = F[I(i, j, k)] > 0;
   if (s0 !== F[I(i + 1, j, k)] > 0) quad(vid[C(i, j - 1, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i, j - 1, k)]);
   if (s0 !== F[I(i, j + 1, k)] > 0) quad(vid[C(i - 1, j, k - 1)], vid[C(i, j, k - 1)], vid[C(i, j, k)], vid[C(i - 1, j, k)]);
@@ -262,35 +281,53 @@ float fcH(vec3 p, vec3 n, float br, out vec3 s) { vec3 s2; float y = p.y + .25 *
 // fracture: flat broken planes, one a 1.3 m cell, each cut in 8-38 cm. A triangle whose edge a neighbour split is cut through the new vertex (no T-junction, no crack).
 const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, bed index]
   const hb = y + .35 * vn3(x / 7, 0, zc / 7) + .12 * vn3(x / 2.2, 1, zc / 2.2), bv = hb / .46, bi = Math.floor(bv), bf = bv - bi, hd = b => hash(b, 7, 3) > -.15, hard = hd(bi);
-  const A = (.035 + .065 * (.5 + .5 * hash(bi, 8, 1))) * (.35 + .65 * ss(-.5, .2, vn3(x / 3.5 + bi, bi * .7, zc / 3.5))); // how far a soft bed is worn back, dying out along the wall
   let d, cav = 0;
   if (hard) { d = -.02 * ss(.75, 1, bf) - (hd(bi - 1) ? .012 * (1 - ss(0, .18, bf)) : 0); // a rounded top shoulder, a parting from the hard bed under it
     if (Math.abs(ny) < .65) { const b3 = Math.floor(bi / 3), tz = Math.abs(nx) > Math.abs(nz), s = tz ? zc : x, Lj = 1.2 + 2.2 * (.5 + .5 * hash(b3, 9, 2)), u = (s + .1 * vn3(x * 2, y * 2, zc * 2) + 3 * hash(b3, 10, 3)) / Lj, f = u - Math.floor(u), dist = Math.min(f, 1 - f) * Lj; // vertical joints through a few beds at a time, wandering a little
       if (hash(b3, Math.round(u), 4) > .2) { const j = 1 - ss(.02, .09, dist); d -= .05 * j; cav = Math.max(cav, .4 * j); } } } // (a joint's grime light: full, its row of dark dashes read as stains repeated down the walls)
-  else { d = -Math.max(A * (.45 * ss(0, .14, bf) + .55 * ss(.15, .8, bf)) * (1 - ss(.8, 1, bf)), .02 * (1 - ss(0, .14, bf))) - .028 * ss(.3, .7, vn3(x / .13, y / .13, zc / .13)); cav = ss(.4, .9, bf) * (1 - ss(.85, 1, bf)) * A / .1; } // worn back deepest under the hard lip above, rounding into it over 7 cm (a step the 6 cm grid cannot hold tore into a saw), pitted
+  else { const A = (.035 + .065 * (.5 + .5 * hash(bi, 8, 1))) * (.35 + .65 * ss(-.5, .2, vn3(x / 3.5 + bi, bi * .7, zc / 3.5))); // how far a soft bed is worn back, dying out along the wall
+    d = -Math.max(A * (.45 * ss(0, .14, bf) + .55 * ss(.15, .8, bf)) * (1 - ss(.8, 1, bf)), .02 * (1 - ss(0, .14, bf))) - .028 * ss(.3, .7, vn3(x / .13, y / .13, zc / .13)); cav = ss(.4, .9, bf) * (1 - ss(.85, 1, bf)) * A / .1; } // worn back deepest under the hard lip above, rounding into it over 7 cm (a step the 6 cm grid cannot hold tore into a saw), pitted
   d *= 1 - .75 * ss(.45, .8, Math.abs(ny)); // the beds' steps on the faces, not across a ledge's top or underside (there they cut slabs out of the lip)
   const pk = ss(.5, .85, vn3(x / .5 + 3, y / .5, zc / .5)); d -= .08 * pk; // solution pockets (their grime drawn round them read as dirt sprayed on: the shape alone shades them)
   return [d, Math.min(cav, 1), hard ? 1 : 0, bi]; };
-const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken plane of this cell cuts in along -n
-  const S3 = 1.3, gi = Math.floor(x / S3), gj = Math.floor(y / S3), gk = Math.floor(zc / S3); let best = 1e9, fp = null, id = null;
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const i = gi + a, j = gj + b, k = gk + c, q = [(i + .5 + .4 * hash(i, j, k)) * S3, (j + .5 + .4 * hash(j, k, i)) * S3, (k + .5 + .4 * hash(k, i, j)) * S3], dd = hyp(q[0] - x, q[1] - y, q[2] - zc);
-    if (dd < best) { best = dd; fp = q; id = [i, j, k]; } }
-  const nf = normal(...fp), m0 = [nf[0] + .5 * hash(id[0], id[1], 21), nf[1] + .5 * hash(id[1], id[2], 22), nf[2] + .5 * hash(id[2], id[0], 23)], ml = hyp(...m0), m = m0.map(v => v / ml), f0 = Fg(...fp), dep = S3 * (.06 + .23 * (.5 + .5 * hash(...id)));
-  const q0 = fp.map((v, t) => v + nf[t] * (f0 - dep)), h = (x - q0[0]) * m[0] + (y - q0[1]) * m[1] + (zc - q0[2]) * m[2], dn = n[0] * m[0] + n[1] * m[1] + n[2] * m[2];
-  return h > 0 && dn > .25 ? Math.min(h / dn, .5) : 0; };
 (() => { const P = pos, N = nor, B = col, key = (a, b) => a < b ? a * 4194304 + b : b * 4194304 + a, rimW = (x, y, zc) => ss(HR + 3.5, HR + 1.2, hyp(x - HX, zc - HZ)) * ss(ceilAt(x, zc) - 3.5, ceilAt(x, zc) - 2, y);
-  const level = (x, y, zc) => { if (y > TOP - .25) return 0; const wl = Math.abs(normal(x, y, zc)[1]) < .75; // twice on the walls within reach, round the opening and on the sunlit left wall;
+  const scars = new Map(), neighbours = new Map(), S3 = 1.3, scarKey = (i, j, k) => i + 4096 * (j + 4096 * k);
+  const fracD = (x, y, zc, n) => { // the collapse scar: the most a flat broken plane of this cell cuts in along -n
+    const gi = Math.floor(x / S3), gj = Math.floor(y / S3), gk = Math.floor(zc / S3), key = scarKey(gi, gj, gk);
+    let cells = neighbours.get(key);
+    // Shared by all the refined vertices in these cells, and released with the refinement.
+    if (!cells) { cells = [];
+      for (let i = gi - 1; i <= gi + 1; i++) for (let j = gj - 1; j <= gj + 1; j++) for (let k = gk - 1; k <= gk + 1; k++) {
+        const cell = scarKey(i, j, k); let s = scars.get(cell);
+        if (!s) { const p = [(i + .5 + .4 * hash(i, j, k)) * S3, (j + .5 + .4 * hash(j, k, i)) * S3, (k + .5 + .4 * hash(k, i, j)) * S3];
+          s = { p, i, j, k, plane: null }; scars.set(cell, s); }
+        cells.push(s); }
+      neighbours.set(key, cells); }
+    let best = 1e9, best2 = best * best, nearest;
+    for (const s of cells) { const dx = s.p[0] - x, dy = s.p[1] - y, dz = s.p[2] - zc, dd = dx * dx + dy * dy + dz * dz;
+      if (dd < best2) { const d = Math.sqrt(dd); if (d < best) { best = d; best2 = dd; nearest = s; } } }
+    if (!nearest.plane) { const { p, i, j, k } = nearest, nf = normal(...p);
+      const m0 = [nf[0] + .5 * hash(i, j, 21), nf[1] + .5 * hash(j, k, 22), nf[2] + .5 * hash(k, i, 23)], ml = hyp(...m0);
+      const f0 = Fg(...p), dep = S3 * (.06 + .23 * (.5 + .5 * hash(i, j, k)));
+      nearest.plane = [p.map((v, t) => v + nf[t] * (f0 - dep)), m0.map(v => v / ml)]; }
+    const [q0, m] = nearest.plane, h = (x - q0[0]) * m[0] + (y - q0[1]) * m[1] + (zc - q0[2]) * m[2], dn = n[0] * m[0] + n[1] * m[1] + n[2] * m[2];
+    return h > 0 && dn > .25 ? Math.min(h / dn, .5) : 0; };
+  const level = (x, y, zc) => { if (y > TOP - .25) return 0; // twice on the walls within reach, round the opening and on the sunlit left wall;
     return rimW(x, y, zc) > 0 || x > 3 && zc > 6 && zc < 26 && y < 8 || y < WY + 3.2 ? 2 : 1; }; // once on the walls above and the roof
-  const under = q => { const x = P[3 * q], y = P[3 * q + 1], zc = P[3 * q + 2], s = sand0(x, zc); return y < s - .06 && Fg(x, s + .05, zc) < .35; }; // under drawn sand
+  const buried = new Uint8Array(P.length / 3);
+  const under = q => { if (!buried[q]) { const x = P[3 * q], y = P[3 * q + 1], zc = P[3 * q + 2], s = sand0(x, zc);
+      buried[q] = y < s - .06 && Fg(x, s + .05, zc) < .35 ? 2 : 1; } return buried[q] === 2; }; // under drawn sand
   let I0 = [], lv = [];
   for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]], cx = (P[3 * a] + P[3 * b] + P[3 * c]) / 3, cy = (P[3 * a + 1] + P[3 * b + 1] + P[3 * c + 1]) / 3, cz = (P[3 * a + 2] + P[3 * b + 2] + P[3 * c + 2]) / 3;
     if (cy > TOP - .25 && hyp(cx - HX, cz - HZ) > HR + 5 || under(a) && under(b) && under(c)) continue; // the ground far up there and the floor under the sand: never seen
     I0.push(a, b, c); lv.push(level(cx, cy, cz)); }
   const amp = (x, y, zc) => ss(2, 5, hyp(x, zc - VZ)) * (1 - ss(TOP - .6, TOP - .3, y)); // the door's dressed niche and the ground up top stay as they are
   const dispAt = (x, y, zc, n) => { const a = amp(x, y, zc); if (a <= 0) return [0, 0, 0, 0]; const [d, cav, hard, bi] = bedD(x, y, zc, ...n), w = Math.max(rimW(x, y, zc), ss(-.35, -.65, n[1]) * ss(4, 5.5, y)); // the roof's breakdown out of reach (on a ledge's underside within it the cut slabs left steps and gaps) // the scar round the opening, the roof's breakdown (flat bedding slabs fallen out), the fallen boulders
-    const fr = Math.max(w > 0 ? w * fracD(x, y, zc, n, 1.3) : 0, 0);
-    let th = 9; for (let t = .06; t < .69; t += .06) if (Fg(x - n[0] * t, y - n[1] * t, zc - n[2] * t) < 0) { th = t; break; } // a thin lip pushed in from both faces would pass through itself: at most a third of the rock behind
-    return [Math.max(a * (d * (1 - .5 * w) - fr), -th / 3), a * cav, a * (hard + 2 * Math.min(fr / .1, 1)), bi]; };
+    const fr = Math.max(w > 0 ? w * fracD(x, y, zc, n) : 0, 0);
+    let push = Math.max(a * (d * (1 - .5 * w) - fr), -3);
+    // A thin lip can move in by at most a third of the rock behind. Once a sample cannot tighten the limit, neither can any farther one.
+    for (let t = .06; t < .69 && -t / 3 > push; t += .06) if (Fg(x - n[0] * t, y - n[1] * t, zc - n[2] * t) < 0) { push = -t / 3; break; }
+    return [push, a * cav, a * (hard + 2 * Math.min(fr / .1, 1)), bi]; };
   const Dv = [], dOf = q => Dv[q] || (Dv[q] = dispAt(P[3 * q], P[3 * q + 1], P[3 * q + 2], [N[3 * q], N[3 * q + 1], N[3 * q + 2]]));
   const cand = new Map(), candOf = (a, b) => { const k = key(a, b); let c = cand.get(k); if (c) return c; let p = [0, 1, 2].map(t => (P[3 * a + t] + P[3 * b + t]) / 2);
     for (let it = 0; it < 2; it++) { const [x, y, zc] = p, f = Fg(x, y, zc), h = .06, gx = (Fg(x + h, y, zc) - Fg(x - h, y, zc)) / .12, gy = (Fg(x, y + h, zc) - Fg(x, y - h, zc)) / .12, gz = (Fg(x, y, zc + h) - Fg(x, y, zc - h)) / .12, gg = gx * gx + gy * gy + gz * gz;
@@ -378,7 +415,9 @@ const sandAt = (x, zc) => { const gx = (x + 15.5) * 4, gz = (zc + 4.25) * 4; if 
   const i = Math.floor(gx), k = Math.floor(gz), a = gx - i, b = gz - k, w = 2 * (i + 125 * k), L = o => (ST[w + o] * (1 - a) + ST[w + 2 + o] * a) * (1 - b) + (ST[w + 250 + o] * (1 - a) + ST[w + 252 + o] * a) * b;
   return L(0) + .015 * L(1) * vn3(x * 2.7, 8, zc * 2.7); }; // the finest lumps on the way
 const sandCol = (x, y, zc) => { const wl = y - WY, damp = wl > 0 ? ss(.5, .04, wl) : .35 * ss(-.3, 0, wl), tr = ss(.9, .25, segD(x, zc, TRAIL) + .25 * vn3(x * 2, 1, zc * 2)) * (wl > .03), wall = ss(-.9, -.15, Fg(x, y + .3, zc) + .18 * vn3(x * 3.3, 3, zc * 3.3) + .08 * vn3(x * 9, 5, zc * 9)); // the water's damp, a trodden way, grit at the rock's foot
-  let drip = 0; for (const [cx, cz] of TITES) drip = Math.max(drip, ss(.5, .12, hyp(x - cx, zc - cz) + .15 * vn3(x * 3, 2, zc * 3))); // wet spots under the drips
+  let drip = 0;
+  if (wl > 0) { let near = Infinity; for (const [cx, cz] of TITES) near = Math.min(near, hyp(x - cx, zc - cz));
+    drip = ss(.5, .12, near + .15 * vn3(x * 3, 2, zc * 3)); } // wet spots under the drips
   const hol = holAt(x, zc), ap = apron(x, zc, y), dry = ss(.15, .55, wl), edge = ss(.14, 0, wl) * ss(-.08, 0, wl), silt = ss(.2, .05, wl) * ss(-.25, -.05, wl); // a damp hollow's humus, grit under the rubble, the beach dry up top, the wet margin, a film of silt
   const k = (1 - .45 * damp) * (1 - .1 * tr) * (1 - .32 * wall) * (1 - .2 * drip * (wl > 0)) * (1 + .04 * ss(HR + 1, HR - 2, hyp(x - HX, zc - HZ))) * (1 + .05 * vn3(x * .8, 4, zc * .8) + .05 * vn3(x * 3.1, 6, zc * 3.1))
     * (1 - .5 * hol) * (1 - .14 * ap) * (1 + .12 * dry) * (1 - .22 * edge);
@@ -478,12 +517,12 @@ let seed = 1; const rnd = () => (seed = Math.imul(seed, 48271) % 2147483647) / 2
 // UVs in the timber's set (one unit the set, js/tex/cenote.js): the grain along local axis ax, each piece its own row. A deck board (deck) has its length
 // over the whole of a board row (both ends checked, the middle worn); anything else runs at true scale along a plain row; a face across the grain takes
 // a cell of end grain (no face of any piece is stretched across its grain)
-const grain = (g, ax, deck = 0) => { g.computeBoundingBox(); const bb = g.boundingBox, mn = bb.min.toArray(), ext = bb.max.toArray().map((v, q) => v - mn[q] || 1);
+const grain = (g, ax, deck = 0) => { if (g.index) g = g.toNonIndexed(); g.computeBoundingBox(); const bb = g.boundingBox, mn = bb.min.toArray(), ext = bb.max.toArray().map((v, q) => v - mn[q] || 1);
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, row = deck ? Math.floor(Math.abs(rnd()) * 8) : 8 + Math.floor(Math.abs(rnd()) * 7), ou = rnd(), ec = Math.floor(Math.abs(rnd()) * 15), fl = rnd() < 0; // (rnd runs -1..1)
   for (let i = 0; i < p.count; i++) { const v = [p.getX(i), p.getY(i), p.getZ(i)], nn = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))], f = nn.indexOf(Math.max(...nn)), r = q => (v[q] - mn[q]) / ext[q];
     if (f === ax) { const [a, b] = [0, 1, 2].filter(q => q !== ax).map(r); uv.setXY(i, (ec + .1 + .8 * a) / 15, (15.1 + .8 * b) / 16); }
     else { const o = [0, 1, 2].find(q => q !== ax && q !== f), b = fl ? 1 - r(o) : r(o); uv.setXY(i, deck ? r(ax) : ou + (v[ax] - mn[ax]) / 3, (row + .03 + .94 * b) / 16); } } return g; };
-const board = (L, W, T, ax, r = .008, deck = 0) => grain(new RoundedBoxGeometry(ax === 0 ? L : W, ax === 1 ? L : T, ax === 2 ? L : W, 2, r).toNonIndexed(), ax, deck);
+const board = (L, W, T, ax, r = .008, deck = 0) => grain(new RoundedBoxGeometry(ax === 0 ? L : W, ax === 1 ? L : T, ax === 2 ? L : W, 2, r), ax, deck);
 const chamfer = (w, h) => { const g = new THREE.CylinderGeometry(w * .3 * Math.SQRT2, w * .5 * Math.SQRT2, h, 4, 1).rotateY(PI / 4).toNonIndexed(), p = g.attributes.position, ec = Math.floor(Math.abs(rnd()) * 15); g.computeVertexNormals(); // a post's top cut to a low pyramid: end grain
   for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, (ec + .5 + .8 * p.getX(i) / w) / 15, (15.5 + .8 * p.getZ(i) / w) / 16); return g; };
 const nails = [], rust = [];
@@ -517,7 +556,7 @@ for (let i = 0; i < 2; i++) { const y = YB - .17 * (i + 1), x = -6.45 - .42 * (i
   add(Wk, put(board(3, .4, .125, 2, .01), X0 + x, y + .0625, Z0 + 16.5, 0), true); solid(X0 + x - .21, -1, Z0 + 15, X0 + x + .21, y + .17, Z0 + 18); }
 
 // ---------- benches, the rail over the water, the lantern posts ----------
-const bench = (x, zc, ry) => { const P = (g, ax) => add(Wd, put(grain(g.toNonIndexed(), ax), X0 + x, YB, Z0 + zc, ry), true);
+const bench = (x, zc, ry) => { const P = (g, ax) => add(Wd, put(grain(g, ax), X0 + x, YB, Z0 + zc, ry), true);
   for (let i = -1; i <= 1; i++) { add(Wd, put(board(1.5 - .02 * rnd(), .14, .06, 0, .02, 1).translate((rnd() - .5) * .015, .43, i * .152), X0 + x, YB, Z0 + zc, ry), true); // three seat boards, their arrises worn round, ends not quite in line
     for (const s of [-1, 1]) for (const d of [-.035, .035]) add(Nl, put(new THREE.CylinderGeometry(.006, .006, .003, 8).translate(s * .58 + (rnd() - .5) * .01, .4615, i * .152 + d), X0 + x, YB, Z0 + zc, ry)); } // two screws a board into each trestle's head
   for (const s of [-1, 1]) { P(new RoundedBoxGeometry(.1, .4, .42, 2, .015).translate(s * .58, .2, 0), 1); P(new RoundedBoxGeometry(.12, .06, .46, 2, .02).translate(s * .58, .37, 0), 2);
@@ -535,7 +574,7 @@ const mount = (x, y, zc, w) => { // under a lantern: a plain thick iron plate no
     const bolt = new THREE.SphereGeometry(.0085, 10, 4, 0, 2 * PI, 0, PI / 2).scale(1, .4, 1); if (ax) bolt.rotateX(s * PI / 2); else bolt.rotateZ(-s * PI / 2);
     add(Ir, bolt.translate(X0 + x + (ax ? 0 : s * (o + .002)), y - .14, Z0 + zc + (ax ? s * (o + .002) : 0))); } };
 const post = (x, zc, h, cap) => { // a rail post: its top chamfered, or capped with a lantern's mount
-  add(Wp, put(grain(new RoundedBoxGeometry(.12, cap ? h : h - .03, .12, 2, .02).toNonIndexed(), 1), X0 + x, YB + (cap ? h : h - .03) / 2, Z0 + zc, 0), true);
+  add(Wp, put(grain(new RoundedBoxGeometry(.12, cap ? h : h - .03, .12, 2, .02), 1), X0 + x, YB + (cap ? h : h - .03) / 2, Z0 + zc, 0), true);
   if (cap) mount(x, YB + h, zc, .12); else add(Wp, chamfer(.118, .03).translate(X0 + x, YB + h - .015, Z0 + zc), true); };
 const RAIL = [[-.5, 14.08], [-.5, 15.7], [-.5, 17.3], [-.5, 18.92], [-2.25, 18.92], [-4, 18.92]]; // the deck's water side and the near end of its far side
 for (const [i, [x, zc]] of RAIL.entries()) { post(x, zc, 1, i === 0 || i === 5); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); }
@@ -551,7 +590,7 @@ for (let i = 0; i < RAIL.length - 1; i++) { const [ax, az] = RAIL[i], [bx, bz] =
 for (const [x, zc] of RAIL) for (const dy of [-.012, .01]) add(Rp, tone(new THREE.TorusGeometry(.088, .0095, 6, 24).rotateX(PI / 2).rotateZ((rnd() - .5) * .12).translate(X0 + x, YB + .86 + dy, Z0 + zc), () => .8)); // two turns round each post
 const LAMP = { power: 24, size: 1.3, aged: true, flame: true };
 for (const [x, zc] of [[-3.25, 2.8], [-3.25, 10.8], [-4.6, 23.4], [3.6, 26.4]]) { const fl = sandAt(x, zc) - .2, h = YB + .75 - fl; // on the sand: by the boardwalk's right side, and on the shore behind the deck
-  add(Wp, put(grain(new RoundedBoxGeometry(.14, h, .14, 2, .022).toNonIndexed(), 1), X0 + x, fl + h / 2, Z0 + zc, 0), true); mount(x, fl + h, zc, .14);
+  add(Wp, put(grain(new RoundedBoxGeometry(.14, h, .14, 2, .022), 1), X0 + x, fl + h / 2, Z0 + zc, 0), true); mount(x, fl + h, zc, .14);
   solid(X0 + x - .08, fl, Z0 + zc - .08, X0 + x + .08, fl + h, Z0 + zc + .08); lantern(z, X0 + x, fl + h + .012, Z0 + zc, 0, zc > 20 ? { power: 40, size: 1.5, aged: true, flame: true } : LAMP); } // the far shore's: the corner it lights has no other lamp and only the sunlit patch's bounce
 for (const [x, zc] of [[-.32, 6.8], RAIL[0], RAIL[5], [-6.32, 18.92]]) { if (x < -6 || zc < 10) { post(x, zc, 1, true); solid(X0 + x - .06, YB, Z0 + zc - .06, X0 + x + .06, YB + 1, Z0 + zc + .06); } // on the boardwalk's water edge and the deck's corners
   lantern(z, X0 + x, YB + 1.012, Z0 + zc, 0, LAMP); }
@@ -701,21 +740,38 @@ const slab = (hx, hy, hz, sd) => { // the slab's field, < 0 inside: [value, cavi
   for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) { const n = [a / hx, b / hy, c / hz], l = hyp(...n); pl.push([n[0] / l, n[1] / l, n[2] / l, (.72 + .14 * rnd()) * 3 / l]); } // corners knocked off
   for (let t = 0; t < 3; t++) for (const a of [-1, 1]) for (const b of [-1, 1]) if (rnd() < .7) { const n = [0, 0, 0], u = (t + 1) % 3, v = (t + 2) % 3; n[u] = a / h[u]; n[v] = b / h[v]; const l = hyp(...n); pl.push([n[0] / l, n[1] / l, n[2] / l, (.86 + .1 * rnd()) * 2 / l]); } // edges broken
   const lt = .12 + .14 * rnd(), lo = rnd() * 3, chip = Math.min(hx, hy, hz), Q = Float64Array.from(pl.flat()), nq = Q.length; // the planes flat (half the place's load went into this loop)
-  return (x, y, zc) => { let f = -1e9; for (let i = 0; i < nq; i += 4) f = Math.max(f, Q[i] * x + Q[i + 1] * y + Q[i + 2] * zc - Q[i + 3]);
+  const wa = Math.min(.035, chip * .15), pa = Math.min(.022, chip * .1), ca = Math.min(.05, chip * .2), maxWear = wa + pa + ca + 1e-8;
+  return (x, y, zc, signOnly = false) => { let f = -1e9;
+    for (let i = 0; i < nq; i += 4) { const d = Q[i] * x + Q[i + 1] * y + Q[i + 2] * zc - Q[i + 3];
+      if (signOnly && d >= 0) return [d, NaN]; // outside one plane means outside the slab
+      f = Math.max(f, d); }
+    if (signOnly && f < -maxWear) return [f, NaN]; // the wear is too shallow to change the sign deep within
     const bv = (y + lo + .03 * vn3(x * 3 + sd, 1, zc * 3)) / lt, bi = Math.floor(bv), bf = bv - bi, soft = hash(bi, sd, 31) > .1 ? 1 : 0;
-    const wear = soft * Math.min(.035, chip * .15) * ss(.1, .5, bf) * (1 - ss(.8, 1, bf)), pit = ss(.5, .85, vn3(x / .07 + sd, y / .07, zc / .07)), ch = ss(.55, .9, vn3(x / .3 + sd, y / .3, zc / .3));
-    return [f + wear + Math.min(.022, chip * .1) * pit + Math.min(.05, chip * .2) * ch, Math.min(1, wear / .02 + .7 * pit)]; }; };
+    const wear = soft * wa * ss(.1, .5, bf) * (1 - ss(.8, 1, bf)), pit = ss(.5, .85, vn3(x / .07 + sd, y / .07, zc / .07)), ch = ss(.55, .9, vn3(x / .3 + sd, y / .3, zc / .3));
+    return [f + wear + pa * pit + ca * ch, Math.min(1, wear / .02 + .7 * pit)]; }; };
 const nets = (fn, hx, hy, hz, cs, sc = 1.15, open = false) => { // surface nets over the slab's box: one vertex a cell at its crossings' mean, quads round each crossed edge turned to face out
   const m = [hx, hy, hz].map(v => Math.ceil(v * sc / cs) + 1), n = m.map(v => 2 * v + 1), F = new Float32Array(n[0] * n[1] * n[2]), Cv = new Float32Array(F.length), I3 = (i, j, k) => i + n[0] * (j + n[1] * k);
-  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) { const [f, c] = fn((i - m[0]) * cs, (j - m[1]) * cs, (k - m[2]) * cs); F[I3(i, j, k)] = f; Cv[I3(i, j, k)] = c; }
+  const fill = (w, i, j, k, signOnly) => { const [f, c] = fn((i - m[0]) * cs, (j - m[1]) * cs, (k - m[2]) * cs, signOnly); F[w] = f; Cv[w] = c; };
+  for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) fill(I3(i, j, k), i, j, k, true);
   // a face tilted on a thin slab reaches past the box: rock in its outer two layers would leave the skin open there (a hole into the hollow inside), so the box grows (the shadow proxy below is cut by its box on purpose: open)
   if (!open) for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) if ((i < 2 || j < 2 || k < 2 || i > n[0] - 3 || j > n[1] - 3 || k > n[2] - 3) && F[I3(i, j, k)] < 0) return nets(fn, hx, hy, hz, cs, sc * 1.3);
-  const vid = new Int32Array(F.length).fill(-1), pos = [], cav = [], idx = [];
-  for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) { let p = [0, 0, 0], c = 0, q = 0, ins = 0;
-    for (let e = 0; e < 8; e++) if (F[I3(i + (e & 1), j + (e >> 1 & 1), k + (e >> 2))] < 0) ins++; if (!ins || ins === 8) continue;
-    for (const [a, b] of EDGES) { const A = [i + (a & 1), j + (a >> 1 & 1), k + (a >> 2)], Bq = [i + (b & 1), j + (b >> 1 & 1), k + (b >> 2)], fa = F[I3(...A)], fb = F[I3(...Bq)]; if (fa < 0 === fb < 0) continue;
-      const t = fa / (fa - fb); for (let s = 0; s < 3; s++) p[s] += (A[s] + (Bq[s] - A[s]) * t - m[s]) * cs; c += Cv[I3(...A)] + (Cv[I3(...Bq)] - Cv[I3(...A)]) * t; q++; }
-    let v = [p[0] / q, p[1] / q, p[2] / q]; const lo = [0, 1, 2].map(t => ([i, j, k][t] - m[t]) * cs); // pulled onto the broken planes (twice, kept in its cell): the arris sharp and straight, not the grid's saw
+  const vid = new Int32Array(F.length).fill(-1), pos = [], cav = [], idx = [], corners = Array.from({ length: 8 }, (_, e) => I3(e & 1, e >> 1 & 1, e >> 2));
+  for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) {
+    const w = I3(i, j, k); let ins = 0;
+    for (let e = 0; e < 8; e++) if (F[w + corners[e]] < 0) ins++;
+    if (!ins || ins === 8) continue;
+    let px = 0, py = 0, pz = 0, c = 0, q = 0;
+    for (const [a, b] of EDGES) {
+      const ia = w + corners[a], ib = w + corners[b]; if (F[ia] < 0 === F[ib] < 0) continue;
+      const ax = a & 1, ay = a >> 1 & 1, az = a >> 2, bx = b & 1, by = b >> 1 & 1, bz = b >> 2;
+      if (Number.isNaN(Cv[ia])) fill(ia, i + ax, j + ay, k + az, false);
+      if (Number.isNaN(Cv[ib])) fill(ib, i + bx, j + by, k + bz, false);
+      const fa = F[ia], t = fa / (fa - F[ib]);
+      px += (i + ax + (bx - ax) * t - m[0]) * cs;
+      py += (j + ay + (by - ay) * t - m[1]) * cs;
+      pz += (k + az + (bz - az) * t - m[2]) * cs;
+      c += Cv[ia] + (Cv[ib] - Cv[ia]) * t; q++; }
+    let v = [px / q, py / q, pz / q]; const lo = [0, 1, 2].map(t => ([i, j, k][t] - m[t]) * cs); // pulled onto the broken planes (twice, kept in its cell): the arris sharp and straight, not the grid's saw
     for (let it = 0; it < 2; it++) { const f = fn(...v)[0], e = cs * .1, g = [0, 1, 2].map(t => { const a = v.slice(), b = v.slice(); a[t] += e; b[t] -= e; return (fn(...a)[0] - fn(...b)[0]) / (2 * e); }), gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; if (gg < 1e-8) break;
       v = v.map((x, t) => Math.min(Math.max(x - f * g[t] / gg, lo[t]), lo[t] + cs)); }
     vid[I3(i, j, k)] = pos.length / 3; pos.push(...v); cav.push(c / q); }
