@@ -751,7 +751,7 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen]) => { // a pool's ei
   proxy.geometry.computeBoundingBox();
   let open = null;
   proxy.onBeforeRender = (r, s, c) => {
-    if (c !== camera || s.overrideMaterial) return;
+    if (s !== scene || c !== camera || s.overrideMaterial) return; // only the world's color pass has the main occlusion depth
     const q = w.q; // take what has arrived, oldest first
     while (q.pending.length && gl.getQueryParameter(q.pending[0].query, gl.QUERY_RESULT_AVAILABLE)) { const e = q.pending.shift(); e.hidden = !gl.getQueryParameter(e.query, gl.QUERY_RESULT); gl.deleteQuery(e.query); q.last = e; }
     if (q.pending.length >= 8) return;
@@ -764,7 +764,7 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen]) => { // a pool's ei
   proxy.onAfterRender = () => { if (open) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); w.q.pending.push(open); open = null; } };
   w.onBeforeRender = (r, s, c) => {
     U.uMain.value = +eyeOf(c);
-    if (!eyeOf(c) || s.overrideMaterial) return; // only the main view makes the two pictures (not the AO pass's normals, drawn from the same camera)
+    if (s !== scene || !eyeOf(c) || s.overrideMaterial) return; // TAA marks draw the pool mesh alone and never sample its pictures
     // Three skips a plane's captures from its back side. There each pool captures for itself just before it draws rather
     // than trust a capture made for another (also covers noclip and near-coplanar diagnostic views).
     const reuse = waterViews.reuse && c.matrixWorld.elements[13] > WY + .001;
