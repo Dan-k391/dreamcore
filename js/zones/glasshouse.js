@@ -32,6 +32,7 @@ spots.push(['dusk', 820, -612, 860, -588, [X0, Z0], [15, 8]]);
   noCast.add(G); noCast.add(Du); // clear glass and its dust let the sun through; the lime-washed panes stop it
   const Sa = M(z, 'terrazzo', { color: 0x5c4c3c, roughness: .9, macro: .3, grime: .4 }), Peb = M(z, 'limestone', { color: 0x9a9182, tri: 1, roughness: .7 });
   const Soil = M(z, 'mulch', { color: 0x6a5444 }), Lf = M(z, 'palmLeaf'), Lfd = M(z, 'palmLeaf', { color: 0xc89a5c }), Tc = M(z, 'limestone', { color: 0xc8805a, tri: 1, roughness: .85 });
+  for (const m of [...BR, BRp, St, Bs, Peb, Tc]) m.userData.prepass = true; // the opaque brick and stone occlude foliage and ironwork
   const Wd = M(z, 'weatheredWood', { color: 0xb8ab94 }), Hose = M(z, 'rubber', { color: 0x3f6a3c, roughness: .5 }), Reel = M(z, 'paintedSteel', { color: 0x48684e, roughness: .45, wear: .5, edgeCol: [.3, .28, .25] });
   const Lawn = M(z, 'grassGround', { color: 0x58663e }), Hedge = M(z, 'mulch', { color: 0x2a4026, roughness: .9 }), Br = M(z, 'brass', { roughness: .3, dirt: .7 });
 

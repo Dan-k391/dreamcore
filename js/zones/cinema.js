@@ -68,6 +68,7 @@ defZone('cN', { music: 'cinema', ...dry, step: 'carpet', amb: { vent: .45, ventF
   const mats = { shell: M(z, 'hardPlastic', { color: 0x1a1819, roughness: .5 }), vel: M(z, 'velvet', { color: 0x9c1a2a }), pipe: M(z, 'velvet', { color: 0x3c0a10 }),
     steel: M(z, 'brushedSteel'), arm: M(z, 'hardPlastic', { color: 0x221f1d, roughness: .62 }), dark: K };
   const nose = M(z, 'anodised', { color: 0x9a9a94, roughness: .4, wear: .3 }), Bk = M(z, 'velvet', { color: 0x070606 }), Cu = M(z, 'velvet', { color: 0x5e0e18 });
+  for (const m of [mats.shell, mats.vel, mats.pipe, mats.arm, Bk, Cu]) m.userData.prepass = true; // seats overlap row after row
   const letters = lettering(z, ['A', 'B', 'C', 'D']);
   box(K, 5.4, h, 24, 17.8, h + .2, 38); box(R, 5.4, -1.4, 24, 17.8, h, 24.4); box(R, 5.4, -1.4, 37.6, 17.8, h, 38); box(R, 17.4, -1.4, 24.4, 17.8, h, 37.6); // north and south walls go down past the lowest tier
   box(R, 5.4, 0, 24.4, 5.6, h, 30.5); box(R, 5.4, 0, 31.5, 5.6, h, 37.6); box(R, 5.4, 2.24, 30.5, 5.6, h, 31.5);

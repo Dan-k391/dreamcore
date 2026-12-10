@@ -11,6 +11,7 @@ defZone('pV', { music: 'vault', grp: 'g', k: .8, exp: .3, fog: [.02, .03, .035, 
 flats.push([22, 40.2, 24.4, 41, (x, z) => (z < 40.7 ? -.3 : -.6)]); flats.push([12, 41, 36, 63, (x, z) => -.6]); // passage down into the vaulted hall
 pools.push([12, 40.2, 36, 63, -.6, 'pV', ['pG', 'pV'], [.006, .012, .016]]);
 poolMats(zones.pV);
+zones.pV.tile.userData.prepass = true; // the nearest deck, wall or arch hides costly tile shading behind it
 { // vaulted hall x[12,36] z[41,63], knee-deep water throughout: three walls of walk-through arches, light wells overhead, a far wall of windows
   const z = zones.pV, T = z.tile, arches = [14.4, 19.2, 24, 28.8, 33.6].map(c => ['arch', c, 3.2, 3.6]);
   box(T, 22, -.8, 39.4, 24.4, 0, 40.2); box(T, 22, -.8, 40.2, 24.4, -.3, 40.7); box(T, 11.6, -.8, 40.6, 36.4, -.6, 63.4); // passage from the gallery stepping down, then the hall floor

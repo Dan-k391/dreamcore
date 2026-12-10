@@ -12,6 +12,7 @@ defZone('pG', { music: 'gallery', grp: 'g', k: .85, exp: .34, fog: [.75, .82, .8
 flats.push([20.9, 16, 25.5, 35, (x, z) => -.3 * Math.min(4, Math.floor((35 - z) / .5) + 1)]); // gallery pool, steps at the far end
 pools.push([20.9, 16, 25.5, 35, -1.2, 'pG', ['bC', 'pG', 'pV'], [.08, .17, .15]]);
 poolMats(zones.pG);
+zones.pG.tile.userData.prepass = true; // the nearest deck, wall or arch hides costly tile shading behind it
 { // gallery pool x[18.7,27.7] z[12.8,39], 6m tall, off the corridor: a long bright bath with pilasters, brass sconces, a gutter and handrails
   const z = zones.pG, T = z.tile, M = z.metal;
   box(T, 18.3, -1.4, 12.4, 20.9, 0, 39.4); box(T, 25.5, -1.4, 12.4, 28.1, 0, 39.4); box(T, 20.9, -1.4, 12.4, 25.5, 0, 16); box(T, 20.9, -1.4, 35, 25.5, 0, 39.4); // deck

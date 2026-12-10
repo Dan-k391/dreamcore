@@ -26,11 +26,15 @@ const scenePass = new RenderPass(scene, camera), sceneRender = scenePass.render.
 // pixel shades only the nearest. Opaque ones only (a leaf card's cut-out drawn first thickened the canopy: its alpha to coverage cuts finer)
 const pre = { on: true, list: [], n: -1 }, preScene = new THREE.Scene(), preDepth = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false }); preScene.matrixWorldAutoUpdate = false;
 { const m = new THREE.Mesh(new THREE.BufferGeometry(), preDepth); preScene.add(m); renderer.setRenderTarget(msaa); renderer.compile(preScene, camera); renderer.setRenderTarget(null); preScene.remove(m); } // its program at load, not on the first pre-pass (a hitch)
+const preFrustum = new THREE.Frustum(), preVP = new THREE.Matrix4();
 const preDraw = (r, list, m) => { preScene.children = list; preScene.overrideMaterial = m; r.render(preScene, camera); };
 scenePass.render = (r, w, read, ...x) => {
   if (scene.children.length !== pre.n) { pre.n = scene.children.length; pre.list = scene.children.filter(o => o.isMesh && o.material?.userData?.prepass && !o.material.transparent); }
   const vis = pre.on ? pre.list.filter(o => o.visible && o.layers.test(camera.layers)) : [];
-  if (!vis.length) return sceneRender(r, w, msaa, ...x);
+  // A potentially visible neighboring room can be entirely behind the camera. Even an empty
+  // render into the multisample target resolves its color buffer, so only submit a pass that can draw.
+  if (vis.length) preFrustum.setFromProjectionMatrix(preVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  if (!vis.some(o => !o.frustumCulled || preFrustum.intersectsObject(o))) return sceneRender(r, w, msaa, ...x);
   r.setRenderTarget(msaa); r.clear(); const ac = r.autoClear; r.autoClear = false;
   try { preDraw(r, vis, preDepth); } finally { r.autoClear = ac; preScene.children = []; preScene.overrideMaterial = null; }
   scenePass.clear = false; try { return sceneRender(r, w, msaa, ...x); } finally { scenePass.clear = true; } };
