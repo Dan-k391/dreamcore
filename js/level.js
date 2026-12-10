@@ -1,3 +1,4 @@
+import './terrain-start.js'; // start the oasis horizon worker before the other places
 // The level: every place, in this order (it is the order zones register, are baked and override each other's floors in),
 // then one mesh per material. To add a place: a new file in zones/ and one import line here, plus, only if it needs them:
 // a portal() from one of its doorways to a doorway of the place it is reached from, for a far-off place (docs/building.md, Portals); an entry in `skies` (sky.js) and a key
@@ -13,7 +14,7 @@ import './zones/gallery.js';
 import './zones/vault.js';
 import './zones/cave.js'; // the cenote, the lift's bottom stop, B: registered before the hotel's L (build.js stops run bottom to top)
 import './zones/hotel.js';
-import './zones/desert.js'; // the lift's top stop, T: registered after the hotel's L
+import { ringsReady } from './zones/desert.js'; // the lift's top stop, T: registered after the hotel's L
 import './zones/mall.js';
 import './zones/softplay.js';
 import './zones/cinema.js';
@@ -35,6 +36,7 @@ const q = new URLSearchParams(location.search); if (q.has('dev') && !q.has('bare
 if (q.has('dev') && q.has('lab')) await import('./zones/lightlab.js'); // the light lab (tools/lightlab.mjs): ?dev&bare&lab for it alone
 if (q.get('scene') === 'prism') await import('./zones/prismroom.js');
 
+await ringsReady; // far oasis heights and normals, before merge and lighting
 performance.mark('load: places built'); // the load's phases, for a profile or performance.getEntriesByType('mark')
 merge();
 // every library texture the places asked for, on the GPU before anything is drawn: started here and awaited by lights.js before
