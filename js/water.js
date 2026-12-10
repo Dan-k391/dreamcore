@@ -702,7 +702,12 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen]) => { // a pool's ei
       renderer.setRenderTarget(target);
     }
   };
-  for (let x = x1 + .05; x < x2; x += .1) for (let z = z1 + .05; z < z2; z += .1) console.assert(Object.values(zones).some(q => q.mats.length && inR(x, z, ...q.box)), 'a pool reaches past every room: its plan has a hole there', x, z); // drawPlan's parts cover it
+  // drawPlan covers the entire pool when one drawable room contains it. Check the joins only for pools that span rooms.
+  const rooms = Object.values(zones).filter(q => q.mats.length).map(q => q.box).filter(b => b[0] < x2 && b[2] > x1 && b[1] < z2 && b[3] > z1);
+  if (!rooms.some(b => b[0] <= x1 && b[2] >= x2 && b[1] <= z1 && b[3] >= z2)) {
+    for (let x = x1 + .05; x < x2; x += .1) for (let z = z1 + .05; z < z2; z += .1)
+      console.assert(rooms.some(b => inR(x, z, ...b)), 'a pool reaches past every room: its plan has a hole there', x, z);
+  }
   w.tileU.uLight.value = (S.out?.rt ?? S.light).texture; w.tileU.uPond.value = S.out?.rect ?? S.rect;
   w.rotation.x = -Math.PI / 2; w.position.set((x1 + x2) / 2, WY, (z1 + z2) / 2); scene.add(w);
   const occ = new THREE.Mesh(g, occMat); occ.renderOrder = -1e9; w.add(occ); seeThrough.push(occ); // the surface's depth first: what lies under it is never shaded, only to be painted over (the water writes every pixel it covers)
