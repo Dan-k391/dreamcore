@@ -44,3 +44,32 @@ set('caveRock', 2, 2048, 1024, .85, .8, `
   c = col; r = .9 - .1 * crust - .08 * hard * lip + .05 * crumb; t = 1. - .55 * cup - .45 * cup2 - .4 * pore;`); // t: the pits and cups alone (the cenote's rock gathers them in clusters by it, js/zones/cave.js)
 mat('caveRock', 'caveRock', { detail: .55, macro: .05, grime: .04, dirt: 0, vary: 0, fine: .003 });
 
+
+// The fallen blocks' own limestone (js/zones/cave.js, the talus): the same cream stone at arm's length, where the walls' 2 m set (2 mm of relief a
+// texel) read as smooth plaster. 1 m a repeat, half a millimetre a texel: a granular tooth of sand-sized grains, solution pits and small vugs gathered
+// in porous patches (darker and rougher in the hollow, not only dented), short hairline fractures, shell fragments in a sparse pale speckle, the tone
+// shifting a few percent from patch to patch. No bedding: a block's beds are the walls' laminations (its shader). Its mean colour is the walls' set's.
+set('caveBoulder', 1, 2048, 2048, .88, .4, `
+  vec2 w = uv + .008 * vec2(fbm(uv * 6., vec2(6), 3, 141) - .5, fbm(uv * 6. + 9., vec2(6), 3, 142) - .5);
+  float pa = st(fbm(w * 3., vec2(3), 3, 143), 2.5), porous = ss(.45, .7, st(fbm(w * 4. + 2., vec2(4), 3, 144), 2.5)); // patches 15-40 cm: tone, and where the pits gather
+  float knob = 7. * (fbm(w * 5., vec2(5), 4, 150) - .5) + 4. * (fbm(w * 16., vec2(16), 4, 151) - .5) + 2. * (fbm(w * 48., vec2(48), 3, 152) - .5); // lumps a hand to a finger across
+  vec4 gv = vor(w * 600., vec2(600.), 153, 1.); float grn = 1. - ss(.15, .75, gv.x); // grains 1-2 mm, each a little dome, some proud, some plucked out
+  float grain = .9 * grn * (gv.z - .35) + .5 * (vn(w * 1500., vec2(1500), 154) - .5) + .9 * (fbm(w * 220., vec2(220), 3, 155) - .5);
+  vec2 wc = w + .012 * vec2(fbm(w * 50., vec2(50), 3, 156) - .5, fbm(w * 50. + 5., vec2(50), 3, 157) - .5); // ragged rims
+  vec4 v1 = vor(wc * 12., vec2(12.), 158, 1.), v2 = vor(wc * 40., vec2(40.), 159, 1.);
+  float vug = step(.86 - .3 * porous, v1.z) * porous * pow(1. - ss(.04, .14 + .14 * v1.w, v1.x), 1.4); // vugs 1-3 cm, only in the porous patches
+  float cup = step(.95 - .5 * porous, v2.z) * porous * pow(1. - ss(.05, .22 + .2 * v2.w, v2.x), 1.4); // solution cups 3-8 mm, gathered with them
+  float pore = pits(wc + .41, 90., 2.5, .03 + .4 * porous, 160); // pinholes, thick in the patches
+  // hairline fractures: short straight joints, one at most to a 17 cm cell, at its own angle, tapering out at both ends
+  vec2 cp = w * 6., ci = floor(cp); vec4 ch = hr(mod(ci, 6.), 170); float an = 3.1416 * ch.x; vec2 dr = vec2(cos(an), sin(an)), q = cp - ci - .3 - .4 * ch.yz;
+  float al = abs(dot(q, dr)), ac = abs(dot(q, vec2(-dr.y, dr.x)) + .006 * (fbm(w * 30., vec2(30), 2, 171) - .5)), ln = .1 + .15 * ch.w;
+  float frac = step(.5, ch.w) * (1. - ss(.0015, .0045, ac / max(.2, 1. - al / ln))) * (1. - ss(.6 * ln, ln, al));
+  vec4 sv = vor(w * 80., vec2(80.), 166, .9); float shell = step(.86, sv.z) * (1. - ss(.05, .12, sv.x * (1.3 + .8 * sv.w)));
+  h = knob + grain - 12. * vug - 5. * cup - 1.5 * pore - 2. * frac + .7 * shell;
+  vec3 col = mix(vec3(.635, .605, .55), vec3(.575, .56, .525), pa); // cream to warm grey, a few percent from patch to patch
+  col *= .93 + .14 * grn * gv.w + .06 * (vn(w * 1500., vec2(1500), 167) - .5); // the grains' speckle
+  col = mix(col, vec3(.8, .77, .7), .5 * shell);
+  vec2 fe = stain(w + .3, 4., .2, 168); col = mix(col, col * vec3(.95, .85, .7), .3 * fe.x); // iron soaked in, here and there
+  col *= 1. - .18 * vug - .1 * cup - .15 * pore - .3 * frac; // the hollows a little grimy (their depth darkens them too)
+  c = col * 1.03; r = .87 + .1 * vug + .06 * cup + .06 * pore - .06 * shell; t = 1.;`); // t 1: the shell's pit clusters (its shader) leave these pits as they are
+mat('caveBoulder', 'caveBoulder', { detail: .3, macro: .05, grime: .04, dirt: 0, vary: 0, fine: .001 });

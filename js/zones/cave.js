@@ -163,7 +163,8 @@ tA.push(performance.now() - t0); const Rk = M(z, 'caveRock', { color: 0xeeebe7, 
 // Rc: the same stone for the pool's pictures (the mirror, the lens and the deep picture, below): without the fine layers (the pits, laminations, drip
 // streaks, the sun's broken faces) or the sun's disc, none of which a rippled reflection or the water's lens shows
 const Rc = libMat('caveRock', { color: 0xeeebe7, tri: 1, vertexColors: true, triSkip: true }); z.mats.push(Rc);
-for (const [Rm, pic] of [[Rk, false], [Rc, true]]) { const prev = Rm.onBeforeCompile, A = 'diffuseColor.rgb = lC * (gl_FrontFacing ? 1. : uL3.y);', GL = `
+const Rb = M(z, 'caveBoulder', { color: 0xeeebe7, tri: 1, vertexColors: true, triSkip: true }); // the fallen blocks: the same stone at arm's length (js/tex/cave.js), taking the shell's patches
+for (const [Rm, pic] of [[Rk, false], [Rc, true], [Rb, false]]) { const prev = Rm.onBeforeCompile, A = 'diffuseColor.rgb = lC * (gl_FrontFacing ? 1. : uL3.y);', GL = `
 vec3 ckH(vec3 p) { p = fract(p * vec3(.1031, .103, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
 float ckN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(ckH(vec3(i, 7.)).x, ckH(vec3(i + vec2(1, 0), 7.)).x, f.x), mix(ckH(vec3(i + vec2(0, 1), 7.)).x, ckH(vec3(i + vec2(1), 7.)).x, f.x), f.y); }
@@ -736,7 +737,7 @@ const nets = (fn, hx, hy, hz, cs, sc = 1.15, open = false) => { // surface nets 
     const ao = occl([x, y, zc], [n.getX(i), ny, n.getZ(i)]), fresh = ss(-.2, .5, vn3(x * 2.2, y * 2.2, zc * 2.2)); // a fresh face pale,
     let k = ao * (1 - .4 * cv.getX(i) * (.2 + .8 * ss(.05, .5, vn3(x / 2.2 + 7, y / 2.2, zc / 2.2)))) * (1 + .12 * fresh) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .25 * ss(.6, .05, wl)); // a dark wet foot where the water reaches
     c.push(t[0] * k, t[1] * k, t[2] * k); }
-  g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); add(Rk, g.translate(X0, 0, Z0), true); z.skin.talus = g.index.count / 3;
+  g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); add(Rb, g.translate(X0, 0, Z0), true); z.skin.talus = g.index.count / 3;
   for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); })(); // on the fallen blocks
 // ---------- the floor's stone: bedrock breaking through the sand along the walls' feet as low ledges, aprons of fallen rubble below the walls and round the
 // blocks (fist size to half a metre), gravel and pebbles in patches. Each a slab like the talus's (its own small field), the loose pieces drawn from four
@@ -839,13 +840,13 @@ for (const m of z.mats) if (!m.transparent && m.side === THREE.FrontSide && !m.a
 // the pool's pictures (water.js: the mirror, the lens and the deep picture) draw the cavern again: their cameras (known by the targets they draw
 // into) take the shell in Rc for the length of their render; the mirror leaves out the small things (screws, nails, bolts, rope, the dry leaves,
 // the gravel), the lens and the deep picture all that stands wholly above the water
-onMerged(() => { const kind = new Map(), zm = scene.children.filter(m => m.isMesh && m.userData.zone === z.id), shell = zm.filter(m => m.material === Rk), st = [], was = scene.onBeforeRender, wa = scene.onAfterRender;
+onMerged(() => { const kind = new Map(), zm = scene.children.filter(m => m.isMesh && m.userData.zone === z.id), shell = zm.filter(m => m.material === Rk || m.material === Rb), back = shell.map(m => m.material), st = [], was = scene.onBeforeRender, wa = scene.onAfterRender;
   const small = zm.filter(m => ['castIron', 'velvet'].includes(m.material.userData?.lib) || (m.material.userData?.lib === 'caveRock' && noCast.has(m.material)));
   const above = zm.filter(m => new THREE.Box3().setFromObject(m).min.y > WY + .05), bx = new THREE.Box3();
   let pm; scene.onBeforeRender = function (r, s, cam, rt, ...a) { was.call(this, r, s, cam, rt, ...a);
     if (!kind.has(cam) && rt) { if (!pm) scene.traverse(o => { pm ||= o.material?.uniforms?.tMirror && o.material.uniforms; }); if (pm?.tMirror.value === rt.texture) kind.set(cam, small); else if ([pm?.tUnder, pm?.tDeep].some(u => u?.value === rt.texture)) kind.set(cam, above); }
     const on = kind.get(cam)?.filter(m => m.visible); st.push(on); if (on) { for (const m of shell) m.material = Rc; for (const m of on) m.visible = false; } };
-  scene.onAfterRender = function (...a) { const on = st.pop(); if (on) { for (const m of shell) m.material = Rk; for (const m of on) m.visible = true; } wa.apply(this, a); }; });
+  scene.onAfterRender = function (...a) { const on = st.pop(); if (on) { shell.forEach((m, i) => m.material = back[i]); for (const m of on) m.visible = true; } wa.apply(this, a); }; });
 // the lanterns' shadows only where their light is over six times their range's threshold (mat.js FIXS, 3 elsewhere): fainter, a shadow is a level or two at most
 for (const m of z.mats) if (m.userData.envU) m.defines = { ...m.defines, FIXS: '6.' };
 // the sun only where it can reach (z.sunReach, above; mat.js SUNREACH): most of the cavern never sees it, and every pixel filtered two sun maps to learn that
@@ -857,7 +858,7 @@ if (Lc.pos.some((y, i) => i % 3 === 1 && y < Math.max(...z.fix.map(f => f.y)) + 
 Cw.defines = { ...Cw.defines, NOFIX: '', SUN1: '', AGV: '', IBLR: '', FLATN: '' }; Fe.defines = { ...Fe.defines, SUN1: '', AGV: '', IBLR: '', FIXS: '24.' };
 // the lanterns' light on the rock and the floor's stone and gravel worked out once at their vertices (the sand stays live: wet by the water, it shows each lantern's own glint) (mat.js bakeFix): nothing there moves,
 // and the live loop ran its ten lanterns (eight reaching, four with a shadow lookup) for every pixel of them every frame
-{ const Rf = M(z, 'caveRock', { color: 0xece9e4, tri: 1, vertexColors: true, triSkip: true }); for (const m of [Rk, Rc, Rf]) m.defines = { ...m.defines, FIXB: '' }; z.afterFix = () => { bakeFix(z, [Rk, Rf]); reIndex(); }; }
+{ const Rf = M(z, 'caveRock', { color: 0xece9e4, tri: 1, vertexColors: true, triSkip: true }); for (const m of [Rk, Rc, Rf, Rb]) m.defines = { ...m.defines, FIXB: '' }; z.afterFix = () => { bakeFix(z, [Rk, Rf, Rb]); reIndex(); }; }
 // the merged meshes come non-indexed (build.js add), so every corner's vertex shader ran three times, once per triangle meeting there (each
 // picture's vertex work, the pool's three above all): each corner drawn once, an index into the same floats pointing every exact copy (all its
 // attributes equal, bit for bit) at its first (the baked light is made from the position and normal alone, so a copy's is its first's)
