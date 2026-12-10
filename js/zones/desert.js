@@ -95,9 +95,9 @@ function ground0(x, zl) {
   const d = edge(x, zl), u = Math.min(-d, PB), sh = d >= 0 ? WY + .16 * (1 - (1 - Math.min(d / 1.8, 1)) ** 2) : WY - u * (.15 + u * (3 * BD / PB ** 2 - .3 / PB - u * (2 * BD - .15 * PB) / PB ** 3)), k = sm(1.4, 3.6, d);
   return sh * (1 - k) + h * k;
 }
-// the casing (local, round the doorway's plane DL): 2.3 m wide, 2.65 high, 1.2 m deep, its front 0.3 m before the plane, its back 0.9 m behind
-// (absurdly shallow for the car behind its doors, but not a sheet of paper)
-const CW = 1.15, CT = 2.65, CF = .3, CK = -.015, CBK = -.9, Y0 = ground0(0, DL + .6);
+// the casing (local, round the doorway's plane DL): 2.3 m wide, 2.65 high, 2.05 m deep, its front 0.3 m before the plane, its back 1.75 m behind:
+// the cabin's own depth (js/zones/lift.js: 1.5 m inside and a wall each end), so the box out here could hold the room in there
+const CW = 1.15, CT = 2.65, CF = .3, CK = -.015, CBK = -1.75, Y0 = ground0(0, DL + .6);
 // the sand: level round the casing so its threshold plate sits on it, drifted against its foot (none before the opening, where sand blown
 // up to the plate's edge), scoured into hollows at the two corners the wind (WU) meets first, and a tail drifted out in its lee
 const dCas = (x, zl) => Math.hypot(Math.max(Math.abs(x) - CW, 0), Math.max(DL + CBK - zl, zl - DL - CF, 0)); // metres from the casing's foot
