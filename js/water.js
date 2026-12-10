@@ -195,7 +195,10 @@ const captureUnder = capture => { // the three pictures drawn with what lies who
       try { return draw.call(this, world, view); } finally { this.autoClear = autoClear; }
     } finally { for (let i = 0; i < hide.length; i++) hide[i].visible = true; hide.length = 0; }
   };
-  try { capture(); } finally { renderer.render = draw; }
+  // The containing draw already updated the world, or is itself a portal draw reusing it.
+  const updateWorld = scene.matrixWorldAutoUpdate;
+  scene.matrixWorldAutoUpdate = false;
+  try { capture(); } finally { scene.matrixWorldAutoUpdate = updateWorld; renderer.render = draw; }
 };
 const row = (m, r, v) => v.set(m.elements[r], m.elements[4 + r], m.elements[8 + r], m.elements[12 + r]), C = new THREE.Vector4(), Cc = new THREE.Vector4(), Q = new THREE.Vector4(), R4 = new THREE.Vector4(), INV = new THREE.Matrix4(), INVT = new THREE.Matrix4(), CLEAR = new THREE.Color();
 const drawDeep = c => { // c: the wide camera. Its projection times the squash (in view space), with the near plane on the water (Lengyel's oblique frustum, general form)
