@@ -770,7 +770,7 @@ function twin(x1, z1, x2, z2, wetAt) { // over a sheet's box: faces next to dry 
   const h = new Float32Array(nx * nz), u = new Float32Array((nx + 1) * nz), v = new Float32Array(nx * (nz + 1)), G = 9.8, D = 2.12 ** 2 / 9.8, t = 1 / 60;
   const wet = Uint8Array.from({ length: nx * nz }, (_, k) => wetAt(x1 + (k % nx + .5) * dx, z1 + ((k / nx | 0) + .5) * dz)), nWet = wet.reduce((a, b) => a + b, 0);
   const shore = []; for (let k = 0; k < h.length; k++) if (!wet[k]) { const i = k % nx, n = [i > 0 && k - 1, i < nx - 1 && k + 1, k >= nx && k - nx, k + nx < h.length && k + nx].filter(q => q !== false && wet[q]); if (n.length) shore.push([k, ...n]); }
-  const T = { x1, z1, nx, nz, dx, dz, h, u, v, at: { h: 0, gx: 0, gz: 0, ux: 0, uz: 0 } };
+  const T = { x1, z1, nx, nz, dx, dz, h, u, v, started: false, at: { h: 0, gx: 0, gz: 0, ux: 0, uz: 0 } };
   T.step = drops => {
     for (const [x, z, p] of drops) { // the same volume the GPU's gaussian adds, shared bilinearly between the four nearest cells
       const fx = Math.min(nx - 1.001, Math.max(0, (x - x1) / dx - .5)), fz = Math.min(nz - 1.001, Math.max(0, (z - z1) / dz - .5)), i = fx | 0, j = fz | 0, a = fx - i, b = fz - j, q = p * .1414 / (dx * dz);
@@ -821,12 +821,13 @@ function ripple(S, drops) { // one 60Hz step of a sheet's waves, with up to DROP
     S.stir = S.stir * DAMP + kick; S.amp = Math.max(S.amp * DAMP, ...drops.map(d => Math.abs(d[2] || 0)));
     if (S.stir > QUIET) { waveStep(S, drops); S.lightDirty = true; anyLightDirty = true; } else { S.stir = S.amp = 0; calm(S); }
   }
-  if (S.twin.used) S.twin.step(drops.slice(0, DROPS)); // only a sheet with something floating on it (physics.js marks them) needs the copy
+  // The floating objects' grid stays exactly at rest until the first disturbance. Keep simulating its full tail after that.
+  if (S.twin.used && (kick || S.twin.started)) { S.twin.started = true; S.twin.step(drops.slice(0, DROPS)); }
 }
 
 function resetWater() { // ?dev only (dev.reset): every pool flat and still, as at load, on the GPU and in the CPU's copy
   anyLightDirty = false;
-  for (const S of sheets) { S.lightDirty = false; calm(S); S.stir = S.amp = 0; S.twin.h.fill(0); S.twin.u.fill(0); S.twin.v.fill(0); }
+  for (const S of sheets) { S.lightDirty = false; calm(S); S.stir = S.amp = 0; S.twin.h.fill(0); S.twin.u.fill(0); S.twin.v.fill(0); S.twin.started = false; }
   drainQueries(true);
   epoch++; // and no visibility result from before counts
 }
