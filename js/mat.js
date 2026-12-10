@@ -143,6 +143,9 @@ const fixPars = `
   #endif
   #ifdef NL
     uniform highp sampler2D tFixP; uniform vec3 uLampCol; uniform float uFixBase, uFixMin, uFixK; uniform int uNL;
+    #ifdef FIXPOINTS
+      uniform highp vec4 uFixturePoints[FIXPOINTS];
+    #endif
     #ifdef FIXBINS
       uniform highp usampler2D tFixtureBins;
       uniform vec3 uFixtureBinsAt;
@@ -234,7 +237,11 @@ const fixMain = `
       #else
         for (int i = 0; i < NL; i++) { if (i >= uNL) break;
       #endif
-        int fi = int(uFixBase) + i; vec4 FP = texelFetch(tFixP, ivec2(0, fi), 0);
+        #ifdef FIXPOINTS
+          vec4 FP = uFixturePoints[i];
+        #else
+          int fi = int(uFixBase) + i; vec4 FP = texelFetch(tFixP, ivec2(0, fi), 0);
+        #endif
         #ifdef AG
           vec3 wt = uAGb > .5 && (FP.y < ${WY}) != (vEW.y < ${WY}) ? vec3(.05, .18, .2) : vec3(1.); // a bounce zone (lights.js bnWork WT): a pool lamp's light through the water's surface, what passes it
         #else

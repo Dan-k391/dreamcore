@@ -230,14 +230,20 @@ const fixPT = new THREE.DataTexture(fixP, 4, Math.max(1, nFix), THREE.RGBAFormat
     tFixP: { value: fixPT }, uLampCol: { value: lampBase(z) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
   // In rooms with many plain white points each fragment needs only their positions and powers.
   const plain = z.fix.length > 8 && z.fix.every(p => !p.seg && !p.D && (p.col ?? 0xffffff) === 0xffffff);
+  // A single vec4 per point fits comfortably beside the other fragment uniforms on larger GPUs.
+  const points = plain && z.fix.length <= NL && renderer.capabilities.maxFragmentUniforms >= 256 + z.fix.length ? z.fix.length : 0;
+  if (points) u.uFixturePoints = { value: Float32Array.from(z.fix.flatMap(p => [p.x, p.y, p.z, p.w])) };
   // The great baths have enough out-of-range fixtures to repay the extra lookup in the native and pool pictures.
   const bins = z.id === 'pB' ? fixtureBins(z, fixP, base, u.uFixMin.value, renderer.capabilities.maxTextureSize) : null;
   let binU;
   for (const m of z.mats) if (m.userData.envU) {
     const simple = plain && m.defines?.FIXB === undefined && m.defines?.NOFIX === undefined;
-    if (simple !== (m.defines?.FIXWHITE !== undefined)) {
+    const pointCount = simple ? points : 0;
+    if (simple !== (m.defines?.FIXWHITE !== undefined) || pointCount !== (m.defines?.FIXPOINTS || 0)) {
       if (simple) m.defines = { ...m.defines, FIXWHITE: '' };
       else delete m.defines.FIXWHITE;
+      if (pointCount) m.defines.FIXPOINTS = pointCount;
+      else delete m.defines.FIXPOINTS;
       m.needsUpdate = true;
     }
     const useBins = bins && canIndex(m) && m.defines?.FIXB === undefined && m.defines?.NOFIX === undefined;
