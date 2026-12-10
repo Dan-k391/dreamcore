@@ -704,9 +704,11 @@ const slab = (hx, hy, hz, sd) => { // the slab's field, < 0 inside: [value, cavi
     const bv = (y + lo + .03 * vn3(x * 3 + sd, 1, zc * 3)) / lt, bi = Math.floor(bv), bf = bv - bi, soft = hash(bi, sd, 31) > .1 ? 1 : 0;
     const wear = soft * Math.min(.035, chip * .15) * ss(.1, .5, bf) * (1 - ss(.8, 1, bf)), pit = ss(.5, .85, vn3(x / .07 + sd, y / .07, zc / .07)), ch = ss(.55, .9, vn3(x / .3 + sd, y / .3, zc / .3));
     return [f + wear + Math.min(.022, chip * .1) * pit + Math.min(.05, chip * .2) * ch, Math.min(1, wear / .02 + .7 * pit)]; }; };
-const nets = (fn, hx, hy, hz, cs) => { // surface nets over the slab's box: one vertex a cell at its crossings' mean, quads round each crossed edge turned to face out
-  const m = [hx, hy, hz].map(v => Math.ceil(v * 1.15 / cs) + 1), n = m.map(v => 2 * v + 1), F = new Float32Array(n[0] * n[1] * n[2]), Cv = new Float32Array(F.length), I3 = (i, j, k) => i + n[0] * (j + n[1] * k);
+const nets = (fn, hx, hy, hz, cs, sc = 1.15, open = false) => { // surface nets over the slab's box: one vertex a cell at its crossings' mean, quads round each crossed edge turned to face out
+  const m = [hx, hy, hz].map(v => Math.ceil(v * sc / cs) + 1), n = m.map(v => 2 * v + 1), F = new Float32Array(n[0] * n[1] * n[2]), Cv = new Float32Array(F.length), I3 = (i, j, k) => i + n[0] * (j + n[1] * k);
   for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) { const [f, c] = fn((i - m[0]) * cs, (j - m[1]) * cs, (k - m[2]) * cs); F[I3(i, j, k)] = f; Cv[I3(i, j, k)] = c; }
+  // a face tilted on a thin slab reaches past the box: rock in its outer two layers would leave the skin open there (a hole into the hollow inside), so the box grows (the shadow proxy below is cut by its box on purpose: open)
+  if (!open) for (let k = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) if ((i < 2 || j < 2 || k < 2 || i > n[0] - 3 || j > n[1] - 3 || k > n[2] - 3) && F[I3(i, j, k)] < 0) return nets(fn, hx, hy, hz, cs, sc * 1.3);
   const vid = new Int32Array(F.length).fill(-1), pos = [], cav = [], idx = [];
   for (let k = 0; k < n[2] - 1; k++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) { let p = [0, 0, 0], c = 0, q = 0, ins = 0;
     for (let e = 0; e < 8; e++) if (F[I3(i + (e & 1), j + (e >> 1 & 1), k + (e >> 2))] < 0) ins++; if (!ins || ins === 8) continue;
@@ -804,7 +806,7 @@ add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); { const g2 = leafG(T2.pos, T2.u
   for (const [d, n, ax] of dims) { const [src, dst] = ax === 1 ? [Bf, A] : [A, Bf]; for (let w = 0; w < src.length; w++) { const c = ax === 0 ? w % nx : ax === 1 ? Math.floor(w / nx) % ny : Math.floor(w / (nx * ny)); dst[w] = (src[c > 0 ? w - d : w] + src[w] + src[c < n - 1 ? w + d : w]) / 3; } }
   const fb = (x, y, zc) => { const gx = (x - ox) / S, gy = (y - oy) / S, gz = (zc - oz) / S, i = cl(Math.floor(gx), nx - 2), j = cl(Math.floor(gy), ny - 2), k = cl(Math.floor(gz), nz - 2), a = gx - i, b = gy - j, c = gz - k; let f = 0;
     for (let q = 0; q < 8; q++) f += (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c) * Bf[I(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))]; return f; };
-  const cy = (CUT - .5 + 19) / 2, cz = 14, pg = nets((x, y, zc) => [Math.max(.15 - fb(x, y + cy, zc + cz), CUT - y - cy), 0], 15.75, 19 - cy, 19, .5);
+  const cy = (CUT - .5 + 19) / 2, cz = 14, pg = nets((x, y, zc) => [Math.max(.15 - fb(x, y + cy, zc + cz), CUT - y - cy), 0], 15.75, 19 - cy, 19, .5, 1.15, true);
   pg.deleteAttribute('cav'); pg.translate(X0, cy, Z0 + cz); const pm = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide })); pm.castShadow = true; seeThrough.push(pm); scene.add(pm); z.skin.proxy = pg.index.count / 3;
   // the sun's reach (mat.js SUNREACH): every line along the sun, by where it crosses y = 0 on a 50 cm grid, marched down from the sky to the first
   // rock of this stand-in, the roof that shades the cavern (the walls below CUT also cast; left out, they only make the map say "maybe" more).
