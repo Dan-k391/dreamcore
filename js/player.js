@@ -250,7 +250,8 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   // A zone's wrap [x, z, out, back] (the oasis, js/zones/desert.js): past `out` m from (x, z) the picture fades into warm haze over 0.45 s,
   // the body is carried through the middle to `back` m out on the far side (heading, speed and height over the sand kept; the temporal
   // pictures cut as by a teleport) and it fades back in: no edge to meet, and at a run no farther out than out + 3.3 m
-  const wr = zone.wrap; if (wr && !hzDir && Math.hypot(p.x - wr[0], p.z - wr[1]) > wr[2]) hzDir = 1;
+  // the zone where the body now is, not `zone` (updated below): through a portal that is the far side's, 2.8 km from the oasis's middle
+  const wr = zoneAt(p.x, p.z)?.wrap; if (wr && !hzDir && Math.hypot(p.x - wr[0], p.z - wr[1]) > wr[2]) hzDir = 1;
   if (hzDir) { hz = Math.min(1, Math.max(0, hz + hzDir * dt / .45));
     if (hz === 1 && hzDir > 0) { hzDir = -1; if (wr) { const dx = p.x - wr[0], dz = p.z - wr[1], k = -wr[3] / Math.hypot(dx, dz), f0 = floorH(p.x, p.z);
       p.x = wr[0] + dx * k; p.z = wr[1] + dz * k; feet += floorH(p.x, p.z) - f0; good = { x: p.x, z: p.z, feet: floorH(p.x, p.z) }; camera.userData.cut = true; } }
