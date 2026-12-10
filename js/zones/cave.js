@@ -199,12 +199,15 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
   for (int i = 0; i < 8; i++) { vec3 c = b + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2)), h = ckH(c + 41.), q = c + .5 + .6 * (h - .5); float d = dot(p - q, p - q); if (d < d1) { d1 = d; q1 = q; h1 = h; } }
   return vec4(q1 - p, h1.x * .5 + h1.y * .5); }
 `, B = `
-    { float ckY = vEW.y + .3 * (ckN(vEW.xz / 3.) - .5) + .08 * (ckN(vEW.xz / .9 + 5.) - .5);
+    {
       // the pits gathered: the set's pits and cups (its tint mask) kept in clusters a metre or two across and in bands along the beds, filled flush
       // between them (large bare stretches); in the clusters a few pockets 5-12 cm across deep enough to hold shadow, no rim drawn round them
-      float pkP = clamp(1. - la.a, 0., 1.), pkM = smoothstep(.6, .78, .75 * ckN3(vEW / 1.8) + .25 * ckN3(vEW / .6 + 3.)) * smoothstep(.5, .78, ckN(vec2(ckY / .35, 9.) + .25 * ckN(vEW.xz / 2.5))); // only where a porous patch meets a porous bed: a few clusters along the beds
+      float pkP = clamp(1. - la.a, 0., 1.), pkM = 0., pkCoarse = .75 * ckN3(vEW / 1.8);
+      if (pkCoarse + .25 > .6) { // the second octave can add at most .25
+        pkM = smoothstep(.6, .78, pkCoarse + .25 * ckN3(vEW / .6 + 3.));
+        if (pkM > 0.) { float ckY = vEW.y + .3 * (ckN(vEW.xz / 3.) - .5) + .08 * (ckN(vEW.xz / .9 + 5.) - .5);
+          pkM *= smoothstep(.5, .78, ckN(vec2(ckY / .35, 9.) + .25 * ckN(vEW.xz / 2.5))); } }
       diffuseColor.rgb *= mix(1. / (1. - .22 * pkP), 1. - .3 * pkP, pkM); lNW = normalize(mix(lNW, lN, clamp(2.5 * pkP, 0., 1.) * (1. - pkM)));
-      vec4 pkQ = ckQ(vEW / .3); float pkR = (.1 + .12 * pkQ.w) * step(.55, pkQ.w) * pkM, pkD = length(pkQ.xyz), pkIn = 1. - smoothstep(pkR * .55, pkR, pkD);
       { float lmPx = length(fwidth(vEW)), lmF = (1. - smoothstep(.004, .01, lmPx)) * (1. - smoothstep(.6, .85, abs(lN.y))); // held to about 4 m, gone before it shimmers; faces, not tops
         if (lmF > 0.) { float e = max(.0015, .6 * lmPx), h0 = lamH(vEW); vec3 lmG = vec3(lamH(vEW + vec3(e, 0, 0)), lamH(vEW + vec3(0, e, 0)), lamH(vEW + vec3(0, 0, e))) - h0;
           lmG /= e; lNW = normalize(lNW - lmF * (lmG - dot(lmG, lN) * lN)); diffuseColor.rgb *= 1. - lmF * .07 * smoothstep(.3, 2., -lmG.y); } } // the grooves' own occlusion, only there
@@ -214,15 +217,20 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
         float dpS = dpW.x * smoothstep(.5, .9, ckN(vec2(dpZ / .07, vEW.y / 1.8 + 3.))) * smoothstep(.55, .8, ckN(vec2(dpZ / 1.3, 17.)))
                   + dpW.y * smoothstep(.5, .9, ckN(vec2(dpX / .07, vEW.y / 1.8 + 5.))) * smoothstep(.55, .8, ckN(vec2(dpX / 1.3, 19.)));
         diffuseColor.rgb *= 1. - .38 * dpS * dpH * vDp * vDp * vec3(.97, 1., 1.03); }
-      if (pkIn > 0.) { vec3 pkV = pkQ.xyz - dot(pkQ.xyz, lN) * lN; lNW = normalize(lNW + 2.2 * pkIn * pkV / max(pkR, 1e-3) * (1. - smoothstep(.5, 1., pkD / pkR))); diffuseColor.rgb *= 1. - .55 * pkIn * (1. - .6 * pkD / pkR); }
+      if (pkM > 0.) { vec3 pkP3 = vEW / .3, pkB = max(abs(fract(pkP3) - .5) - .301, 0.); // the distance to the nearest box that can hold a pocket centre
+        if (dot(pkB, pkB) < (.22 * pkM) * (.22 * pkM)) {
+          vec4 pkQ = ckQ(pkP3); float pkR = (.1 + .12 * pkQ.w) * pkM, pkD = length(pkQ.xyz);
+          if (pkQ.w >= .55 && pkD < pkR) { float pkIn = 1. - smoothstep(pkR * .55, pkR, pkD); vec3 pkV = pkQ.xyz - dot(pkQ.xyz, lN) * lN;
+            lNW = normalize(lNW + 2.2 * pkIn * pkV / max(pkR, 1e-3) * (1. - smoothstep(.5, 1., pkD / pkR))); diffuseColor.rgb *= 1. - .55 * pkIn * (1. - .6 * pkD / pkR); } } }
     }`;
   // the wall's foot: the bounce grid's light near the floor is pale sky blue, from below most (the bake sees no floor under the sand: it is a walkable
   // flat, not a solid), so every foot and undercut down there showed a pale blue band. There the foot takes the grid's light from 70 cm up, and for
   // the part of it that looks down the light the floor sends up: what falls on the floor from above, times the damp sand's colour
   const G0 = 'vec4 ag = agBounce(vEW, inverseTransformDirection(normal, viewMatrix));', G1 = G0 + `
         { vec3 fN = inverseTransformDirection(normal, viewMatrix); float fF = 1. - smoothstep(${(WY + 1.2).toFixed(2)}, ${(WY + 1.8).toFixed(2)}, vEW.y), fD = fN.y < 0. ? fN.y * fN.y : 0.;
-          if (fF > 0. && ag.a > 0.) { vec3 fP = vec3(vEW.x, max(vEW.y, ${(WY + .7).toFixed(2)}), vEW.z); vec4 fS = agBounce(fP, normalize(vec3(fN.x, max(fN.y, 0.), fN.z) + vec3(0., .01, 0.))), fU = agBounce(fP, vec3(0., 1., 0.));
-            ag.rgb = mix(ag.rgb, mix(fS.rgb, fU.rgb * vec3(.34, .29, .21), fD), fF * fS.a); }
+          if (fF > 0. && ag.a > 0.) { vec3 fP = vec3(vEW.x, max(vEW.y, ${(WY + .7).toFixed(2)}), vEW.z); vec4 fS = agBounce(fP, normalize(vec3(fN.x, max(fN.y, 0.), fN.z) + vec3(0., .01, 0.)));
+            if (fD > 0. && fS.a > 0.) fS.rgb = mix(fS.rgb, agBounce(fP, vec3(0., 1., 0.)).rgb * vec3(.34, .29, .21), fD);
+            ag.rgb = mix(ag.rgb, fS.rgb, fF * fS.a); }
           // every ledge's underside and undercut above it: the grid's light from below there is the sky's, pale and blue. What reaches a face looking
           // down is what the floor and the lit wall send up, the colour of warm sand and limestone, dimmer than what falls from above
           float uD = (1. - fF) * smoothstep(.05, .6, -fN.y);
@@ -242,9 +250,9 @@ vec4 ckQ(vec3 p) { vec3 b = floor(p - .5), q1 = vec3(0), h1 = vec3(0); float d1 
   const FC = `
     float ckSunK = 1.;
     #if NUM_DIR_LIGHTS > 0
-    { vec3 fcL = inverseTransformDirection(directionalLights[0].direction, viewMatrix); float fcPx = length(fwidth(vEW)), fcNL = dot(lN, fcL);
+    if (jt > 0.) { vec3 fcL = inverseTransformDirection(directionalLights[0].direction, viewMatrix); float fcNL = dot(lN, fcL);
       float fcA = (1. - smoothstep(.02, .045, fcPx)) * (1. - smoothstep(.55, .8, abs(lN.y))) * smoothstep(.02, .15, fcNL) * step(1e-4, vCkJ.x);
-      if (fcA > 0. && sunReach()) { vec3 fcT = fcL - fcNL * lN; float fcTl = length(fcT); fcT /= max(fcTl, 1e-4); float fcRise = fcNL / max(fcTl, .05);
+      if (fcA > 0.) { vec3 fcT = fcL - fcNL * lN; float fcTl = length(fcT); fcT /= max(fcTl, 1e-4); float fcRise = fcNL / max(fcTl, .05);
         float fcBr = smoothstep(.5, .7, ckN3(vEW / 2.4 + 4.)) * (1. - smoothstep(.009, .02, fcPx)); // the broken stretches, their small pieces gone before they speckle
         vec3 fcS; float H0 = fcH(vEW, lN, fcBr, fcS), sh = 0.; vec3 dmy;
         for (int k = 0; k < 3; k++) { float d = .03 * float(k * k + k + 1); sh = max(sh, smoothstep(.0, .01, fcH(vEW + fcT * d, lN, fcBr, dmy) - H0 - d * fcRise)); }
@@ -268,8 +276,9 @@ float fcH(vec3 p, vec3 n, float br, out vec3 s) { vec3 s2; float y = p.y + .25 *
     f = f.slice(0, i0) + `vec2 jz = shadowDz; float jt = 0.; int jK = ${pic ? 1 : 'vCkJ.x > 0. ? 4 : 1'}; float ja = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + .618 * floor(ckT * 60.));
       for (int jk = 0; jk < 4; jk++) { if (jk >= jK) break; shadowDz = jz; ${J0} float jr = sqrt((float(jk) + .5) / 4.), jb = ja + 2.39996 * float(jk);
         vec2 jo = vCkJ.x * jr * vec2(cos(jb), sin(jb)) * vCkJ.yz; c.xy += jo; c.z += (dot(jz, jo) - vCkJ.x * vCkJ.w) * c.w;` + f.slice(i0 + J0.length, i1) + `jt += t; if (jk == 0 && (t <= 0. || t >= 1.)) { jK = 1; break; } }
-      directLight.color *= jt / float(jK) * ckSunK; }` + f.slice(i1 + J9.length);
-    s.fragmentShader = 'varying float vDp; varying vec4 vCkJ; uniform float ckT;\n' + GL + FG + P.reduce((t, [a, b]) => t.replace(a, b), f).replace(A, pic ? A + 'float ckSunK = 1.;' : A + B + FC).replace(G0, G1);
+      ${pic ? '' : FC}
+      directLight.color *= jt / float(jK)${pic ? '' : ' * ckSunK'}; }` + f.slice(i1 + J9.length);
+    s.fragmentShader = 'varying float vDp; varying vec4 vCkJ; uniform float ckT;\n' + GL + FG + P.reduce((t, [a, b]) => t.replace(a, b), f).replace(A, pic ? A : A + B + '\nfloat fcPx = length(fwidth(vEW));').replace(G0, G1);
     s.vertexShader = 'varying float vDp; varying vec4 vCkJ;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvDp = uv.x;').replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
       vCkJ = vec4(0.);
       #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
