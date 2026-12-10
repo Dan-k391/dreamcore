@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { scene, renderer, quadVS, uTime, uLod, V, WY, sunDir } from './core.js';
 import { maxA, wn0, sets, LIB, libTex, detailTex } from './tex.js';
+import { FIXTURE_BIN_AXIS, FIXTURE_BIN_WIDTH } from './fixture-bins.js';
 
 // ---------- materials ----------
 // Budget: 16 texture units. The lamps' shadow atlas + the sun's two maps (the sky's, the near one) leave 13: a library material uses 4 (its two maps, the shared detail, env; 5 with the fixture atlas,
@@ -142,6 +143,26 @@ const fixPars = `
   #endif
   #ifdef NL
     uniform highp sampler2D tFixP; uniform vec3 uLampCol; uniform float uFixBase, uFixMin, uFixK; uniform int uNL;
+    #ifdef FIXBINS
+      uniform highp usampler2D tFixtureBins;
+      uniform vec3 uFixtureBinsAt;
+      uniform ivec3 uFixtureBinsSize;
+      uniform float uFixtureBinsMin, uFixtureBinsBase;
+      uint fixtureBits(vec3 p, vec3 n) {
+        uint allLights = uNL >= 32 ? 0xffffffffu : (1u << uint(max(uNL, 0))) - 1u;
+        if (uNL != FIXBINS || uFixBase != uFixtureBinsBase || uFixK < 1. || uFixMin < uFixtureBinsMin) return allLights;
+        ivec3 c = ivec3(floor(p - uFixtureBinsAt));
+        if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uFixtureBinsSize))) return allLights;
+        int axis = 0;
+        #ifndef USE_CLEARCOAT
+          if (abs(n.x) >= ${FIXTURE_BIN_AXIS}) axis = n.x > 0. ? 1 : 2;
+          else if (abs(n.y) >= ${FIXTURE_BIN_AXIS}) axis = n.y > 0. ? 3 : 4;
+          else if (abs(n.z) >= ${FIXTURE_BIN_AXIS}) axis = n.z > 0. ? 5 : 6;
+        #endif
+        int at = ((c.z * uFixtureBinsSize.y + c.y) * uFixtureBinsSize.x + c.x) * 14 + (uFixK >= 4. ? 7 : 0) + axis;
+        return texelFetch(tFixtureBins, ivec2(at % ${FIXTURE_BIN_WIDTH}, at / ${FIXTURE_BIN_WIDTH}), 0).r;
+      }
+    #endif
     #ifndef FIXS
       #define FIXS 3. // a fixture's shadow looked up only where its light is over this many times its range's threshold (a zone may set its own: the cenote)
     #endif
@@ -204,7 +225,16 @@ const fixMain = `
   #endif
   #if defined(NL) && !defined(NOFIX) // NOFIX (opt-in, the cenote's canopy): a material no fixture reaches skips the loop
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
-      for (int i = 0; i < NL; i++) { if (i >= uNL) break; int fi = int(uFixBase) + i; vec4 FP = texelFetch(tFixP, ivec2(0, fi), 0);
+      #ifdef FIXBINS
+        uint left = fixtureBits(vEW, nW); int next = 32;
+        for (int slot = 0; slot < NL; slot++) {
+          int i;
+          if (left != 0u) { uint low = left & (0u - left); left ^= low; i = int(log2(float(low)) + .5); }
+          else { if (next >= uNL) break; i = next++; } // full traversal if a caller supplies more than 32 fixtures
+      #else
+        for (int i = 0; i < NL; i++) { if (i >= uNL) break;
+      #endif
+        int fi = int(uFixBase) + i; vec4 FP = texelFetch(tFixP, ivec2(0, fi), 0);
         #ifdef AG
           vec3 wt = uAGb > .5 && (FP.y < ${WY}) != (vEW.y < ${WY}) ? vec3(.05, .18, .2) : vec3(1.); // a bounce zone (lights.js bnWork WT): a pool lamp's light through the water's surface, what passes it
         #else

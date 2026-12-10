@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { depthTarget } from './depth-target.js';
 import { WY, renderer, scene, camera, V, zones, inR, lampDepth, LAMP_ATLAS, LAMP_NEAR } from './core.js';
-import { seaMat, noCast, FT, FA, NL, bakingU } from './mat.js'; // NL: the fixture arrays' length in every lit program
+import { seaMat, noCast, FT, FA, NL, bakingU, canIndex } from './mat.js'; // NL: the fixture arrays' length in every lit program
+import { fixtureBins } from './fixture-bins.js';
 import { pools, zoneAt, ENV, emitters, loose, rings, colliders, floorH, flats, ends, side, across, carry, live, gap, seeThrough } from './build.js';
 import { sky, dome, skies, setSky, shown as skyShown } from './sky.js';
 import { ponds, warmWater } from './water.js';
@@ -229,12 +230,32 @@ const fixPT = new THREE.DataTexture(fixP, 4, Math.max(1, nFix), THREE.RGBAFormat
     tFixP: { value: fixPT }, uLampCol: { value: lampBase(z) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
   // In rooms with many plain white points each fragment needs only their positions and powers.
   const plain = z.fix.length > 8 && z.fix.every(p => !p.seg && !p.D && (p.col ?? 0xffffff) === 0xffffff);
+  // The great baths have enough out-of-range fixtures to repay the extra lookup in the native and pool pictures.
+  const bins = z.id === 'pB' ? fixtureBins(z, fixP, base, u.uFixMin.value, renderer.capabilities.maxTextureSize) : null;
+  let binU;
   for (const m of z.mats) if (m.userData.envU) {
     const simple = plain && m.defines?.FIXB === undefined && m.defines?.NOFIX === undefined;
     if (simple !== (m.defines?.FIXWHITE !== undefined)) {
       if (simple) m.defines = { ...m.defines, FIXWHITE: '' };
       else delete m.defines.FIXWHITE;
       m.needsUpdate = true;
+    }
+    const useBins = bins && canIndex(m) && m.defines?.FIXB === undefined && m.defines?.NOFIX === undefined;
+    if (useBins) {
+      // The three shared shadow maps, fixture data/atlas, probe and bin texture use seven units.
+      const maps = Object.entries(m).filter(([key, value]) => key !== 'envMap' && value?.isTexture).length;
+      const units = 7 + maps + (m.userData.libU ? 3 : 0) + (m.userData.tileU ? 1 : 0);
+      if (units <= Math.min(16, renderer.capabilities.maxTextures)) {
+        if (!binU) {
+          const texture = new THREE.DataTexture(bins.data, bins.width, bins.height, THREE.RedIntegerFormat, THREE.UnsignedIntType);
+          texture.needsUpdate = true;
+          binU = { ...u, tFixtureBins: { value: texture }, uFixtureBinsAt: { value: new THREE.Vector3(...bins.origin) },
+            uFixtureBinsSize: { value: new Int32Array(bins.size) }, uFixtureBinsMin: { value: u.uFixMin.value }, uFixtureBinsBase: { value: base } };
+        }
+        m.defines = { ...m.defines, FIXBINS: z.fix.length }; m.needsUpdate = true;
+        setU(m, binU);
+        continue;
+      }
     }
     setU(m, u);
   }
