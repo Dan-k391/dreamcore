@@ -514,6 +514,8 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
     ${seenGLSL}
     float deepSeen(vec2 u) { float d = texture2D(tDeepZ, u).x; return d > .999999 ? 1e4 : 1. / dot(uDeepW, vec4(u * 2. - 1., d * 2. - 1., 1.)); } // the same for the deep picture
     bool off(vec2 u) { return any(lessThan(u, vec2(0.))) || any(greaterThan(u, vec2(1.))); }
+    bool hole(vec2 u) { vec2 h = .5 / vec2(textureSize(tUnderZ, 0)); return max(max(seen(u + h), seen(u - h)), max(seen(u + vec2(h.x, -h.y)), seen(u - vec2(h.x, -h.y)))) > 1e3; }
+    bool deepHole(vec2 u) { vec2 h = .5 / vec2(textureSize(tDeepZ, 0)); return max(max(deepSeen(u + h), deepSeen(u - h)), max(deepSeen(u + vec2(h.x, -h.y)), deepSeen(u - vec2(h.x, -h.y)))) > 1e3; } // the same for the deep picture // a texel the eye's picture's lookup there blends holds nothing (a seam under the water, the clip at the waterline): its sky must not show
     vec2 onScreen(vec2 from, vec2 to) { vec2 d = to - from, room = max(mix(from, 1. - from, step(0., d)), 1e-4); return from + sign(d) * room * (1. - exp(-abs(d) / room)); } // a lookup that would leave the picture is eased toward its edge; clamping smears streaks
     vec2 mirrorUV(vec4 c) { vec2 u = wide(c); return vec2(1. - u.x, u.y); }
     float mirrorSeen(vec2 uv) {
@@ -583,13 +585,14 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       vec3 hit = vW + T * t; vec4 ch = c0 + cStep * t; vec2 hu = wide(ch);
       float dv = ch.w - seen(hu), live = off(hu) ? 0. : uMain * (1. - smoothstep(.05 + .02 * ch.w, .14 + .05 * ch.w, abs(dv))); // can the camera see the point the ray reached? (its depth there must match)
       if (dv > 0.) live *= 1. - smoothstep(.03, .08, dv * abs(cameraPosition.y - hit.y) / ch.w); // behind the picture's surface and lower than it: hidden under a nosing. A low step seen from above is nearer in depth than the tolerance, and the upper tread's joints showed faintly on the lower one
+      if (hole(hu)) live = 0.;
       vec3 eye = texture2D(tUnder, hu).rgb, dc = vec3(0.); float dl = 0.;
       if (uMain > 0. && live < 1.) { float lo = 0., st = (tH + .05) / 16.; // the eye's picture cannot see where the ray went: follow it through the deep picture
         vec4 d0 = uDeep * vec4(vW, 1.), dStep = uDeep * vec4(T, 0.);
         for (int i = 1; i <= 16; i++) { float ti = st * float(i); vec4 cq = d0 + dStep * ti; vec2 uq = cq.xy / cq.w * .5 + .5; float dz = off(uq) ? -1. : cq.w - deepSeen(uq);
           if (dz > 0. && dz < .1 + st) { float hi = ti; for (int k = 0; k < 5; k++) { float tm = .5 * (lo + hi); vec4 cm = d0 + dStep * tm; if (cm.w > deepSeen(cm.xy / cm.w * .5 + .5)) hi = tm; else lo = tm; }
             vec4 c2 = d0 + dStep * hi; vec2 u2 = c2.xy / c2.w * .5 + .5;
-            dl = off(u2) ? 0. : 1. - smoothstep(.05 + .02 * c2.w, .14 + .05 * c2.w, abs(c2.w - deepSeen(u2))); vec4 dd = texture2D(tDeep, u2); dc = dd.rgb + (1. - dd.a) * texture2D(tUnder, wide(c0 + cStep * hi)).rgb; // what is clear there the eye's picture holds
+            dl = off(u2) ? 0. : 1. - smoothstep(.05 + .02 * c2.w, .14 + .05 * c2.w, abs(c2.w - deepSeen(u2))); vec4 dd = texture2D(tDeep, u2); vec2 u3 = wide(c0 + cStep * hi); dc = dd.rgb + (1. - dd.a) * texture2D(tUnder, u3).rgb; if (hole(u3) || deepHole(u2)) dl = 0.; // what is clear there the eye's picture holds
             t = mix(hi, t, live); hit = vW + T * t; break; }
           lo = ti; }
       }
@@ -606,7 +609,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       float F = .5 * (rs * rs + rp * rp) * uLook.y; // 2% looking straight down, 9% at 65 degrees from vertical, 35% at 80, 61% at 85
       if (uTest == 4.) { gl_FragColor = vec4(refl * F, 1.); return; } // ?dev: the reflected share alone (dev.mirrorCheck)
       vec3 col = mix(refr, refl, F);
-      if (body < 1.) col = mix(texture2D(tUnder, here).rgb, col, body); // thin water shows what is under it, unbent and untinted
+      if (body < 1. && !hole(here)) col = mix(texture2D(tUnder, here).rgb, col, body); // thin water shows what is under it, unbent and untinted
       col += refl * .3 * smoothstep(0., .015, gap) * (1. - smoothstep(.015, .06, gap)); // a wet glint along the contact line
       gl_FragColor = vec4(col, 1.);
       #include <tonemapping_fragment>
