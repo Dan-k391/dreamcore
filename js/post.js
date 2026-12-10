@@ -168,6 +168,12 @@ composer.addPass(taaPass);
 const drawFrame = composer.render.bind(composer);
 composer.render = dt => { const on = taaPass.enabled = taaBegin(msaa.width, msaa.height); try { drawFrame(dt); } finally { if (on) taaEnd(); } }; // the jitter, in pixels of the scene's size, holds for every draw of the frame
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .85, .95);
+// The blur's taps past the picture's edge read the edge pixel (clamped), so a bright thing reaching the edge was counted several times and
+// flashed as it crossed it (the lift's doorways); a tap outside the picture adds nothing, as light leaving the frame
+for (const m of bloom.separableBlurMaterials) for (const [k, sg] of [[1, '+'], [2, '-']]) {
+  const from = `vec3 sample${k} = texture2D( colorTexture, vUv ${sg} uvOffset ).rgb;`;
+  if (!m.fragmentShader.includes(from)) throw new Error("bloom: three's separable blur changed");
+  m.fragmentShader = m.fragmentShader.replace(from, `vec2 u${k} = vUv ${sg} uvOffset; vec3 sample${k} = all( equal( u${k}, clamp( u${k}, 0.0, 1.0 ) ) ) ? texture2D( colorTexture, u${k} ).rgb : vec3( 0.0 );`); }
 for (const rt of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) { rt.depthBuffer = false; rt.stencilBuffer = false; } // full-screen blur targets need no depth buffer
 composer.addPass(bloom);
 const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged OutputPass), lens fringing, per-zone grade, vignette, grain, TPDF dither
