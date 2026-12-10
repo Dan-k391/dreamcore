@@ -143,33 +143,44 @@ const sandMeshes = [], TS = 48, eye = c => c === camera || !!c.userData.portal;
 // glow gold at the top of the curve instead of clipping to cream
 // the ripples' relief: none on a slip face, fullest (past 1) on a windward slope rising into the wind (the wet band's in the shader)
 const ripK = (nx, nz) => (1 - sm(.3, .5, Math.hypot(nx, nz))) * (1 + .5 * sm(0, .2, -(nx * WU[0] + nz * WU[1])));
-function sandCol(nx, nz, l, dC) {
-  const dm = 0, f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l);
-  // (no tint on the faces turned from the sun: under the cast shadows it drew the slip faces khaki against grey, two shades of shade)
-  return [(1 - dm) * (1 - .4 * f), (1 - dm * 1.1) * (1 - .45 * f), (1 - dm * 1.25) * (1 - .56 * f)].map(c => c * (1 - .38 * (1 - sm(0, .5, dC)))); } // darker where the casing shuts out the sky
 function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1], out = null) { // sides: which edges (z0, +x, +z, x0) get a skirt // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
   const n = Math.round(w / st), N = n + 3, hg = new Float32Array(N * N);
   for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) hg[i * N + k] = ground(x0 + (k - 1) * st, z0 + (i - 1) * st);
-  const nv = (n + 1) ** 2, pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), rip = new Float32Array(nv * 2), far = new Uint8Array(nv), idx = [];
+  const nv = (n + 1) ** 2, cap = nv + (coarse ? 4 * n : 0), pos = new Float32Array(cap * 3), nrm = new Float32Array(cap * 3), col = new Float32Array(cap * 3), uv = new Float32Array(cap * 2), rip = new Float32Array(cap * 2), far = new Uint8Array(nv), idx = [];
   for (let i = 0; i <= n; i++) for (let k = 0; k <= n; k++) { const v = i * (n + 1) + k, c = (i + 1) * N + k + 1; let x = x0 + k * st, zl = z0 + i * st, y = hg[c];
     if (snap && (i === 0 || k === 0 || i === n || k === n)) { const t = (i === 0 || i === n ? x : zl) / snap, a = Math.floor(t + 1e-6), f = t - a;
       y = i === 0 || i === n ? ground(a * snap, zl) * (1 - f) + ground((a + 1) * snap, zl) * f : ground(x, a * snap) * (1 - f) + ground(x, (a + 1) * snap) * f; }
     const r = Math.hypot(x, zl - PCZ); if (r > RJ) { far[v] = 1; x *= RJ / r; zl = PCZ + (zl - PCZ) * RJ / r; y = ground(x, zl); } // past the cut: onto its circle
     const nx = -(hg[c + 1] - hg[c - 1]) / (2 * st), nz = -(hg[c + N] - hg[c - N]) / (2 * st), l = Math.hypot(nx, 1, nz);
-    pos.set([AX + x, y, F0 + zl], v * 3); nrm.set([nx / l, 1 / l, nz / l], v * 3); const dC = dCas(x, zl); uv.set(ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] - .7 * y + .7 * Math.exp(-dC / 1.1)), v * 2); // the ripples swing round the casing
-    // damp sand darker in a band 30 to 60 cm wide above the water, its edge soft and wandering; the faces turned full to the low sun a little deeper ochre, so they glow gold at the
-    // top of the curve instead of clipping to cream
-    col.set(sandCol(nx, nz, l, dC), v * 3);
+    const p = v * 3, q = v * 2;
+    pos[p] = AX + x; pos[p + 1] = y; pos[p + 2] = F0 + zl;
+    nrm[p] = nx / l; nrm[p + 1] = 1 / l; nrm[p + 2] = nz / l;
+    const dC = dCas(x, zl);
+    uv.set(ruv(zl * WU[0] - x * WU[1], x * WU[0] + zl * WU[1] - .7 * y + .7 * Math.exp(-dC / 1.1)), q); // the ripples swing round the casing
+    const f = sm(.25, .85, (nx * SUN[0] + SUN[1] + nz * SUN[2]) / l), dark = 1 - .38 * (1 - sm(0, .5, dC));
+    col[p] = (1 - .4 * f) * dark; col[p + 1] = (1 - .45 * f) * dark; col[p + 2] = (1 - .56 * f) * dark;
     const lap = (hg[c + 1] + hg[c - 1] + hg[c + N] + hg[c - N] - 4 * hg[c]) / (st * st); // a crest's rounding: the ripples soften over it, as wind-scoured sand does
     rip[v * 2] = ripK(nx, nz) * sm(.05, .45, dC) * (1 - .75 * sm(.1, .5, -lap));
     rip[v * 2 + 1] = sm(.3, 4, shade.h(x, zl) - y) * (.7 + .3 * sm(0, .05, lap)); } // the foot: how deep under the sun's grazing line, lower down a slip face or a cast shadow, where it sees more lit sand (more still in a hollow) // the drift at its foot smooth
   for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) { const a = i * (n + 1) + k, b = a + 1, c = a + n + 1, e = c + 1; if (far[a] && far[b] && far[c] && far[e]) continue; const cx = x0 + (k + .5) * st, cz = z0 + (i + .5) * st; if (w === TS && Math.abs(cx) < 4 && Math.abs(cz - DL) < 4 || w === 8 && Math.abs(cx) < .7 && cz > DL - .1 && cz < DL + 1.3) continue; idx.push(a, c, b, b, c, e); } // the casing's ground: its own finer patch
-  const P = coarse ? [...pos] : pos, Nn = coarse ? [...nrm] : nrm, C = coarse ? [...col] : col, U = coarse ? [...uv] : uv, Rp = coarse ? [...rip] : rip;
-  if (coarse) { const ring = []; for (let k = 0; k < n; k++) ring.push(k); for (let i = 0; i < n; i++) ring.push(i * (n + 1) + n); for (let k = n; k > 0; k--) ring.push(n * (n + 1) + k); for (let i = n; i > 0; i--) ring.push(i * (n + 1));
-    const b0 = P.length / 3; ring.forEach(v => { P.push(pos[v * 3], pos[v * 3 + 1] - .6, pos[v * 3 + 2]); Nn.push(nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]); C.push(col[v * 3], col[v * 3 + 1], col[v * 3 + 2]); U.push(uv[v * 2], uv[v * 2 + 1]); Rp.push(rip[v * 2], rip[v * 2 + 1]); });
-    ring.forEach((v, j) => { const w = ring[(j + 1) % ring.length], bv = b0 + j, bw = b0 + (j + 1) % ring.length; if (sides[Math.floor(j / n)]) idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv); }); } // both ways round
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('rip', new THREE.Float32BufferAttribute(Rp, 2)); g.setIndex(idx); if (out) out(hg, N); return g; }
+  if (coarse) {
+    const ring = [];
+    for (let k = 0; k < n; k++) ring.push(k);
+    for (let i = 0; i < n; i++) ring.push(i * (n + 1) + n);
+    for (let k = n; k > 0; k--) ring.push(n * (n + 1) + k);
+    for (let i = n; i > 0; i--) ring.push(i * (n + 1));
+    ring.forEach((v, j) => {
+      const w = ring[(j + 1) % ring.length], bv = nv + j, bw = nv + (j + 1) % ring.length, p = 3 * v, b = 3 * bv;
+      pos[b] = pos[p]; pos[b + 1] = pos[p + 1] - .6; pos[b + 2] = pos[p + 2];
+      nrm[b] = nrm[p]; nrm[b + 1] = nrm[p + 1]; nrm[b + 2] = nrm[p + 2];
+      col[b] = col[p]; col[b + 1] = col[p + 1]; col[b + 2] = col[p + 2];
+      uv[2 * bv] = uv[2 * v]; uv[2 * bv + 1] = uv[2 * v + 1];
+      rip[2 * bv] = rip[2 * v]; rip[2 * bv + 1] = rip[2 * v + 1];
+      if (sides[Math.floor(j / n)]) idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv);
+    });
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('rip', new THREE.BufferAttribute(rip, 2)); g.setIndex(idx); if (out) out(hg, N); return g; }
 const sandMesh = (gs, cast) => { const g = mergeGeometries(gs); g.computeBoundingSphere(); const m = new THREE.Mesh(g, Sd); m.receiveShadow = false; m.castShadow = cast; scene.add(m); sandMeshes.push(m); return m; }; // the casters' shadows from their own map (PS, below), not the sun's
 // Drawn as a few merged meshes, each for its own cameras (sight(), below): the eye's fine sand in 96 m chunks (culled whole, and the near sun
 // map's redraw takes only the chunk or two under it), the casing's fine patches with its chunk; the mirror's coarse copy (2 to 4 m a vertex,
