@@ -610,7 +610,6 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       if (uTest == 4.) { gl_FragColor = vec4(refl * F, 1.); return; } // ?dev: the reflected share alone (dev.mirrorCheck)
       vec3 col = mix(refr, refl, F);
       if (body < 1. && !hole(here)) col = mix(texture2D(tUnder, here).rgb, col, body); // thin water shows what is under it, unbent and untinted
-      col += refl * .3 * texture2D(tPlan, plan(vW.xz)).a * smoothstep(0., .015, gap) * (1. - smoothstep(.015, .06, gap)); // a wet glint along the contact line, where direct light reaches it (the plan's alpha): none in shade
       gl_FragColor = vec4(col, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -737,7 +736,7 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen]) => { // a pool's ei
     // three's Refractor sets only its camera's matrixWorld; a scene hook calling getWorldPosition() rebuilds that from .matrix (identity), so keep .matrix the same
     lens.camera.matrix.copy(wideCam.matrixWorld);
     const skyVisible = sky.visible;
-    sky.visible = false; lens.matrixWorld.copy(w.matrixWorld); captureUnder(() => { lens.onBeforeRender(r, s, wideCam); drawDeep(wideCam); }); sky.visible = skyVisible; uFixK.value = 1; // the sky ignores the clip and would fill the gaps
+    sky.visible = false; lens.matrixWorld.copy(w.matrixWorld); lens.matrixWorld.elements[13] += .005; captureUnder(() => { lens.onBeforeRender(r, s, wideCam); drawDeep(wideCam); }); sky.visible = skyVisible; uFixK.value = 1; // the sky ignores the clip and would fill the gaps
     ponds.forEach((q, i) => q.visible = on[i]);
     captured = true; farTaken = c !== camera;
   };
