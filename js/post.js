@@ -138,8 +138,9 @@ const atmos = new THREE.ShaderMaterial({ // multi-bounce AO, distance fog per zo
           vec2 s = texelFetch(tShaft, q, 0).xy;
           float dd = abs(s.y - len), dz = dd * invTol;
           if (dd < bestD) { bestD = dd; bestS = s.x; }
-          vec2 off = vec2(q) - sp;
-          float w = exp(-.45 * dot(off, off) - 2. * dz * dz);
+          vec2 off = max(1.5 - abs(vec2(q) - sp), 0.);
+          // a tent that reaches 0 at 1.5 texels, where the 3x3 window shifts: a Gaussian cut there stepped every quarter-res texel
+          float w = off.x * off.y * exp(-2. * dz * dz);
           shSum += s.x * w; wSum += w;
         }
         float mk = 1.;
