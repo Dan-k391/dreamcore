@@ -1,6 +1,6 @@
 // Ultra-minimal self-contained single-file build of dreamcore:
 // bundles js/ + vendored three.js, strips dev-only modules, prunes unused Three.js ShaderChunks / ShaderLibs /
-// serialization / WebXR / Morphtargets, minifies GLSL + HTML/CSS, mangles JS via terser, compresses with Zopfli
+// serialization / WebXR / Morphtargets, minifies HTML/CSS, mangles JS via terser, compresses with Zopfli
 // deflate-raw, and packs into valid UTF-8 Base122 with a ~474 B native DecompressionStream self-extractor.
 //
 //   node tools/bundle-ultra.mjs [out]    writes dreamcore-ultra.html at the repo root by default
@@ -38,50 +38,6 @@ async function loadTools() {
   let zopfli = null;
   try { zopfli = req('@gfx/zopfli'); } catch {}
   return { esbuild, terserMinify, zopfli };
-}
-
-// ---------------------------------------------------------------------------
-// Safe GLSL minifier
-// Preserves all preprocessor lines (#...) on their own lines, strips comments,
-// collapses whitespace without breaking tokens or GLSL syntax.
-// ---------------------------------------------------------------------------
-function minifyGLSL(src, preserveAnchors = []) {
-  const out = src.replace(/\/\*[\s\S]*?\*\//g, '');
-  const lines = out.split(/\r?\n/);
-  const result = [];
-  for (const raw of lines) {
-    if (preserveAnchors.some(a => raw.includes(a))) {
-      result.push(raw);
-      continue;
-    }
-    let line = raw.replace(/\/\/.*$/, '').trim();
-    if (!line) continue;
-    if (line.startsWith('#')) {
-      result.push(line.replace(/[ \t]+/g, ' '));
-    } else {
-      line = line.replace(/[ \t]+/g, ' ');
-      line = line
-        .replace(/ ?([,;{}()[\]?:]) ?/g, '$1')
-        .replace(/ ?([=<>!/*%&|^]=?|<<=?|>>=?) ?/g, '$1')
-        .replace(/ ?\+= ?/g, '+=')
-        .replace(/ ?-= ?/g, '-=')
-        .replace(/ ?&& ?/g, '&&')
-        .replace(/ ?\|\| ?/g, '||');
-      line = line.replace(/([^+\s]) \+ ([^+\s_])/g, '$1+$2');
-      line = line.replace(/([^-\s]) - ([^-\s_])/g, '$1-$2');
-      if (result.length && !result[result.length - 1].startsWith('#') && !preserveAnchors.some(a => result[result.length - 1].includes(a))) {
-        const prev = result[result.length - 1];
-        const needSpace = /[A-Za-z0-9_]$/.test(prev) && /^[A-Za-z0-9_]/.test(line);
-        result[result.length - 1] = prev + (needSpace ? ' ' : '') + line;
-      } else {
-        result.push(line);
-      }
-    }
-  }
-  let joined = result.join('\n');
-  if (result.length && result[0].startsWith('#')) joined = '\n' + joined;
-  if (result.length && result[result.length - 1].startsWith('#')) joined += '\n';
-  return joined;
 }
 
 // ---------------------------------------------------------------------------
@@ -123,27 +79,6 @@ function stripBalancedMethods(src, regex) {
 // ---------------------------------------------------------------------------
 // Three.js dead-code & shader pruning (preserving every splice anchor used by the game)
 // ---------------------------------------------------------------------------
-const THREE_ANCHORS = [
-  'struct SpotLightShadow {',
-  'struct DirectionalLightShadow {',
-  'float shadow = 1.0;',
-  'unpackRGBAToDepth( texture2D( depths, uv ) )',
-  'float getShadow( sampler2D shadowMap,',
-  '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )',
-  '#elif defined( SHADOWMAP_TYPE_VSM )',
-  '\tfloat getShadow( sampler2D',
-  '\tvec2 cubeToUV',
-  'uniform sampler2D spotShadowMap[ NUM_SPOT_LIGHT_SHADOWS ];',
-  'uniform sampler2D directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];',
-  'getShadow( spotShadowMap[ i ]',
-  'spotLight.shadowRadius',
-  'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow(',
-  'vec3 geometryPosition = - vViewPosition;',
-  '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )',
-  '#pragma unroll_loop_end',
-  'reflectVec = inverseTransformDirection( reflectVec, viewMatrix );',
-];
-
 function optimizeThreeSource(src, extraChunkRefs) {
   const scIdx = src.indexOf('const ShaderChunk = {');
   const scEnd = src.indexOf('};', scIdx) + 2;
@@ -153,14 +88,6 @@ function optimizeThreeSource(src, extraChunkRefs) {
   for (const m of scBlock.matchAll(/^\t([A-Za-z0-9_]+):\s*([A-Za-z0-9_$]+),?$/gm)) {
     chunkEntries.push([m[1], m[2]]);
   }
-
-  const SKIP_MINIFY_CHUNKS = new Set([
-    'shadowmap_pars_vertex',
-    'shadowmap_pars_fragment',
-    'shadowmask_pars_fragment',
-    'lights_fragment_begin',
-    'envmap_physical_pars_fragment',
-  ]);
 
   const varToKey = new Map(chunkEntries.map(([k, v]) => [v, k]));
   const regionStart = src.indexOf('var alphahash_fragment =');
@@ -208,12 +135,12 @@ function optimizeThreeSource(src, extraChunkRefs) {
     }
   }
 
-  region = region.replace(/^((?:var|const) ([A-Za-z0-9_$]+) = )("(?:[^"\\]|\\.)*");$/gm, (full, decl, varName, strLit) => {
+  region = region.replace(/^((?:var|const) ([A-Za-z0-9_$]+) = )("(?:[^"\\]|\\.)*");$/gm, (full, decl, varName) => {
     const chunkKey = varToKey.get(varName);
     if (!chunkKey) return full;
-    const val = JSON.parse(strLit);
+    // Dreamcore patches live GLSL chunks by exact source text, including spaces and line breaks.
+    // Strip only unreachable chunks. Compression handles the live shader strings.
     if (!reachable.has(chunkKey)) return decl + '"";';
-    if (!SKIP_MINIFY_CHUNKS.has(chunkKey)) return decl + JSON.stringify(minifyGLSL(val, THREE_ANCHORS)) + ';';
     return full;
   });
 
@@ -249,28 +176,6 @@ function optimizeThreeSource(src, extraChunkRefs) {
   combined = combined.replace(/console\.warn\((?:[^()\n]|\([^()\n]*\))*\)/g, 'void 0');
 
   return combined;
-}
-
-// ---------------------------------------------------------------------------
-// Game JS GLSL minification (safe for template literals containing GLSL)
-// ---------------------------------------------------------------------------
-function minifyGameShaders(src) {
-  return src.replace(/`([^`]*?)`/g, (full, inner) => {
-    if (inner.includes('onmessage') || inner.includes('agWork')) return full;
-    if (inner.includes('/*fetch*/') || inner.includes('/*contact*/')) return full;
-    const isGlsl = /\b(vec2|vec3|vec4|mat3|mat4|gl_Position|gl_FragColor|uniform\s+\w+|varying\s+\w+|#include\s*<|void\s+main\s*\()/.test(inner);
-    if (!isGlsl) return full;
-    const exprs = [];
-    const masked = inner.replace(/\$\{[^}]*\}/g, m => {
-      const id = `__EXPR_${exprs.length}__`;
-      exprs.push(m);
-      return id;
-    });
-    if (masked.includes('${')) return full;
-    const min = minifyGLSL(masked, ['#include <']);
-    const restored = min.replace(/__EXPR_(\d+)__/g, (_, i) => exprs[+i]);
-    return '`' + restored + '`';
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -394,7 +299,8 @@ async function main() {
           if (args.path.endsWith('level.js')) {
             src = src.replace(/const q = new URLSearchParams[\s\S]*?prismroom\.js'\);/, '');
           }
-          return { contents: minifyGameShaders(src), loader: 'js' };
+          // Materials and zones splice other game shaders by exact text, including whitespace and comments.
+          return { contents: src, loader: 'js' };
         });
       },
     }],
