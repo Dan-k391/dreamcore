@@ -143,6 +143,7 @@ const fixPars = `
   #endif
   #ifdef NL
     uniform highp sampler2D tFixP; uniform vec3 uLampCol; uniform float uFixBase, uFixMin, uFixK; uniform int uNL;
+    uniform int uNS, uSBase; // the lamps standing in (standMain): how many, their first row of tFixP
     #ifdef FIXPOINTS
       uniform highp vec4 uFixturePoints[FIXPOINTS];
     #endif
@@ -311,13 +312,44 @@ const fixMain = `
       } }
   #endif
 `;
+// A shared lamp's stand-in (lights.js standIns): a lamp not lit by a live one, or fading, lights every material here with what the live lamp leaves
+// (1 - k^2 of its power), so the two always sum to the lamp; each material's list holds the lamps that reach its meshes, of the zones in view. Three's spot as the live one draws it (shadow-shaders.js: 1 / (d^2 + .04), cut off
+// toward its distance, a cone of penumbra 1, the glass's cap on its highlight); its shadow from a map baked at load (the fixtures' atlas, fixVis).
+// tFixP rows from uSBase, four texels: position and distance; axis and the cone's cosine; colour times power times its share, and atlas tile; glow / power.
+const SNL = 256; // the most lamps standing in that a material takes at once (lights.js standIns); the loop stops at its list's count
+const standMain = `
+  #ifdef NL
+    { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix);
+      for (int j = 0; j < ${SNL}; j++) { if (j >= uNS) break; int si = uSBase + j;
+        vec4 A = texelFetch(tFixP, ivec2(0, si), 0); vec3 dW = vEW - A.xyz; float d2 = dot(dW, dW);
+        if (d2 >= A.w * A.w) continue; // past its distance
+        #if defined(USE_CLEARCOAT)
+          if (dot(nW, dW) >= 0. && dot(inverseTransformDirection(geometryClearcoatNormal, viewMatrix), dW) >= 0.) continue;
+        #elif !defined(LEAF) // a leaf card takes the light from behind too (its glow through, mat.js LEAF)
+          if (dot(nW, dW) >= 0.) continue;
+        #endif
+        vec4 B = texelFetch(tFixP, ivec2(1, si), 0); float d = sqrt(d2), sa = smoothstep(B.w, 1., dot(dW, B.xyz) / d);
+        if (sa <= 0.) continue;
+        float nd = max(-dot(nW, dW) / d, 0.); vec3 dO = dW + nW * (.03 + .025 * d * (1. - nd));
+        vec4 C = texelFetch(tFixP, ivec2(2, si), 0); float vis = fixVis(C.w, dO, length(dO), nd).x; if (vis <= 0.) continue;
+        IncidentLight sl; sl.direction = normalize((viewMatrix * vec4(-dW, 0.)).xyz); sl.color = C.rgb * (sa * pow2(saturate(1. - pow4(d / A.w))) / (d2 + .04) * vis); sl.visible = true;
+        #ifdef STANDARD
+          vec3 s0 = reflectedLight.directSpecular;
+        #endif
+        RE_Direct(sl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+        #ifdef STANDARD
+          float g = texelFetch(tFixP, ivec2(3, si), 0).r; if (g > 0.) reflectedLight.directSpecular = s0 + min(reflectedLight.directSpecular - s0, C.rgb * g);
+        #endif
+      } }
+  #endif
+`;
 // Box-projected (parallax-corrected) reflections: the zone's probe is a picture of the room from one point, so a reflected ray is
 // followed from the shaded point to the zone's box (zone.env) and the probe looked up toward where it lands, not along the ray.
 // A light on the ceiling then shows in the floor where a mirror puts it, from anywhere in the room. No box (outdoors): the plain lookup.
 // lights.js's bake fills the uniforms from the zone. Every material a zone lights runs this (library ones inside libCompile).
 const uFixK = { value: 1 }; // every fixture's range threshold times this, one for all: water.js raises it for the pools' mirror and underwater pictures, where faint light does not show
 const envBoxU = () => ({ uEMin: { value: V(1, 1, 1) }, uEMax: { value: V(-1, -1, -1) }, uEP: { value: V(0, 0, 0) }, // min > max: no box
-  uNL: { value: 0 }, uFixMin: { value: .01 }, uFixK, tFixP: { value: null }, uLampCol: { value: new THREE.Color() }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
+  uNL: { value: 0 }, uNS: { value: 0 }, uSBase: { value: 0 }, uFixMin: { value: .01 }, uFixK, tFixP: { value: null }, uLampCol: { value: new THREE.Color() }, uFixBase: { value: 0 }, tFix: { value: null }, // no fixtures, no grid (agLight returns 1 two cells past its edge), until lights.js gives the zone's
   uAG0: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1) }, uAG1: { value: new THREE.Vector4(1, 1, 1, 1) }, uAG2: { value: new THREE.Vector4() }, uAGk: { value: 1 }, uAGb: { value: 0 } });
 // A library material made with a shade offset (M's option shade: [x, y, z]) is lit as if it stood that far back: every lookup by world
 // position (the sun's and lamps' shadows, the lamps, fixtures, ambient grid, reflection box, and the library's world-space pattern) takes
@@ -340,7 +372,7 @@ function envBox(s, u) {
     #endif
     vec3 eBox(vec3 d) { if (uEMax.x < uEMin.x) return d; vec3 m = max((uEMax - vEW) / d, (uEMin - vEW) / d); float t = min(min(m.x, m.y), m.z);
       return t > 0. ? vEW + d * t - uEP : d; } // a point outside the box (a shop behind its glass): the plain lookup
-  ${fixPars}` + s.fragmentShader.replace('#include <lights_fragment_begin>', begin + fixMain).replace('#include <lights_fragment_end>', `#if defined(AG) && defined(STANDARD)
+  ${fixPars}` + s.fragmentShader.replace('#include <lights_fragment_begin>', begin + fixMain + standMain).replace('#include <lights_fragment_end>', `#if defined(AG) && defined(STANDARD)
       if (uAGb > .5) { vec4 ag = agBounce(vEW, inverseTransformDirection(normal, viewMatrix)); iblIrradiance = mix(iblIrradiance, ag.rgb, ag.a); } // a bounce grid: the room's indirect light, for the probe's diffuse
     #endif
     #include <lights_fragment_end>
@@ -593,4 +625,4 @@ function paintedBall(z, r, paint, o) {
 const beachBall = z => paintedBall(z, .25, (x, y, zc) => Math.abs(y) > .93 ? 0xf4f0e6 : [0xe8402e, 0xf4f0e6, 0xf6c22b, 0xf4f0e6, 0x2f7fd8, 0xf4f0e6][Math.floor((Math.atan2(zc, x) / Math.PI + 1) * 3) % 6], { roughness: .28 }); // six vinyl gores, white caps
 const wallMat = (z, color, o) => M(z, 'plaster', { color, ...o }); // painted plaster in any colour
 
-export { FT, FA, NL, uFixK, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, noLamps, bakeFix, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall, canIndex };
+export { FT, FA, NL, SNL, uFixK, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, noLamps, bakeFix, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall, canIndex };
