@@ -625,28 +625,35 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       // Undo the mirror camera's oblique projection using its inverse's last row.
       return depth > .999999 ? 1e4 : 1. / dot(uMirrorW, vec4(uv * 2. - 1., depth * 2. - 1., 1.));
     }
+    int mirrorEvent(vec4 c) { // 0: continue, 1: left the picture, 2: hit a surface
+      if (c.w <= .01) return 1;
+      vec2 uv = mirrorUV(c);
+      if (off(uv)) return 1;
+      return c.w >= mirrorSeen(uv) ? 2 : 0;
+    }
     vec2 reflectionUV(vec3 ray, vec2 here, vec4 start) {
       // Stop at the first captured surface, not a point beyond a nearby wall. The
       // old fixed-distance lookup could cross the capture's water clip plane and
       // read exterior sky where the actual reflected ray hits opaque masonry.
       vec4 delta = projectionMatrix * viewMatrix * vec4(ray, 0.);
-      float lo = 0.;
-      for (int i = 1; i <= 24; i++) {
-        float u = float(i) * (1. / 24.), hi = ${MIRROR_REACH.toFixed(1)} * u * u;
-        vec4 sampleClip = start + delta * hi;
-        if (sampleClip.w <= .01) break;
-        vec2 uv = mirrorUV(sampleClip);
-        if (off(uv)) break;
-        if (sampleClip.w >= mirrorSeen(uv)) {
-          for (int j = 0; j < 7; j++) {
-            float mid = (lo + hi) * .5;
-            vec4 midClip = start + delta * mid;
-            if (midClip.w >= mirrorSeen(mirrorUV(midClip))) hi = mid;
-            else lo = mid;
-          }
-          return mirrorUV(start + delta * hi);
+      for (int i = 1; i <= 24; i += 4) {
+        vec4 u = (vec4(float(i)) + vec4(0., 1., 2., 3.)) * (1. / 24.);
+        vec4 ts = ${MIRROR_REACH.toFixed(1)} * u * u;
+        ivec4 events = ivec4(mirrorEvent(start + delta * ts.x), mirrorEvent(start + delta * ts.y),
+                             mirrorEvent(start + delta * ts.z), mirrorEvent(start + delta * ts.w));
+        bvec4 stops = notEqual(events, ivec4(0));
+        if (!any(stops)) continue;
+        int j = firstCrossing(stops);
+        if (events[j] == 1) break;
+        float prev = float(i + j - 1) * (1. / 24.);
+        float lo = ${MIRROR_REACH.toFixed(1)} * prev * prev, hi = ts[j];
+        for (int k = 0; k < 7; k++) {
+          float mid = (lo + hi) * .5;
+          vec4 midClip = start + delta * mid;
+          if (midClip.w >= mirrorSeen(mirrorUV(midClip))) hi = mid;
+          else lo = mid;
         }
-        lo = hi;
+        return mirrorUV(start + delta * hi);
       }
       vec2 fallback = onScreen(here, wide(start + delta * ${MIRROR_REACH.toFixed(1)}));
       return vec2(1. - fallback.x, fallback.y);
