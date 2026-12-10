@@ -154,6 +154,14 @@ const fixPars = `
     // behind its nearest blocker the point lies (a soft edge far from the caster, a sharp one at contact; the blocker: the nearest of 4 texels round, which,
     // all on one side of the point, skip the kernel).
     // The bias grows with the taps' spread and the light's slope across the surface (nd: the cosine there), so a grazed wall does not shadow itself.
+    vec3 fixCompare(int x, int y, float dist, float bias) {
+      float t = texelFetch(tFix, ivec2(x, y), 0).r, lit = step(dist, t + bias);
+      return vec3(lit, max(lit, step(t, .25)), t < .25 ? 1. : lit); }
+    vec3 fixRow(ivec4 x, int y, vec4 w, float dist, float bias) {
+      return w.x * fixCompare(x.x, y, dist, bias) + w.y * fixCompare(x.y, y, dist, bias)
+        + w.z * fixCompare(x.z, y, dist, bias) + w.w * fixCompare(x.w, y, dist, bias); }
+    vec3 fixSharedRow(ivec4 x, int y, vec4 w, float dist, float bias) {
+      return w.x * fixCompare(x.x, y, dist, bias) + (w.y + w.z) * fixCompare(x.y, y, dist, bias) + w.w * fixCompare(x.w, y, dist, bias); }
     vec2 fixVis(float tile, vec3 d, float dist, float nd) {
       vec3 n = d / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
       vec2 p = (o * .5 + .5) * ${FT}. - .5; ivec2 org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT};
@@ -167,10 +175,21 @@ const fixPars = `
       // the texels 3 apart round it agree: wholly lit, or wholly shadowed where the light is not grazing (on grazed curves four corners missed the lit texels between them and drew a saw-tooth: the full filter there)
       bool lo = t0 + b > dist + c, so = nd > .5 && t1 + b + c < dist && t1 > .25, ln = u0 + b > dist + c, sn = nd > .5 && u1 + b + c < dist && u1 > .25;
       if ((lo || so || w >= 1.) && (ln || sn || w <= 0.)) return mix(lo ? vec2(1.) : vec2(0.), ln ? vec2(1. - gN, 1.) : vec2(0.), w);
-      float r = clamp(2. * (dist - b - t0) / max(t0, .05), 1., 3.); b += .5 * (r - 1.) * sl; vec3 s = vec3(0.);
-      for (int j = 0; j < 4; j++) { vec2 q = p + r * (vec2(j & 1, j >> 1) - .5), f = fract(q); ivec2 i0 = ivec2(floor(q));
-        for (int k = 0; k < 4; k++) { float t = texelFetch(tFix, org + clamp(i0 + ivec2(k & 1, k >> 1), 0, ${FT - 1}), 0).r, l = step(dist, t + b);
-          s += ((k & 1) == 1 ? f.x : 1. - f.x) * ((k >> 1) == 1 ? f.y : 1. - f.y) * vec3(l, max(l, step(t, .25)), t < .25 ? 1. : l); } }
+      float r = clamp(2. * (dist - b - t0) / max(t0, .05), 1., 3.); b += .5 * (r - 1.) * sl;
+      vec2 q0 = p - .5 * r, q1 = p + .5 * r, f0 = fract(q0), f1 = fract(q1);
+      ivec2 i0 = ivec2(floor(q0)), i1 = ivec2(floor(q1));
+      ivec4 x = org.x + clamp(ivec4(i0.x, i0.x + 1, i1.x, i1.x + 1), 0, ${FT - 1});
+      ivec4 y = org.y + clamp(ivec4(i0.y, i0.y + 1, i1.y, i1.y + 1), 0, ${FT - 1});
+      vec4 wx = vec4(1. - f0.x, f0.x, 1. - f1.x, f1.x), wy = vec4(1. - f0.y, f0.y, 1. - f1.y, f1.y);
+      // The four bilinear taps form a separable kernel. Where both pairs overlap, their shared row and column need one compare per texel.
+      vec3 s;
+      if (x.y == x.z && y.y == y.z) {
+        s = wy.x * fixSharedRow(x, y.x, wx, dist, b) + (wy.y + wy.z) * fixSharedRow(x, y.y, wx, dist, b)
+          + wy.w * fixSharedRow(x, y.w, wx, dist, b);
+      } else {
+        s = wy.x * fixRow(x, y.x, wx, dist, b) + wy.y * fixRow(x, y.y, wx, dist, b)
+          + wy.z * fixRow(x, y.z, wx, dist, b) + wy.w * fixRow(x, y.w, wx, dist, b);
+      }
       return vec2(mix(s.x, s.z * (1. - gN), w), s.y) * .25; }
   #endif
 `;
