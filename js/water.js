@@ -520,10 +520,60 @@ function lightGrid(S) { // instanced tile grid over each of the sheet's pools, m
   }
   const g = new THREE.InstancedBufferGeometry();
   g.index = tileGeo.index; g.attributes.position = tileGeo.attributes.position;
-  g.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(tiles), 4));
-  g.setAttribute('aSpan', new THREE.InstancedBufferAttribute(new Float32Array(spans), 2));
+  const aTile = new THREE.InstancedBufferAttribute(new Float32Array(tiles), 4), aSpan = new THREE.InstancedBufferAttribute(new Float32Array(spans), 2);
+  if (spans.length >= 512 && !renderer.extensions.has('WEBGL_multisampled_render_to_texture')) { // a million vertices or more, and an explicit MSAA resolve
+    S.lightTiles = aTile.array.slice(); S.lightSpans = aSpan.array.slice();
+    aTile.setUsage(THREE.DynamicDrawUsage); aSpan.setUsage(THREE.DynamicDrawUsage);
+  }
+  g.setAttribute('aTile', aTile); g.setAttribute('aSpan', aSpan);
   g.instanceCount = spans.length / 2;
   const m = new THREE.Mesh(g, lightMat); m.frustumCulled = false; S.grid = new THREE.Scene(); S.grid.add(m);
+}
+function advanceWake(S, drops) {
+  // The height and velocity start at zero in RG16F. Outside 1.2 m even eight unit
+  // drops sum to less than half a subnormal. The bilinear stencil can reach two cells.
+  const R = S.rect, sim = S.sim[0], dx = 2 * (R.z - R.x) / sim.width, dz = 2 * (R.w - R.y) / sim.height;
+  const b = S.wake ??= [Infinity, Infinity, -Infinity, -Infinity];
+  b[0] -= dx; b[1] -= dz; b[2] += dx; b[3] += dz;
+  for (let i = 0; i < Math.min(DROPS, drops.length); i++) {
+    const [x, z, p] = drops[i];
+    if (Math.abs(p) > 1) { b[0] = b[1] = -Infinity; b[2] = b[3] = Infinity; return; }
+    if (!p) continue;
+    b[0] = Math.min(b[0], x - R.x - 1.2); b[1] = Math.min(b[1], z - R.y - 1.2);
+    b[2] = Math.max(b[2], x - R.x + 1.2); b[3] = Math.max(b[3], z - R.y + 1.2);
+  }
+}
+function cutLightGrid(S, dir) {
+  const o = S.light, R = S.rect, b = S.wake, w = R.z - R.x, h = R.w - R.y;
+  const g = S.grid.children[0].geometry, t = S.lightTiles, s = S.lightSpans, count = s.length / 2;
+  // The wake bounds grow until calm clears the sheet. A scissored MSAA resolve keeps the
+  // previously resolved flat texels outside them. Redraw everything if the light changes direction.
+  if (b && b[0] < b[2] && dir.y >= 0 && S.lightDir?.equals(dir) && renderer.properties.get(o).__webglMultisampledFramebuffer) {
+    // .45 m covers the cubic spline and a light cell. Snell (0.75, slope up to 0.1)
+    // bounds horizontal deflection relative to the flat ray to .45 per metre down.
+    const reach = .45 + .45 * (WY - S.floor + .05);
+    const x = Math.max(0, Math.floor((b[0] - reach) / w * o.width)), X = Math.min(o.width, Math.ceil((b[2] + reach) / w * o.width));
+    const z = Math.max(0, Math.floor((b[1] - reach) / h * o.height)), Z = Math.min(o.height, Math.ceil((b[3] + reach) / h * o.height));
+    if (X > x && Z > z && (X - x) * (Z - z) < o.width * o.height * .85) {
+      o.scissor.set(x, z, X - x, Z - z); o.scissorTest = true;
+    }
+  }
+  (S.lightDir ??= dir.clone()).copy(dir);
+  if (!o.scissorTest && g.instanceCount === count) return;
+  const x = o.scissor.x / o.width * w - .01, z = o.scissor.y / o.height * h - .01;
+  const X = (o.scissor.x + o.scissor.z) / o.width * w + .01, Z = (o.scissor.y + o.scissor.w) / o.height * h + .01;
+  const tile = g.getAttribute('aTile'), span = g.getAttribute('aSpan');
+  let n = 0;
+  for (let i = 0; i < count; i++) {
+    const j = 4 * i, k = 2 * i;
+    if (o.scissorTest && (t[j] > X || t[j + 1] > Z || t[j] + t[j + 2] * s[k] < x || t[j + 1] + t[j + 3] * s[k + 1] < z)) continue;
+    for (let l = 0; l < 4; l++) tile.array[4 * n + l] = t[j + l];
+    span.array[2 * n] = s[k]; span.array[2 * n + 1] = s[k + 1]; n++;
+  }
+  g.instanceCount = n;
+  tile.clearUpdateRanges(); span.clearUpdateRanges();
+  tile.addUpdateRange(0, 4 * n); span.addUpdateRange(0, 2 * n);
+  tile.needsUpdate = span.needsUpdate = true;
 }
 function light(S) {
   const U = lightMat.uniforms;
@@ -533,12 +583,16 @@ function light(S) {
   U.uCells.value.set(S.ground.image.width, S.ground.image.height);
   U.uTexel.value = (S.rect.z - S.rect.x) * (S.rect.w - S.rect.y) / (S.light.width * S.light.height);
   const t = renderer.getRenderTarget(), a = renderer.getClearAlpha(), ac = renderer.autoClear; renderer.getClearColor(CLEAR);
+  if (S.lightTiles) cutLightGrid(S, U.uCausDir.value);
   isLightDraw = true;
   try {
     renderer.setClearColor(0, 0); renderer.setRenderTarget(S.light); renderer.clear(); renderer.autoClear = false; renderer.render(S.grid, lightCam);
     if (S.out) { const o = S.out.rt; o.viewport.set(...S.out.at, S.light.width, S.light.height); o.scissor.copy(o.viewport); o.scissorTest = true; // into its part of the zone's picture
       copy.material.uniforms.t.value = S.light.texture; renderer.setRenderTarget(o); copy.render(renderer); o.viewport.set(0, 0, o.width, o.height); o.scissor.copy(o.viewport); o.scissorTest = false; }
-  } finally { isLightDraw = false; renderer.autoClear = ac; renderer.setClearColor(CLEAR, a); renderer.setRenderTarget(t); }
+  } finally {
+    if (S.light.scissorTest) { S.light.scissorTest = false; S.light.scissor.copy(S.light.viewport); }
+    isLightDraw = false; renderer.autoClear = ac; renderer.setClearColor(CLEAR, a); renderer.setRenderTarget(t);
+  }
 }
 // A zone holding more than one sheet (the lido: a causeway between two) gives its tiles one picture over them all, each sheet's copied into its
 // part, since a tile material has no texture unit for a second (a tile reading one sheet's picture under another sheet moved with the wrong water).
@@ -848,7 +902,10 @@ function ripple(S, drops) { // one 60Hz step of a sheet's waves, with up to DROP
   const kick = drops.reduce((a, d) => a + Math.abs(d[2] || 0), 0);
   if (S.stir || kick) {
     S.stir = S.stir * DAMP + kick; S.amp = Math.max(S.amp * DAMP, ...drops.map(d => Math.abs(d[2] || 0)));
-    if (S.stir > QUIET) { waveStep(S, drops); S.lightDirty = true; anyLightDirty = true; } else { S.stir = S.amp = 0; calm(S); }
+    if (S.stir > QUIET) {
+      if (S.lightTiles) advanceWake(S, drops);
+      waveStep(S, drops); S.lightDirty = true; anyLightDirty = true;
+    } else { S.stir = S.amp = 0; calm(S); }
   }
   // The floating objects' grid stays exactly at rest until the first disturbance. Keep simulating its full tail after that.
   if (S.twin.used && (kick || S.twin.started)) { S.twin.started = true; S.twin.step(drops.slice(0, DROPS)); }
@@ -861,6 +918,7 @@ function resetWater() { // ?dev only (dev.reset): every pool flat and still, as 
   epoch++; // and no visibility result from before counts
 }
 function calm(S) { // the sheet's waves zeroed and its light traced flat
+  S.wake = null;
   const t = renderer.getRenderTarget(), a = renderer.getClearAlpha(); renderer.getClearColor(CLEAR); renderer.setClearColor(0, 0);
   for (const r of S.sim) { renderer.setRenderTarget(r); renderer.clear(); }
   renderer.setRenderTarget(t); renderer.setClearColor(CLEAR, a); S.lightDirty = false; light(S);
