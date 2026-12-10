@@ -22,6 +22,7 @@ The optional prism-room reference study loads with `?scene=prism#2395.6335,2405.
 - `dev.go(x, z, yaw, keys = [], secs = 0, pitch = 0)`: teleport, settle, hold the keys for `secs`, release, return `state()`.
 - `dev.reset(x, z, yaw = 0, pitch = 0)`: put everything a walk leaves behind back to a fresh load's start at (x, z): keys, `lift`, fov, shader clock, sky, shared lamps and shadows, waves, loose bodies and rings, eye adaptation. A `eval` that changes some other state of its own must put it back itself.
 - `dev.view(x, y, z, yaw, pitch)`: one picture from elsewhere without moving the player; it starts the AO afresh (js/ao.js carries AO over frames: `camera.userData.cut = true` drops its history, which a test comparing two short runs of the same view must do before each).
+- `dev.standOnly = true`: every shared lamp drawn by its stand-in (js/lights.js standIns, mat.js fixMain's stand-in loop) instead of its live spotlight, to compare the two (they agree but for shadow softness); `false` puts the live lamps back.
 - `dev.lift`: metres added to the eye height (default 0; exists only with `?dev`).
 - `dev.bodies()` lists the loose bodies and rings.
 - `dev.settings`: `{ load, s, levels }` from `js/settings.js` (the pause panel: volume, mute, quality Low / Medium / High, resolution (native or 720 to 2160 lines), fps readout; saved in localStorage `dreamcore.settings`; quality levels are `setQuality` in `js/post.js`). Under `?dev` the fps readout and the P / F keys stay off unless `dev.fps = true` (then `dev.settings.load()`).

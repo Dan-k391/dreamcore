@@ -14,7 +14,7 @@ import { renderMusic, renderSound, startAudio } from './audio.js';
 import * as audio from './audio.js';
 import * as voices from './voices.js';
 import { pieces } from './music.js';
-import { openings, view as zoneView } from './lights.js';
+import { openings, view as zoneView, relight } from './lights.js';
 
 // ---------- test harness: with ?dev in the address, tools/test.mjs and tools/shots.mjs drive the game through window.dev ----------
 if (new URLSearchParams(location.search).has('dev')) {
@@ -23,6 +23,7 @@ if (new URLSearchParams(location.search).has('dev')) {
   renderer.info.autoReset = false; // so info() counts every pass of a frame, not just the last
   window.dev = { _ready: false, readyAt: 0, hold: false, // readyAt: ms from page start to the first frame drawn (tools/perf.mjs)
     get ready() { return this._ready; }, set ready(v) { if (v && !this._ready) this.readyAt = Math.round(performance.now()); this._ready = v; }, THREE, vel, renderer, scene, camera, composer, zones, colliders, emitters, floorH, uTime,
+    get standOnly() { return !!relight.standOnly; }, set standOnly(v) { relight.standOnly = !!v; }, // every shared lamp on its stand-in (lights.js standIns), to compare the two
     get taa() { return taa.on; }, set taa(v) { taa.on = !!v; }, // temporal supersampling (js/taa.js): off under ?dev unless asked, on in the game
     get lift() { return eye.lift; }, set lift(v) { eye.lift = v; }, // metres added to the eye height
     step(n = 1, dt = 1 / 60) { for (let i = 0; i < n; i++) frame(dt); }, // deterministic: only the caller's dt moves the game

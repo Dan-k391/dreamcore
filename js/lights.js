@@ -166,7 +166,7 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
       l.e = e; e.light = l; l.position.copy(e.p); l.target.position.copy(e.t); l.color.set(e.color); if (e.zone.lk) l.color.multiply(e.zone.lk.warmC); l.angle = e.angle; l.distance = e.dist; l.shadow.lampGlow = e.glow ? e.glow / e.power : 0;
       l.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true;
     }
-    l.intensity = l.e && !relight.standOnly ? l.e.power * l.k * l.k * (l.e.zone.lk?.light ?? 1) : 0; // lk: the zone's look (look.js); standOnly (?dev): every lamp on its stand-in
+    l.intensity = l.e && !relight.standOnly ? l.e.power * l.k * l.k * (l.e.zone.lk?.light ?? 1) : 0; // lk: the zone's look (look.js); standOnly: every lamp on its stand-in (dev.standOnly, ?dev)
   }
   standIns(zone);
 }
@@ -203,7 +203,7 @@ const fixZ = Object.values(zones).filter(z => z.fix), nFix = fixZ.reduce((n, z) 
 // Every shared lamp's stand-in (mat.js standMain): the tFixP rows after the fixtures' hold those standing in, in the zones in view, rewritten every
 // relight (standIns); its shadow map a tile of the atlas after the fixtures' (bakeFixtures)
 const emZ = Object.values(zones).filter(z => emitters.some(e => e.zone === z)), ems = emZ.flatMap(z => emitters.filter(e => e.zone === z));
-ems.forEach((e, i) => e.tile = nFix + i);
+ems.forEach((e, i) => { e.tile = nFix + i; console.assert(e.dist < 64, 'a lamp reaches 64 m or more: its stand-in packs distance / 64 beside its tile'); });
 const fixH = FT * Math.max(1, Math.ceil((nFix + ems.length) / FA));
 // ---------- ambient that varies with place: each indoor zone's grid of the bounced light every cell receives, in the same atlas below the fixtures ----------
 // The zone's capture is the light at its probe, out in the open: its level and its overall colour. A cell holds, for each of the six axis
@@ -234,37 +234,46 @@ for (const z of emZ) z.stand = emitters.filter(e => e.zone === z);
 // Each lit material's own list: the lamps whose reach (a sphere, its distance) meets one of its meshes, found once here (a material in many places, the
 // palms' leaves, takes those of each). Materials with the same lamps share one list, a block of rows after the fixtures'
 const standL = [], _sb = new THREE.Box3(), _ss = new THREE.Sphere(), _sq = new THREE.Vector3();
-{ const boxes = new Map(), lists = new Map(); let base = nFix; scene.updateMatrixWorld(true);
+{ const t0s = performance.now(); const boxes = new Map(), lists = new Map(); let base = nFix; scene.updateMatrixWorld(true);
   scene.traverse(o => { if (!o.isMesh) return; const ms = [o.material].flat().filter(m => m.userData?.envU); if (!ms.length) return;
     if (o.isInstancedMesh) { o.computeBoundingBox(); _sb.copy(o.boundingBox); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); _sb.copy(o.geometry.boundingBox); }
     _sb.applyMatrix4(o.matrixWorld); const b = _sb.clone(), P = o.geometry.attributes.position, ix = o.geometry.index;
     let hit = s => b.intersectsSphere(s);
     if (!o.isInstancedMesh && b.getSize(_sq).length() > 100 && P.count < 20000) { // a mesh across the level (the ground under it): its triangles, not its box
-      const tris = [], v = i => new THREE.Vector3().fromBufferAttribute(P, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld);
-      for (let i = 0; i + 2 < (ix || P).count; i += 3) tris.push(new THREE.Triangle(v(i), v(i + 1), v(i + 2)));
-      hit = s => tris.some(t => t.closestPointToPoint(s.center, _sq).distanceToSquared(s.center) < s.radius * s.radius); }
+      const n = Math.floor((ix || P).count / 3), w = new Float32Array(9 * n), tb = new Float32Array(6 * n), t = new THREE.Triangle(), v = new THREE.Vector3();
+      for (let i = 0; i < 3 * n; i++) { v.fromBufferAttribute(P, ix ? ix.getX(i) : i).applyMatrix4(o.matrixWorld); v.toArray(w, 3 * i); }
+      for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const a = w[9 * i + k], b = w[9 * i + 3 + k], c = w[9 * i + 6 + k]; tb[6 * i + k] = Math.min(a, b, c); tb[6 * i + 3 + k] = Math.max(a, b, c); }
+      hit = s => { if (!b.intersectsSphere(s)) return false; const { x, y, z } = s.center, r2 = s.radius * s.radius;
+        for (let i = 0; i < n; i++) { const j = 6 * i, dx = Math.max(tb[j] - x, 0, x - tb[j + 3]), dy = Math.max(tb[j + 1] - y, 0, y - tb[j + 4]), dz = Math.max(tb[j + 2] - z, 0, z - tb[j + 5]);
+          if (dx * dx + dy * dy + dz * dz < r2 && t.set(t.a.fromArray(w, 9 * i), t.b.fromArray(w, 9 * i + 3), t.c.fromArray(w, 9 * i + 6)).closestPointToPoint(s.center, _sq).distanceToSquared(s.center) < r2) return true; }
+        return false; }; }
     for (const m of ms) (boxes.get(m) || boxes.set(m, []).get(m)).push(hit); });
   for (const [m, bs] of boxes) {
     const list = ems.filter(e => bs.some(hit => hit(_ss.set(e.p, e.dist)))), key = list.map(e => e.tile).join();
     let L = lists.get(key); if (!L) { L = { list, u: { uNS: { value: 0 }, uSBase: { value: base }, tFixP: { value: null }, tFix: { value: fixRT.texture } } }; base += list.length; lists.set(key, L); standL.push(L); }
     setU(m, L.u); }
-  const f = new Float32Array(16 * Math.max(1, base)); f.set(fixP); fixP = f; }
+  const f = new Float32Array(16 * Math.max(1, base)); f.set(fixP); fixP = f; performance.measure("load: stand-in lists", { start: t0s }); }
 const fixPT = new THREE.DataTexture(fixP, 4, fixP.length / 16, THREE.RGBAFormat, THREE.FloatType); fixPT.needsUpdate = true;
 for (const L of standL) L.u.tFixP.value = fixPT;
+for (const z of Object.values(zones)) if (!z.fix && z.exp) for (const m of z.mats) if (m.userData.envU) setU(m, { uFixMin: { value: .006 / z.exp } }); // the stand-ins' range where no fixture set it (as a fixture zone's, below)
 // Each lamp's share left to its stand-in, 1 - k^2 (its live lamp's intensity goes as k^2), and in every list the rows of those with any in the zones that
 // can be seen from `zone` (all, where seen.js does not list it), every relight. Uploaded only when they change
 const _sc = new THREE.Color(), _sa = new THREE.Vector3(), _sv = new Set(), _svN = new Set();
+const _sk = []; // what the lists were last written from: the zones in view (doors open and shut), the switch, each live lamp's lamp and brightness, each zone's look
 function standIns(zone) {
+  const all = !viewInto(zone, _sv, _svN); let i = 0; const same = v => { const r = _sk[i] === v; _sk[i++] = v; return r; };
+  let keep = same(all) & same(_sv.size) & same(relight.standOnly); for (const id of _sv) keep &= same(id); for (const l of lights) keep &= same(l.e) & same(l.k); for (const z of emZ) keep &= same(z.lk);
+  _sk.length = i; if (keep) return;
   let changed = false;
-  const put = (o, v) => { if (fixP[o] !== Math.fround(v)) { fixP[o] = v; changed = true; } }, all = !viewInto(zone, _sv, _svN);
+  const put = (o, v) => { if (fixP[o] !== Math.fround(v)) { fixP[o] = v; changed = true; } };
   for (const e of ems) e.stand = relight.standOnly || !e.light ? 1 : 1 - e.light.k * e.light.k;
   for (const { list, u } of standL) { let n = 0;
     for (const e of list) {
       if (e.stand <= 0 || !all && !_sv.has(e.zone.id)) continue;
       if (n === SNL) break; // (the shader's loop bound; the ground under the level is in reach of nearly every lamp, but most are out of view)
       const o = 16 * (u.uSBase.value + n++), lk = e.zone.lk, w = e.stand; _sc.set(e.color); if (lk) _sc.multiply(lk.warmC); _sc.multiplyScalar(e.power * w * (lk?.light ?? 1)); _sa.copy(e.t).sub(e.p).normalize();
-      put(o, e.p.x); put(o + 1, e.p.y); put(o + 2, e.p.z); put(o + 3, e.dist); put(o + 4, _sa.x); put(o + 5, _sa.y); put(o + 6, _sa.z); put(o + 7, Math.cos(e.angle));
-      put(o + 8, _sc.r); put(o + 9, _sc.g); put(o + 10, _sc.b); put(o + 11, e.tile); put(o + 12, e.glow ? e.glow / e.power : 0);
+      put(o, e.p.x); put(o + 1, e.p.y); put(o + 2, e.p.z); put(o + 3, e.tile + e.dist / 64); put(o + 4, _sa.x); put(o + 5, _sa.y); put(o + 6, _sa.z); put(o + 7, Math.cos(e.angle));
+      put(o + 8, _sc.r); put(o + 9, _sc.g); put(o + 10, _sc.b); put(o + 11, e.glow ? e.glow / e.power : 0);
     }
     u.uNS.value = n; }
   if (changed) fixPT.needsUpdate = true;

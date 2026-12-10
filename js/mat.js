@@ -216,6 +216,15 @@ const fixPars = `
           + wy.z * fixRow(x, y.z, wx, dist, b) + wy.w * fixRow(x, y.w, wx, dist, b);
       }
       return vec2(mix(s.x, s.z * (1. - gN), w), s.y) * .25; }
+    // A lamp's stand-in's shadow (standMain): the same map, one bilinear 2 x 2 compare, not fixVis's kernel (a stand-in's shadow may be softer than its
+    // live lamp's; a second copy of that kernel in every lit program cost most of a second of compile at load)
+    float standVis(float tile, vec3 d, float dist, float nd) {
+      vec3 n = d / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
+      vec2 p = (o * .5 + .5) * ${FT}. - .5, f = fract(p); ivec2 org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT}, i0 = ivec2(floor(p));
+      float b = .04 + .02 * dist + .045 * dist * min(sqrt(1. - nd * nd) / max(nd, .05), 8.); // fixVis's bias at its tightest
+      vec4 t = vec4(texelFetch(tFix, org + clamp(i0, 0, ${FT - 1}), 0).r, texelFetch(tFix, org + clamp(i0 + ivec2(1, 0), 0, ${FT - 1}), 0).r,
+        texelFetch(tFix, org + clamp(i0 + ivec2(0, 1), 0, ${FT - 1}), 0).r, texelFetch(tFix, org + clamp(i0 + ivec2(1, 1), 0, ${FT - 1}), 0).r);
+      vec4 l = step(vec4(dist), t + b); return mix(mix(l.x, l.y, f.x), mix(l.z, l.w, f.x), f.y); }
   #endif
 `;
 const agPars = fixPars.slice(fixPars.indexOf('    uniform vec4 uAG0'), fixPars.indexOf('  #endif\n  #ifdef NL')); // the bounce grid's lookups, for a vertex shader (AGV)
@@ -314,31 +323,35 @@ const fixMain = `
 `;
 // A shared lamp's stand-in (lights.js standIns): a lamp not lit by a live one, or fading, lights every material here with what the live lamp leaves
 // (1 - k^2 of its power), so the two always sum to the lamp; each material's list holds the lamps that reach its meshes, of the zones in view. Three's spot as the live one draws it (shadow-shaders.js: 1 / (d^2 + .04), cut off
-// toward its distance, a cone of penumbra 1, the glass's cap on its highlight); its shadow from a map baked at load (the fixtures' atlas, fixVis).
-// tFixP rows from uSBase, four texels: position and distance; axis and the cone's cosine; colour times power times its share, and atlas tile; glow / power.
+// toward its distance, a cone of penumbra 1, the glass's cap on its highlight); its shadow from a map baked at load (the fixtures' atlas, standVis).
+// tFixP rows from uSBase, three texels: position, and atlas tile + distance / 64; axis and the cone's cosine; colour times power times its share, and glow / power.
 const SNL = 256; // the most lamps standing in that a material takes at once (lights.js standIns); the loop stops at its list's count
 const standMain = `
   #ifdef NL
-    { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix);
+    { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
       for (int j = 0; j < ${SNL}; j++) { if (j >= uNS) break; int si = uSBase + j;
-        vec4 A = texelFetch(tFixP, ivec2(0, si), 0); vec3 dW = vEW - A.xyz; float d2 = dot(dW, dW);
-        if (d2 >= A.w * A.w) continue; // past its distance
+        vec4 A = texelFetch(tFixP, ivec2(0, si), 0); vec3 dW = vEW - A.xyz; float d2 = dot(dW, dW), tile = floor(A.w), dist = (A.w - tile) * 64.;
+        if (d2 >= dist * dist) continue; // past its distance
+        float d = sqrt(d2);
         #if defined(USE_CLEARCOAT)
           if (dot(nW, dW) >= 0. && dot(inverseTransformDirection(geometryClearcoatNormal, viewMatrix), dW) >= 0.) continue;
         #elif !defined(LEAF) // a leaf card takes the light from behind too (its glow through, mat.js LEAF)
           if (dot(nW, dW) >= 0.) continue;
         #endif
-        vec4 B = texelFetch(tFixP, ivec2(1, si), 0); float d = sqrt(d2), sa = smoothstep(B.w, 1., dot(dW, B.xyz) / d);
+        vec4 B = texelFetch(tFixP, ivec2(1, si), 0); float sa = smoothstep(B.w, 1., dot(dW, B.xyz) / d);
         if (sa <= 0.) continue;
+        vec4 C = texelFetch(tFixP, ivec2(2, si), 0); float k = sa * pow2(saturate(1. - pow4(d / dist))) / (d2 + .04), ke = k * max(C.r, max(C.g, C.b));
+        if (ke < fm) continue; // past what shows at the zone's exposure (uFixMin, as a fixture's range), fading in over its last part
+        k *= smoothstep(fm, 2. * fm, ke);
         float nd = max(-dot(nW, dW) / d, 0.); vec3 dO = dW + nW * (.03 + .025 * d * (1. - nd));
-        vec4 C = texelFetch(tFixP, ivec2(2, si), 0); float vis = fixVis(C.w, dO, length(dO), nd).x; if (vis <= 0.) continue;
-        IncidentLight sl; sl.direction = normalize((viewMatrix * vec4(-dW, 0.)).xyz); sl.color = C.rgb * (sa * pow2(saturate(1. - pow4(d / A.w))) / (d2 + .04) * vis); sl.visible = true;
+        float vis = ke < FIXS * fm ? 1. : standVis(tile, dO, length(dO), nd); if (vis <= 0.) continue; // a faint one: its shadow would not show
+        IncidentLight sl; sl.direction = normalize((viewMatrix * vec4(-dW, 0.)).xyz); sl.color = C.rgb * (k * vis); sl.visible = true;
         #ifdef STANDARD
           vec3 s0 = reflectedLight.directSpecular;
         #endif
         RE_Direct(sl, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
         #ifdef STANDARD
-          float g = texelFetch(tFixP, ivec2(3, si), 0).r; if (g > 0.) reflectedLight.directSpecular = s0 + min(reflectedLight.directSpecular - s0, C.rgb * g);
+          if (C.w > 0.) reflectedLight.directSpecular = s0 + min(reflectedLight.directSpecular - s0, C.rgb * C.w);
         #endif
       } }
   #endif
