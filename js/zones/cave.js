@@ -98,7 +98,7 @@ const normal = (x, y, zc) => { const gx = (x - ox) / S, gy = (y - oy) / S, gz = 
   const l = hyp(...g) || 1; return [-g[0] / l, -g[1] / l, -g[2] / l]; }; // the field's gradient at the nodes, blended: smooth across cells (the trilinear field's own gradient steps at each cell's face)
 const vid = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1), pos = [], nor = [], col = [], C = (i, j, k) => i + (nx - 1) * (j + (ny - 1) * k);
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at the scale of the walls (a tiled set cannot): cream and buff beds, grey-black water
+const tint = (x, y, zc, nY, algae = 1) => { // the shell's colour over the library's, at the scale of the walls (a tiled set cannot): cream and buff beds, grey-black water
   // stains down from the rim and the ledges, rust and ochre streaks, a dark damp band and a pale tide band at the water's line, algae and moss where daylight reaches
   const k = 1 + .1 * Math.sin(y * 4.05 + 1.5 * vn3(x / 5, y / 8, zc / 5)), buff = ss(-.25, .55, vn3(x / 9 + 3, y / 3.2, zc / 9));
   let c = [k * (1 + .04 * buff), k * (1 - .02 * buff), k * (1 - .1 * buff)];
@@ -118,7 +118,7 @@ const tint = (x, y, zc, nY) => { // the shell's colour over the library's, at th
   const um = ss(-.45, .45, vn3(x / 6 + 11, y / 4.5, zc / 6)); mul([.8, .75, .68], .6 * (1 - um)); mul([1.1, 1.09, 1.05], um); // whole stretches of wall deep umber, others pale cream
   let cal = 0; for (const [cx, cy, cz, al, hw, hh, dp] of DRAPES) cal = Math.max(cal, ss(1.6, .9, hyp((al ? x - cx : zc - cz) / hw, (y - cy) / hh, (al ? zc - cz : x - cx) / (dp + .6)))); for (const [cx, cz] of TITES) cal = Math.max(cal, ss(.7, .3, hyp(x - cx, zc - cz)) * ss(ceilAt(cx, cz) - 2.5, ceilAt(cx, cz) - 1, y));
   mul([1.3, 1.27, 1.2], cal * (1 - .5 * stain)); // pale calcite on the draperies and the drips
-  mul([.5, .68, .32], .8 * alg); mul([.8, .7, .58], Math.max(-nY, 0) * .5);
+  mul([.5, .68, .32], .8 * algae * alg); mul([.8, .7, .58], Math.max(-nY, 0) * .5);
   mul([.66, .6, .52], .75 * ss(.65, .05, y - sand0(x, zc)) * (1 - nearW)); // the foot damp and mineral-stained where the sand meets it (by the water its own bands)
   // dry above, damp below: the upper walls and the rock by the rim paler and greyer, the lower courses a deeper damp ochre-brown, slowly with height
   { const hU = Math.max(ss(WY + .8, cy - 1.2, y + .9 * vn3(x / 6, 4, zc / 6)), .7 * ss(4, 1, rimD) * ss(cy - 4, cy - 1, y)), g = (c[0] + c[1] + c[2]) / 3;
@@ -732,10 +732,10 @@ const nets = (fn, hx, hy, hz, cs, sc = 1.15, open = false) => { // surface nets 
     g.rotateX(tx).rotateZ(tz).rotateY(ry).translate(bx, y, bz); g.computeVertexNormals(); g.computeBoundingBox(); gs.push(g);
     if (big) { const q = g.boundingBox; solid(X0 + q.min.x, q.min.y, Z0 + q.min.z, X0 + q.max.x, q.max.y, Z0 + q.max.z); if (hy > .4 && q.max.y > WY + .3) tops.push([bx, y + hy * .92, bz]); } });
   const g = mergeGeometries(gs), p = g.attributes.position, n = g.attributes.normal, cv = g.attributes.cav, c = [];
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), zc = p.getZ(i), ny = n.getY(i), t = tint(x, y, zc, ny), wl = y - WY; // the walls' colour, then the slab's own: pits (grimy in clusters, faint between) and worn beds grimy,
-    const ao = occl([x, y, zc], [n.getX(i), ny, n.getZ(i)]), fresh = ss(-.2, .5, vn3(x * 2.2, y * 2.2, zc * 2.2)), moss = ss(.65, .9, ny) * ss(.1, .5, vn3(x * 3 + 5, y, zc * 3)) * ss(.2, .6, wl); // a fresh face pale, moss on the tops,
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), zc = p.getZ(i), ny = n.getY(i), t = tint(x, y, zc, ny, 0), wl = y - WY; // the walls' colour (their algae left off: on a block's top it lay as a flat green wash), then the slab's own: pits (grimy in clusters, faint between) and worn beds grimy,
+    const ao = occl([x, y, zc], [n.getX(i), ny, n.getZ(i)]), fresh = ss(-.2, .5, vn3(x * 2.2, y * 2.2, zc * 2.2)); // a fresh face pale,
     let k = ao * (1 - .4 * cv.getX(i) * (.2 + .8 * ss(.05, .5, vn3(x / 2.2 + 7, y / 2.2, zc / 2.2)))) * (1 + .12 * fresh) * (1 - .45 * ss(.25, -.05, wl)) * (1 - .25 * ss(.6, .05, wl)); // a dark wet foot where the water reaches
-    const mo = .85 * moss; c.push(t[0] * k * (1 - mo) + .2 * mo, t[1] * k * (1 - mo) + .27 * mo, t[2] * k * (1 - mo) + .09 * mo); } // moss a deep green, not a tint
+    c.push(t[0] * k, t[1] * k, t[2] * k); }
   g.deleteAttribute('cav'); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(p.count * 2, 2)); add(Rk, g.translate(X0, 0, Z0), true); z.skin.talus = g.index.count / 3;
   for (const [x, y, zc] of tops) fern(x, y - .03, zc, 10, .45 + .2 * rnd()); })(); // on the fallen blocks
 // ---------- the floor's stone: bedrock breaking through the sand along the walls' feet as low ledges, aprons of fallen rubble below the walls and round the
