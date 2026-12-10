@@ -294,6 +294,9 @@ function envBox(s, u) {
     'reflectVec = inverseTransformDirection( reflectVec, viewMatrix );', 'reflectVec = eBox( inverseTransformDirection( reflectVec, viewMatrix ) );'));
 }
 function envCompile(s) { envBox(s, this.userData.envU); } // a plain standard material (P): one shared function, so one program per kind as before
+// Sharing a vertex changes gl_VertexID. Accept only the built-in hook and our known vertex-index-independent hooks.
+const indexSafeCompiles = new WeakSet([THREE.Material.prototype.onBeforeCompile, envCompile, libCompile]);
+const canIndex = m => m.vertexShader === undefined && !m.isShaderMaterial && !m.isRawShaderMaterial && indexSafeCompiles.has(m.onBeforeCompile);
 function libCompile(s) {
   Object.assign(s.uniforms, this.userData.libU); envBox(s, this.userData.envU);
   s.vertexShader = 'varying vec3 vLN; varying vec2 vLUv;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
@@ -499,6 +502,7 @@ function tileFX(m, z) {
           causShare = dot(reflectedLight.directDiffuse, vec3(.3, .6, .1)) / max(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.3, .6, .1)), 1e-6); }
         else if (uShimmer > 0.) reflectedLight.indirectDiffuse *= 1. + uShimmer * (texture2D(uLight, clamp((vEW.xz - uPond.xy) / (uPond.zw - uPond.xy), 0., 1.), 2.).r - 1.) * smoothstep(.2, 1.2, vEW.y - ${WY}) * exp((${WY} - vEW.y) * .3); // the nearest water's light, blurred`);
   };
+  if (indexSafeCompiles.has(lib)) indexSafeCompiles.add(m.onBeforeCompile);
   return m;
 }
 const poolMats = z => { z.tile = tileFX(libMat('poolTile'), z); z.mats.push(z.tile); z.metal = M(z, 'chrome'); }; // a pool room's tiles and metal fittings: each pool place calls this
@@ -533,4 +537,4 @@ function paintedBall(z, r, paint, o) {
 const beachBall = z => paintedBall(z, .25, (x, y, zc) => Math.abs(y) > .93 ? 0xf4f0e6 : [0xe8402e, 0xf4f0e6, 0xf6c22b, 0xf4f0e6, 0x2f7fd8, 0xf4f0e6][Math.floor((Math.atan2(zc, x) / Math.PI + 1) * 3) % 6], { roughness: .28 }); // six vinyl gores, white caps
 const wallMat = (z, color, o) => M(z, 'plaster', { color, ...o }); // painted plaster in any colour
 
-export { FT, FA, NL, uFixK, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, noLamps, bakeFix, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall };
+export { FT, FA, NL, uFixK, S, M, libMat, LIB, causticsGLSL, bakingU, lampOn, lampOff, glow, seaMat, noCast, tileFX, poolMats, noLamps, bakeFix, P, neon, voidMat, label, sign, wallMat, paintedBall, beachBall, canIndex };

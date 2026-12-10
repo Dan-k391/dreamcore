@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry as RoundedBox } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { renderer, scene, camera, V, H, inR, zones } from './core.js';
 import generatedSeen from './seen.js';
-import { seaMat, noCast, NL } from './mat.js';
+import { seaMat, noCast, NL, canIndex } from './mat.js';
 
 // ---------- level builder: boxes and cut-out wall slabs with world-space UVs, merged into one mesh per material ----------
 // Solids, everything the player and loose bodies collide with: [x1, z1, x2, z2, y1, y2] is an upright box. A 7th entry makes it
@@ -59,8 +59,45 @@ const spin = (e, x, z) => [e.c * x + e.s * z, -e.s * x + e.c * z]; // a directio
 const live = e => !e.door || e.door.f > 0, gap = e => e.door ? Math.min(1, e.door.f * 4) : 1; // a portal behind a shut leaf is not drawn, lit for or heard through; its share of the mood grows as the leaf opens
 const reveal = (e, x, z, back = 0) => { const d = side(e, x, z); return d >= -back && d < 1 && Math.abs(across(e, x, z)) < e.w / 2; }; // in the 1 m strip in front of e's opening (its reveal, whichever zone's box holds it)
 const behind = (e, c) => Math.max(side(e, c[0], c[1]), side(e, c[2], c[1]), side(e, c[0], c[3]), side(e, c[2], c[3])) < 1e-3; // a solid's rectangle wholly at or behind e's plane
+function copyIndexed(g) {
+  const source = g.index, n = g.attributes.position.count;
+  const indices = source.array;
+  if (g.toNonIndexed !== THREE.BufferGeometry.prototype.toNonIndexed ||
+    !(indices instanceof Uint16Array || indices instanceof Uint32Array || indices instanceof Uint8Array) ||
+    source.itemSize !== 1 || source.normalized || source.count !== indices.length || source.count % 3 ||
+    !Number.isSafeInteger(n) || source.count <= n || Object.keys(g.morphAttributes).length || Object.values(g.attributes).some(a =>
+      (a.constructor !== THREE.BufferAttribute && a.constructor !== THREE.Float32BufferAttribute) ||
+      a.count !== n || a.count * a.itemSize !== a.array.length || a.gpuType !== THREE.FloatType)) return g.toNonIndexed();
+  // Keep add's independent copy and exclude vertices the old expansion discarded, so bounds and zone ownership stay exact.
+  const remap = new Uint32Array(n);
+  let used = 0;
+  for (let i = 0; i < indices.length; i++) {
+    const vertex = indices[i];
+    if (vertex >= n) return g.toNonIndexed();
+    if (!remap[vertex]) remap[vertex] = ++used;
+  }
+  const copy = new THREE.BufferGeometry();
+  copy.morphTargetsRelative = g.morphTargetsRelative;
+  if (used === n) {
+    copy.setIndex(new THREE.BufferAttribute(indices.slice(), 1));
+    for (const [name, a] of Object.entries(g.attributes)) copy.setAttribute(name, new THREE.BufferAttribute(a.array.slice(), a.itemSize, a.normalized));
+  } else {
+    const packed = used <= 65535 ? new Uint16Array(indices.length) : new Uint32Array(indices.length);
+    for (let i = 0; i < indices.length; i++) packed[i] = remap[indices[i]] - 1;
+    copy.setIndex(new THREE.BufferAttribute(packed, 1));
+    for (const [name, a] of Object.entries(g.attributes)) {
+      const stride = a.itemSize, data = new a.array.constructor(used * stride);
+      for (let i = 0; i < n; i++) if (remap[i]) {
+        const dst = (remap[i] - 1) * stride, src = i * stride;
+        for (let k = 0; k < stride; k++) data[dst + k] = a.array[src + k];
+      }
+      copy.setAttribute(name, new THREE.BufferAttribute(data, stride, a.normalized));
+    }
+  }
+  return copy;
+}
 function add(mat, g, ownUV = false) { // ownUV: keep the geometry's own UVs (a library material's `uv` option says how many metres one unit is)
-  g = g.index ? g.toNonIndexed() : g;
+  if (g.index) g = canIndex(mat) ? copyIndexed(g) : g.toNonIndexed();
   if (!ownUV) boxUV(g);
   if (early.length) { let nz = 0; for (const _ in zones) nz++; if (nz !== early.zones) { early.zones = nz; compileEarly(); } } // a new place has begun: the last ones' materials are done
   if (!geo.has(mat)) early.push([mat, g]);
@@ -244,7 +281,7 @@ function addFloor(g, name, z) {
   if (nonFloor.has(name) || g.userData.noFloor) return;
   const b = g.boundingBox, dx = b.max.x - b.min.x, dy = b.max.y - b.min.y, dz = b.max.z - b.min.z;
   if (dx < .04 || dz < .04 || dx * dz < .04) return;
-  if (dy > .6 && (g.attributes.position.count > 36 || Math.min(dx, dz) < .6)) return;
+  if (dy > .6 && ((g.index?.count ?? g.attributes.position.count) > 36 || Math.min(dx, dz) < .6)) return;
   if (z?.env && b.min.y >= z.env[1][1] - .05) return;
   const i1 = Math.floor(b.min.x / FC), i2 = Math.floor(b.max.x / FC), k1 = Math.floor(b.min.z / FC), k2 = Math.floor(b.max.z / FC); if ((i2 - i1 + 1) * (k2 - k1 + 1) > 4000) return;
   const e = [b.min.x, b.min.z, b.max.x, b.max.z, b.max.y, name, dx * dz];
@@ -256,6 +293,30 @@ function floorAt(x, z, feet) { // the material (or `userData.surface`) of the hi
     if (x >= e[0] && x <= e[2] && z >= e[1] && z <= e[3] && e[4] > feet - .15 && e[4] < feet + .06 && (!best || e[4] > best[4] + .005 || e[4] > best[4] - .005 && e[6] < best[6])) best = e; }
   return best ? best[5] : null;
 }
+function mergePart(part, expand) {
+  if (!part.some(g => g.index)) return mergeGeometries(part);
+  if (expand) return mergeGeometries(part.map(g => g.index ? g.toNonIndexed() : g));
+  let vertices = 0, elements = 0, bytesSaved = 0;
+  for (const g of part) {
+    const count = g.attributes.position.count, drawn = g.index?.count ?? count;
+    vertices += count; elements += drawn;
+    if (drawn > count) for (const a of Object.values(g.attributes)) bytesSaved += (drawn - count) * a.itemSize * a.array.BYTES_PER_ELEMENT;
+  }
+  const IndexArray = vertices <= 65535 ? Uint16Array : Uint32Array;
+  if (bytesSaved <= elements * IndexArray.BYTES_PER_ELEMENT) return mergeGeometries(part.map(g => g.index ? g.toNonIndexed() : g));
+  const indices = new IndexArray(elements);
+  let offset = 0, cursor = 0;
+  for (const g of part) {
+    const count = g.attributes.position.count, source = g.index?.array;
+    if (source) for (let i = 0; i < source.length; i++) indices[cursor++] = offset + source[i];
+    else for (let i = 0; i < count; i++) indices[cursor++] = offset + i;
+    offset += count;
+  }
+  // Let Three merge the attributes of the mixed inputs; the index above keeps their original triangle order.
+  const merged = mergeGeometries(part.map(g => g.index ? { attributes: g.attributes, morphAttributes: g.morphAttributes, morphTargetsRelative: g.morphTargetsRelative, index: null } : g));
+  merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  return merged;
+}
 function merge() { // once every place is built (level.js)
   for (const c of colliders) if (c.length === 4) c.push(-1e4, 1e4); // a bare rectangle is a wall of any height
   rounded.clear();
@@ -265,7 +326,9 @@ function merge() { // once every place is built (level.js)
     const fl = m.userData.noFloor ? null : (m.userData.surface || m.userData.lib);
     for (const g of list) { g.computeBoundingBox(); g.boundingBox.getCenter(_c); const q = m === seaMat ? null : zoneAt(_c.x, _c.z); if (fl) addFloor(g, fl, q); const id = q?.id || ''; parts.has(id) ? parts.get(id).push(g) : parts.set(id, [g]); }
     for (const [id, part] of parts) {
-      const mesh = new THREE.Mesh(mergeGeometries(part), m); mesh.castShadow = !noCast.has(m); mesh.receiveShadow = m !== seaMat; mesh.userData.zone = id;
+      // The cenote's fixture bake writes one texel per non-indexed vertex, then reindexes the baked results itself.
+      const expand = !canIndex(m) || zones[id]?.afterFix || m.defines?.FIXB !== undefined;
+      const mesh = new THREE.Mesh(mergePart(part, expand), m); mesh.castShadow = !noCast.has(m); mesh.receiveShadow = m !== seaMat; mesh.userData.zone = id;
       if (bits.has(id)) mesh.layers.set(bits.get(id));
       scene.add(mesh); if (m === seaMat) sea = mesh;
     }
