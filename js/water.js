@@ -218,9 +218,15 @@ const drawDeep = c => { // c: the wide camera. Its projection times the squash (
   } finally { renderer.setClearColor(CLEAR, al); renderer.autoClear = ac; renderer.setRenderTarget(t); renderer.shadowMap.autoUpdate = au; }
 };
 const BUF = new THREE.Vector2(), fit = (on = true) => { // follow the drawing buffer (resize, pixel ratio, render scale): three resizes the depth texture with the target; off: 1 x 1
-  renderer.getDrawingBufferSize(BUF); const w = on ? Math.ceil(BUF.x * OVER) : 1, h = on ? Math.ceil(BUF.y * OVER) : 1;
+  renderer.getDrawingBufferSize(BUF);
+  const mw = on ? Math.max(1, Math.ceil(BUF.x * OVER)) : 1, mh = on ? Math.max(1, Math.ceil(BUF.y * OVER)) : 1;
+  if (mirrorRT.width !== mw || mirrorRT.height !== mh) mirrorRT.setSize(mw, mh);
+  // At small output sizes the steps and submerged rails need every texel. Above 720p, keep at least
+  // 720 visible lines of refraction and at least three quarters of the output density; the wide mirror stays native.
+  const density = on ? Math.min(1, Math.max(.75, 720 / Math.max(1, BUF.y))) : 1;
+  const w = Math.ceil(mw * density), h = Math.ceil(mh * density);
   if (under.width !== w || under.height !== h) {
-    under.setSize(w, h); deep.setSize(w, h); mirrorRT.setSize(w, h);
+    under.setSize(w, h); deep.setSize(w, h);
     deepZ.dispose(); deepZ = depthOnlyTarget(w, h); maskMat.uniforms.tDeepZ.value = deepZ.depthTexture;
     renderer.initRenderTarget(deep); const t = renderer.getRenderTarget(); renderer.initRenderTarget(under); renderer.setRenderTarget(t); // init leaves no framebuffer bound, and this runs inside the frame's render
   }
