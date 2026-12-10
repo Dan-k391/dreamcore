@@ -5,7 +5,7 @@ import { Refractor } from 'three/addons/objects/Refractor.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { renderer, scene, camera, uTime, V, quadVS, WY, zones, inR } from './core.js';
 import { causticsGLSL, uFixK } from './mat.js';
-import { colliders, pools, floorH, seeThrough } from './build.js';
+import { colliders, flats, pools, floorH, seeThrough } from './build.js';
 import { sky } from './sky.js';
 import { changing } from './taa.js';
 
@@ -639,9 +639,15 @@ const sheets = [...new Set(sheetOf)].map(id => {
   const wet = Array.from({ length: RECTS }, (_, i) => { const r = rects[i]; return r ? new THREE.Vector4((r[0] - x1) / (x2 - x1), (r[1] - z1) / (z2 - z1), (r[2] - x1) / (x2 - x1), (r[3] - z1) / (z2 - z1)) : new THREE.Vector4(); });
   const ppm = Math.min(80, 4096 / Math.max(x2 - x1, z2 - z1)), planRT = new THREE.WebGLRenderTarget(Math.round((x2 - x1) * ppm), Math.round((z2 - z1) * ppm), { type: THREE.HalfFloatType, depthBuffer: false }); // the plan: 80 pixels a metre where it fits; depth renderbuffer attached only during drawPlan()
   const gw = Math.round((x2 - x1) * 20), gh = Math.round((z2 - z1) * 20), heights = new Float32Array(gw * gh), solid = colliders.filter(c => !c[6] && c[5] > WY && c[4] < 1.7 && c[2] > x1 && c[0] < x2 && c[3] > z1 && c[1] < z2); // boxes standing in the water
-  for (let j = 0, i = 0; j < gh; j++) for (let k = 0; k < gw; k++, i++) { // the height map: the walking floor, or the surface itself where a wall or column stands in the water or the ground is dry
-    const x = x1 + (k + .5) / 20, z = z1 + (j + .5) / 20;
-    heights[i] = !wetAt(x, z) || solid.some(c => x > c[0] && x < c[2] && z > c[1] && z < c[3]) ? WY : Math.min(WY, floorH(x, z));
+  const floors = flats.filter(f => f[2] > x1 && f[0] < x2 && f[3] > z1 && f[1] < z2);
+  for (let j = 0, i = 0; j < gh; j++) {
+    const z = z1 + (j + .5) / 20, crosses = b => z > b[1] && z < b[3];
+    const water = rects.filter(crosses), walls = solid.filter(crosses), rowFloors = floors.filter(crosses);
+    for (let k = 0; k < gw; k++, i++) {
+      const x = x1 + (k + .5) / 20;
+      // Keep the walking floor's override order. A dry cell or a column stands at the water surface.
+      heights[i] = water.some(b => x > b[0] && x < b[2]) && !walls.some(b => x > b[0] && x < b[2]) ? Math.min(WY, floorH(x, z, rowFloors)) : WY;
+    }
   }
   const ground = new THREE.DataTexture(heights, gw, gh, THREE.RedFormat, THREE.FloatType); ground.needsUpdate = true;
   // where a floating disc may be: inside a pool, or across a join, in the band the two pools share (a pool's side there is open water)
