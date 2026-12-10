@@ -18,7 +18,7 @@ for (const [chunk, anchors] of [
 THREE.ShaderChunk.lights_pars_begin = required(THREE.ShaderChunk.lights_pars_begin, 'max( pow( lightDistance, decayExponent ), 0.01 )', '( pow( lightDistance, decayExponent ) + 0.04 )');
 for (const chunk of ['shadowmap_pars_vertex', 'shadowmap_pars_fragment']) {
   THREE.ShaderChunk[chunk] = required(THREE.ShaderChunk[chunk],
-    'struct SpotLightShadow {', 'struct SpotLightShadow { float lampAtlasBlock;');
+    'struct SpotLightShadow {', 'struct SpotLightShadow { float lampAtlasBlock; float lampGlow;');
   THREE.ShaderChunk[chunk] = required(THREE.ShaderChunk[chunk],
     'struct DirectionalLightShadow {', 'struct DirectionalLightShadow { float sunDepthPerMetre;');
 }
@@ -143,6 +143,20 @@ for (const [map, sh, coord, sun] of [['spotShadowMap', 'spotLightShadow', 'vSpot
         t += w * getSunShadow( ${map}[ i ], sunNearMap[ 0 ], nr, nr ? vec2( ${NEAR_T}.0 ) : ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.sunDepthPerMetre, nr ? vec4( n, c.zw ) : c ); } }
       directLight.color *= t; } }` : `directLight.color *= getShadow( lampShadowMap, ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.lampAtlasBlock, ${coord}[ i ] );`}`);
 }
+// A lamp drawn with a glass (lights.js lampGlow: the glass's own luminance over the lamp's power, so it follows the lamp's fades) is never seen in
+// a reflection brighter than that glass, as no mirror returns more than its source shows. As a point its GGX peak on a glossy face seen at a grazing
+// angle ran a hundred times past the glass, and the bloom spread it over the whole picture (the lift's brass reveal flashed through every doorway).
+// Only that peak is capped; the sheen below it, and every lamp without a glass given, are drawn exactly as before.
+{ const L = THREE.ShaderChunk.lights_fragment_begin, a = '\tSpotLight spotLight;\n', r = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n\t}\n\t#pragma unroll_loop_end\n#endif\n#if ( NUM_DIR_LIGHTS > 0 )';
+  if (!L.includes(a) || !L.includes(r)) throw new Error("three's lights_fragment_begin changed");
+  THREE.ShaderChunk.lights_fragment_begin = L.replace(a, a + '\tvec3 lampS0;\n').replace(r, `#if defined( STANDARD ) && defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS )
+\t\tlampS0 = reflectedLight.directSpecular;
+\t\t#endif
+\t\t${r.split('\n')[0]}
+\t\t#if defined( STANDARD ) && defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS )
+\t\tif ( spotLightShadow.lampGlow > 0.0 ) reflectedLight.directSpecular = lampS0 + min( reflectedLight.directSpecular - lampS0, spotLight.color * spotLightShadow.lampGlow );
+\t\t#endif
+${r.slice(r.indexOf('\n') + 1)}`); }
 
 // (SUNREACH, opt-in: the cenote) where the zone's map of the sun's reach says it never gets here, the sun's light is not worked out at all (mat.js
 // sunReach). A leaf keeps its light through from behind as before (facing away, the sun was never shadowed there)

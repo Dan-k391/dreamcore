@@ -162,7 +162,7 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
     if (!keep && l.k === 0) { for (let j = 0; j < nw; j++) if (!_want[j].light) { e = _want[j]; break; } }
     if (e) {
       if (l.e) l.e.light = null;
-      l.e = e; e.light = l; l.position.copy(e.p); l.target.position.copy(e.t); l.color.set(e.color); if (e.zone.lk) l.color.multiply(e.zone.lk.warmC); l.angle = e.angle; l.distance = e.dist;
+      l.e = e; e.light = l; l.position.copy(e.p); l.target.position.copy(e.t); l.color.set(e.color); if (e.zone.lk) l.color.multiply(e.zone.lk.warmC); l.angle = e.angle; l.distance = e.dist; l.shadow.lampGlow = e.glow ? e.glow / e.power : 0;
       l.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true;
     }
     l.intensity = l.e ? l.e.power * l.k * l.k * (l.e.zone.lk?.light ?? 1) : 0; // lk: the zone's look (look.js)

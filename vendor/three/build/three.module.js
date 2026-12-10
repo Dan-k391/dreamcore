@@ -21878,6 +21878,7 @@ function WebGLLights( extensions ) {
 					shadowUniforms.shadowRadius = shadow.radius;
 					// Dreamcore r170 adapter: atlas identity belongs to this light, never its sorted index.
 					shadowUniforms.lampAtlasBlock = shadow.lampAtlasBlock ?? 0;
+					shadowUniforms.lampGlow = shadow.lampGlow ?? 0;
 					shadowUniforms.shadowMapSize = shadow.mapSize;
 
 					state.spotShadow[ spotLength ] = shadowUniforms;

@@ -142,7 +142,7 @@ const fixture = (z, x, y, zc, power, seg, col, shape) => { (z.fix ||= []).push(V
 // warm: incandescent-like sconces, bowls, lanterns (2600 K); wash: architectural washes, slots, uplights, step and pool lights (2850 K). Never white.
 const LAMP = { warm: new THREE.Color(1, .618, .231), wash: new THREE.Color(1, .689, .333) };
 const lampCol = (z, legacy, type) => z?.lampBase === 'neutral' ? LAMP[type] : legacy; // a kit fitting's default colour: the table's in such a zone, else what it always was
-const lit = (z, x, y, zc, power, to = [x, 0, zc], angle = 1.35, dist = 12, color = 0xffdfb0) => emitters.push({ zone: z, p: V(x, y, zc), t: V(...to), power, angle, dist, color });
+const lit = (z, x, y, zc, power, to = [x, 0, zc], angle = 1.35, dist = 12, color = 0xffdfb0, glow = 0) => emitters.push({ zone: z, p: V(x, y, zc), t: V(...to), power, angle, dist, color, glow }); // glow: the luminance of its glass, past which no reflection of it shows (shadow-shaders.js); 0 none
 // Kit objects (js/props/, docs/props.md) are built about their own origin, feet at y 0, front toward +z, and set in the world by put():
 // turned by ry about the vertical, then moved to x, y, z. spot() is where a point of the object's own plan lands; solidAt() the solid
 // of a w x h x d box centred at (cx, cy, cz) in the object's frame.

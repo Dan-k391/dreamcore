@@ -55,7 +55,7 @@ const rings = [], targets = [];
   add(Br, lathe([[.285, -.045], [.285, -.056], [.292, -.06], [.302, -.057], [.305, -.048], [.3, -.042]]).translate(CX, Y + H - .16, LZ));
   add(M(null, 'opalPanel'), new THREE.CircleGeometry(.286, 96).rotateX(Math.PI / 2).translate(CX, Y + H - .21, LZ), true);
   add(Pl, new THREE.CircleGeometry(.3, 64).rotateX(Math.PI / 2).translate(CX, Y + H - .2, LZ)); // the plaster above the bezel's lip
-  lit(z, CX, Y + H - .26, LZ, 34, [CX, Y, LZ], 1.5, 5, 0xffcf98);
+  lit(z, CX, Y + H - .26, LZ, 34, [CX, Y, LZ], 1.5, 5, 0xffcf98, 4.5); // reflected no brighter than its opal (opalPanel's emit): as a point it flashed in the brass reveal through the doorway
   fixture(z, CX, Y + 2.2, Z1 + .35, .3); // a soft light on the floor dial over the door, which the cove shades from the laylight
   // the handrail: a brass tube round the back and side walls on turned brackets, its ends returned to the wall
   const R = .1, hy = Y + .92, o = .07, xl = CX - W + o, xr = CX + W - o, zb = ZB - o, ze = Z1 + .32, path = new THREE.CurvePath(), V3 = (a, b) => new THREE.Vector3(a, hy, b);
