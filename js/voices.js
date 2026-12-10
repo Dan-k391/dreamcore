@@ -16,31 +16,59 @@ function burst(out, sr, r, t, a, d, band, g, len = d * 7) {
   const n = Math.min(out.length - Math.floor(t * sr), Math.ceil((a * 3 + len) * sr)); if (n <= 0) return;
   const b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = r() * 2 - 1;
   biquad(b, band[0], band[1], band[2], sr); if (band[3]) biquad(b, band[3], band[4], band[5], sr);
-  const i0 = Math.floor(t * sr); for (let i = 0; i < n; i++) { const s = i / sr; out[i0 + i] += b[i] * g * (1 - Math.exp(-s / a)) * Math.exp(-s / d); }
+  // Each exponential advances by a fixed multiplier per sample.
+  const i0 = Math.floor(t * sr), attackRate = Math.exp(-1 / sr / a), decayRate = Math.exp(-1 / sr / d);
+  let attack = 1, decay = 1;
+  for (let i = 0; i < n; i++) { out[i0 + i] += b[i] * g * (1 - attack) * decay; attack *= attackRate; decay *= decayRate; }
 }
 // Damped resonances (modes): [frequency Hz, decay s, level]; the whole set shifted by `shift` (a size change); struck at t
 function modes(out, sr, r, t, list, g, shift = 1) {
   const i0 = Math.floor(t * sr);
   for (const [f0, d, a] of list) { const f = f0 * shift * (.97 + .06 * r()), ph = r() * 6.283, n = Math.min(out.length - i0, Math.ceil(d * 6 * sr)), w = 2 * Math.PI * f / sr;
-    for (let i = 0; i < n; i++) out[i0 + i] += Math.sin(w * i + ph) * a * g * Math.exp(-i / sr / d) * Math.min(1, i / (sr * .0008)); }
+    // Rotate the phase by w and decay its amplitude in the same step.
+    const decayRate = Math.exp(-1 / sr / d), sinStep = Math.sin(w) * decayRate, cosStep = Math.cos(w) * decayRate;
+    let sine = Math.sin(ph), cosine = Math.cos(ph);
+    for (let i = 0; i < n; i++) {
+      out[i0 + i] += sine * a * g * Math.min(1, i / (sr * .0008));
+      const next = sine * cosStep + cosine * sinStep;
+      cosine = cosine * cosStep - sine * sinStep;
+      sine = next;
+    }
+  }
 }
 // Grains: n tiny clicks scattered over [t, t + span] with density thinning out, through a band (gravel, rattles, crackling grass)
 function grains(out, sr, r, t, span, n, band, g, sharp = .0012) {
   const tmp = new Float32Array(Math.ceil((span + .03) * sr));
   for (let k = 0; k < n; k++) { const u = r() ** 1.6, at = Math.floor(u * span * sr), a = g * (.3 + .7 * r()) * (1 - u * .7), m = Math.ceil(sharp * sr * (.5 + r()));
-    for (let i = 0; i < m && at + i < tmp.length; i++) tmp[at + i] += (r() * 2 - 1) * a * Math.exp(-i / (m * .3)); }
+    const decayRate = Math.exp(-1 / (m * .3)); let decay = 1;
+    for (let i = 0; i < m && at + i < tmp.length; i++) { tmp[at + i] += (r() * 2 - 1) * a * decay; decay *= decayRate; } }
   biquad(tmp, band[0], band[1], band[2], sr); if (band[3]) biquad(tmp, band[3], band[4], band[5], sr);
   const i0 = Math.floor(t * sr); for (let i = 0; i < tmp.length && i0 + i < out.length; i++) out[i0 + i] += tmp[i];
 }
 // A thump: a low sine falling slightly in pitch, the body's weight arriving
 function thump(out, sr, r, t, f, d, g) {
   const i0 = Math.floor(t * sr), n = Math.min(out.length - i0, Math.ceil(d * 6 * sr)); let ph = 0;
-  for (let i = 0; i < n; i++) { const s = i / sr; ph += 2 * Math.PI * f * (1 + .35 * Math.exp(-s / .012)) / sr; out[i0 + i] += Math.sin(ph) * g * Math.exp(-s / d) * Math.min(1, s / .002); }
+  const pitchRate = Math.exp(-1 / sr / .012), decayRate = Math.exp(-1 / sr / d); let pitch = 1, decay = 1;
+  for (let i = 0; i < n; i++) { const s = i / sr; ph += 2 * Math.PI * f * (1 + .35 * pitch) / sr; out[i0 + i] += Math.sin(ph) * g * decay * Math.min(1, s / .002); pitch *= pitchRate; decay *= decayRate; }
 }
 // Bubbles and droplets: a short sine whose pitch rises as it rings (how a small bubble at the surface sounds)
 function bubbles(out, sr, r, t, span, n, f1, f2, g) {
-  for (let k = 0; k < n; k++) { const at = t + r() ** 1.3 * span, f = f1 + (f2 - f1) * r(), d = .006 + .012 * r(), i0 = Math.floor(at * sr), m = Math.min(out.length - i0, Math.ceil(d * 6 * sr)), a = g * (.25 + .75 * r()) * (1 - (at - t) / span * .6); let ph = 0;
-    for (let i = 0; i < m; i++) { const s = i / sr; ph += 2 * Math.PI * f * (1 + s * 40) / sr; out[i0 + i] += Math.sin(ph) * a * Math.exp(-s / d) * Math.min(1, s / .001); } }
+  for (let k = 0; k < n; k++) { const at = t + r() ** 1.3 * span, f = f1 + (f2 - f1) * r(), d = .006 + .012 * r(), i0 = Math.floor(at * sr), m = Math.min(out.length - i0, Math.ceil(d * 6 * sr)), a = g * (.25 + .75 * r()) * (1 - (at - t) / span * .6);
+    // The pitch grows linearly, so the phase step also rotates by a fixed amount.
+    const w = 2 * Math.PI * f / sr, delta = w * 40 / sr, sinDelta = Math.sin(delta), cosDelta = Math.cos(delta);
+    const decayRate = Math.exp(-1 / sr / d);
+    let sine = 0, cosine = 1, sinStep = Math.sin(w), cosStep = Math.cos(w), decay = 1;
+    for (let i = 0; i < m; i++) {
+      const next = sine * cosStep + cosine * sinStep;
+      cosine = cosine * cosStep - sine * sinStep;
+      sine = next;
+      out[i0 + i] += sine * a * decay * Math.min(1, i / sr / .001);
+      const nextStep = sinStep * cosDelta + cosStep * sinDelta;
+      cosStep = cosStep * cosDelta - sinStep * sinDelta;
+      sinStep = nextStep;
+      decay *= decayRate;
+    }
+  }
 }
 // The end of every take fades to zero and its start is silent, so nothing clicks; and nothing above about 7.5 kHz is left harsh
 function finish(x, sr, gain = 1) {
@@ -158,7 +186,8 @@ function splash(size, seed = 1, sr = 44100) { // size 0 (a toe dipped) to 1 (a j
 }
 function drip(seed = 1, sr = 44100) {
   const r = rng(seed * 17 + 3), out = new Float32Array(Math.round(.25 * sr)), f = 900 + 1500 * r(), dec = .01 + .015 * r(); let ph = 0;
-  for (let i = 0; i < out.length; i++) { const s = i / sr; ph += 2 * Math.PI * f * (1 + s * 30) / sr; out[i] = Math.sin(ph) * Math.exp(-s / dec) * Math.min(1, s / .0006) * .5; }
+  const decayRate = Math.exp(-1 / sr / dec); let decay = 1;
+  for (let i = 0; i < out.length; i++) { const s = i / sr; ph += 2 * Math.PI * f * (1 + s * 30) / sr; out[i] = Math.sin(ph) * decay * Math.min(1, s / .0006) * .5; decay *= decayRate; }
   burst(out, sr, r, 0, .0003, .002, ['bp', 1800, 1], .1, .01);
   return finish(out, sr, .8);
 }
@@ -178,9 +207,11 @@ function cricket(seed = 1, sr = 44100) { // one chirp: three or four pulses of a
 // ---------- reverb impulses: noise decaying faster at the top than the bottom; early reflections for the halls ----------
 function impulse(secs, bright, early, sr = 44100, seed = 1) {
   const r = rng(seed), n = Math.round(secs * sr), ch = [];
+  const lowRate = Math.exp(-6.9 / sr / secs), highRate = Math.exp(-6.9 / sr / (secs * (.25 + .4 * bright)));
   for (let c = 0; c < 2; c++) {
     const lo = new Float32Array(n), hi = new Float32Array(n);
-    for (let i = 0; i < n; i++) { const s = i / sr, w = r() * 2 - 1; lo[i] = w * Math.exp(-s * 6.9 / secs); hi[i] = w * Math.exp(-s * 6.9 / (secs * (.25 + .4 * bright))); }
+    let lowDecay = 1, highDecay = 1;
+    for (let i = 0; i < n; i++) { const w = r() * 2 - 1; lo[i] = w * lowDecay; hi[i] = w * highDecay; lowDecay *= lowRate; highDecay *= highRate; }
     biquad(lo, 'lp', 900, .7, sr); biquad(hi, 'hp', 900, .7, sr); biquad(hi, 'lp', 3000 + 3000 * bright, .7, sr);
     const d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = lo[i] + hi[i] * (.5 + .5 * bright);
     for (let k = 0; k < early; k++) { const at = Math.floor((.008 + r() * .07) * sr); if (at < n) d[at] += (r() < .5 ? -1 : 1) * (.5 - k / early * .35); }
