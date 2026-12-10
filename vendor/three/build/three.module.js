@@ -9987,6 +9987,17 @@ const DataUtils = {
 const _vector$9 = /*@__PURE__*/ new Vector3();
 const _vector2$1 = /*@__PURE__*/ new Vector2();
 
+// The level builder transforms millions of packed vertices. Custom accessors,
+// normalized values and other layouts retain the attribute's ordinary conversion.
+function hasPackedFloatXYZ( a ) {
+
+	return a.itemSize === 3 && ! a.normalized && a.array instanceof Float32Array &&
+		( a.constructor === BufferAttribute || a.constructor === Float32BufferAttribute ) &&
+		a.getX === BufferAttribute.prototype.getX && a.getY === BufferAttribute.prototype.getY &&
+		a.getZ === BufferAttribute.prototype.getZ && a.setXYZ === BufferAttribute.prototype.setXYZ;
+
+}
+
 class BufferAttribute {
 
 	constructor( array, itemSize, normalized = false ) {
@@ -10112,6 +10123,19 @@ class BufferAttribute {
 
 	applyMatrix4( m ) {
 
+		if ( hasPackedFloatXYZ( this ) ) {
+
+			const a = this.array, e = m.elements;
+			for ( let i = 0, end = this.count * 3; i < end; i += 3 ) {
+				const x = a[ i ], y = a[ i + 1 ], z = a[ i + 2 ];
+				const w = 1 / ( e[ 3 ] * x + e[ 7 ] * y + e[ 11 ] * z + e[ 15 ] );
+				a[ i ] = ( e[ 0 ] * x + e[ 4 ] * y + e[ 8 ] * z + e[ 12 ] ) * w;
+				a[ i + 1 ] = ( e[ 1 ] * x + e[ 5 ] * y + e[ 9 ] * z + e[ 13 ] ) * w;
+				a[ i + 2 ] = ( e[ 2 ] * x + e[ 6 ] * y + e[ 10 ] * z + e[ 14 ] ) * w;
+			}
+			return this;
+		}
+
 		for ( let i = 0, l = this.count; i < l; i ++ ) {
 
 			_vector$9.fromBufferAttribute( this, i );
@@ -10127,6 +10151,20 @@ class BufferAttribute {
 	}
 
 	applyNormalMatrix( m ) {
+
+		if ( hasPackedFloatXYZ( this ) ) {
+
+			const a = this.array, e = m.elements;
+			for ( let i = 0, end = this.count * 3; i < end; i += 3 ) {
+				const x = a[ i ], y = a[ i + 1 ], z = a[ i + 2 ];
+				const nx = e[ 0 ] * x + e[ 3 ] * y + e[ 6 ] * z;
+				const ny = e[ 1 ] * x + e[ 4 ] * y + e[ 7 ] * z;
+				const nz = e[ 2 ] * x + e[ 5 ] * y + e[ 8 ] * z;
+				const inv = 1 / ( Math.sqrt( nx * nx + ny * ny + nz * nz ) || 1 );
+				a[ i ] = nx * inv; a[ i + 1 ] = ny * inv; a[ i + 2 ] = nz * inv;
+			}
+			return this;
+		}
 
 		for ( let i = 0, l = this.count; i < l; i ++ ) {
 
