@@ -446,17 +446,17 @@ if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (a
       return { bad, far: +far.toFixed(2), loop, door }; })()`);
     const q = g.result || {}; check('the oasis: the lift to the pool and round it on foot, the wrap holds every way out, and the lone door is solid from every side', q.bad && !q.bad.length && q.far < 155 && q.loop.every(l => l[1] && l[2]) && q.door.every(Boolean) && !g.errors.length, JSON.stringify(g.result ?? g.errors)); }
   { // the arcade (js/zones/dunearcade.js), the west lift's stop A: from the lobby up to it and out of its door; down the right walk end to end;
-    // into the water and out by the steps; out through a side arch and back; running and jumping outward four ways from 30 m the wrap keeps
-    // you within 50 m and brings you back on the sand; walking at every pier from outside and at the lift wall from behind stops you outside
+    // into the water and out by the steps; out through a side arch and back; running and jumping outward four ways from 140 m the wrap keeps
+    // you within 155 m and brings you back in from the far side on the sand; walking at every pier from outside and at the lift wall from behind stops you outside
     const g = run(base + '?dev&bare', `(async () => { const W = (await import('/js/build.js')).lift.cars[1], { X0, Z0, CZ, ROWS, ground } = await import('/js/zones/dunearcade.js'), P = Math.PI, s = () => dev.state(), r = {};
       const wait = ph => { for (let i = 0; i < 900 && W.state().phase !== ph; i++) dev.step(1); }, go = (x, z, yaw, k, t) => { const q = dev.go(X0 + x, Z0 + z, yaw, k, t); return [+(q.x - X0).toFixed(2), +(q.z - Z0).toFixed(2), q.y, q.zone]; };
       dev.reset(359.7, 301, P / 2); dev.step(5); W.press(W.stops.findIndex(s => s.id === 'L'), false); dev.step(90); r.cab = dev.go(359.7, 301, P / 2, ['KeyW'], 1.6).zone;
       W.press(W.stops.findIndex(s => s.id === 'A'), true); wait('travel'); wait('idle'); dev.step(90); r.door = dev.go(480, 301.5, 0, ['KeyW'], 1).zone;
       r.walk = go(-3.1, 1, P, ['KeyW'], 7.5); r.swim = go(0, 2, P, ['KeyW'], 3); r.steps = go(1, 12, 0, ['KeyW'], 9);
       r.arch = [go(-3, 6.9, P / 2, ['KeyW'], 2.5), go(-9, 6.9, -P / 2, ['KeyW'], 2.5)];
-      r.loop = []; for (let i = 0; i < 4; i++) { const a = i * P / 2 + .3, cz = Z0 + CZ; dev.reset(X0 + 30 * Math.sin(a), cz + 30 * Math.cos(a), Math.atan2(-Math.sin(a), -Math.cos(a))); dev.step(5);
-        for (const k of ['KeyW', 'ShiftLeft', 'Space']) dev.key(k, true); let far = 0, d0 = 0, d1 = 0; for (let f = 0; f < 240; f++) { dev.step(1); const q = s(), d = Math.hypot(q.x - X0, q.z - cz); far = Math.max(far, d); if (f === 210) d0 = d; d1 = d; }
-        for (const k of ['KeyW', 'ShiftLeft', 'Space']) dev.key(k, false); dev.step(60); const q = s(); r.loop.push([+far.toFixed(1), far < 50 && d1 < d0 && q.zone === 'sR' && Math.abs(q.y - ground(q.x - X0, q.z - Z0)) < .03]); }
+      r.loop = []; for (let i = 0; i < 4; i++) { const a = i * P / 2 + .3, cz = Z0 + CZ; dev.reset(X0 + 140 * Math.sin(a), cz + 140 * Math.cos(a), Math.atan2(-Math.sin(a), -Math.cos(a))); dev.step(5);
+        for (const k of ['KeyW', 'ShiftLeft', 'Space']) dev.key(k, true); let far = 0, d0 = 0, d1 = 0; for (let f = 0; f < 300; f++) { dev.step(1); const q = s(), d = Math.hypot(q.x - X0, q.z - cz); far = Math.max(far, d); if (f === 270) d0 = d; d1 = d; }
+        for (const k of ['KeyW', 'ShiftLeft', 'Space']) dev.key(k, false); dev.step(60); const q = s(); r.loop.push([+far.toFixed(1), far < 155 && d1 < d0 && d1 < 140 && q.zone === 'sR' && Math.abs(q.y - ground(q.x - X0, q.z - Z0)) < .03]); }
       r.out = []; for (const zc of ROWS) for (const sx of [-1, 1]) r.out.push(Math.abs(go(sx * 8, zc, sx * P / 2, ['KeyW'], 2)[0]) > 5.5);
       for (const x of [-3, -.5, 0, .5, 3]) r.out.push(go(x, -5, P, ['KeyW', 'ShiftLeft', 'Space'], 2)[1] < -1.75);
       return r; })()`);
