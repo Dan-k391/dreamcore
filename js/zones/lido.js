@@ -1,30 +1,25 @@
 // The sky lido: an open-air pool court standing in still water that runs out to the horizon, under a high sun and cumulus.
-// Square pillars of many heights stand in the water carrying nothing; a stone pavilion deck with a shaded loggia (the doorway, two
-// warm lamps) at the north, a causeway south across the water to a sunning platform. The reachable water is four pools in two
+// Square pillars of many heights stand in the water carrying nothing; a stone pavilion deck with a raised floor (two benches, and the doorway: a plain door standing free at its back edge, the sky behind it; no
+// walls, no roof) at the north, a causeway south across the water to a sunning platform. The reachable water is four pools in two
 // sheets, deepening in steps toward the outer edges, where a submerged weir is the end of the walkable water: past it the far water
 // (sky.js mirror(): the same sky, mirrored, over the pools' deep colour) carries on to the horizon, and unseen panes keep you in.
 // It stands at ground level far out at x -1400, z -1400 (local x 0..48, z 0..36 from there), under its own sky ('lido').
 import * as THREE from 'three';
-import { scene, V, WY, zones, defZone } from '../core.js';
+import { scene, WY, zones, defZone } from '../core.js';
 import { M, poolMats } from '../mat.js';
 import { flats, pools, rings, loose, skyOnly, portal, via, doors, add, box, solid, RoundedBoxGeometry } from '../build.js';
 import { railing, drain, door, poolLadder } from '../props/metalwork.js';
-import { sconce } from '../props/lights.js';
 import { lounger, mallBench } from '../props/garden.js';
 import { swimRing, beachBall } from '../props/play.js';
 
 const PI = Math.PI, X0 = -1400, Z0 = -1400, W = 48, D = 36, YB = -2.3; // the court's corner, size, the underside of everything in the water
 defZone('sL', { music: 'pool', amb: { water: .45, wind: .6 }, step: 'tile', sky: 'lido', air: 1, grp: 'L', k: 1, exp: .23, fog: [.4, .55, .78, .0005], tint: [1, 1, 1], sat: 1.1, bloom: .14,
-  shaft: .04, hum: 0, water: 1, wet: .5, box: [X0 - .5, Z0 - .5, X0 + W + .5, Z0 + D + .5], probe: [X0 + 24, 2, Z0 + 20], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
-  nook: { probe: V(X0 + 24, 2.6, Z0 + 3.2), k: .3, mats: [] } }); // the loggia's own materials take their ambient from inside it
+  shaft: .04, hum: 0, water: 1, wet: .5, box: [X0 - .5, Z0 - .5, X0 + W + .5, Z0 + D + .5], probe: [X0 + 24, 2, Z0 + 20], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1 });
 const z = zones.sL;
 poolMats(z); z.tile.color.set(0x52c4d2); // deep turquoise glaze, so the water reads rich and the sky's reflection lies on colour
 const T = z.tile, B = (m, x1, y1, z1, x2, y2, z2) => box(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2);
 const Ls = M(z, 'limestone', { color: 0xffffff, wear: 0, floor: 0 }); Ls.color.setRGB(1.42, 1.32, 1.16); // paving, coping and steps: warm pale stone, pale in shade too
-const Pl = M(z, 'stucco', { color: 0xfff8ee }); // the loggia's outside
 const Cc = M(z, 'plaster', { color: 0xfff6ea, floor: WY, dirt: .8, wear: 0 }), Cw = M(z, 'plaster', { color: 0xb3a998, floor: WY, wear: 0 }); // the pillars: rendered and painted warm white, dirt gathered above the waterline; the tide band a stained, wet buff
-const Li = M(z, 'stucco', { color: 0xfff1e0 }); // the loggia's inside: its ends, back, piers and ceiling (its floor is the deck's stone, pale in shade)
-z.nook.mats.push(Li);
 
 // ---------- the water: four pools, two sheets (west + mid-west, mid-east + east) ----------
 // The outer pools step down toward the court's edge: by distance d to it, .55 m deep shallows, then .95, 1.4, 1.9 at the weir.
@@ -60,19 +55,13 @@ cope(15.97, 0, 16.33, 9.67); cope(31.67, 0, 32.03, 9.67); cope(15.97, 28.33, 16.
 cope(22.77, 10.03, 23.13, 27.97); cope(24.87, 10.03, 25.23, 27.97);
 for (const [x, zc] of [[19.4, 9.25], [28.6, 9.25], [19.4, 28.75], [28.6, 28.75]]) drain(z, X0 + x, 0, Z0 + zc, PI / 2, { l: 5.6, w: .2 }); // overflow gutters along the deck edges
 
-// ---------- the loggia on the pavilion: a raised floor, three steps, a roof on two piers between closed ends; dark inside ----------
+// ---------- the raised floor on the pavilion: three steps up to it, open to the sky ----------
 flats.push([X0 + 17, Z0, X0 + 31, Z0 + 8, (x, zz) => zz - Z0 < 7 ? .9 : zz - Z0 < 7.5 ? .6 : .3]); B(Ls, 17, -.05, 0, 31, .9, 7); B(Ls, 17, -.05, 7, 31, .6, 7.5); B(Ls, 17, -.05, 7.5, 31, .3, 8);
-B(Li, 17, .9, 0, 23.5, 5.4, .36); B(Li, 24.5, .9, 0, 31, 5.4, .36); B(Li, 23.5, 3.14, 0, 24.5, 5.4, .36); // back wall, the doorway cut in it
-B(Li, 17, .9, .36, 17.7, 5.4, 6.3); B(Li, 30.3, .9, .36, 31, 5.4, 6.3); // closed ends
-for (const x of [21.433, 25.867]) B(Li, x, .9, 5.6, x + .7, 5.4, 6.3);
-B(Pl, 16.8, 5.4, -.002, 31.2, 6, 6.5); B(Li, 17.7, 5.3, .36, 30.3, 5.4, 5.6); // the roof slab and the ceiling under it
-// the place's doorway, facing south into the loggia, is the hotel hallway's east room door 34.8 (zones/hotel.js, found in build.js's doors): a portal from that
-// frame's middle (x 5.05) to the back wall's back face; the door's copy stands in the reveal (one leaf in both spaces), open into the loggia; a plain frame cased round this face
-door(z, X0 + 24, .9, Z0 + .295, 0, { leaf: false, pivot: true, frame: 0xe4dccb, nook: true }); // nook: the loggia's reflections, not the open deck's sky (its steel floor plate showed a flat blue patch at the doorway)
-{ const d = doors.find(d => d.zone === zones.hT && d.at[0] > 4 && d.at[1] === 34.8), [h] = portal([5.05, 0, 34.8, -PI / 2], [X0 + 24, .9, Z0, 0], 1, 2.24, d);
-  h.to.door = door(z, ...via(h, 5.05, 0, 34.8, PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1, nook: 1 }), frame: 0xd8ccb4, copy: d, nook: true }); d.u = d.to = 1; d.set(1, -1); }
-for (const x of [22.3, 25.7]) sconce(z, X0 + x, 2.75, Z0 + .36, 0, { power: 14 }); // warm lamps either side of it
-mallBench(z, X0 + 20, .9, Z0 + 3.2, 0); mallBench(z, X0 + 28, .9, Z0 + 3.2, 0); // benches in the shade, facing the water
+// the place's doorway, facing south, is the hotel hallway's east room door 34.8 (zones/hotel.js, found in build.js's doors): a portal from that
+// frame's middle (x 5.05) to a door standing free in the sky at the floor's back edge, 8 cm in from it so the whole frame stands on the stone; the door there is that door's copy (one leaf in both spaces), open onto the floor
+{ const d = doors.find(d => d.zone === zones.hT && d.at[0] > 4 && d.at[1] === 34.8), [h] = portal([5.05, 0, 34.8, -PI / 2], [X0 + 24, .9, Z0 + .08, 0], 1, 2.24, d);
+  h.to.door = door(z, ...via(h, 5.05, 0, 34.8, PI / 2), { openable: true, leafMat: M(z, 'veneer', { swap: 1 }), frame: 0xd8ccb4, copy: d }); d.u = d.to = 1; d.set(1, -1); }
+mallBench(z, X0 + 20, .9, Z0 + 3.2, 0); mallBench(z, X0 + 28, .9, Z0 + 3.2, 0); // benches facing the water
 
 // ---------- pillars standing in the water, carrying nothing: [x, z, width, height] ----------
 for (const [x, zc, w, h] of [[4, 6, 1.2, 13], [9, 18, 1, 7.5], [5, 25.5, 1.4, 16], [12.5, 31, .9, 5], [2.5, 13.5, 1, 10], [12.8, 4, .8, 4.2],

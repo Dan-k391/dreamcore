@@ -143,7 +143,7 @@ Built in the place file to the kit convention (own frame, front +z, `put()`): `l
 
 ### The sky lido (`js/zones/lido.js`)
 
-Zone `sL`, sky `lido`, x -1400..-1352, z -1400..-1364: four pools (two sheets) stepping down to a submerged weir, the far water past it to the horizon, 14 plaster pillars with tiled feet, a pavilion deck with a loggia (its doorway at x -1376, z -1399.7, facing south: the hotel hallway's east room door 34.8, a portal), a causeway, a sunning platform with three `lounger`s, two `mallBench`es and two `sconce`s in the loggia, `poolLadder`s, `railing`s down the wading steps, `drain` gutters. Stand in it: `?dev#-1376,-1388,0,0`.
+Zone `sL`, sky `lido`, x -1400..-1352, z -1400..-1364: four pools (two sheets) stepping down to a submerged weir, the far water past it to the horizon, 14 plaster pillars with tiled feet, a pavilion deck with a raised floor open to the sky (its doorway a door standing free at the back edge, x -1376, z -1399.92, facing south: the hotel hallway's east room door 34.8, a portal; two `mallBench`es on the floor), a causeway, a sunning platform with three `lounger`s, `poolLadder`s, `railing`s down the wading steps, `drain` gutters. Stand in it: `?dev#-1376,-1388,0,0`.
 
 ### The floodlit courts (`js/zones/courts.js`)
 
