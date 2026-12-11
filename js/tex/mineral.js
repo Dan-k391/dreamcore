@@ -45,34 +45,43 @@ set('stucco', 1.5, 512, 1024, .9, .3, `
   h = .7 * grains + .8 * (sand - .5) + 3. * pass + 3. * wave;
   c = vec3(.82, .80, .76) * (.95 + .07 * grains - .05 * (sand - .5) + .05 * fbm(uv * 5., vec2(5), 4, 13)) * (1. + .05 * (pass - .5)) * (1. - .05 * ss(.45, .65, dust));
   r = .92 - .06 * grains - .04 * pass; t = 1.;`);
-set('rammedEarth', 2.4, 2048, 2048, .84, .25, ` // fine rammed earth finished smooth (the arcade's walls, drawn triplanar: v is world up, so the lifts run level round every
-  // pier and edge): twenty lifts to the set, 8 to 15 cm each, every one its own tone, warmth, coarseness and plane; their boundaries a change of
-  // material, soft and wavering, a thin compacted skin along them only in stretches; at the foot of some lifts a thin seam of coarser grit,
-  // eroded a little. A fine sandy grain with small aggregate (1-4 mm) polished flush, sparse pinholes, a gentle burnish in patches. The relief
-  // is a fraction of a millimetre (each lift a little proud of or back from the next, the grain, the seams) so a grazing light finds it.
-  // Nothing larger than a hand varies by more than a few per cent: from 4 m a wall is one quiet surface (the lifts differ by 2 per cent in
-  // tone and a twentieth of a millimetre in plane, so their stacked repeat never shows), and the strata are found close up in the grain
-  float wy = fract(uv.y + .0035 * (gn(uv * vec2(4., 2.), vec2(4., 2.), 401) - .5) + .0012 * (gn(uv * vec2(30., 6.), vec2(30., 6.), 402) - .5)); // the boundaries wander a cm over a metre, a few mm over a hand
-  float tot = 0.; for (int i = 0; i < 20; i++) tot += .8 + .7 * hf(vec2(float(i), 1.), 403);
-  float acc = 0., th = .05, id = 0.; for (int i = 0; i < 20; i++) { th = (.8 + .7 * hf(vec2(float(i), 1.), 403)) / tot; id = float(i); if (wy < acc + th) break; acc += th; }
-  float lf = (wy - acc) / th, up = step(.5, lf), dmm = min(lf, 1. - lf) * th * SZ * 1000., bi = mod(id + up, 20.); // 0 at the lift's foot, 1 at its top; mm to the nearer boundary, and which boundary
-  float nb = mod(id + 2. * up - 1. + 20., 20.), bw = 1.5 + 7. * vn(vec2(uv.x * 14., bi), vec2(14., 20.), 404); // the lift across it; how soft the boundary is there (1.5-8.5 mm)
-  vec4 p = mix(hr(vec2(id, 7.), 405), hr(vec2(nb, 7.), 405), .5 * (1. - ss(0., bw, dmm))); // the lift's tone, warmth, coarseness, plane: half the neighbour's at the boundary
-  float skin = (1. - ss(.4, 2., dmm)) * ss(.55, .8, vn(vec2(uv.x * 40., bi), vec2(40., 20.), 406)); // the rammer's compacted skin, a mm or two, in stretches
-  float sw = 3. + 5. * vn(vec2(uv.x * 9., id), vec2(9., 20.), 407), seam = step(hf(vec2(id, 9.), 408), .3) * (1. - ss(.25 * sw, .9 * sw, abs(lf * th * SZ * 1000. - sw))) * ss(.3, .6, vn(vec2(uv.x * 6., id), vec2(6., 20.), 409)); // grit a little above the foot of a lift in three, 3-8 mm, soft both sides, broken
-  float lam = gn(vec2(uv.x * 6., wy * 160.), vec2(6., 160.), 410); // faint laminae within a lift, 1.5 cm apart
-  vec4 g = vor(uv * 700., vec2(700), 411, 1.); float grain = pow(sat(1. - g.x * 1.25), 2.) * (.3 + .7 * g.z), sand = fbm(uv * 500., vec2(500), 2, 412), co = p.z;
-  vec4 a1 = vor(uv * 520., vec2(520), 413, 1.), a2 = vor(uv * 140., vec2(140), 414, 1.), a3 = vor(uv * 900., vec2(900), 415, 1.);
-  float s1 = step(1. - (.025 + .16 * co * co), a1.z) * aa(a1.x * SZ * 1000. / 520., .5 + .9 * a1.w), s2 = step(1. - (.01 + .04 * co), a2.z) * aa(a2.x * SZ * 1000. / 140., 1.2 + .9 * a2.w); // stones 1-3 mm, a few 3-4 mm
-  float s3 = seam * step(.4, a3.z) * aa(a3.x * SZ * 1000. / 900., .45 + .5 * a3.w), sa = max(s1, s2), q = fract(s2 > 0. ? a2.w * 7.3 : a1.w * 5.7); // the seams' close grit; which stone
-  vec3 sc = q < .35 ? vec3(.74, .76, .8) : q < .6 ? vec3(1.08, .92, .8) : q < .85 ? vec3(.88, .86, .84) : vec3(1.22, 1.2, 1.14); // over the matrix: brown-grey, rust, grey, pale quartz
+set('rammedEarth', 2.4, 2048, 2048, .84, .25, ` // earthen render, hand-trowelled and washed by rain (the arcade's walls, on their own UVs: v runs up every face and round every soffit,
+  // u across). Fine vertical streaks 1-6 cm wide, uneven, wavering a little and fading in and out along their length, none longer than a metre or
+  // so; a faint soft day joint here and there about every 1.2 m, broken; a sandy grain with small aggregate (1-4 mm) polished flush, sparse
+  // pinholes, a fine vertical drag of the trowel; burnished a little where the streaks stand proud. The broad cloudy patina comes from the
+  // material's world-space macro field (no repeat); the set itself keeps only a slight drift, so its 2.4 m repeat never shows
+  vec2 w = uv + vec2(.005 * (gn(uv * vec2(5., 3.), vec2(5., 3.), 431) - .5) + .0016 * (gn(uv * vec2(22., 9.), vec2(22., 9.), 432) - .5) + .0012 * (fbm(uv * 300., vec2(300), 2, 446) - .5), 0.); // the streaks waver a cm over a metre, their edges feathered by the grit
+  float k1 = gn(w * vec2(44., 2.), vec2(44., 2.), 433) - .5, k2 = gn(w * vec2(90., 6.), vec2(90., 6.), 434) - .5, k3 = gn(w * vec2(170., 11.), vec2(170., 11.), 435) - .5, k4 = gn(w * vec2(260., 17.), vec2(260., 17.), 436) - .5;
+  float on = ss(.25, .75, gn(uv * vec2(9., 4.), vec2(9., 4.), 437)), on2 = ss(.3, .7, gn(uv * vec2(17., 6.), vec2(17., 6.), 438)); // where the streaks show, and where the finer ones
+  float k0 = gn(w * vec2(22., 2.), vec2(22., 2.), 445) - .5, brk = ss(.4, .6, gn(uv * vec2(30., 7.), vec2(30., 7.), 447)), brk2 = ss(.4, .65, gn(uv * vec2(70., 12.), vec2(70., 12.), 448)); // runs 15-60 cm, the finest shorter
+  float blot = ss(.55, .8, fbm(uv * vec2(14., 9.), vec2(14., 9.), 3, 449)) - .5 * ss(.55, .8, fbm(uv * vec2(11., 8.), vec2(11., 8.), 3, 452)); // soft patches the streaks blot into
+  float stk = .45 * k0 * (.4 + .6 * on2) * (.5 + .5 * brk) + (.65 * k1 + .45 * k2) * (.35 + .65 * on) * (.12 + .88 * brk) + (.3 * k3 + .06 * k4) * (.2 + .8 * on2) * brk2 + .05 * blot; // the streaking: a few per cent of tone, a fraction of a mm of relief
+  float wash = gn(w * vec2(12., 3.), vec2(12., 3.), 439) - .5; // broader washes 10-20 cm across, under a metre long
+  float dy = fract(uv.y * 2. + .006 * gn(uv * vec2(4., 2.), vec2(4., 2.), 440)), dd = abs(dy - .5) * 1200.; // mm to the day joint (two to the set)
+  float joint = (1. - ss(1., 6., dd)) * ss(.5, .75, gn(vec2(uv.x * 7., floor(uv.y * 2.) + .37), vec2(7., 2.), 441)); // soft, 1-6 mm, only in stretches
+  float co = fbm(uv * vec2(6., 4.), vec2(6., 4.), 3, 442); // how coarse the render is
+  vec4 g = vor(uv * 700., vec2(700), 411, 1.); float gr = pow(sat(1. - g.x * 1.25), 2.), grain = gr * (.3 + .7 * g.z), sand = fbm(uv * 500., vec2(500), 2, 412); // sand grains about 3 mm apart, proud
+  vec4 a1 = vor(uv * 520., vec2(520), 413, 1.), a2 = vor(uv * 140., vec2(140), 414, 1.), a3 = vor(uv * 90., vec2(90), 453, 1.);
+  float s1 = step(1. - (.07 + .22 * co * co), a1.z) * aa(a1.x * SZ * 1000. / 520., .6 + 1. * a1.w), s2 = step(1. - (.04 + .08 * co), a2.z) * aa(a2.x * SZ * 1000. / 140., 1.3 + 1.2 * a2.w); // stones 1-3 mm, a few 3-4 mm
+  float s3 = step(.84 - .08 * co, a3.z) * aa(a3.x * SZ * 1000. / 90., 1.8 + 2.2 * a3.w); // the odd coarser pebble, 4-8 mm
+  float sa = max(max(s1, s2), s3), q = fract(s3 > 0. ? a3.w * 3.1 : s2 > 0. ? a2.w * 7.3 : a1.w * 5.7);
+  vec3 sc = q < .3 ? vec3(.62, .64, .68) : q < .5 ? vec3(1.1, .9, .76) : q < .7 ? vec3(.82, .8, .78) : vec3(1.3, 1.27, 1.2); // dark brown-grey, rust, grey, pale quartz
   float fg = vn(uv * 1600., vec2(1600), 420) - .5, mg = fbm(uv * 260., vec2(260), 3, 421) - .5; // the sand's own grain: a texel's speckle, and a few mm of clustering
-  float pit = pits(uv, 40., 1.3, .05, 419), burn = ss(.5, .75, fbm(uv * 7., vec2(7), 3, 418)), und = fbm(uv * 3., vec2(3), 3, 416);
-  h = .1 * (p.w - .5) + (.12 * grain + .08 * fg + .1 * mg) * (.5 + co) + .05 * (sand - .5) + .08 * (lam - .5) - .1 * seam + .06 * s3 + .04 * sa - .04 * skin - 1.2 * pit + .8 * (und - .5);
-  c = vec3(.575, .52, .432) * (1. + .045 * (p.x - .5) + .01 * (lf - .5) + .025 * (lam - .5) + .03 * (fbm(uv * 24., vec2(24), 3, 417) - .5) - .03 * skin) * mix(vec3(.992, 1., 1.01), vec3(1.012, 1., .985), p.y)
-    * (1. + (.05 * grain - .02 + .07 * fg + .05 * mg) * (.6 + .8 * co) - .04 * (sand - .5));
-  c = mix(c, c * .96, seam); c = mix(c, c * sc, .8 * sa); c = mix(c, c * (.78 + .4 * a3.w), .8 * s3); c *= 1. - .3 * pit;
-  r = .88 - .12 * burn - .25 * sa + .04 * seam + .015 * co - .05 * skin + .04 * (sand - .5) + .06 * pit; t = 1.;`);
+  float drag = (vn(uv * vec2(700., 24.), vec2(700., 24.), 443) - .5) * ss(.4, .7, gn(uv * vec2(14., 7.), vec2(14., 7.), 444)); // the trowel's fine drag, in passes
+  // trowel passes about 25 cm across, crossing the streaks: a faint arc where the blade's edge lapped the last pass, a burnished flat on its inside
+  vec3 tp = vorv(uv * 9., vec2(9), 454, .9); float an = tp.z * 6.283; vec2 dr = vec2(cos(an), sin(an)), tq = tp.xy * (SZ * 1000. / 9.);
+  float acr = dot(tq, vec2(-dr.y, dr.x)), lap = dot(tq, dr) + acr * acr / 220. - 30. * (tp.z - .5), fade = (1. - ss(70., 125., length(tq))) * step(.45, fract(tp.z * 13.7));
+  float ridge = exp(-pow(lap / 2.5, 2.)) * (1. - ss(40., 100., abs(acr))) * fade, burn = ss(-50., 0., lap) * (1. - ss(0., 25., lap)) * fade;
+  float holl = ss(.6, .85, fbm(uv * 16., vec2(16), 3, 455)); // shallow hollows about a hand wide
+  float clus = ss(.55, .75, fbm(uv * vec2(10., 6.), vec2(10., 6.), 3, 456)), run = ss(.62, .8, gn(uv * vec2(60., 5.), vec2(60., 5.), 457)); // where pinholes gather: loose clusters, short vertical runs
+  float pit = max(max(pits(uv, 40., 1.4, .12, 419), pits(uv, 150., 2.4, .5, 450) * max(clus, run)), pits(uv, 12., 10., .25, 451));
+  float mot = fbm(uv * 45., vec2(45), 3, 458) - .5, drift = fbm(uv * 2., vec2(2), 3, 416) - .5, gs = (g.w - .5) * gr; // pale and dark sand grains
+  h = 1.4 * stk + .5 * wash + .15 * drag + (.3 * grain + .12 * fg + .22 * mg) * (.5 + co) + .1 * (sand - .5) - .15 * joint + .12 * sa - 1.4 * pit + .6 * drift
+    + .25 * ridge - .1 * burn - .9 * holl + .4 * mot; // mot: a mottle 1-5 cm across with no direction, so the face reads mineral, not fibrous
+  c = vec3(.575, .52, .432) * (1. + .42 * stk + .14 * wash + .02 * drag - .025 * joint + .03 * drift) * mix(vec3(.993, 1., 1.008), vec3(1.008, 1., .99), sat(.5 + 2. * stk + wash))
+    * (1. + (.05 * grain - .02 + .14 * fg + .12 * mg + .45 * gs + .35 * mot) * (.6 + .8 * co) - .06 * (sand - .5)) * (1. + .015 * burn - .015 * holl);
+  c = mix(c, c * sc, .9 * sa); c *= 1. - .4 * pit;
+  r = .92 - .12 * burn - .2 * sa + .02 * joint + .015 * co + .04 * (sand - .5) + .05 * pit; t = 1.;`);
 set('sandstone', 1, 1024, 1024, .9, .25, ` // weathered desert sandstone (boulders, the arcade's lamp stones): fine laminae a few mm apart along v, wavering, beds of slightly
   // different tone about 7 cm thick, rounded quartz grains, a few shallow pits, patches of honeycomb weathering, iron soaked in here and there
   vec2 w = uv + .006 * vec2(fbm(uv * 5., vec2(5), 3, 301) - .5, fbm(uv * 5. + 7., vec2(5), 3, 302) - .5);
@@ -197,7 +206,7 @@ set('courtAcrylic', 1, 1024, 1024, .62, .3, ` // an acrylic hard court: pigmente
   t = 1. - scuff;`);
 // materials: name, texture set, shader options (see mat.js). macro and grime kept low: the variation belongs to the sets
 mat('plaster', 'plaster', { detail: .5, macro: .12, grime: .1, dirt: .5, dirtCol: [.64, .6, .54], wear: .4, edgeCol: [.95, .94, .9] });
-mat('rammedEarth', 'rammedEarth', { detail: .5, dm: .05, macro: .06, grime: 0, dirt: .5, dirtCol: [.8, .72, .6], fine: .0015, tri: 1 }); // the shared micro detail at 5 cm: the sand grain finer than the set's texel; dirt: a pale bloom of dust at the foot
+mat('rammedEarth', 'rammedEarth', { detail: .5, dm: .05, macro: .22, grime: 0, dirt: .5, dirtCol: [.8, .72, .6], fine: .0015 }); // the shared micro detail at 5 cm: the sand grain finer than the set's texel; dirt: a pale bloom of dust at the foot
 mat('stucco', 'stucco', { detail: .5, macro: .08, grime: .08, dirt: .6, dirtCol: [.6, .57, .5], vary: 1 });
 mat('sandstone', 'sandstone', { detail: .5, macro: .08, grime: .04, dirt: 0, wear: .3, edgeCol: [.86, .8, .7] });
 mat('concreteWall', 'concreteWall', { detail: .5, macro: .06, grime: .12, dirt: .6, dirtCol: [.6, .58, .54], wear: .4, edgeCol: [.7, .69, .66] });

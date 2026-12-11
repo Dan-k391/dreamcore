@@ -33,7 +33,7 @@ const z = zones.sR;
 spots.push(['arcade', X0 - 40, Z0 + CZ - 40, X0 + 40, Z0 + CZ + 40, [X0, Z0 + CZ], [64, 16]]);
 poolMats(z);
 const Bs = z.tile = tileFX(M(z, 'poolMosaic', { color: 0x5a9ae6, roughness: .2, macro: .08, grime: 0 }), z); // the basin: small glazed mosaic in a deep blue, its joints readable through the water
-const Wl = M(z, 'rammedEarth', { wear: .1, floor: 0 }); Wl.color.setRGB(.925, .925, .9); // the walls: fine rammed earth finished smooth (js/tex/mineral.js, triplanar), a warm grey-brown, orange only where the sun or a lamp strikes; the tint keeps their old brightness
+const Wl = M(z, 'rammedEarth', { wear: .1, floor: 0 }); Wl.color.setRGB(.925, .925, .9); // the walls: earthen render, streaked and rain-washed (js/tex/mineral.js, on their own UVs: extUV), a warm grey-brown, orange only where the sun or a lamp strikes; the tint keeps their old brightness
 const PV = [[1.3, 1.24, 1.14], [1.24, 1.16, 1.04], [1.36, 1.3, 1.2]].map(c => { const m = M(z, 'sandstonePaving', { roughness: .72, macro: .22, dirt: .15, wear: .25, grime: 0 }); m.color.setRGB(...c); return m; }); // the paving: big pale sandstone slabs, fine joints, three tones of the stone so no slab matches its neighbour
 const Cp = M(z, 'sandstonePaving', { roughness: .6, macro: .18, wear: .45, grime: 0 }); Cp.color.setRGB(1.36, 1.29, 1.18); // the coping: the paving's sandstone, a touch paler and more rubbed, its nosing eased
 const Lip = M(z, 'poolTile', { color: 0x23292e, roughness: .12, macro: .03, grime: 0 }); // the basin's top course: a dark glazed tile under the nosing, the thin dark line at the water's edge
@@ -46,7 +46,20 @@ const B = (m, x1, y1, z1, x2, y2, z2) => box(m, X0 + x1, y1, Z0 + z1, X0 + x2, y
 // the whole face (down at a wall's foot, so its bounce-grid lookup reached under the paving and drew a bright line along every foot)
 const flatCaps = g => { const p = g.attributes.position.array, n = g.attributes.normal.array; for (let i = 0; i < p.length; i += 9) if (Math.abs(p[i + 2] - p[i + 5]) < 1e-6 && Math.abs(p[i + 2] - p[i + 8]) < 1e-6) {
   const s = Math.sign((p[i + 3] - p[i]) * (p[i + 7] - p[i + 1]) - (p[i + 4] - p[i + 1]) * (p[i + 6] - p[i])); for (let k = 0; k < 9; k += 3) { n[i + k] = n[i + k + 1] = 0; n[i + k + 2] = s; } } return g; };
-const ext = (sh, d, e = .025) => flatCaps(toCreasedNormals(new THREE.ExtrudeGeometry(sh, { depth: d - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2, curveSegments: 40 }).translate(0, 0, e), .6)); // creased: the arches' curves smooth (a flat normal per segment drew 30 cm stripes and blocky shadow squares round them), the corners kept
+// The walls' own UVs, in metres: a face by the shape's (x, y), the back face shifted; the sides by depth across and the length round the outline
+// along, so the render's vertical streaks run up the piers and jambs and round every soffit's curve (the outline starts and closes below ground).
+// Each wall takes its own pick of the set (k), so no two piers look alike.
+let extK = 0;
+const extUV = sh => { const ep = sh.extractPoints(40), k = extK++, V = (x, y) => new THREE.Vector2(x, y);
+  const loops = [ep.shape, ...ep.holes].map((pts, j) => { const cum = [0]; for (let i = 0; i < pts.length; i++) cum.push(cum[i] + pts[i].distanceTo(pts[(i + 1) % pts.length])); return { pts, cum, o: 7.3 * j }; });
+  const along = (x, y) => { let best = 1e9, s = 0, L = 1; for (const { pts, cum, o } of loops) for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1e-12, t = Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / l2));
+    const d = (a.x + t * dx - x) ** 2 + (a.y + t * dy - y) ** 2; if (d < best) { best = d; s = o + cum[i] + t * Math.sqrt(l2); L = cum[pts.length]; } } return [s, L]; };
+  return { generateTopUV: (g, v, ...ix) => ix.map(i => V(v[i * 3] + .71 * v[i * 3 + 2] + 1.37 * k, v[i * 3 + 1] + .53 * v[i * 3 + 2] + .83 * k)),
+    generateSideWallUV: (g, v, ...ix) => { const q = ix.map(i => along(v[i * 3], v[i * 3 + 1])), L = q[0][1], lo = Math.min(...q.map(e => e[0])), hi = Math.max(...q.map(e => e[0]));
+      return ix.map((i, n) => V(v[i * 3 + 2] + 1.37 * k, q[n][0] + (hi - lo > L / 2 && q[n][0] - lo < L / 2 ? L : 0) + .83 * k)); } }; }; // a quad across the closing point takes the loop's length onto its low end
+const addW = g => add(Wl, g, true); // the walls keep their own UVs (extUV)
+const ext = (sh, d, e = .025) => flatCaps(toCreasedNormals(new THREE.ExtrudeGeometry(sh, { depth: d - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2, curveSegments: 40, UVGenerator: extUV(sh) }).translate(0, 0, e), .6)); // creased: the arches' curves smooth (a flat normal per segment drew 30 cm stripes and blocky shadow squares round them), the corners kept
 const outline = (a1, a2, y1, y2, arch) => { const s = new THREE.Shape().moveTo(a1, y1).lineTo(a1, y2).lineTo(a2, y2).lineTo(a2, y1);
   if (arch) { const [c, w, top] = arch; s.lineTo(c + w / 2, y1).lineTo(c + w / 2, top - w / 2).absarc(c, top - w / 2, w / 2, 0, PI, false).lineTo(c - w / 2, y1); } s.closePath(); return s; };
 // the solid of a wall with a walk-through arch (as build.js slab's): the piers, and the head over the arch in eight bands, each as low as the curve over it
@@ -134,20 +147,20 @@ cope(-PW - CW, PZ0 - CW, -PW + .02, PZ1 + CW); cope(PW - .02, PZ0 - CW, PW + CW,
 // ---------- the walls: the cross walls over the tall arches, the side walls between the piers with their lower arches, the near wall ----------
 const Y0 = -.6; // every wall stands down into the paving and the sand
 const ARCH = k => k === ROWS.length - 1 ? [0, 6, 8.6] : [0, 2 * HX, CROWN]; // the plain end arch narrower and taller in proportion, framing the dunes
-ROWS.forEach((zc, k) => { add(Wl, ext(outline(-W, W, Y0, TOP, ARCH(k)), 2 * PD).translate(X0, 0, Z0 + zc - PD)); // (outline x runs -W..W: +x the left)
+ROWS.forEach((zc, k) => { addW(ext(outline(-W, W, Y0, TOP, ARCH(k)), 2 * PD).translate(X0, 0, Z0 + zc - PD)); // (outline x runs -W..W: +x the left)
   archSolid((a, b, lo, hi) => S(a, lo, zc - PD, b, hi, zc + PD), -W, W, Y0, TOP, ARCH(k)); });
 // the side walls, their tops level at 8.6 m
 const side = (sx, za, zb, open) => { const arch = open ? [(za + zb) / 2, ...SA[sx > 0 ? 1 : 0]] : null;
-  add(Wl, ext(outline(za, zb, Y0, SWH, arch), W - SW).rotateY(-PI / 2).translate(X0 + (sx > 0 ? W : -SW), 0, Z0)); const part = (a, b, lo, hi) => S(sx > 0 ? SW : -W, lo, a, sx > 0 ? W : -SW, hi, b);
+  addW(ext(outline(za, zb, Y0, SWH, arch), W - SW).rotateY(-PI / 2).translate(X0 + (sx > 0 ? W : -SW), 0, Z0)); const part = (a, b, lo, hi) => S(sx > 0 ? SW : -W, lo, a, sx > 0 ? W : -SW, hi, b);
   if (open) archSolid(part, za, zb, Y0, SWH, arch); else part(za, zb, Y0, SWH); };
 for (const sx of [-1, 1]) { side(sx, 0, ROWS[0] - PD, false); for (let k = 0; k < ROWS.length - 1; k++) side(sx, ROWS[k] + PD, ROWS[k + 1] - PD, true); }
 // the near wall, the lift's doorway on the axis: its face 30 cm deep round the opening, then the wall behind
 { const s = new THREE.Shape().moveTo(-W, Y0).lineTo(-W, TOP).lineTo(W, TOP).lineTo(W, Y0).lineTo(.55, Y0).lineTo(.55, 2.25).lineTo(-.55, 2.25).lineTo(-.55, Y0).closePath();
-  add(Wl, ext(s, .3).translate(X0, 0, Z0 - .3)); add(Wl, ext(outline(-W, W, Y0, TOP, null), 1.18, .02).translate(X0, 0, Z0 - 1.5));
+  addW(ext(s, .3).translate(X0, 0, Z0 - .3)); addW(ext(outline(-W, W, Y0, TOP, null), 1.18, .02).translate(X0, 0, Z0 - 1.5));
   S(-W, Y0, -1.5, -.55, TOP, 0); S(.55, Y0, -1.5, W, TOP, 0); S(-.55, 2.25, -1.5, .55, TOP, 0); S(-.55, Y0, -1.5, .55, 2.25, -.315);
   // the portal: a block 2.9 m wide and 60 cm deep standing out of the wall, a round-arched recess through it 1.9 m wide to a crown at 3.5 m, the door
   // at its back; a threshold of the coping's stone across its floor
-  const PA = [0, 1.9, 3.5]; add(Wl, ext(outline(-1.45, 1.45, Y0, 4.5, PA), .6).translate(X0, 0, Z0)); archSolid((a, b, lo, hi) => S(a, lo, 0, b, hi, .6), -1.45, 1.45, Y0, 4.5, PA);
+  const PA = [0, 1.9, 3.5]; addW(ext(outline(-1.45, 1.45, Y0, 4.5, PA), .6).translate(X0, 0, Z0)); archSolid((a, b, lo, hi) => S(a, lo, 0, b, hi, .6), -1.45, 1.45, Y0, 4.5, PA);
   add(Cp, new RoundedBoxGeometry(1.9, .1, .92, 3, .018).translate(X0, -.045, Z0 + .3)); }
 // the doors in brass brushed fine and upright as the oasis's (js/zones/desert.js): a calm smear of the sky and the lamps in it, dulled only low in the corners
 const bb = (color, roughness) => M(z, 'brushedSteel', { color, roughness, swap: 1, uv: [4, 4], macro: .06, dirt: .35, dirtCol: [.5, .4, .28], floor: 0 });
