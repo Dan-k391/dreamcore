@@ -585,8 +585,13 @@ function tileFX(m, z) {
     const LB = THREE.ShaderChunk.lights_fragment_begin, DM = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', i = LB.indexOf(DM), j = LB.indexOf('#endif', LB.indexOf('#pragma unroll_loop_end', i)) + 6;
     if (i < 0 || !s.fragmentShader.includes('#include <lights_fragment_begin>')) throw new Error("pool tiles: three's lights_fragment_begin changed"); // the sun's own share of direct light, taken round its loop
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', (LB.slice(0, i) + 'vec3 causSun0 = reflectedLight.directDiffuse;\n' + LB.slice(i, j) + '\ncausSun = reflectedLight.directDiffuse - causSun0;\n' + LB.slice(j)))
+    // a lamp in the water (a pool's niche light): its light never crosses the surface, so the surface's net is not on it. Each fixture's diffuse is taken
+    // when the next one starts (its own code has several ways out), the last before the stand-ins
+    const FW = 'float fw = fm / max(wt.g, wt.b);', SJ = `for (int j = 0; j < ${SNL}; j++)`, take = 'if (causUW) causLamp += reflectedLight.directDiffuse - causD0;';
+    if (!s.fragmentShader.includes(FW) || !s.fragmentShader.includes(SJ)) throw new Error('pool tiles: fixMain or standMain changed');
+    s.fragmentShader = s.fragmentShader.replace(FW, `${take} causD0 = reflectedLight.directDiffuse; causUW = FP.y < ${WY};\n        ${FW}`).replace(SJ, `${take} causUW = false;\n      ${SJ}`);
     Object.assign(s.uniforms, u);
-    s.fragmentShader = `float causShare = 0.; vec3 causSun = vec3(0.); uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond;
+    s.fragmentShader = `float causShare = 0.; vec3 causSun = vec3(0.), causLamp = vec3(0.), causD0; bool causUW = false; uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond;
       ${causticsGLSL}
     ` + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -598,9 +603,11 @@ function tileFX(m, z) {
         if (vEW.y < ${WY}) { // light focused by the surface (traced forward through it, water.js), from the pool's light picture at the surface point it comes through
           vec3 path = causticPath(vEW);
           float c = (texture2D(uLight, (path.xy - uPond.xy) / (uPond.zw - uPond.xy)).r - 1.) * causStrength(); // none while the plan is drawn
-          if (uCausDir.y < .999 && (uBaking == 0. || uCaus == 0.)) reflectedLight.directDiffuse -= 0.4845 * causSun; // the sun's own light reaches the floor at .5 in all (the art director's call: coloured tile between the lines, both references); other direct light as before. Not while the rooms' light is baked (the bounce off the floor stays as it was), but in the plan
-          reflectedLight.directDiffuse *= (1. + c) * (uCausDir.y < .999 ? .97 * exp(-vec3(.42, .085, .06) * path.z) : vec3(1.)); // direct light only, so each light's own shadow cuts the net; sunlight also loses what the surface reflects and the water absorbs on its way down
-          causShare = dot(reflectedLight.directDiffuse, vec3(.3, .6, .1)) / max(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.3, .6, .1)), 1e-6); }
+          vec3 lit = reflectedLight.directDiffuse - causLamp; // the direct light that came down through the surface (not the lamps in the water)
+          if (uCausDir.y < .999 && (uBaking == 0. || uCaus == 0.)) lit -= 0.4845 * causSun; // the sun's own light reaches the floor at .5 in all (the art director's call: coloured tile between the lines, both references); other direct light as before. Not while the rooms' light is baked (the bounce off the floor stays as it was), but in the plan
+          lit *= (1. + c) * (uCausDir.y < .999 ? .97 * exp(-vec3(.42, .085, .06) * path.z) : vec3(1.)); // direct light only, so each light's own shadow cuts the net; sunlight also loses what the surface reflects and the water absorbs on its way down
+          reflectedLight.directDiffuse = lit + causLamp;
+          causShare = dot(lit, vec3(.3, .6, .1)) / max(dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.3, .6, .1)), 1e-6); }
         else if (uShimmer > 0.) reflectedLight.indirectDiffuse *= 1. + uShimmer * (texture2D(uLight, clamp((vEW.xz - uPond.xy) / (uPond.zw - uPond.xy), 0., 1.), 2.).r - 1.) * smoothstep(.2, 1.2, vEW.y - ${WY}) * exp((${WY} - vEW.y) * .3); // the nearest water's light, blurred`);
   };
   if (indexSafeCompiles.has(lib)) indexSafeCompiles.add(m.onBeforeCompile);

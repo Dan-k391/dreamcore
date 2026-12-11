@@ -36,7 +36,6 @@ const Bs = z.tile = tileFX(M(z, 'poolMosaic', { color: 0x5a9ae6, roughness: .2, 
 const Wl = M(z, 'rammedEarth', { wear: .1, floor: 0 }); Wl.color.setRGB(.925, .925, .9); // the walls: earthen render, streaked and rain-washed (js/tex/mineral.js, on their own UVs: extUV), a warm grey-brown, orange only where the sun or a lamp strikes; the tint keeps their old brightness
 const PV = [[1.3, 1.24, 1.14], [1.24, 1.16, 1.04], [1.36, 1.3, 1.2]].map(c => { const m = M(z, 'sandstonePaving', { roughness: .72, macro: .22, dirt: .15, wear: .25, grime: 0 }); m.color.setRGB(...c); return m; }); // the paving: big pale sandstone slabs, fine joints, three tones of the stone so no slab matches its neighbour
 const Cp = M(z, 'sandstonePaving', { roughness: .6, macro: .18, wear: .45, grime: 0 }); Cp.color.setRGB(1.36, 1.29, 1.18); // the coping: the paving's sandstone, a touch paler and more rubbed, its nosing eased
-const Lip = M(z, 'poolTile', { color: 0x23292e, roughness: .12, macro: .03, grime: 0 }); // the basin's top course: a dark glazed tile under the nosing, the thin dark line at the water's edge
 // a box's UVs in metres inside one 1.2 m slab of the honed set (clear of its joints), the slab and its spot picked by k: each piece its own stone, no joint drawn across it
 const cellUV = (g, sx, sz, k) => { const p = g.attributes.position, uv = g.attributes.uv, a = 1.2 * (k % 2) + .01 + .1 * (k % 3), b = 1.2 * (Math.floor(k / 2) % 2) + .01 + .07 * (k % 4), su = Math.min(sx, 1.18 - a % 1.2), sv = Math.min(sz, 1.18 - b % 1.2);
   for (let v = 0; v < p.count; v++) uv.setXY(v, a + su * (p.getX(v) / sx + .5), b + sv * (p.getZ(v) / sz + .5)); return g; };
@@ -130,7 +129,6 @@ pave(-W, PZ0 - CW, -P1, PZ1 + CW); pave(P1, PZ0 - CW, W, PZ1 + CW); // the walks
 B(Bs, -PW - CW, PF - .2, PZ0 - CW, -PW, -.101, PZ1 + CW); B(Bs, PW, PF - .2, PZ0 - CW, PW + CW, -.101, PZ1 + CW); // the basin's long walls
 B(Bs, -PW, PF - .2, PZ0 - CW, PW, -.101, PZ0); B(Bs, -PW, PF - .2, PZ1, PW, -.101, PZ1 + CW); // its end walls
 B(Bs, -PW, PF - .3, PZ0, PW, PF, PZ1); // its floor
-B(Lip, -PW, -.28, PZ0, -PW + .006, -.101, PZ1); B(Lip, PW - .006, -.28, PZ0, PW, -.101, PZ1); B(Lip, -PW, -.28, PZ0, PW, -.101, PZ0 + .006); B(Lip, -PW, -.28, PZ1 - .006, PW, -.101, PZ1); // the dark top course round the basin's inside, under the coping's nosing
 { const st = [-.3, -.6, -.9, -1.2]; st.forEach((y, i) => B(Bs, -PW, PF, PZ0 + .35 * i, PW, y, PZ0 + .35 * (i + 1))); // four steps down across the near end, under the water
   flats.push([X0 - PW, Z0 + PZ0, X0 + PW, Z0 + PZ1, (x, zz) => st[Math.floor((zz - Z0 - PZ0) / .35)] ?? PF]); }
 pools.push([X0 - PW, Z0 + PZ0, X0 + PW, Z0 + PZ1, PF, 'sR', ['sR']]);
