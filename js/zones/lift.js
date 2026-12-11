@@ -1,5 +1,5 @@
-// The lift: one cabin, 200 m down like every portal room, joined by a portal to the landing doorway of each stop (build.js stops: the
-// cenote is "C", js/zones/cave.js, the hotel's lift lobby "L", the oasis "O", js/zones/desert.js; bottom to top). One portal pair a stop, all sharing the cabin's doorway plane; only the pair of the
+// The lifts: one a shaft, each one cabin 200 m down like every portal room, joined by a portal to the landing doorway of each of its stops (build.js stops; shaft 0: the
+// cenote is "C", js/zones/cave.js, the hotel's lift lobby's east doors "L", the oasis "O", js/zones/desert.js; shaft 1: the lobby's west doors "L"; bottom to top). One portal pair a stop, all sharing the cabin's doorway plane; only the pair of the
 // floor the cabin stands at is ever live (its doors' open fraction), none while it travels, so drawing, walking, sound, mood and the lamps'
 // reach all follow it through build.js live(). Walnut panelling inlaid with brass, a brass handrail round three walls, a dark terrazzo floor
 // with a travertine field, a coved ceiling with one warm opal laylight, a floor dial over the door and a button for each stop beside it.
@@ -7,15 +7,21 @@
 import * as THREE from 'three';
 import { dry, zones, defZone, scene } from '../core.js';
 import { M, P, neon } from '../mat.js';
-import { add, box, flats, lit, fixture, portal, stops, lift, side, across, RoundedBoxGeometry } from '../build.js';
+import { add, box, flats, lit, fixture, portal, stops as all, lift, side, across, RoundedBoxGeometry } from '../build.js';
 import { liftDoor, lettering } from '../props/metalwork.js';
 import { t } from '../i18n.js';
 import { movers } from '../taa.js';
 
-const Y = -200, CX = 420, Z0 = 300.2, W = .8, ZB = 301.8, H = 2.7; // the doorway's plane at Z0 (the cabin on +z), the inside 1.6 x 1.5 m, 2.7 m to the ceiling (the doorway is the landings' 2.25 and its dial stands over it)
-defZone('lC', { music: 'hotel', ...dry, step: 'tile', grp: 'm', k: .9, exp: .34, fog: [.3, .2, .12, .004], bloom: .32, wet: .15, hum: .08, box: [CX - W - .1, Z0, CX + W + .1, ZB + .1], probe: [CX, Y + 1.4, (Z0 + ZB) / 2 + .05], env: [[CX - W, Y, Z0 + .1], [CX + W, Y + H, ZB]] });
-const z = zones.lC, car = liftDoor(z, CX, Y, Z0, 0, { depth: .1, plate: false });
-const rings = [], targets = [];
+const Y = -200, Z0 = 300.2, W = .8, ZB = 301.8, H = 2.7; // the doorway's plane at Z0 (the cabin on +z), the inside 1.6 x 1.5 m, 2.7 m to the ceiling (the doorway is the landings' 2.25 and its dial stands over it)
+const OPEN = 1.2, CALL = 3, RIDE = 5, WAIT = 5, ease = u => u * u * (3 - 2 * u);
+const targets = []; // every lift's call plates and floor buttons, for lift.aim
+let sfxNow = null;
+const play = (name, x, y, zz, o) => sfxNow?.play(name, x, y, zz, o);
+function cabin(id, CX, stops) { // one lift: its cabin at x CX, serving stops (bottom to top)
+const L = { stops };
+defZone(id, { music: 'hotel', ...dry, step: 'tile', grp: 'm', k: .9, exp: .34, fog: [.3, .2, .12, .004], bloom: .32, wet: .15, hum: .08, box: [CX - W - .1, Z0, CX + W + .1, ZB + .1], probe: [CX, Y + 1.4, (Z0 + ZB) / 2 + .05], env: [[CX - W, Y, Z0 + .1], [CX + W, Y + H, ZB]] });
+const z = zones[id], car = liftDoor(z, CX, Y, Z0, 0, { depth: .1, plate: false });
+const rings = [];
 {
   const Wn = M(z, 'hardwood', { color: 0x684330 }), Wb = M(z, 'hardwood', { color: 0x83583a, swap: 1 }), Br = M(z, 'brass', { roughness: .28, dirt: .5 });
   const Fd = M(z, 'terrazzo', { color: 0x2a241e }), Tr = M(z, 'travertine', { color: 0xe6d6b8 }), Pl = M(z, 'plaster', { color: 0xe8dcc2 });
@@ -74,39 +80,31 @@ const rings = [], targets = [];
     add(m, q.translate(bx - .035, yy, Z1 + .0135), true);
     add(Iv, new THREE.CylinderGeometry(.0135, .0135, .008, 32).rotateX(Math.PI / 2).translate(px, yy, Z1 + .016), true);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.0165, .003, 10, 40).translate(px, yy, Z1 + .0135), Br); ring.castShadow = true; scene.add(ring); ring.userData.br = Br; ring.userData.on = glow;
-    rings.push(ring); targets.push({ p: new THREE.Vector3(px, yy, Z1 + .016), cone: .9965, i, cab: true }); }
+    rings.push(ring); targets.push({ p: new THREE.Vector3(px, yy, Z1 + .016), cone: .9965, i, cab: true, L }); }
 }
 // One portal pair a stop, declared at load; each pair's ends share one door state (`door` below), live only at the cabin's floor
 const doorOf = stops.map(() => ({ lift: true, f: 0, to: 0, u: 0, meshes: [] }));
-const ends = stops.map((s, i) => { const d = s.d; d.labels(stops.map(q => q.id)); if (d.at) targets.push({ p: d.at, cone: .985, i, cab: false }); return portal([d.x, d.y, d.zc, d.ry], [CX, Y, Z0, 0], d.w, d.h, doorOf[i], doorOf[i]); }); // [landing end, cabin end] of each stop
+const ends = stops.map((s, i) => { const d = s.d; d.labels(stops.map(q => q.id)); if (d.at) targets.push({ p: d.at, cone: .985, i, cab: false, L }); return portal([d.x, d.y, d.zc, d.ry], [CX, Y, Z0, 0], d.w, d.h, doorOf[i], doorOf[i]); }); // [landing end, cabin end] of each stop
 car.labels(stops.map(q => q.id));
 
 // ---------- running it ----------
-const OPEN = 1.2, CALL = 3, RIDE = 5, WAIT = 5, ease = u => u * u * (3 - 2 * u);
 const HOME = Math.max(0, stops.findIndex(s => s.id === 'L')); // it waits at the lobby
 const S = { at: HOME, to: HOME, from: HOME, phase: 'idle', t: 0, dur: 0, u: 0, want: 0, hold: 0, called: -1, chosen: -1, pos: HOME, moved: false }; // phase: idle, leave (doors closing to go), travel, arrive
-let hum = null, sfxNow = null;
-const play = (name, x, y, zz, o) => sfxNow?.play(name, x, y, zz, o);
+let hum = null;
 const doorsAt = i => { const d = stops[i].d; return [[d, d.x, d.y, d.zc], [car, CX, Y, Z0]]; };
 function go(i, dur) { S.to = i; S.dur = dur; S.phase = 'leave'; S.want = 0; }
 function press(i, cab) {
-  const { x, y, z: zz } = targets.find(q => q.i === i && q.cab === cab).p; play('lift.click', x, y, zz, { gain: .7 });
+  const { x, y, z: zz } = targets.find(q => q.L === L && q.i === i && q.cab === cab).p; play('lift.click', x, y, zz, { gain: .7 });
   if (S.phase === 'travel' || S.phase === 'arrive') return; // on its way: the first choice stands
   if (cab) S.chosen = i; else if (i !== S.at) S.called = i;
   if (i === S.at) { S.phase = 'idle'; S.want = 1; S.hold = 0; S.chosen = S.called = -1; } // here already: the doors open (or stay open)
   else if (S.phase === 'idle') go(i, cab ? RIDE : CALL);
 }
-lift.aim = (p, f, reach) => { let best = null, bc = 0; // the call plate or floor button looked at within reach, nearest the middle of the view
-  for (const q of targets) { const dx = q.p.x - p.x, dy = q.p.y - p.y, dz = q.p.z - p.z, r = Math.hypot(dx, dy, dz); if (r > reach || r < .05) continue;
-    const c = (dx * f.x + dy * f.y + dz * f.z) / r; if (c > q.cone && c > bc) { bc = c; best = q; } }
-  return best && (best.use ??= () => press(best.i, best.cab), best.tip ??= () => best.cab ? t('floor').replace('%', t(stops[best.i].name)) : t('call'), best);
-};
 for (const m of [...car.meshes, ...stops.flatMap(s => s.d.meshes), ...rings]) movers.add(m); // doors, dials, call buttons and floor rings: marked for the temporal pass when they move or light (js/taa.js)
-lift.reset = () => { hum?.stop(); hum = null; Object.assign(S, { at: HOME, to: HOME, from: HOME, phase: 'idle', t: 0, u: 0, want: 0, hold: 0, called: -1, chosen: -1, pos: HOME, dirWas: -1 }); lift.dy = 0; for (const s of stops) s.d.set(0); car.set(0); };
-lift.press = press; // for the tests: as E on stop i's call plate (cab false) or its button in the cabin
-lift.state = () => ({ at: stops[S.at].id, to: stops[S.to].id, phase: S.phase, open: +ease(S.u).toFixed(3) });
-lift.step = (dt, p, reshade, sfx) => {
-  sfxNow = sfx;
+L.reset = () => { hum?.stop(); hum = null; Object.assign(S, { at: HOME, to: HOME, from: HOME, phase: 'idle', t: 0, u: 0, want: 0, hold: 0, called: -1, chosen: -1, pos: HOME, dirWas: -1 }); for (const s of stops) s.d.set(0); car.set(0); };
+L.press = press; L.S = S;
+L.state = () => ({ at: stops[S.at].id, to: stops[S.to].id, phase: S.phase, open: +ease(S.u).toFixed(3) });
+L.step = (dt, p, reshade, sfx) => { // returns the eye's settle
   const [le, ce] = ends[S.at], insideCab = p.x > CX - 1.2 && p.x < CX + 1.2 && p.z > Z0 && p.z < ZB + .1 && p.y < Y + 3 && p.y > Y;
   const inWay = [le, ce].some(e => { const s = side(e, p.x, p.z); return s > -.35 && s < (e === le ? stops[S.at].d.depth : .1) + .55 && Math.abs(across(e, p.x, p.z)) < .55 + .35; });
   if (S.phase === 'idle' && S.want && S.u >= 1) { const s = side(le, p.x, p.z), near = s > -.3 && s < 2 && Math.abs(across(le, p.x, p.z)) < 1.2; S.hold = near || inWay ? 0 : S.hold + dt; if (S.hold > WAIT) S.want = 0; }
@@ -121,11 +119,24 @@ lift.step = (dt, p, reshade, sfx) => {
     if (insideCab) dy = .004 * (Math.exp(-(((S.t - .25) / .12) ** 2)) - Math.exp(-(((S.t - S.dur + .15) / .12) ** 2))); // a few millimetres of settle as it starts and stops
     if (k >= 1) { S.at = S.to; S.phase = 'arrive'; S.t = 0; hum?.stop(); hum = null; for (const [d, x, y, zz] of doorsAt(S.at)) play('lift.chime', x, y + 2.4, zz, { gain: d === car ? .8 : 1 }); } }
   else if (S.phase === 'arrive') { S.t += dt; if (S.t > .9) { S.phase = 'idle'; S.want = 1; S.hold = 0; S.called = S.chosen = -1; } }
-  lift.dy = dy;
   // what the rest of the game reads: each pair's door state (build.js live, gap; lights.js), the dials, the call lights and the rings
   for (let i = 0; i < stops.length; i++) { const here = i === S.at && S.phase !== 'travel', q = doorOf[i];
     q.f = here ? ease(S.u) : 0; q.u = here ? S.u : 0; q.to = here && (S.want || S.phase === 'arrive') ? 1 : 0;
     stops[i].d.needle(S.phase === 'travel' ? S.pos : S.at); stops[i].d.call(S.called === i); rings[i].material = S.chosen === i ? rings[i].userData.on : rings[i].userData.br; }
-  car.needle(S.phase === 'travel' ? S.pos : S.at);
+  car.needle(S.phase === 'travel' ? S.pos : S.at); return dy;
 };
-export { S as liftState };
+return L;
+}
+// One lift a shaft (build.js stop()'s shaft): 0 the hotel lobby's east doors, its cabin lC at x 420; 1 its west doors, cabin lD at x 480
+const cars = ['lC', 'lD'].map((id, n) => cabin(id, 420 + 60 * n, all.filter(s => s.shaft === n)));
+lift.aim = (p, f, reach) => { let best = null, bc = 0; // the call plate or floor button looked at within reach, nearest the middle of the view
+  for (const q of targets) { const dx = q.p.x - p.x, dy = q.p.y - p.y, dz = q.p.z - p.z, r = Math.hypot(dx, dy, dz); if (r > reach || r < .05) continue;
+    const c = (dx * f.x + dy * f.y + dz * f.z) / r; if (c > q.cone && c > bc) { bc = c; best = q; } }
+  return best && (best.use ??= () => best.L.press(best.i, best.cab), best.tip ??= () => best.cab ? t('floor').replace('%', t(best.L.stops[best.i].name)) : t('call'), best);
+};
+lift.cars = cars;
+lift.press = cars[0].press; lift.state = cars[0].state; // for the tests: as E on stop i's call plate (cab false) or its button in the cabin, the east lift; the others are lift.cars[n]
+lift.reset = () => { for (const c of cars) c.reset(); lift.dy = 0; };
+lift.step = (dt, p, reshade, sfx) => { sfxNow = sfx; lift.dy = cars.reduce((a, c) => a + c.step(dt, p, reshade, sfx), 0); };
+const liftState = cars[0].S;
+export { liftState };

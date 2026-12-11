@@ -14,6 +14,7 @@ export default {
   hG: [],
   hL: [],
   dA: [],
+  sR: [],
   mL: ["bB","hT","pV","sP"],
   sP: ["hT","mL"],
   cN: ["bA","bC","hT","mL","pC","pG","pN","pV"],
@@ -31,6 +32,7 @@ export default {
   cT: [],
   lG: [],
   lC: [],
+  lD: [],
 };
 // How far what shows through each portal end (x,y,z of its sill's middle) can lie, by direction: 32 x 32 bytes, base64 (tools/pvs.mjs; js/portals.js).
 export const through = {

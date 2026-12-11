@@ -45,6 +45,35 @@ set('stucco', 1.5, 512, 1024, .9, .3, `
   h = .7 * grains + .8 * (sand - .5) + 3. * pass + 3. * wave;
   c = vec3(.82, .80, .76) * (.95 + .07 * grains - .05 * (sand - .5) + .05 * fbm(uv * 5., vec2(5), 4, 13)) * (1. + .05 * (pass - .5)) * (1. - .05 * ss(.45, .65, dust));
   r = .92 - .06 * grains - .04 * pass; t = 1.;`);
+set('rammedEarth', 2.4, 1024, 1024, .88, .25, ` // rammed earth under a thin trowelled lime render: the formwork's lifts every 40-60 cm of v showing through as fine wavering lines,
+  // each lift its own tone, faint strata within; the trowel's broad soft passes, cloudy, a little burnished; sand grain, sparse fine aggregate, pinholes;
+  // soft weather streaks run down from each lift's line where the rain hung on it and fade out below
+  float ls = uv.y * 5. + .35 * (gn(vec2(.5, uv.y * 3.), vec2(1., 3.), 40) - .5); // five lifts to the set, unevenly spaced
+  float lq = ls + .03 * gn(uv * vec2(3., 1.), vec2(3., 1.), 21) + .008 * gn(uv * vec2(14., 2.), vec2(14., 2.), 22), lid = floor(lq), lf = fract(lq), ld = min(lf, 1. - lf) * 480.; // mm to the nearest lift line
+  float line = 1. - ss(.4, 2.5, ld), band = hf(vec2(lid, 3.), 23) - .5, strata = gn(vec2(uv.x * 2., lq * 7.), vec2(2., 35.), 24);
+  vec2 wp = uv * 5. + .5 * vec2(gn(uv * 3., vec2(3), 25), gn(uv * 3., vec2(3), 26)); float pass = gn(wp, vec2(5), 27), wave = fbm(uv * 2., vec2(2), 3, 28), cloud = fbm(uv * 4., vec2(4), 4, 29);
+  vec4 v = vor(uv * 380., vec2(380), 3, 1.); float grains = pow(sat(1. - v.x * 1.2), 2.) * (.4 + .6 * v.z), sand = fbm(uv * 240., vec2(240), 2, 30);
+  vec4 ag = vor(uv * 160., vec2(160), 34, 1.); float agg = step(.93, ag.z) * (1. - ss(.08, .2, ag.x)); // a fine stone in the render here and there, 1-3 mm
+  float pit = pits(uv, 30., 1.6, .1, 31);
+  float sx = uv.x * 60. + 1.5 * gn(uv * vec2(4., 12.), vec2(4., 12.), 35), col = ss(.6, .85, gn(vec2(sx, lid * 7.), vec2(60., 35.), 32)) * (.3 + .7 * gn(vec2(uv.x * 9., lid), vec2(9., 5.), 33)), streak = col * exp(-lf * (3. + 4. * hf(vec2(floor(sx), lid), 36))) * ss(0., .03, lf); // narrow, soft, wavering, below each lift line, each fading out at its own length
+  float lip = ss(.46, .5, pass) * (1. - ss(.5, .58, pass)); // the trowel's lip where one pass ran over the last: a low ridge a few cm wide
+  h = .35 * grains + .25 * (sand - .5) + 1.6 * pass + 2.5 * wave - .9 * line - 2.2 * pit + .5 * strata + .5 * agg + .5 * lip;
+  c = vec3(.56, .505, .42) * (1. + .1 * band * (.6 + .8 * gn(vec2(uv.x * 2., lid), vec2(2., 5.), 37)) + .05 * (strata - .5) + .04 * (wave - .5)) * (.93 + .14 * cloud) * (1. + .05 * (pass - .5)) * (.98 + .03 * grains - .03 * (sand - .5)) * (1. - .09 * line) * (1. - .3 * pit) * (1. - .12 * streak);
+  c = mix(c, vec3(.42, .38, .34) + .2 * ag.w, .6 * agg);
+  r = .9 - .18 * ss(.55, .8, pass) * (.5 + cloud) - .06 * grains + .05 * line + .05 * pit; t = 1.;`);
+set('sandstone', 1, 1024, 1024, .9, .25, ` // weathered desert sandstone (boulders, the arcade's lamp stones): fine laminae a few mm apart along v, wavering, beds of slightly
+  // different tone about 7 cm thick, rounded quartz grains, a few shallow pits, patches of honeycomb weathering, iron soaked in here and there
+  vec2 w = uv + .006 * vec2(fbm(uv * 5., vec2(5), 3, 301) - .5, fbm(uv * 5. + 7., vec2(5), 3, 302) - .5);
+  float wav = 3. * fbm(w * vec2(2., 3.), vec2(2., 3.), 3, 303), lam = gn(vec2(w.x * 8., w.y * 160. + wav * 4.), vec2(8., 160.), 304), lam2 = gn(vec2(w.x * 4., w.y * 60. + wav), vec2(4., 60.), 308);
+  float band = gn(vec2(w.x * 2., w.y * 14. + .6 * wav), vec2(2., 14.), 305), knob = 7. * (fbm(w * 4., vec2(4), 4, 309) - .5) + 2. * (fbm(w * 24., vec2(24), 3, 310) - .5);
+  vec4 gv = vor(w * 450., vec2(450), 311, 1.); float grn = 1. - ss(.2, .8, gv.x), grain = .5 * grn * (gv.z - .3) + .35 * (fbm(w * 200., vec2(200), 2, 312) - .5);
+  float porous = ss(.58, .74, fbm(w * 3. + 4., vec2(3), 3, 313)); vec4 hc = vor(w * 45., vec2(45), 314, 1.); float cup = porous * (1. - ss(.15, .55, hc.x / max(hc.y, .01))); // honeycomb: shallow cups 1-2 cm
+  float pit = pits(w + .37, 12., 5., .06, 315); vec2 fe = stain(w + .2, 3., .3, 316);
+  float ck = cracks(w + .13, 3., .6, .35, 318); // hairline joints, a fraction of a mm wide
+  h = knob + 1.6 * grain + .9 * (abs(lam - .5) * 2. - .5) + 1.1 * (lam2 - .5) - 2.5 * pit - 2.2 * cup - 1.2 * ck;
+  vec3 col = vec3(.68, .62, .52) * (1. + .16 * (band - .5) + .08 * (lam - .5) + .05 * (lam2 - .5)) * (.95 + .08 * grn * gv.w + .04 * (vn(w * 1200., vec2(1200), 317) - .5));
+  col = mix(col, col * vec3(1.02, .88, .72), .5 * fe.x); // iron, warmer
+  c = col * (1. - .12 * pit - .1 * cup - .35 * ck); r = .9 - .04 * grn + .04 * cup; t = 1.;`);
 set('concreteWall', 2.4, 1024, 1024, .82, .3, ` // two 1.2 m panels across u: the first cast in place (150 mm vertical formwork boards, form ties, pour lines every 1.2 m of v at .15),
   // the second a precast face (sparse clustered pinholes, aggregate showing where it weathered, tyre rubber in its last 30 cm of u) for kerbs, bollards, wheel stops
   vec2 q = uv * 2.4; float px = mod(q.x, 1.2), pid = floor(q.x / 1.2), sd = min(px, 1.2 - px), insitu = 1. - pid;
@@ -156,7 +185,9 @@ set('courtAcrylic', 1, 1024, 1024, .62, .3, ` // an acrylic hard court: pigmente
   t = 1. - scuff;`);
 // materials: name, texture set, shader options (see mat.js). macro and grime kept low: the variation belongs to the sets
 mat('plaster', 'plaster', { detail: .5, macro: .12, grime: .1, dirt: .5, dirtCol: [.64, .6, .54], wear: .4, edgeCol: [.95, .94, .9] });
+mat('rammedEarth', 'rammedEarth', { detail: .4, macro: .1, grime: .06, dirt: .5, dirtCol: [.74, .66, .56] }); // dirt: pale dust blown against the foot
 mat('stucco', 'stucco', { detail: .5, macro: .08, grime: .08, dirt: .6, dirtCol: [.6, .57, .5], vary: 1 });
+mat('sandstone', 'sandstone', { detail: .5, macro: .08, grime: .04, dirt: 0, wear: .3, edgeCol: [.86, .8, .7] });
 mat('concreteWall', 'concreteWall', { detail: .5, macro: .06, grime: .12, dirt: .6, dirtCol: [.6, .58, .54], wear: .4, edgeCol: [.7, .69, .66] });
 mat('concreteFloor', 'concreteFloor', { detail: .35, macro: .18, grime: .16, dirt: .3, dirtCol: [.6, .58, .54] });
 mat('asphalt', 'asphalt', { detail: .3, macro: .06, vary: 1 });

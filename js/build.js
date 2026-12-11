@@ -22,15 +22,15 @@ const turn = (k, cx, cz, hx, hz, ry) => { // (re)set solid k to a box of half-si
   k[0] = cx - ex; k[1] = cz - ez; k[2] = cx + ex; k[3] = cz + ez; k[6] = [cx, cz, c, s, hx, hz]; return k;
 };
 const turned = (cx, cz, hx, hz, ry, y1, y2) => { const k = turn([0, 0, 0, 0, y1, y2], cx, cz, hx, hz, ry); colliders.push(k); return k; }; // the solid of a turned box
-// The lift (js/zones/lift.js): its stops, each registered by the place it stops at with stop(id, place's first zone id = its name key, liftDoor()'s handle)
+// The lifts (js/zones/lift.js): their stops, each registered by the place it stops at with stop(id, place's first zone id = its name key, liftDoor()'s handle, shaft: 0 the hotel's east lift, 1 its west)
 // (docs/building.md, The lift); lift.step and lift.aim are filled in by the lift and called by player.js
-const stops = [], stop = (id, name, d) => stops.push({ id, name, d }), lift = {};
+const stops = [], stop = (id, name, d, shaft = 0) => stops.push({ id, name, d, shaft }), lift = {};
 const doors = []; // openable doors (props/metalwork.js door() with o.openable): { meshes, set(f), f, to, ... }, swung on E by player.js
 const loose = []; // loose balls, moved by physics.js: { mesh (a Mesh, or an InstancedMesh for many), r, pos [x, y, z per ball], region [x1, z1, x2, z2] they live in,
 // bounce, grip (rolling resistance, m/s²), and if they apply: float (density against water's), spin (it rolls visibly), solid (it stops the body),
 // slope (follows a sloping floor), pour (settle this many steps at load), seen (zone ids it is drawn from), cap (top speed, m/s; 7 if not given) }
 const flats = []; // [x1, z1, x2, z2, (x, z) => height]: floors that are not at 0, pools included (each pool place registers its own). A later one overrides an earlier one
-const seeThrough = [], skyOnly = { hill: [], dusk: [], night: [], lido: [], courts: [], lounge: [], oasis: [], cenote: [] }; // things the AO pass must skip; things only one sky has
+const seeThrough = [], skyOnly = { hill: [], dusk: [], night: [], lido: [], courts: [], lounge: [], oasis: [], cenote: [], arcade: [] }; // things the AO pass must skip; things only one sky has
 const pools = []; // each pool, registered by its place, made into water by water.js: x1, z1, x2, z2, floor height, zone, zones it is drawn from, scattered light
 const onSun = []; // f(sun): run once the sun exists, for things built before it that use its shadow map
 const spots = []; // [sky, x1, z1, x2, z2, at, r]: while the eye is in the rectangle, sky's sun shadow map covers at/r (as skies in sky.js) instead of the sky's own ground
@@ -220,8 +220,8 @@ let sea;
 // zones seen.js says can be seen from where it stands: places behind walls further down a view cost nothing. A zone not in seen.js
 // (a new place, until tools/pvs.mjs is run again) stays on layer 0, always drawn; a camera outside every listed zone draws all.
 // Shadow cameras always draw everything; a cube camera (a zone's ambient bake) draws what seen.js says its probe's zone sees.
-// Only 31 bits: zones seen from exactly the same zones (two rooms seen only from each other, say) share one, which culls exactly as well; past
-// 31 such groups the two whose viewers differ least are merged, so a few zones are drawn from a little further, never from everywhere.
+// Only 28 bits (29 and 30 are the oasis's mirror and lens layers, js/zones/desert.js): zones seen from exactly the same zones (two rooms seen only from each other, say) share one, which culls exactly as well; past
+// 28 such groups the two whose viewers differ least are merged, so a few zones are drawn from a little further, never from everywhere.
 // This optional study is fully enclosed: it sees only itself. Feed it through the same
 // layer allocator (including the 31-bit limit), without modifying generated PVS data
 // or any normal-game masks. Keep the all-layer shadow rendering below unchanged.
@@ -230,7 +230,7 @@ const seen = new URLSearchParams(location.search).get('scene') === 'prism'
 const ids = Object.keys(seen), groups = [];
 for (const q of ids) { const by = new Set(ids.filter(c => c === q || seen[c].includes(q))), g = groups.find(g => g.by.size === by.size && [...by].every(c => g.by.has(c)));
   g ? g.ids.push(q) : groups.push({ ids: [q], by }); }
-while (groups.length > 31) { let best, cost = Infinity; // cost: zone-from-zone pairs drawn that seen.js does not ask for
+while (groups.length > 28) { let best, cost = Infinity; // cost: zone-from-zone pairs drawn that seen.js does not ask for
   for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) { const [a, b] = [groups[i], groups[j]];
     const c = a.ids.length * [...b.by].filter(v => !a.by.has(v)).length + b.ids.length * [...a.by].filter(v => !b.by.has(v)).length; if (c < cost) { cost = c; best = [i, j]; } }
   const [a, b] = [groups[best[0]], groups[best[1]]]; a.ids.push(...b.ids); for (const v of b.by) a.by.add(v); groups.splice(best[1], 1); }

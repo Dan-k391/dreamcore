@@ -231,14 +231,13 @@ defZone('hG', { music: 'hotel', ...dry, step: 'stone', grp: 'm', k: .8, exp: .34
 // The lift lobby: the hallway's west doors 38.4 and 31.2 open on the north and south doors of one small octagonal lobby, so crossing it
 // you come out of the other door facing back up the hallway, turned round without turning. Deep green lacquered panelling inlaid with brass, a terrazzo floor with a
 // brass compass, a travertine centre and a dark green border, a plaster cornice and a round opal laylight; on the east and west faces a pair of brass lift doors
-// (the east pair the working lift's, js/zones/lift.js; the west never opens), a floor dial over each with its needle past the top floor, and a call station with one button lit.
+// (each pair a working lift of its own, js/zones/lift.js: the east one's shaft 0, the west one's shaft 1), its floor dial over the doors and its call plate beside them.
 const LC = [360, 301], RI = 1.93;
 defZone('hL', { music: 'hotel', ...dry, step: 'tile', grp: 'm', k: .9, exp: .34, fog: [.3, .2, .12, .004], bloom: .32, wet: .4, hum: .12, box: [LC[0] - 2.7, LC[1] - 2.7, LC[0] + 2.7, LC[1] + 2.7], probe: [LC[0], Y + 1.5, LC[1]], env: [[LC[0] - RI, Y, LC[1] - RI], [LC[0] + RI, Y + 3.3, LC[1] + RI]] });
 {
   const z = zones.hL, [CX, CZ] = LC, H = 3.3, T = .7, DV = .65, D = .3, FW = 2 * RI * Math.tan(Math.PI / 8), RC = RI / Math.cos(Math.PI / 8), MT = Math.tan(Math.PI / 8);
   const Mb = M(z, 'lacquer', { color: 0x2a5e46, uv: [1, 1] }), Sk = M(z, 'gelcoat', { color: 0x10221a, roughness: .25, wear: .2 }), Mk = M(z, 'terrazzo', { color: 0x2e4a3c }), Mc = M(z, 'travertine', { color: 0xe6d6b8 });
-  const Fl = M(z, 'terrazzo', { color: 0xd8c4a0 }), Pl = M(z, 'plaster', { color: 0xe8dcc2 }), Br = M(z, 'brass', { roughness: .28, dirt: .5 }), Bp = M(z, 'brass', { color: 0x8c6a44, roughness: .36, dirt: .15, wear: 0 });
-  const Al = M(z, 'anodised', { color: 0x8c8a84, roughness: .4 }), K = P(z, { color: 0x050403, roughness: 1 }), num = lettering(z, ['1', '2', '3', '4', '5']);
+  const Fl = M(z, 'terrazzo', { color: 0xd8c4a0 }), Pl = M(z, 'plaster', { color: 0xe8dcc2 }), Br = M(z, 'brass', { roughness: .28, dirt: .5 });
   box(Fl, CX - 2.7, Y - .2, CZ - 2.7, CX + 2.7, Y, CZ + 2.7); flats.push([CX - 2.7, CZ - 2.7, CX + 2.7, CZ + 2.7, () => Y]);
   box(Pl, CX - 2.7, Y + H, CZ - 2.7, CX + 2.7, Y + H + .2, CZ + 2.7);
   const corner = k => { const a = (k - .5) * Math.PI / 4; return [CX + RC * Math.sin(a), CZ + RC * Math.cos(a)]; }; // face k runs corner(k) to corner(k + 1), the room on its left
@@ -261,33 +260,7 @@ defZone('hL', { music: 'hotel', ...dry, step: 'tile', grp: 'm', k: .9, exp: .34,
     for (const s of [-1, 1]) wall(s * (hw + jw / 2), jw, 0, H, -T, 0);
     wall(0, 2 * hw + .02, oh, H, -T, 0); run(Sk, SKIRT, a, at(-.61), Y - .002, 1, 0, MT); run(Sk, SKIRT, at(.61), b, Y - .002, 0, 1, MT);
     if (kind !== 2) continue;
-    if (k === 2) { const [lx, lz] = spot(ox, oz, ry, 0, -D); stop('L', 'hL', liftDoor(z, lx, Y, lz, ry, { depth: D })); continue; } // the east lift works (js/zones/lift.js)
-    wall(0, 2 * hw + .02, 0, oh + .01, -T, -D); // the lift's shaft wall behind its doors
-    for (const s of [-1, 1]) A(Br, new THREE.BoxGeometry(.003, oh - .0015, D).translate(s * (hw - .0015), (oh - .0015) / 2, -D / 2)); // the reveal lined in brass
-    A(Br, new THREE.BoxGeometry(2 * hw - .004, .003, D).translate(0, oh - .0015, -D / 2));
-    A(Al, new THREE.BoxGeometry(2 * hw + .1, .006, D + .05).translate(0, .001, -D / 2 + .025)); // the sill
-    for (let i = 0; i < 3; i++) A(K, new THREE.PlaneGeometry(2 * hw - .02, .004).rotateX(-Math.PI / 2).translate(0, .0057, -D + .03 + i * .012)); // its grooves (dark lines 1.5 mm over its face)
-    A(K, new THREE.BoxGeometry(.01, oh, .002).translate(0, oh / 2, -D + .0012)); // dark behind the meeting of the leaves
-    for (const s of [-1, 1]) { const lx = s * (hw / 2 + .001), lw = hw - .002, fz = -D + .032; // the two leaves, an inlaid brass frame and rail on each
-      A(Bp, new RoundedBoxGeometry(lw, oh - .012, .03, 2, .004).translate(lx, oh / 2, -D + .017)); // world UVs: its own 0..1 stretched the brass four times up the leaf, in streaks
-      const i1 = lx - lw / 2 + .06, i2 = lx + lw / 2 - .06, y1 = .12, y2 = oh - .12;
-      for (const ix of [i1, i2]) A(Br, new THREE.BoxGeometry(.012, y2 - y1, .004).translate(ix, (y1 + y2) / 2, fz));
-      for (const iy of [y1 + .006, 1.0, y2 - .006]) A(Br, new THREE.BoxGeometry(i2 - i1 - .012, .012, .004).translate((i1 + i2) / 2, iy, fz));
-    }
-    for (const s of [-1, 1]) A(Br, new RoundedBoxGeometry(.07, oh + .067, .02, 2, .004).translate(s * (hw + .03), (oh + .067) / 2 - .002, .006)); // the architrave
-    A(Br, new RoundedBoxGeometry(2 * hw + .13, .07, .024, 2, .005).translate(0, oh + .03, .008));
-    const dy = oh + .11; // the floor dial over the doors: a half disc of brass, its numbers on an arc, the needle resting past 5
-    const dial = new THREE.Shape(); dial.moveTo(.2, 0); dial.absarc(0, 0, .2, 0, Math.PI, false); dial.lineTo(.2, 0);
-    A(Bp, new THREE.ExtrudeGeometry(dial, { depth: .008, bevelEnabled: true, bevelThickness: .002, bevelSize: .003, bevelSegments: 2, curveSegments: 48 }).translate(0, dy, .004));
-    for (let i = 0; i < 5; i++) { const t = Math.PI * (150 - 30 * i) / 180, [m, q] = num(i, .07, .035); A(m, q.translate(.145 * Math.cos(t), dy + .145 * Math.sin(t), .0165), true); }
-    A(K, new THREE.BoxGeometry(.11, .005, .002).translate(.055, 0, 0).rotateZ(Math.PI * 12 / 180).translate(0, dy, .017));
-    A(Br, lathe([[0, 0], [.016, 0], [.016, .004], [.01, .008], [0, .008]], 24).rotateX(Math.PI / 2).translate(0, dy, .014));
-    const cx = -(hw + .165); // the call station beside the doors: a brass plate, two buttons in bezels, the lower lit
-    A(Br, new RoundedBoxGeometry(.07, .17, .012, 2, .004).translate(cx, 1.1, .004));
-    for (const [by, on] of [[1.14, 0], [1.06, 1]]) {
-      A(Br, new THREE.TorusGeometry(.0165, .003, 8, 32).translate(cx, by, .0105));
-      A(on ? M(null, 'opalPanel') : M(z, 'opalPanel', { emit: null, color: 0xd0ccc0 }), new THREE.CylinderGeometry(.0145, .0145, .006, 32).rotateX(Math.PI / 2).translate(cx, by, .011), true);
-    }
+    const [lx, lz] = spot(ox, oz, ry, 0, -D); stop('L', 'hL', liftDoor(z, lx, Y, lz, ry, { depth: D }), k === 6 ? 1 : 0); // east the first lift, west the second (js/zones/lift.js)
   }
   // the floor: a dark marble border round the walls, a brass ring and eight rays out from a pale marble centre
   const oct = r => { const s = new THREE.Shape(); for (let i = 0; i < 8; i++) { const a = (i - .5) * Math.PI / 4; s[i ? 'lineTo' : 'moveTo'](r * Math.sin(a), -r * Math.cos(a)); } return s; };

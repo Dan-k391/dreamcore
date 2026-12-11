@@ -15,6 +15,7 @@ import './zones/vault.js';
 import './zones/cave.js'; // the cenote, the lift's bottom stop, B: registered before the hotel's L (build.js stops run bottom to top)
 import './zones/hotel.js';
 import { ringsReady } from './zones/desert.js'; // the lift's top stop, T: registered after the hotel's L
+import './zones/dunearcade.js'; // the arcade in the dunes: the west lift's stop A, registered after the hotel's L
 import './zones/mall.js';
 import './zones/softplay.js';
 import './zones/cinema.js';

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { V, H } from '../core.js';
 import { M } from '../mat.js';
+import { rockGeo, rockMat } from './garden.js';
 import { emitters, add as add0, box, round, lit, put, solidAt, fixture, floorH, lampCol } from '../build.js'; // floorH: a fixture aims at the floor under it (a room 200 m down was lit straight up)
 
 const PI = Math.PI, v2 = (r, y) => new THREE.Vector2(r, y);
@@ -306,4 +307,34 @@ function yard(plot) { // the lights plot in the dev yard (js/zones/yard.js): one
   lantern(z, X + 2.6, 0, Z + 2.6, 0, {});
 }
 
-export { lamp, post, troffer, batten, opalPanel, streetLamp, globeLamp, mastLamp, sconce, bowlSconce, stepLight, poolLight, neonSign, lantern, volume, yard, cost };
+// ---------- a wall lamp hidden behind a stone: a broken lump of pale sandstone about 30 cm wide and 40 tall (garden.js rockGeo: fracture planes, sharp
+// arrises, bedding, a crack or two), its back sawn flat and fixed 2.5 cm off the wall (the fixing hidden behind it), and in that gap two small sources,
+// one aimed up the wall and one down, so the stone is a dark shape with a warm rim on two soft rounded washes of amber light; no bulb seen. Each source
+// emits over nearly a hemisphere falling off as cos^1.8 and sits just past the stone's top or foot 6 cm from the wall plane: grazing light, so the wash is brightest at the stone
+// and rounds off over about 80 cm with no straight edge (a narrow cone drew two hard wedges). Origin on the wall's face at the stone's middle, front (+z)
+// out. o: on, power (each wash's), col (default about 2400 K), r (the stone's half-width). Cost: two fixtures, each reaching a metre or two.
+const amber = new THREE.Color(1, .52, .17); // about 2400 K: the arcade's lamps
+function rockLamp(z, x, y, zc, ry = 0, o = {}) {
+  const R = o.r ?? .19, A = (m, g) => add(m, put(g, x, y, zc, ry)), sd = Math.floor(hash(x, zc) * 1000), D = .13, gap = .025;
+  const g = rockGeo(sd, { back: 1, det: 18, k: .012, bed: .16, lump: 1.2, cracks: 1 }); g.scale(R, R * 1.5, D).translate(0, 0, gap + .55 * D); // its sawn back (z -.55) 2.5 cm off the wall
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+  g.computeBoundingBox(); const bb = g.boundingBox.clone(); // (before put() moves it into the world)
+  A(rockMat(z, 0xdccbb6), g);
+  solidAt(x, y, zc, ry, 0, 0, gap + .7 * D, 2 * R, 3 * R, 1.4 * D);
+  if (o.on !== false) { const c = Math.cos(ry), s = Math.sin(ry), P = (o.power ?? 22) * .15, col = o.col ?? amber, h = gap + .035;
+    for (const u of [1, -1]) { const e = u > 0 ? bb.max.y + .01 : bb.min.y - .01; fixture( // each just past the stone's top or foot, 6 cm off the wall: grazing light, its edge set by the soft lobe, not by the stone's straight shadow lines
+      z, x + h * s, y + e, zc + h * c, P, undefined, col, { dir: [-.12 * s, u, -.12 * c], cone: 1.45, p: 9, back: .01 }); } }
+}
+
+// ---------- a small uplight recessed in the paving: a dark bronze bezel 9 cm across flush with the floor round a frosted lens, aimed up a pier or wall
+// from its foot, grazing it with a soft rounded warm wash about a metre high, brightest low (a wide cos^2.4 lobe, no cone edge). Origin at the lens's middle on the floor; front (+z) toward the face
+// it lights (set it about 10 cm from the face). o: on, power, col, tilt (how far the beam leans toward the face).
+function groundUplight(z, x, y, zc, ry = 0, o = {}) {
+  const A = (m, g) => add(m, put(g, x, y, zc, ry));
+  A(M(z, 'castIron', { color: 0x3b2c20, roughness: .45 }), new THREE.CylinderGeometry(.045, .046, .006, 32).translate(0, .0015, 0)); // the bezel
+  A(M(z, 'castIron', { color: 0x1c1612, roughness: .7 }), new THREE.TorusGeometry(.034, .0025, 6, 32).rotateX(Math.PI / 2).translate(0, .0045, 0)); // its dark lip round the glass
+  A(o.on === false ? M(z, 'frostedGlobe', { emit: null }) : M(null, 'opalPanel', { emit: [0xff9238, .8] }), new THREE.CylinderGeometry(.032, .032, .004, 32).translate(0, .003, 0));
+  if (o.on !== false) { const t = o.tilt ?? .6, c = Math.cos(ry), s = Math.sin(ry); fixture(z, x, y + .03, zc, (o.power ?? 6) * .4, undefined, o.col ?? amber, { dir: [t * s, 1, t * c], cone: 1.35, p: 2.4, back: 0 }); }
+}
+
+export { rockLamp, groundUplight, lamp, post, troffer, batten, opalPanel, streetLamp, globeLamp, mastLamp, sconce, bowlSconce, stepLight, poolLight, neonSign, lantern, volume, yard, cost };

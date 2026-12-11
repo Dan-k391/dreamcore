@@ -1,10 +1,10 @@
 # dreamcore
 
-A calm first-person walk through empty, dreamlike places: tiled pools, a hotel corridor whose doors open onto other places, a mall after hours, a metro platform after the last train, a glasshouse at dusk, a pool court open to the sky, and a lift that goes down to a sunlit cenote and up to an oasis among the dunes. It runs in the browser on three.js with no build step, and every texture and object is generated in code.
+A calm first-person walk through empty, dreamlike places: tiled pools, a hotel corridor whose doors open onto other places, a mall after hours, a metro platform after the last train, a glasshouse at dusk, a pool court open to the sky, and two lifts: one goes down to a sunlit cenote and up to an oasis among the dunes, the other up to an open arcade round a pool in the dunes at sunset. It runs in the browser on three.js with no build step, and every texture and object is generated in code.
 
 **Play it: https://dan-k391.github.io/dreamcore/**
 
-There are 27 places to find. The pause panel keeps count, and a short notice names each new one as you walk in.
+There are 29 places to find. The pause panel keeps count, and a short notice names each new one as you walk in.
 
 <p>
 <img src="docs/img/lido.jpg" width="49%" alt="A pool court open to the sky, white pillars standing in still water under cumulus clouds">

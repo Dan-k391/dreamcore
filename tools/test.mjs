@@ -14,7 +14,7 @@ const run = (url, expr, ...opt) => { // -> {result, errors}; browse.mjs exits 1 
 const AREAS = { // area: [check count (a full run warns when it differs), runs alone, what it covers]
   perf: [5, 1, 'checks that measure time: library bake, ready, first sign, openings, physics budgets'],
   seen: [1, 0, 'js/seen.js covers what each zone can see (tools/pvs.mjs --check, the longest single check)'],
-  move: [60, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
+  move: [62, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
   load: [12, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
   water: [12, 0, 'pool pictures, still-water reflectance, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
@@ -428,7 +428,8 @@ if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (a
     L.press(iP, true); wait('travel'); r.sealed = dev.go(420, 301.2, 0, ['KeyW'], 1.5); r.ride = L.state().phase;
     wait('idle'); dev.step(90); r.at = L.state().at; r.out = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back = dev.go(-2000, 1997.2, 0, ['KeyW'], 1.4).zone;
     L.press(iT, true); wait('travel'); wait('idle'); dev.step(90); r.top = L.state().at; r.desert = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; r.back2 = dev.go(0, -2414.0, 0, ['KeyW'], 1.4).zone;
-    L.press(iL, true); wait('travel'); wait('idle'); dev.step(90); r.home = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone; return r; })()`);
+    L.press(iL, true); wait('travel'); wait('idle'); dev.step(90); r.home = dev.go(420, 301.5, 0, ['KeyW'], 1.4).zone;
+    const W = L.cars[1]; dev.reset(359.7, 301, P / 2); dev.step(5); W.press(W.stops.findIndex(s => s.id === 'L'), false); dev.step(90); r.west = [W.state().open, L.state().open, dev.go(359.7, 301, P / 2, ['KeyW'], 1.4).zone, L.state().open]; return r; })()`);
   const r = f.result || {};
   { // the oasis (js/zones/desert.js): from the lift's lone door to the near shore and round the pool on the sand 1.3 m off the water; running
     // and jumping outward eight ways from 140 m, the wrap (player.js) keeps you within 155 m and brings you back in from the far side, on the
@@ -444,6 +445,24 @@ if (on('move')) { const f = run(base + '?dev&bare', `(async () => { const L = (a
         door.push(q.zone === 'dA' && (Math.abs(q.x - AX) > 1.3 || q.z - F0 - DL > .2 || q.z - F0 - DL < -.2)); }
       return { bad, far: +far.toFixed(2), loop, door }; })()`);
     const q = g.result || {}; check('the oasis: the lift to the pool and round it on foot, the wrap holds every way out, and the lone door is solid from every side', q.bad && !q.bad.length && q.far < 155 && q.loop.every(l => l[1] && l[2]) && q.door.every(Boolean) && !g.errors.length, JSON.stringify(g.result ?? g.errors)); }
+  { // the arcade (js/zones/dunearcade.js), the west lift's stop A: from the lobby up to it and out of its door; down the right walk end to end;
+    // into the water and out by the steps; out through a side arch and back; running and jumping outward four ways from 30 m the wrap keeps
+    // you within 50 m and brings you back on the sand; walking at every pier from outside and at the lift wall from behind stops you outside
+    const g = run(base + '?dev&bare', `(async () => { const W = (await import('/js/build.js')).lift.cars[1], { X0, Z0, CZ, ROWS, ground } = await import('/js/zones/dunearcade.js'), P = Math.PI, s = () => dev.state(), r = {};
+      const wait = ph => { for (let i = 0; i < 900 && W.state().phase !== ph; i++) dev.step(1); }, go = (x, z, yaw, k, t) => { const q = dev.go(X0 + x, Z0 + z, yaw, k, t); return [+(q.x - X0).toFixed(2), +(q.z - Z0).toFixed(2), q.y, q.zone]; };
+      dev.reset(359.7, 301, P / 2); dev.step(5); W.press(W.stops.findIndex(s => s.id === 'L'), false); dev.step(90); r.cab = dev.go(359.7, 301, P / 2, ['KeyW'], 1.6).zone;
+      W.press(W.stops.findIndex(s => s.id === 'A'), true); wait('travel'); wait('idle'); dev.step(90); r.door = dev.go(480, 301.5, 0, ['KeyW'], 1).zone;
+      r.walk = go(-3.1, 1, P, ['KeyW'], 7.5); r.swim = go(0, 2, P, ['KeyW'], 3); r.steps = go(1, 12, 0, ['KeyW'], 9);
+      r.arch = [go(-3, 6.9, P / 2, ['KeyW'], 2.5), go(-9, 6.9, -P / 2, ['KeyW'], 2.5)];
+      r.loop = []; for (let i = 0; i < 4; i++) { const a = i * P / 2 + .3, cz = Z0 + CZ; dev.reset(X0 + 30 * Math.sin(a), cz + 30 * Math.cos(a), Math.atan2(-Math.sin(a), -Math.cos(a))); dev.step(5);
+        for (const k of ['KeyW', 'ShiftLeft', 'Space']) dev.key(k, true); let far = 0, d0 = 0, d1 = 0; for (let f = 0; f < 240; f++) { dev.step(1); const q = s(), d = Math.hypot(q.x - X0, q.z - cz); far = Math.max(far, d); if (f === 210) d0 = d; d1 = d; }
+        for (const k of ['KeyW', 'ShiftLeft', 'Space']) dev.key(k, false); dev.step(60); const q = s(); r.loop.push([+far.toFixed(1), far < 50 && d1 < d0 && q.zone === 'sR' && Math.abs(q.y - ground(q.x - X0, q.z - Z0)) < .03]); }
+      r.out = []; for (const zc of ROWS) for (const sx of [-1, 1]) r.out.push(Math.abs(go(sx * 8, zc, sx * P / 2, ['KeyW'], 2)[0]) > 5.5);
+      for (const x of [-3, -.5, 0, .5, 3]) r.out.push(go(x, -5, P, ['KeyW', 'ShiftLeft', 'Space'], 2)[1] < -1.75);
+      return r; })()`);
+    const q = g.result || {}, ok = q.cab === 'lD' && q.door === 'sR' && q.walk?.[1] > 22 && Math.abs(q.walk[2]) < .02 && q.swim?.[2] < -.8 && q.steps?.[1] < 3.6 && Math.abs(q.steps[2]) < .02 && q.arch?.[0][0] < -7 && q.arch[1][0] > -4.5 && q.arch.every(a => a[3] === 'sR') && q.loop?.length === 4 && q.loop.every(l => l[1]) && q.out?.length === 15 && q.out.every(Boolean);
+    check('the arcade: the west lift up to A and out, down a walk, into the water and out by the steps, out through a side arch and back, the wrap holds, the piers and the lift wall solid from outside', ok && !g.errors.length, JSON.stringify(g.result ?? g.errors)); }
+  check('the west lift: called at the lobby its doors open and you walk into its own cabin, the east doors shut all the while', r.west?.[0] === 1 && r.west[1] === 0 && r.west[2] === 'lD' && r.west[3] === 0, JSON.stringify(r.west));
   check('the lift: call, ride to the cenote (C), the oasis (O) and back, in and out at each, sealed while it travels', r.in === 'lC' && r.sealed?.zone === 'lC' && r.sealed.z > 300.4 && r.ride === 'travel' && r.at === 'C' && r.out === 'cP' && r.back === 'lC' && r.top === 'O' && r.desert === 'dA' && r.back2 === 'lC' && r.home === 'hL' && !f.errors.length, JSON.stringify(f.result ?? f.errors)); }
 
 // The cenote (js/zones/cave.js): on foot from the lift's door along the boardwalk to the deck, down its steps, along the beach, into the

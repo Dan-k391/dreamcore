@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { M } from '../mat.js';
 import { scene, camera, renderer } from '../core.js';
 import { add, put, solidAt, round, onMerged, seeThrough, RoundedBoxGeometry } from '../build.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { P } from '../mat.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -463,7 +465,7 @@ function frondLeaf(len, el, bend, vee, droop, twist, age, R) {
     const P = aim(s, side, fwd, up), wr = (.022 - .02 * Math.pow(1 - s, .8)) * k4; P.addScaledVector(S, side * wr * .5);
     blade(P, ll, hw, .5 + .2 * R(), ll * droop * (.35 + .3 * R()), 4, s, R() < .03 + .5 * age * age ? 1 : 0, [1, 1, 1]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
   const nr = g.attributes.normal, fn = V(); // bent mostly up (or down): seen from below a leaflet takes the sand's warm light and the sun through it (facing out from the crown, a shaded one went black)
   for (let i = 0; i < nr.count; i++) { fn.fromBufferAttribute(nr, i); fn.y += 1.6 * (fn.y < -.05 ? -1 : 1); fn.normalize(); nr.setXYZ(i, fn.x, fn.y, fn.z); }
   return g;
@@ -634,4 +636,100 @@ function spring(z, reeds, tufts) {
   return meshes;
 }
 
-export { spring, timber, rng, parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, datePalms, fence, yard };
+// ---------- a lump of weathered desert sandstone, about 2 across (x, y, z within -1..1), for boulders and the rock lamps' stones: the hull of a dozen
+// fracture planes at their own angles (broad flat faces, the edges between them worn round over k), roughened by noise, the bedding cut across it in
+// shallow grooves (beds of slightly different tone), sand dusted into its hollows and up-facing ledges and round its foot (vertex colours: multiply the
+// stone's). o: det (the sphere's subdivision), k (edge wear), bed (bed spacing in units), back (a flat back plane: a lamp's stone), hollow (a basin
+// worn into its top), cracks (joints running part way across it, default 3); softer beds weather back into ledges. Returns the geometry, normals and colours set.
+const rockSand = [1.13, 1.03, .86];
+function rockGeo(sd, o = {}) {
+  const Rn = rng(sd * 7919 + 13), P = [], k = o.k ?? .05, bed = o.bed ?? .12, hs = (a, b, c) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719 + sd * 11.31) * 43758.5453; return v - Math.floor(v); };
+  const vn3 = (px, py, pz) => { const i = Math.floor(px), j = Math.floor(py), l = Math.floor(pz), f = px - i, g = py - j, h = pz - l, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), w = h * h * (3 - 2 * h);
+    const L = (a, b, t) => a + (b - a) * t, c = (di, dj, dk) => hs(i + di, j + dj, l + dk);
+    return L(L(L(c(0, 0, 0), c(1, 0, 0), u), L(c(0, 1, 0), c(1, 1, 0), u), v), L(L(c(0, 0, 1), c(1, 0, 1), u), L(c(0, 1, 1), c(1, 1, 1), u), v), w); };
+  const n = 7 + Math.floor(5 * Rn()), dir = () => { const y = 2 * Rn() - 1, a = 6.2832 * Rn(), r = Math.sqrt(1 - y * y); return [r * Math.cos(a), y, r * Math.sin(a)]; };
+  for (let i = 0; i < n; i++) P.push([...dir(), .55 + .4 * Rn()]); // the big fracture faces
+  for (let i = 0; i < 8; i++) P.push([...dir(), .74 + .18 * Rn()]); // chips off the corners
+  { const tx = .7 * (Rn() - .5), tz = .7 * (Rn() - .5), l = Math.hypot(tx, 1, tz); P.push([tx / l, 1 / l, tz / l, .62 + .25 * Rn()], [0, -1, 0, .6]); } // a bed's face on top, sloping (not a lid), the foot it broke off at
+  if (o.back) P.push([0, 0, -1, .55]);
+  const CR = []; for (let i = 0; i < (o.cracks ?? 3); i++) { const [a, b, c] = dir(); CR.push([a, .35 * b, c, .5 * (Rn() - .5), Rn() * 9]); } // cracks: near-vertical joints across the beds, each running part way
+  const soft = j => hs(j, 5, 2) > .55; // the softer beds weather back a little: ledges you can count
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, o.det ?? 16).deleteAttribute('normal').deleteAttribute('uv')), p = g.attributes.position, sink = new Float32Array(p.count);
+  const tilt = .25 * (Rn() - .5), ph = 10 * Rn(); // the beds a little off level
+  for (let i = 0; i < p.count; i++) { const dx = p.getX(i), dy = p.getY(i), dz = p.getZ(i); let s = Math.exp(-1.3 / k);
+    for (const [nx, ny, nz, h] of P) { const dn = dx * nx + dy * ny + dz * nz; if (dn > .02) s += Math.exp(-h / dn / k); }
+    let t = -k * Math.log(s); if (o.back && dz < 0) t = Math.min(t, .55 / -dz); const lo = vn3(dx * 2.2 + 5, dy * 2.2, dz * 2.2) - .5, mid = vn3(dx * 6, dy * 6 + 3, dz * 6) - .5, fine = vn3(dx * 17, dy * 17, dz * 17 + 7) - .5;
+    t *= 1 + (o.lump ?? 1) * (.06 * lo + .03 * mid) + .014 * fine - .02 * Math.pow(Math.max(0, -fine) * 2, 3); // lumps, chips, pits
+    const yb = (dy * t + tilt * dx * t) / bed + ph + .35 * vn3(dx * 3, dy * 3, dz * 3), f = yb - Math.floor(yb), groove = Math.pow(Math.max(0, 1 - Math.abs(f - .5) * 2 / .22), 2); // a soft groove where two beds meet
+    const side = (1 - Math.abs(dy)) * ss(.3, .7, vn3(dx * 1.3 + 9, dy * .5, dz * 1.3)), sb = soft(Math.floor(yb)) ? ss(0, .12, f) * ss(1, .88, f) : 0; t *= 1 - side * (.05 * groove + .03 * sb); let crk = 0;
+    for (const [cx, cy, cz, co, cs] of CR) { const d = (dx * cx + dy * cy + dz * cz) / Math.hypot(cx, cy, cz) - co + .05 * (vn3(dx * 4 + cs, dy * 4, dz * 4) - .5), m = ss(.38, .55, vn3(dx * 1.4 + cs, dy * 1.4 + 2, dz * 1.4)); crk = Math.max(crk, m * Math.exp(-((d / .022) ** 2))); }
+    t *= 1 - .06 * crk; sink[i] = .6 * lo + .5 * mid + groove * .5 + 1.5 * crk; // where dust settles: hollows, grooves, cracks
+    let x = dx * t, y = dy * t, z = dz * t;
+    if (o.back && z < -.55) z = -.55; // sawn flat to the wall
+    if (o.hollow) { const q = Math.hypot(x / .95 + .08 * Math.sin(3 * Math.atan2(z, x) + sd), z) * (1 + .18 * (vn3(dx * 3 + 1, 0, dz * 3) - .5)), d = (1 - ss(.15, .62, q)) * ss(.05, .5, y); if (y > .36) y += (.36 - y) * d; sink[i] += 2 * d; } // a hollow worn in the top, off round, its rim uneven
+    p.setXYZ(i, x, y, z); }
+  g.computeVertexNormals(); const nm = g.attributes.normal, col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), up = nm.getY(i), yb = (y + tilt * p.getX(i)) / bed + ph, tone = (1 + .24 * (hs(Math.floor(yb), 3, 1) - .5)) * (.92 + .16 * vn3(p.getX(i) * 1.5 + 2, y * 1.5, p.getZ(i) * 1.5)); // each bed its own tone
+    const dust = Math.min(1, ss(.45, .9, up) * ss(-.1, .5, sink[i] + .3 * (vn3(p.getX(i) * 9, y * 9, p.getZ(i) * 9) - .5)) + (1 - ss(-.98, -.75, y)) * .9);
+    for (let c = 0; c < 3; c++) col[3 * i + c] = tone * (1 + (rockSand[c] - 1) * dust); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+const rockMat = (z, color) => { const m = M(z, 'sandstone', { tri: 1, color, rock: 1 }); m.vertexColors = true; return m; }; // (rock: its own copy, the one taking vertex colours)
+
+// ---------- a weathered sandstone boulder: an angular lump of pale buff sandstone (rockGeo), sunk a few centimetres into the paving with sand drifted
+// round its foot; hollow: a natural hollow worn in its top holding dark soil (a planter, for dryTuft). Origin under its middle. o: r (radius), s
+// ([x, y, z] stretch), seed, hollow, mat. Solid: a post a little inside its girth, to its top; returns the top's height over y.
+function boulder(z, x, y, zc, ry = 0, o = {}) {
+  const R = o.r ?? .4, [sx, sy, sz] = o.s ?? [1, .8, 1], sd = o.seed ?? 1, hollow = !!o.hollow, Rn = rng(sd * 31 + 7);
+  const g = rockGeo(sd, { hollow, bed: .09 / (R * sy), det: R > .5 ? 40 : 28, k: .01 + .012 * Rn(), lump: R > .5 ? 1.3 : .9, cracks: 2 + Math.floor(2 * Rn()) });
+  g.translate(0, .6, 0).scale(R * sx, R * sy, R * sz).translate(0, -.03, 0); // its foot (y -.6) 3 cm under the paving
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+  add(o.mat ?? rockMat(z, 0xf0e4d4), put(g, x, y, zc, ry));
+  // sand blown against its foot: a thin drift fading out over the paving, its edge ragged
+  const dr = new THREE.CircleGeometry(1, 40, 0, 6.2832), dp = dr.attributes.position, dc = new Float32Array(dp.count * 4);
+  for (let i = 0; i < dp.count; i++) { const a = Math.atan2(dp.getY(i), dp.getX(i)), e = Math.hypot(dp.getX(i), dp.getY(i)), w = 1 + .25 * Math.sin(3 * a + sd) + .15 * Math.sin(7 * a + 2 * sd);
+    dp.setXY(i, dp.getX(i) * (.9 + .35 * w) * R * sx, dp.getY(i) * (.9 + .35 * w) * R * sz); dc.set([.80, .66, .50, .85 * (1 - ss(.45, 1, e))], 4 * i); }
+  dr.setAttribute('color', new THREE.BufferAttribute(dc, 4)); dr.rotateX(-Math.PI / 2).translate(0, .004, 0);
+  add(sandDrift(z), put(dr, x, y, zc, ry));
+  const top = (hollow ? .95 : 1.25) * R * sy;
+  if (hollow) add(M(z, 'mulch', { color: 0x4a3828, macro: 0 }), put(new THREE.CircleGeometry(R * .42, 24).rotateX(-Math.PI / 2).scale(sx, 1, sz), x, y + R * sy * .93, zc, ry)); // the soil in the hollow
+  round(x, zc, .8 * R * Math.min(sx, sz), y, y + top);
+  return top;
+}
+const drifts = new Map(), sandDrift = z => { drifts.has(z) || drifts.set(z, P(z, { vertexColors: true, transparent: true, depthWrite: false, roughness: .95, color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2 })); return drifts.get(z); };
+
+// ---------- a tuft of dry desert grass: a full round mop of fine blades from one crown, the inner ones near upright, the outer ones arching out and
+// over, drooping at the ends; golden straw, paler toward the tips, dark at the base, a few old grey ones. Each blade a thin tapering strip; its normal
+// leans out from the mop's middle so the mop lights as one soft volume, not as a thousand edges. Not solid (you brush through it). Origin at its root.
+// o: r (the mop's radius, default .3), n (blades), w (the blades' width, times; default 1), seed.
+// dry straw lit from behind: a blade a fraction of a millimetre thick lets light through, deepened to gold by the straw it crosses; strongest looking
+// toward the light through the mop (the tips glow), a little everywhere on the side away from it. One shared program for every tuft.
+const STRAW = `
+void RE_Direct_Straw(const in IncidentLight dl, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in PhysicalMaterial m, inout ReflectedLight r) {
+  RE_Direct_Physical(dl, p, n, v, cn, m, r);
+  float fwd = pow(saturate(-dot(v, dl.direction)), 4.), thru = .25 * saturate(-dot(n, dl.direction)) + .5 * fwd;
+  r.directDiffuse += dl.color * BRDF_Lambert(m.diffuseColor) * m.diffuseColor * vec3(.95, .78, .42) * thru; } // as a lambert (/pi): never brighter than the blade's lit face; deepened toward gold, not red
+#undef RE_Direct
+#define RE_Direct RE_Direct_Straw
+`;
+const straws = new Map(), strawMat = z => { let m = straws.get(z); if (!m) { m = P(z, { vertexColors: true, roughness: .75, color: 0xffffff }); const env = m.onBeforeCompile;
+  m.onBeforeCompile = function (sh, r) { env.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + STRAW); };
+  m.customProgramCacheKey = () => 'straw'; straws.set(z, m); } return m; };
+function dryTuft(z, x, y, zc, ry = 0, o = {}) {
+  const Rn = rng(o.seed ?? 5), vR = .85 + .3 * Rn(), vN = .75 + .4 * Rn(), hue = Rn() - .5, lx = .18 * (Rn() - .5), lz = .18 * (Rn() - .5); // each tuft its own size, fullness, colour and lean
+  const R = (o.r ?? .3) * vR, n = Math.round((o.n ?? 260) * vN), pos = [], nor = [], col = [], idx = [], S = 6, cy = .35 * R;
+  for (let b = 0; b < n; b++) { const a = Rn() * 6.2832, out = Math.pow(Rn(), .7), e0 = .04 + .95 * out, L = R * (.8 + .45 * Rn()) * (1.05 + .1 * out), bend = (.4 + .8 * Rn()) * (.3 + .9 * out), w0 = (.0018 + .0022 * Rn()) * (o.w ?? 1), ca = Math.cos(a), sa = Math.sin(a);
+    const r0 = (.03 + .16 * R) * Math.sqrt(Rn()) * (.4 + .6 * out), x0 = r0 * ca, z0 = r0 * sa, old = Rn() < .12, tone = .82 + .3 * Rn(), base = pos.length / 3, tw = (Rn() - .5) * 1.4; let px = x0, py = 0, pz = z0;
+    for (let k = 0; k <= S; k++) { const t = k / S, th = Math.min(e0 + bend * t * t, 1.95), w = w0 * (1 - .85 * t), ct = Math.cos(a + tw * t), st = Math.sin(a + tw * t);
+      if (k) { const dl = L / S; px += (Math.sin(th) * ct + lx * t) * dl; py += Math.cos(th) * dl; pz += (Math.sin(th) * st + lz * t) * dl; }
+      pos.push(px - st * w, py, pz + ct * w, px + st * w, py, pz - ct * w);
+      const nx = px, ny = py - cy + .25 * R, nz = pz, nl = Math.hypot(nx, ny, nz) || 1; nor.push(nx / nl, ny / nl, nz / nl, nx / nl, ny / nl, nz / nl); // out from the mop's middle
+      const q = Math.sqrt(t), c = old ? [.46 + .2 * q, .4 + .18 * q, .3 + .13 * q] : t < .3 ? [.2 + 1.2 * q, .12 + .86 * q, .04 + .3 * q] : [.86 + .14 * (t - .3), .62 + .26 * (t - .3), .24 + .18 * (t - .3)]; // straw gold, paler at the tips
+      for (let j = 0; j < 2; j++) col.push(c[0] * tone * (1 + .1 * hue), c[1] * tone, c[2] * tone * (1 - .25 * hue));
+      if (k) { const i = base + 2 * k; idx.push(i - 2, i - 1, i, i - 1, i + 1, i, i - 2, i, i - 1, i - 1, i, i + 1); } } } // both windings, one-sided: a double-sided face would turn its normal to the viewer
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  add(strawMat(z), put(g, x, y, zc, ry), true);
+}
+
+export { boulder, dryTuft, rockGeo, rockMat, spring, timber, rng, parkBench, mallBench, palmPlanter, pottedPlant, lounger, picnicTable, oliveUrn, daybed, datePalms, fence, yard };

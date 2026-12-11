@@ -145,6 +145,25 @@ set('honed', 2.4, 1024, 1024, .28, .3, `
   c = mix(vec3(.6, .57, .5), stone, face);
   r = mix(.8, cellGloss(.3, C.r, .04) + .05 * fl + .2 * sp, face); t = face;`);
 
+// Sandstone paving in 1.2 m slabs laid as the honed set's (same cells, so a slab cut from either fits): a pale warm sandstone, its fine grain of
+// quartz and darker grains, faint bedding laminae a couple of centimetres apart running each slab its own way, scattered pits, softly worn
+// patches a little paler and smoother, sand settled in the joints; sawn and rubbed to a matte face.
+set('sandstonePaving', 2.4, 2048, 2048, .72, .3, `
+  Cell C = tiles(uv, vec2(2., 2.), 0., 61);
+  float sh = jointH(C.e, 2.5, 2.), face = jointMask(C.e, 2.5);
+  vec2 w = uv + .03 * vec2(fbm(uv * 4., vec2(4), 4, 63) - .5, fbm(uv * 4. + 7., vec2(4), 4, 64) - .5);
+  float an = C.r.x * 3.1416; vec2 dr = vec2(cos(an), sin(an)); float bd = dot(w, dr) * 2.4;
+  float lam = (.5 + .5 * sin(bd * 260. + 14. * fbm(w * 12. + C.r.zw * 3., vec2(12), 4, 65))) * ss(.45, .75, fbm(w * 5. + C.r.yx * 6., vec2(5), 3, 73)), band = fbm(vec2(bd * 18., 0.) + C.r.yz * 9., vec2(1000.), 3, 66);
+  float cl = fbm(w * 7. + C.r.xy * 5., vec2(7), 5, 45), g1 = vn(uv * 900., vec2(900), 67), g2 = vn(uv * 1700., vec2(1700), 68), gd = step(.86, vn(uv * 1500., vec2(1500), 70));
+  vec3 stone = cellCol(vec3(.76, .66, .52), C.r, .05) * (.9 + .2 * st(cl, 1.4)) * (1. + .03 * multi(uv, 49));
+  stone *= (1. + .04 * lam) * (.95 + .1 * band); stone = mix(stone, stone * vec3(.9, .86, .82), ss(.6, .75, band) * .35);
+  stone *= .86 + .17 * g1 + .11 * g2; stone = mix(stone, vec3(.32, .26, .2), gd * .45); stone = mix(stone, vec3(.92, .86, .74), step(.9, vn(uv * 1300. + 5., vec2(1300), 74)) * .4);
+  float wr = ss(.5, .78, fbm(uv * 3. + C.r.wx * 4., vec2(3), 4, 71)); stone = mix(stone, stone * vec3(1.06, 1.05, 1.03), wr * .6);
+  float sp = pits(uv, 50., 1.8, .7, 69); stone *= 1. - .35 * sp;
+  h = mix(-1.4, .04 * lam + .3 * (g1 - .5) + .2 * (g2 - .5) - .9 * sp - .1 * wr, sh);
+  c = mix(vec3(.72, .6, .44) * (.85 + .3 * vn(uv * 1200., vec2(1200), 72)), stone, face);
+  r = mix(.95, cellGloss(.74, C.r, .05) - .12 * wr + .15 * sp + .04 * (g1 - .5), face); t = face;`);
+
 // Rock-faced ashlar in courses of 333 mm, blocks of 1-4 units: pillowed faces, recessed sandy mortar, each block its own tone
 // and gloss, mineral grain, iron stains on some, rain streaks washed down from the joint above.
 set('stoneWall', 2, 1024, 1024, .87, .25, `
@@ -174,4 +193,5 @@ mat('terrazzo', 'terrazzo', { detail: .1, macro: .04, dirt: .4, fine: .002 });
 mat('limestone', 'limestone', { detail: .4, macro: .08, dirt: .6, dirtCol: [.62, .6, .52], wear: .5, edgeCol: [.88, .84, .76], fine: .002 });
 mat('travertine', 'travertine', { detail: .3, macro: .08, dirt: .6, dirtCol: [.62, .6, .52], wear: .5, edgeCol: [.9, .84, .74], fine: .002 });
 mat('honed', 'honed', { detail: .1, macro: .05, dirt: .3, dirtCol: [.62, .6, .52], wear: .3, edgeCol: [.9, .86, .78], fine: .002, grid: 1.2 });
+mat('sandstonePaving', 'sandstonePaving', { detail: .25, macro: .06, dirt: .3, dirtCol: [.7, .6, .46], wear: .35, edgeCol: [.95, .88, .76], fine: .0015, grid: 1.2 });
 mat('stoneWall', 'stoneWall', { detail: .4, macro: .08, dirt: .6, dirtCol: [.62, .6, .52], fine: .003 });

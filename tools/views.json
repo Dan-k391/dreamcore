@@ -53,5 +53,8 @@
  {"name": "gallery-length", "hash": "333.6,300.5,1.45,0.05"},
  {"name": "gallery-bench", "hash": "327.6,300.4,-2.356,-0.1"},
  {"name": "lobby-lifts", "hash": "359.2,299.6,-2.356,0"},
- {"name": "lobby-west-lift", "hash": "360.8,301,1.5708,0"}
+ {"name": "lobby-west-lift", "hash": "360.8,301,1.5708,0"},
+ {"name": "dune-arcade", "hash": "2400,-599.2,3.14159,0.09"},
+ {"name": "dune-arcade-back", "hash": "2401.7,-577.4,0,0.05"},
+ {"name": "dune-arcade-out", "hash": "2428,-565,0.9,0.12"}
 ]
