@@ -218,6 +218,7 @@ const drawDeep = c => { // c: the wide camera. Its projection times the squash (
     renderer.setRenderTarget(deep); renderer.setClearColor(0, 0); renderer.clear(); maskQuad.render(renderer); renderer.render(scene, deepCam);
   } finally { renderer.setClearColor(CLEAR, al); renderer.autoClear = ac; renderer.setRenderTarget(t); renderer.shadowMap.autoUpdate = au; }
 };
+let deepRows = 1;
 const BUF = new THREE.Vector2(), fit = (on = true) => { // follow the drawing buffer (resize, pixel ratio, render scale): three resizes the depth texture with the target; off: 1 x 1
   renderer.getDrawingBufferSize(BUF);
   const mw = on ? Math.max(1, Math.ceil(BUF.x * OVER)) : 1, mh = on ? Math.max(1, Math.ceil(BUF.y * OVER)) : 1;
@@ -225,10 +226,14 @@ const BUF = new THREE.Vector2(), fit = (on = true) => { // follow the drawing bu
   // At small output sizes the steps and submerged rails need every texel. Above 720p, keep at least
   // 720 visible lines of refraction and at least three quarters of the output density; the wide mirror stays native.
   const density = on ? Math.min(1, Math.max(.75, 720 / Math.max(1, BUF.y))) : 1;
-  const w = Math.ceil(mw * density), h = Math.ceil(mh * density);
-  if (under.width !== w || under.height !== h) {
-    under.setSize(w, h); deep.setSize(w, h);
-    deepZ.dispose(); deepZ = depthOnlyTarget(w, h); maskMat.uniforms.tDeepZ.value = deepZ.depthTexture;
+  // The deep picture's rows: with the eye low over the water (swimming), most of what lies under it is past the edge of the eye's own picture and read
+  // from the deep one, and the squash leaves each of its rows about six lines of screen there: a shadow's edge across it showed as teeth. Three times
+  // the rows while the eye is that low (1.2 ms for .5 at 1440p, so not when standing); held between .6 and .8 m, the change being a reallocation.
+  const low = camera.position.y - WY; if (low > 0 && low < .6) deepRows = 3; else if (low > .8) deepRows = 1;
+  const w = Math.ceil(mw * density), h = Math.ceil(mh * density), dh = on ? h * deepRows : 1;
+  if (under.width !== w || under.height !== h || deep.height !== dh) {
+    under.setSize(w, h); deep.setSize(w, dh);
+    deepZ.dispose(); deepZ = depthOnlyTarget(w, dh); maskMat.uniforms.tDeepZ.value = deepZ.depthTexture;
     renderer.initRenderTarget(deep); const t = renderer.getRenderTarget(); renderer.initRenderTarget(under); renderer.setRenderTarget(t); // init leaves no framebuffer bound, and this runs inside the frame's render
   }
 };
@@ -679,25 +684,32 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
         if (ac != a || bc != b || T.y > -.001) { vec2 h = ra * ac + si * bc; T = normalize(vec3(h.x, -y, h.y)); } }
       vec2 tw = mix(vW.xz - uPond.xy, uPond.zw - vW.xz, step(0., T.xz)) / (abs(T.xz) + 1e-5);
       float t = clamp(min((uFloor - vW.y) / min(T.y, -.001), min(tw.x, tw.y)), 0., 30.); // furthest the ray can go: the basin's floor or wall. Never negative, or exp() below overflows
+      float tB = t; // the basin's own bound, before the height map
       { float lo = 0., hi = t; bool found = false; // stop where the ray goes under the floor, a step or into a column
         for (int i = 1; i <= 32; i++) { float ti = t * float(i) / 32.; vec3 q = vW + T * ti; if (q.y < ground(q.xz)) { hi = ti; found = true; break; } lo = ti; }
         if (found) { for (int i = 0; i < 6; i++) { float tm = .5 * (lo + hi); vec3 q = vW + T * tm; if (q.y < ground(q.xz)) hi = tm; else lo = tm; } t = hi; }
       }
       float tH = t; // the height map's answer
       vec4 cStep = projectionMatrix * viewMatrix * vec4(T, 0.);
-      if (uMain > 0.) { float st = t / 16.; // the height map's columns are their colliders, a few cm proud of the stone, and it has no rails or rungs: so the
+      if (uMain > 0.) { float from = 0., to = t; // the height map's columns are their colliders, a few cm proud of the stone, and it has no rails or rungs: so the
+        for (int pass = 0; pass < 2; pass++) { float st = (to - from) / 16.; bool met = false;
         for (int i = 1; i <= 16; i += 4) {
-          vec4 ts = st * (vec4(float(i)) + vec4(0., 1., 2., 3.));
+          vec4 ts = from + st * (vec4(float(i)) + vec4(0., 1., 2., 3.));
           bvec4 hits = bvec4(lensCrossing(c0 + cStep * ts.x, st), lensCrossing(c0 + cStep * ts.y, st),
                             lensCrossing(c0 + cStep * ts.z, st), lensCrossing(c0 + cStep * ts.w, st));
           if (!any(hits)) continue;
           int j = firstCrossing(hits);
-          float hi = ts[j], lo = st * float(i + j - 1);
+          float hi = ts[j], lo = from + st * float(i + j - 1);
           vec4 cq = c0 + cStep * hi;
           for (int k = 0; k < 4; k++) { float tm = .5 * (lo + hi); vec4 cm = c0 + cStep * tm; if (cm.w > seen(wide(cm))) hi = tm; else lo = tm; }
           if (seen(wide(c0 + cStep * lo)) - seen(wide(c0 + cStep * hi)) < .1 + .03 * cq.w) t = hi; // just behind the
-          break; // underwater picture's surface is what it really meets, and the picture holds it; the height map stays the fallback where the picture has nothing
+          met = true; break; // underwater picture's surface is what it really meets, and the picture holds it; the height map stays the fallback where the picture has nothing
         }
+        // A column is a collider's box, and a boulder's boxes are far wider than its stone: where the ray stopped at one and the eye's picture sees on
+        // past that point, nothing stands there, and the ray goes on to what the picture does hold (the box showed as a prism of streaks round the stone).
+        vec4 ce = c0 + cStep * t; float past = seen(wide(ce)) - ce.w;
+        if (met || tB <= t || past > 1e3 || past < .01) break;
+        from = t; to = tB; tH = tB; }
       } // ...unless the picture's depth jumps there: then the ray went behind an edge the camera sees over (a step's nosing), not into a surface, and the height map's point stands
       vec3 hit = vW + T * t; vec4 ch = c0 + cStep * t; vec2 hu = wide(ch);
       float dv = ch.w - seen(hu), live = off(hu) ? 0. : uMain * (1. - smoothstep(.05 + .02 * ch.w, .14 + .05 * ch.w, abs(dv))); // can the camera see the point the ray reached? (its depth there must match)
@@ -713,9 +725,8 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
           if (!any(hits)) continue;
           int j = firstCrossing(hits);
           float hi = ts[j], lo = st * float(i + j - 1);
-          for (int k = 0; k < 5; k++) { float tm = .5 * (lo + hi); vec4 cm = d0 + dStep * tm; if (cm.w > deepSeen(cm.xy / cm.w * .5 + .5)) hi = tm; else lo = tm; }
-          vec4 c2 = d0 + dStep * hi; vec2 u2 = c2.xy / c2.w * .5 + .5;
-          dl = off(u2) ? 0. : 1. - smoothstep(.05 + .02 * c2.w, .14 + .05 * c2.w, abs(c2.w - deepSeen(u2))); vec4 dd = texture2D(tDeep, u2); vec2 u3 = wide(c0 + cStep * hi); dc = dd.rgb + (1. - dd.a) * texture2D(tUnder, u3).rgb; if (hole(u3) || deepHole(u2)) dl = 0.; // what is clear there the eye's picture holds
+          for (int k = 0; k < 5; k++) { float tm = .5 * (lo + hi); vec4 cm = d0 + dStep * tm; if (cm.w > deepSeen(cm.xy / cm.w * .5 + .5)) hi = tm; else lo = tm; }          vec4 c2 = d0 + dStep * hi; vec2 u2 = c2.xy / c2.w * .5 + .5;
+          dl = off(u2) ? 0. : 1. - smoothstep(.05 + .02 * c2.w, .14 + .05 * c2.w, abs(c2.w - deepSeen(u2))); vec4 dd = texture2D(tDeep, u2); vec2 h3 = .75 / vec2(textureSize(tUnderZ, 0)), u3 = clamp(wide(c0 + cStep * hi), uLensCut.xy + h3, uLensCut.zw - h3); bool gone = hole(u3); dc = gone ? dd.rgb / max(dd.a, .01) : dd.rgb + (1. - dd.a) * texture2D(tUnder, u3).rgb; if (deepHole(u2)) dl = 0.; else if (gone) dl *= dd.a; // what is clear there the eye's picture holds; where that has nothing (a seam, or past its edge: the eye low over deep water) only its share is lost, not what the deep picture shaded itself (the whole answer was dropped: a wall's foot and a step's riser cut off along a line, the top-down still in their place). u3 is held inside the eye's picture: right at its edge the deep picture still leans on it, and a tap past the edge read as empty (a row of dark teeth along the edge)
           t = mix(hi, t, live); hit = vW + T * t; break;
         }
       }
