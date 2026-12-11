@@ -631,6 +631,11 @@ function bounceGrid() {
         if (shell(c) && shell(d) && !occ[a] && !occ[b]) add.push(ar[a] >= ar[b] ? a : b); else if (shell(a) && shell(b) && !occ[c] && !occ[d]) add.push(ar[c] >= ar[d] ? c : d); }
     for (const c of add) { occ[c] = 1; G.seen[c] = 1; } }
   for (const G of grids) for (let c = 0; c < G.occ.length; c++) if (!G.seen[c]) G.occ[c] = 0; // (the margin too: a window there lets the sky in)
+  // and the ground under the floor (build.js floorH: the floors, pools and terrain you stand on), from a cell below it down: no surface marks it, so it was open,
+  // joined under the walls to the sunlit ground outside, and the floor's cells lent its light up into a room's feet (4 x the room's in the arcade)
+  for (const { lo, n, h, pad, occ } of grids) { const px = n[0] + 2 * pad, pz = n[2] + 2 * pad;
+    for (let l = -pad; l < n[2] + pad; l++) for (let i = -pad; i < n[0] + pad; i++) { const f = floorH(lo[0] + i * h, lo[2] + l * h) - h;
+      for (let j = -pad; j < n[1] + pad && lo[1] + j * h < f; j++) occ[i + pad + px * (l + pad + pz * (j + pad))] = 1; } }
   performance.measure('load: ambient grids, surfaces', { start: t1 });
   const jobs = grids.map(g => ({ wet: g.wet, sunD: V(...skies[g.sky].dir).normalize().toArray(), h: g.h, pad: g.pad, lo: g.lo, n: g.n, per: g.per, y0: g.y0, rows: g.rows, occ: g.occ, mid: g.mid, src: g.src, sky: g.sky, id: g.id, env: g.env,
     em: Float32Array.from([...g.em].flatMap(([c, v]) => [c, ...v])) }));

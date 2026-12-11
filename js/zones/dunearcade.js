@@ -42,7 +42,11 @@ const cellUV = (g, sx, sz, k) => { const p = g.attributes.position, uv = g.attri
   for (let v = 0; v < p.count; v++) uv.setXY(v, a + su * (p.getX(v) / sx + .5), b + sv * (p.getZ(v) / sz + .5)); return g; };
 const B = (m, x1, y1, z1, x2, y2, z2) => box(m, X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2), S = (x1, y1, z1, x2, y2, z2) => solid(X0 + x1, y1, Z0 + z1, X0 + x2, y2, Z0 + z2);
 // a wall extruded from an outline with its arrises eased 2.5 cm, its normals smoothed across the curves (the bevel inset into the outline, so the faces stay where they are drawn)
-const ext = (sh, d, e = .025) => toCreasedNormals(new THREE.ExtrudeGeometry(sh, { depth: d - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2, curveSegments: 40 }).translate(0, 0, e), .6); // creased: the arches' curves smooth (a flat normal per segment drew 30 cm stripes and blocky shadow squares round them), the corners kept
+// the two big faces keep their own flat normal: creased with the first facet of the eased arris (22.5 degrees off) they leaned up to 9 degrees across
+// the whole face (down at a wall's foot, so its bounce-grid lookup reached under the paving and drew a bright line along every foot)
+const flatCaps = g => { const p = g.attributes.position.array, n = g.attributes.normal.array; for (let i = 0; i < p.length; i += 9) if (Math.abs(p[i + 2] - p[i + 5]) < 1e-6 && Math.abs(p[i + 2] - p[i + 8]) < 1e-6) {
+  const s = Math.sign((p[i + 3] - p[i]) * (p[i + 7] - p[i + 1]) - (p[i + 4] - p[i + 1]) * (p[i + 6] - p[i])); for (let k = 0; k < 9; k += 3) { n[i + k] = n[i + k + 1] = 0; n[i + k + 2] = s; } } return g; };
+const ext = (sh, d, e = .025) => flatCaps(toCreasedNormals(new THREE.ExtrudeGeometry(sh, { depth: d - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e, bevelOffset: -e, bevelSegments: 2, curveSegments: 40 }).translate(0, 0, e), .6)); // creased: the arches' curves smooth (a flat normal per segment drew 30 cm stripes and blocky shadow squares round them), the corners kept
 const outline = (a1, a2, y1, y2, arch) => { const s = new THREE.Shape().moveTo(a1, y1).lineTo(a1, y2).lineTo(a2, y2).lineTo(a2, y1);
   if (arch) { const [c, w, top] = arch; s.lineTo(c + w / 2, y1).lineTo(c + w / 2, top - w / 2).absarc(c, top - w / 2, w / 2, 0, PI, false).lineTo(c - w / 2, y1); } s.closePath(); return s; };
 // the solid of a wall with a walk-through arch (as build.js slab's): the piers, and the head over the arch in eight bands, each as low as the curve over it

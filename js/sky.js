@@ -140,7 +140,9 @@ const sunRT = (w, h, depth = Object.assign(new THREE.DepthTexture(w, h), { minFi
   return rt;
 };
 const sun = new THREE.DirectionalLight(0xfff0dc, 15);
-sun.castShadow = true; sun.shadow.mapSize.set(4096, 8192); sun.shadow.bias = 0; sun.shadow.normalBias = .03; sun.shadow.autoUpdate = false;
+// normal offset 5 mm, not 3 cm: casters draw their back faces, so a lit face never meets its own depth; 3 cm pushed a point in a narrow recess (an eased
+// arris butting a wall) into the solid beside it, which then read lit from inside, and under a low sun lifted every floor's lookup half a metre along the ray
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 8192); sun.shadow.bias = 0; sun.shadow.normalBias = .005; sun.shadow.autoUpdate = false;
 sun.shadow.map = sunRT(4096, 8192);
 // No depth bias: casters draw their back faces, so a lit face is a wall's thickness in front of its own shadow and needs none, while
 // any bias (-.0004 was 3.6 cm at far 90) let the sun past the end of a wall into the inside corner it makes: a bright sliver up the joint.
