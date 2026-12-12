@@ -1,5 +1,5 @@
 // Lamp swaps: does the light change when a shared lamp moves between its live spotlight and its stand-in (js/lights.js relight, standIns)?
-//   node tools/swaps.mjs [--port 8200] [--only zoneId,...] [--mode walks|emitters|both] [--json f] [--top 20]
+//   node tools/swaps.mjs [--port 8200] [--only zoneId,...] [--mode walks|emitters|both|steps] [--walk name,...] [--min 1] [--k 5] [--json f] [--top 20]
 // walks: every opening of the walk list both ways (8 m before to 6 m past), every portal's end from 8 m to 0.5 m in front, and every zone's long centre line both ways, at 2.85 m/s, 1/60 s steps,
 // eye pitched -0.25. Each change of the live set is logged (out: a lamp starts fading or snaps off, in: a lamp is taken up); the walk is then
 // replayed and, on the frame before an out (on the frame of an in), that one lamp is drawn at full live and fully on its stand-in, nothing else
@@ -11,7 +11,7 @@ import { walkList } from './walk.mjs';
 import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf('--' + k); return i < 0 ? d : argv[i + 1]; };
-const port = arg('port', '8200'), opts = { only: arg('only', ''), mode: arg('mode', 'both') };
+const port = arg('port', '8200'), opts = { only: arg('only', ''), mode: arg('mode', 'both'), walk: arg('walk', ''), min: +arg('min', 1), k: +arg('k', 5) };
 
 async function page(o) {
   const B = await import('/js/build.js'), L = await import('/js/lights.js'), PL = await import('/js/player.js');
@@ -25,7 +25,8 @@ async function page(o) {
     let s = 0, n = 0, m = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); s += d; m = Math.max(m, d); n += d >= 3 && d >= .03 * Math.max(a[i], b[i]); }
     return { mean: +(s / a.length).toFixed(2), area: +(100 * n / a.length).toFixed(1), max: +m.toFixed(0), seen: n >= .01 * a.length }; };
   const tag = e => e ? `${e.zone.id}@${e.p.x.toFixed(1)},${e.p.z.toFixed(1)}` : '-';
-  const rows = [];
+  const rows = [], steps = [];
+  o.steps = o.mode === 'steps'; if (o.steps) o.mode = 'walks';
   if (o.mode !== 'emitters') {
     const P = [], yawOf = (dx, dz) => Math.atan2(-dx, -dz);
     for (const w of walkList(B, zl, { fast: false, only: o.only }).walks) for (const d of [1, -1]) {
@@ -41,6 +42,23 @@ async function page(o) {
         L.lights.forEach((l, i) => { const [e0, k0] = prev[i]; if (l.e !== e0) { if (k0 > 0) ev.push({ f, i, kind: 'out' }); ev.push({ f, i, kind: 'in' }); } else if (k0 === 1 && l.k < 1) ev.push({ f, i, kind: 'out' }); });
         prev = L.lights.map(l => [l.e, l.k]); }
       return ev; };
+    // steps: the same walks with every lamp on its stand-in. After each frame the frame before's view is drawn again with this frame's state: against
+    // the frame before as drawn, the difference is what the frame's change of light did, the camera's motion left out. A hit: a quarter's (or the
+    // whole picture's) mean luma moves by over o.min, or o.k % of the cells move (by 3 and 3%, as above)
+    const S = await import('/js/sky.js'), RG = ['all', 'top-l', 'top-r', 'low-l', 'low-r'], rd = () => { gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); const g = new Float32Array(GW * GH);
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 4; g[Math.floor(j * GH / H) * GW + Math.floor(i * GW / W)] += .2126 * px[k] + .7152 * px[k + 1] + .0722 * px[k + 2]; }
+      for (let k = 0; k < g.length; k++) g[k] /= (W / GW) * (H / GH); return g; };
+    const cmp = (a, b) => { const m = [0, 0, 0, 0, 0]; let n = 0; for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const k = j * GW + i, d = b[k] - a[k]; m[0] += d / (GW * GH); m[1 + (j < GH / 2 ? 2 : 0) + (i < GW / 2 ? 0 : 1)] += 4 * d / (GW * GH);
+      n += Math.abs(d) >= 3 && Math.abs(d) >= .03 * Math.max(a[k], b[k]); } const r = m.reduce((r, v, i) => Math.abs(v) > Math.abs(m[r]) ? i : r, 0); return { d: +m[r].toFixed(2), r: RG[r], area: +(100 * n / a.length).toFixed(1) }; };
+    const stepWalk = p => { const yaw = yawOf(p.dx, p.dz); let prev = null, n = 0; dev.reset(p.x0, p.z0, yaw, -.25); dev.step(60);
+      for (let f = 0; f * V * DT < p.len; f++, n++) { const x = p.x0 + p.dx * V * f * DT, z = p.z0 + p.dz * V * f * DT; PL.place(x, z, yaw, -.25); PL.frame(DT);
+        if (Math.hypot(camera.position.x - x, camera.position.z - z) > .05) break;
+        const g = rd(), c = camera.position, cur = { g, pose: [c.x, c.y, c.z, camera.rotation.y, camera.rotation.x], zone: PL.zone.id, sky: S.skyNow };
+        if (prev) { dev.view(...prev.pose); const s = cmp(prev.g, rd());
+          if (Math.abs(s.d) > o.min || s.area > o.k) steps.push({ walk: p.name, f, x: +x.toFixed(2), z: +z.toFixed(2), from: prev.zone, to: cur.zone, sky: prev.sky === cur.sky ? cur.sky : prev.sky + '>' + cur.sky, ...s }); }
+        prev = cur; }
+      return n; };
+    if (o.steps) { dev.standOnly = true; for (const p of P.filter(p => !o.walk || o.walk.split(',').some(w => p.name.includes(w)))) rows.push({ walk: p.name, frames: stepWalk(p) }); dev.standOnly = false; return { secs: +((performance.now() - t0) / 1000).toFixed(0), rows, steps, lamps: [] }; }
     for (const p of P) { const ev = walk(p); if (!ev.length) { rows.push({ walk: p.name, swaps: 0 }); continue; } walk(p, ev);
       for (const e of ev) if (e.res) rows.push({ walk: p.name, f: e.f, kind: e.kind, ...e.res }); }
   }
@@ -61,6 +79,8 @@ catch (e) { try { res = JSON.parse(e.stdout); } catch { console.log(String(e.std
 if (res.errors?.length) console.log('page errors:', res.errors.slice(0, 3));
 const R = res.result || {}, sw = (R.rows || []).filter(r => r.kind), top = +arg('top', 20), lamps = R.lamps || [];
 if (arg('json')) writeFileSync(arg('json'), JSON.stringify(R, null, 1));
+if (R.steps) { const st = R.steps; console.log(`steps: ${R.rows.length} walks, ${R.rows.reduce((a, r) => a + r.frames, 0)} frames, ${st.length} hits (a quarter's mean over ${opts.min} or ${opts.k}% of the cells); ${st.filter(s => s.from !== s.to).length} on a zone change; ${R.secs} s`);
+  for (const s of st.sort((a, b) => Math.abs(b.d) - Math.abs(a.d) || b.area - a.area).slice(0, top)) console.log(`  ${s.walk.padEnd(30)} f${String(s.f).padEnd(4)} at ${s.x},${s.z} ${s.from}${s.from !== s.to ? '>' + s.to : ''} sky ${s.sky}  ${s.r} ${s.d} area ${s.area}%`); process.exit(0); }
 const q = (v, p) => v.length ? v.sort((a, b) => a - b)[Math.floor(p * (v.length - 1))] : 0;
 console.log(`swaps: ${(R.rows || []).length && new Set(R.rows.map(r => r.walk)).size} walks, ${sw.length} swaps (${sw.filter(r => r.hid).length} hidden), ${sw.filter(r => r.seen).length} seen; mean jump median ${q(sw.map(r => r.mean), .5)} p90 ${q(sw.map(r => r.mean), .9)} max ${q(sw.map(r => r.mean), 1)}; ${R.secs} s`);
 for (const r of sw.sort((a, b) => b.area - a.area || b.mean - a.mean).slice(0, top)) console.log(`  ${r.seen ? '*' : ' '} ${r.walk.padEnd(30)} ${r.kind.padEnd(3)} ${r.lamp.padEnd(28)}${r.hid ? ' hid' : '    '} at ${r.x},${r.z} (${r.zone})  mean ${r.mean} area ${r.area}% max ${r.max}`);
