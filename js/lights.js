@@ -323,6 +323,29 @@ function standIns(zone) {
     for (const m of z.mats) if (m.userData.envU) setU(m, u); }
   for (const z of bnZ) { const { lo, n, per, y0, h } = z.ag, u = z.ag.u = { tFix: { value: fixRT.texture }, uAG0: { value: new THREE.Vector4(...lo, 1 / h) }, uAG1: { value: new THREE.Vector4(...n, per) }, uAG2: { value: new THREE.Vector4(0, y0, 1 / AW, 1 / fixRT.height) }, uAGk: { value: z.bounce === true ? 1 : z.bounce }, uAGb: { value: 1 } }; // uAGk: a number for bounce scales the grid (the zone's own share); uAGb: mat.js reads it as the room's diffuse indirect light
     for (const m of z.mats) if (m.userData.envU) setU(m, u); } }
+const surfaceIdentity = new THREE.Matrix4();
+function readSurfaceVertex(pos, matrix, out) {
+  const array = pos.isInterleavedBufferAttribute ? null : pos.array, me = matrix.elements;
+  // Merged meshes already store world coordinates. Keep the same float32 rounding and zero sign.
+  if (array && matrix.equals(surfaceIdentity)) return (v, k) => {
+    out[k] = array[3 * v] + 0; out[k + 1] = array[3 * v + 1] + 0; out[k + 2] = array[3 * v + 2] + 0;
+  };
+  return (v, k) => {
+    const x = array ? array[3 * v] : pos.getX(v), y = array ? array[3 * v + 1] : pos.getY(v), z = array ? array[3 * v + 2] : pos.getZ(v);
+    out[k] = me[0] * x + me[4] * y + me[8] * z + me[12]; out[k + 1] = me[1] * x + me[5] * y + me[9] * z + me[13]; out[k + 2] = me[2] * x + me[6] * y + me[10] * z + me[14];
+  };
+}
+function surfaceIntersects(bounds, [lo, hi], margin) {
+  return bounds.max.x > lo[0] - margin && bounds.min.x < hi[0] + margin && bounds.max.y > lo[1] - margin
+    && bounds.min.y < hi[1] + margin && bounds.max.z > lo[2] - margin && bounds.min.z < hi[2] + margin;
+}
+function surfaceNormalLength(x, y, z) {
+  if (z === 0 && y === 0) return Math.abs(x);
+  if (z === 0 && x === 0) return Math.abs(y);
+  if (x === 0 && y === 0) return Math.abs(z);
+  return Math.hypot(x, y, z);
+}
+
 // What the grids' workers need from the main thread: what is solid in each grid (the level's colliders), what each solid cell face is made of
 // (a material id, from the drawn triangles), what glows (emissive surfaces), and what lights the room. The bounces then run in workers while the
 // GPU compiles; the materials' colours follow once the library is baked (agPalette). -> { send(palette), done: the grids' texels }
@@ -357,28 +380,35 @@ function ambientGrid() {
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry || skip.has(o)) return; const g = o.geometry, pos = g.attributes.position, idx = g.index?.array, cnt = (idx ? idx.length : pos.count) / 3;
     if (!g.boundingBox) g.computeBoundingBox(); bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
-    let mine = boxes.map((b, gi) => bb.max.x > b[0][0] - .5 && bb.min.x < b[1][0] + .5 && bb.max.y > b[0][1] - .5 && bb.min.y < b[1][1] + .5 && bb.max.z > b[0][2] - .5 && bb.min.z < b[1][2] + .5 ? gi : -1).filter(gi => gi >= 0);
-    if (!mine.length) return; mine = mine.filter(gi => gi < grids.length);
-    const pa = pos.isInterleavedBufferAttribute ? null : pos.array, me = o.matrixWorld.elements;
-    const W3 = (v, k) => { const x = pa ? pa[3 * v] : pos.getX(v), y = pa ? pa[3 * v + 1] : pos.getY(v), z = pa ? pa[3 * v + 2] : pos.getZ(v);
-      A3[k] = me[0] * x + me[4] * y + me[8] * z + me[12]; A3[k + 1] = me[1] * x + me[5] * y + me[9] * z + me[13]; A3[k + 2] = me[2] * x + me[6] * y + me[10] * z + me[14]; };
+    const mine = [];
+    for (let gi = 0; gi < grids.length; gi++) if (surfaceIntersects(bb, boxes[gi], .5)) mine.push(gi);
+    if (!mine.length) {
+      let hit = false;
+      for (let gi = grids.length; gi < boxes.length && !hit; gi++) hit = surfaceIntersects(bb, boxes[gi], .5);
+      if (!hit) return;
+    }
+    const W3 = readSurfaceVertex(pos, o.matrixWorld, A3);
     const groups = g.groups.length && Array.isArray(o.material) ? g.groups : [{ start: 0, count: cnt * 3, materialIndex: 0 }];
     for (const gr of groups) { const m = [o.material].flat()[gr.materialIndex]; if (!m) continue;
       const glow = m.emissive && m.emissiveIntensity > 0 && (m.emissive.r + m.emissive.g + m.emissive.b) > 0 ? m.emissive.clone().multiplyScalar(m.emissiveIntensity) : null;
-      if (!litM.has(m) && !glow) continue;
+      const lit = litM.has(m); if (!lit && !glow) continue;
       let id = mid.get(m); if (id == null) { id = mats.length; mats.push(m); mid.set(m, id); }
       for (let t = gr.start / 3, t1 = Math.min(cnt, (gr.start + gr.count) / 3); t < t1; t++) {
         W3(idx ? idx[3 * t] : 3 * t, 0); W3(idx ? idx[3 * t + 1] : 3 * t + 1, 3); W3(idx ? idx[3 * t + 2] : 3 * t + 2, 6);
         const ux = A3[3] - A3[0], uy = A3[4] - A3[1], uz = A3[5] - A3[2], vx = A3[6] - A3[0], vy = A3[7] - A3[1], vz = A3[8] - A3[2];
-        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const n2 = Math.hypot(nx, ny, nz), A = n2 / 2;
-        if (A < 1e-7 || A < .04 && rnd() * .04 > A) continue; nx /= n2; ny /= n2; nz /= n2; // a small one stands for its share of 0.04 m² by chance
-        const ax = Math.abs(nx) > Math.abs(ny) ? Math.abs(nx) > Math.abs(nz) ? 0 : 2 : Math.abs(ny) > Math.abs(nz) ? 1 : 2, slot = 2 * ax + ([nx, ny, nz][ax] < 0 ? 1 : 0);
-        const ns = Math.min(400, Math.ceil(A / .04)), w = Math.max(A, .04) / ns;
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const n2 = surfaceNormalLength(nx, ny, nz), A = n2 / 2;
+        if (A < 1e-7 || A < .04 && rnd() * .04 > A) continue;
+        const ns = Math.min(400, Math.ceil(A / .04));
+        // Keep the generator in the same state for a mesh that only touched the unused boxes.
+        if (!mine.length) { if (ns > 1) for (let s = 0; s < 2 * ns; s++) rnd(); continue; }
+        nx /= n2; ny /= n2; nz /= n2; // a small one stands for its share of 0.04 m² by chance
+        const ax = Math.abs(nx) > Math.abs(ny) ? Math.abs(nx) > Math.abs(nz) ? 0 : 2 : Math.abs(ny) > Math.abs(nz) ? 1 : 2, slot = 2 * ax + ((ax === 0 ? nx : ax === 1 ? ny : nz) < 0 ? 1 : 0);
+        const w = Math.max(A, .04) / ns;
         for (let s = 0; s < ns; s++) { let u = ns === 1 ? 1 / 3 : rnd(), e = ns === 1 ? 1 / 3 : rnd(); if (u + e > 1) { u = 1 - u; e = 1 - e; }
           const x = A3[0] + u * ux + e * vx - .05 * nx, y = A3[1] + u * uy + e * vy - .05 * ny, zz = A3[2] + u * uz + e * vz - .05 * nz;
           for (const gi of mine) { const G = grids[gi], i = Math.round((x - G.lo[0]) * q), j = Math.round((y - G.lo[1]) * q), l = Math.round((zz - G.lo[2]) * q);
             if (i < 0 || j < 0 || l < 0 || i >= G.n[0] || j >= G.n[1] || l >= G.n[2]) continue; const c = (i + G.n[0] * (l + G.n[2] * j)) * 6 + slot;
-            if (litM.has(m) && A > G.best[c]) { G.best[c] = A; G.mid[c] = id; }
+            if (lit && A > G.best[c]) { G.best[c] = A; G.mid[c] = id; }
             if (glow) { const f = w * q * q, a = G.em.get(c) || G.em.set(c, [0, 0, 0]).get(c); a[0] += glow.r * f; a[1] += glow.g * f; a[2] += glow.b * f; } } } } } });
   performance.measure('load: ambient grids, surfaces', { start: t1 });
   const jobs = grids.map(g => ({ lo: g.lo, n: g.n, per: g.per, y0: g.y0, rows: g.rows, occ: g.occ, mid: g.mid, src: g.src, old: g.old, ops: g.ops,
@@ -549,7 +579,7 @@ function bounceGrid() {
   // what each solid face is made of: the drawn triangles of every lit or glowing material sampled about every 20 cm (a mesh's first 20000
   // triangles' worth, spread over all of them), each sample marking the face of the cell just behind it that faces its normal; the
   // biggest triangle there wins (a wall over the screw heads on it). Glow adds up by area, as a share of a cell face.
-  const t1 = performance.now(), boxes = grids.map(g => [g.lo.map(v => v - g.pad * g.h), g.lo.map((v, i) => v + (g.n[i] - 1 + g.pad) * g.h)]), bb = new THREE.Box3(), A3 = new Float32Array(9);
+  const t1 = performance.now(), boxes = grids.map(g => [g.lo.map(v => v - g.pad * g.h), g.lo.map((v, i) => v + (g.n[i] - 1 + g.pad) * g.h)]), bb = new THREE.Box3(), A3 = new Float32Array(9), cell = [0, 0, 0];
   // a lamp's own glass within 0.6 m of its lamp or fixture: that light is the lamp's already (counted twice, the lab's closed cell took 1.75 x the bounce it should)
   const nearSrc = (s, x, y, z) => { for (let k = 0; k < s.length; k += 16) if ((s[k + 1] - x) ** 2 + (s[k + 2] - y) ** 2 + (s[k + 3] - z) ** 2 < .36) return true; return false; };
   let seed = 1; const rnd =() => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
@@ -557,39 +587,44 @@ function bounceGrid() {
   scene.updateMatrixWorld(true);
   scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry || skip.has(o)) return; const g = o.geometry, pos = g.attributes.position, idx = g.index?.array, cnt = (idx ? idx.length : pos.count) / 3;
     if (!g.boundingBox) g.computeBoundingBox(); bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
-    const M = 0, mine0 = boxes.map((b, gi) => bb.max.x > b[0][0] - M && bb.min.x < b[1][0] + M && bb.max.y > b[0][1] - M && bb.min.y < b[1][1] + M && bb.max.z > b[0][2] - M && bb.min.z < b[1][2] + M ? gi : -1).filter(gi => gi >= 0);
-    const zid = o.userData.zone, mine = mine0.filter(gi => G0[gi](zid)); if (!mine.length) return;
+    const zid = o.userData.zone, mine = [];
+    for (let gi = 0; gi < boxes.length; gi++) if (surfaceIntersects(bb, boxes[gi], 0) && G0[gi](zid)) mine.push(gi);
+    if (!mine.length) return;
     // the materials and glow are sampled only where the mesh reaches a grid itself; in a margin only what blocks light counts (the lattice below)
     const inn = mine.filter(gi => { const g = grids[gi]; return bb.max.x > g.lo[0] - .5 && bb.min.x < g.lo[0] + g.n[0] * g.h && bb.max.y > g.lo[1] - .5 && bb.min.y < g.lo[1] + g.n[1] * g.h && bb.max.z > g.lo[2] - .5 && bb.min.z < g.lo[2] + g.n[2] * g.h; });
-    const pa = pos.isInterleavedBufferAttribute ? null : pos.array, me = o.matrixWorld.elements;
-    const W3 = (v, k) => { const x = pa ? pa[3 * v] : pos.getX(v), y = pa ? pa[3 * v + 1] : pos.getY(v), z = pa ? pa[3 * v + 2] : pos.getZ(v);
-      A3[k] = me[0] * x + me[4] * y + me[8] * z + me[12]; A3[k + 1] = me[1] * x + me[5] * y + me[9] * z + me[13]; A3[k + 2] = me[2] * x + me[6] * y + me[10] * z + me[14]; };
+    const areaPerSample = inn.some(gi => grids[gi].h < 1) ? .04 : .16;
+    const W3 = readSurfaceVertex(pos, o.matrixWorld, A3);
     const groups = g.groups.length && Array.isArray(o.material) ? g.groups : [{ start: 0, count: cnt * 3, materialIndex: 0 }];
     for (const gr of groups) { const m = [o.material].flat()[gr.materialIndex]; if (!m) continue;
       const glow = m.emissive && m.emissiveIntensity > 0 && (m.emissive.r + m.emissive.g + m.emissive.b) > 0 ? m.emissive.clone().multiplyScalar(m.emissiveIntensity) : null;
-      if (!litM.has(m) && !glow) continue;
+      const lit = litM.has(m), opaque = !m.transparent, solid = opaque && lit && !glow;
+      if (!lit && !glow) continue;
       let id = mid.get(m); if (id == null) { id = mats.length; mats.push(m); mid.set(m, id); }
       for (let t = gr.start / 3, t1 = Math.min(cnt, (gr.start + gr.count) / 3); t < t1; t++) {
         W3(idx ? idx[3 * t] : 3 * t, 0); W3(idx ? idx[3 * t + 1] : 3 * t + 1, 3); W3(idx ? idx[3 * t + 2] : 3 * t + 2, 6);
         const ux = A3[3] - A3[0], uy = A3[4] - A3[1], uz = A3[5] - A3[2], vx = A3[6] - A3[0], vy = A3[7] - A3[1], vz = A3[8] - A3[2];
-        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const n2 = Math.hypot(nx, ny, nz), A = n2 / 2;
-        if (A < .04 && A >= 1e-7 && !m.transparent && !glow && litM.has(m)) for (const gi of inn) { const G = grids[gi], i = Math.round(((A3[0] + A3[3] + A3[6]) / 3 - G.lo[0]) * G.q), j = Math.round(((A3[1] + A3[4] + A3[7]) / 3 - G.lo[1]) * G.q), l = Math.round(((A3[2] + A3[5] + A3[8]) / 3 - G.lo[2]) * G.q);
+        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const n2 = surfaceNormalLength(nx, ny, nz), A = n2 / 2;
+        if (A < .04 && A >= 1e-7 && solid) for (const gi of inn) { const G = grids[gi], i = Math.round(((A3[0] + A3[3] + A3[6]) / 3 - G.lo[0]) * G.q), j = Math.round(((A3[1] + A3[4] + A3[7]) / 3 - G.lo[1]) * G.q), l = Math.round(((A3[2] + A3[5] + A3[8]) / 3 - G.lo[2]) * G.q);
           if (i > -G.pad && j > -G.pad && l > -G.pad && i < G.n[0] + G.pad - 1 && j < G.n[1] + G.pad - 1 && l < G.n[2] + G.pad - 1) { G.area[i + G.pad + (G.n[0] + 2 * G.pad) * (l + G.pad + (G.n[2] + 2 * G.pad) * (j + G.pad))] += A; // a small triangle's whole area, at its middle (sampled by chance below, a fine mesh left holes), and its material on its cell's face
-            const ax = Math.abs(nx) > Math.abs(ny) ? Math.abs(nx) > Math.abs(nz) ? 0 : 2 : Math.abs(ny) > Math.abs(nz) ? 1 : 2, c6 = (i + G.n[0] * (l + G.n[2] * j)) * 6 + 2 * ax + ([nx, ny, nz][ax] < 0 ? 1 : 0);
+            const ax = Math.abs(nx) > Math.abs(ny) ? Math.abs(nx) > Math.abs(nz) ? 0 : 2 : Math.abs(ny) > Math.abs(nz) ? 1 : 2, c6 = (i + G.n[0] * (l + G.n[2] * j)) * 6 + 2 * ax + ((ax === 0 ? nx : ax === 1 ? ny : nz) < 0 ? 1 : 0);
             if (i >= 0 && j >= 0 && l >= 0 && i < G.n[0] && j < G.n[1] && l < G.n[2] && A > G.best[c6]) { G.best[c6] = A; G.mid[c6] = id; } } }
         if (A < 1e-7 || A < .04 && !glow && rnd() * .04 > A) continue; nx /= n2; ny /= n2; nz /= n2; // a small one stands for its share of 0.04 m² by chance
-        const ax = Math.abs(nx) > Math.abs(ny) ? Math.abs(nx) > Math.abs(nz) ? 0 : 2 : Math.abs(ny) > Math.abs(nz) ? 1 : 2, slot = 2 * ax + ([nx, ny, nz][ax] < 0 ? 1 : 0);
-        const ns = Math.min(4000, Math.ceil(A / (inn.some(gi => grids[gi].h < 1) ? .04 : .16))), w = (glow ? A : Math.max(A, .04)) / ns; // (a grid of 1 m cells only: every 40 cm; up to 4000, not 400: a pool floor in two triangles left four in five of its cells with no material)
+        const ax = Math.abs(nx) > Math.abs(ny) ? Math.abs(nx) > Math.abs(nz) ? 0 : 2 : Math.abs(ny) > Math.abs(nz) ? 1 : 2;
+        const nA = ax === 0 ? nx : ax === 1 ? ny : nz, slot = 2 * ax + (nA < 0 ? 1 : 0);
+        const ns = Math.min(4000, Math.ceil(A / areaPerSample)), w = (glow ? A : Math.max(A, .04)) / ns; // (a grid of 1 m cells only: every 40 cm; up to 4000, not 400: a pool floor in two triangles left four in five of its cells with no material)
         // a broad opaque surface (no thinner than 12 cm across: a ceiling, a vault, a wall, not a rail or a glazing bar) is solid to the light
         // even where it is no collider (most ceilings): else the sun and the sky came in through every room's top
-        const shell = !glow && !m.transparent && !(m.transmission > 0) && 2 * A / Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2)) > .12;
+        const shell = solid && !(m.transmission > 0) && 2 * A / Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, (vx - ux) ** 2 + (vy - uy) ** 2 + (vz - uz) ** 2)) > .12;
         // a broad triangle makes a cell solid only where the cell's centre lies over it (projected onto its plane): its samples near an edge
         // rounded into the cell past that edge, so every opening lost half a cell on each side (the pool hall's 3 x 3.2 m windows let in half the sun)
         // the cell behind a sample (0.05 m behind the face): rounded, but along the face's main axis the first centre at or behind the face
         // (a face looking toward -axis) or strictly behind it (toward +axis), so a solid [a, b) takes the cells whose centre lies in it: a
         // 2 m pier 4 cells, the 3 m window beside it 6 (both faces took their centre on the face: the pier 5, the window 5)
-        const nA = [nx, ny, nz][ax], cellAt = (G, x, y, zz) => { const c = [Math.round((x - G.lo[0]) * G.q), Math.round((y - G.lo[1]) * G.q), Math.round((zz - G.lo[2]) * G.q)];
-          c[ax] = Math.ceil(([x, y, zz][ax] + .05 * nA - G.lo[ax]) * G.q - 1e-4) - (nA > 0 ? 1 : 0); return c; };
+        const cellAt = (G, x, y, zz) => {
+          cell[0] = Math.round((x - G.lo[0]) * G.q); cell[1] = Math.round((y - G.lo[1]) * G.q); cell[2] = Math.round((zz - G.lo[2]) * G.q);
+          cell[ax] = Math.ceil(((ax === 0 ? x : ax === 1 ? y : zz) + .05 * nA - G.lo[ax]) * G.q - 1e-4) - (nA > 0 ? 1 : 0);
+          return cell;
+        };
         const d00 = ux * ux + uy * uy + uz * uz, d01 = ux * vx + uy * vy + uz * vz, d11 = vx * vx + vy * vy + vz * vz, den = d00 * d11 - d01 * d01;
         const over = (G, i, j, l) => { if (A <= .04) return true; const px = G.lo[0] + i * G.h - A3[0], py = G.lo[1] + j * G.h - A3[1], pz = G.lo[2] + l * G.h - A3[2], d20 = px * ux + py * uy + pz * uz, d21 = px * vx + py * vy + pz * vz;
           const b1 = (d11 * d20 - d01 * d21) / den, b2 = (d00 * d21 - d01 * d20) / den; return b1 > -1e-3 && b2 > -1e-3 && b1 + b2 < 1.001; };
@@ -597,23 +632,36 @@ function bounceGrid() {
           const x = A3[0] + u * ux + e * vx - .05 * nx, y = A3[1] + u * uy + e * vy - .05 * ny, zz = A3[2] + u * uz + e * vz - .05 * nz;
           for (const gi of inn) { const G = grids[gi], [i, j, l] = cellAt(G, x, y, zz);
             if (i <= -G.pad || j <= -G.pad || l <= -G.pad || i >= G.n[0] + G.pad - 1 || j >= G.n[1] + G.pad - 1 || l >= G.n[2] + G.pad - 1) continue;
-            if (A >= .04 && !m.transparent && !glow && litM.has(m)) G.area[i + G.pad + (G.n[0] + 2 * G.pad) * (l + G.pad + (G.n[2] + 2 * G.pad) * (j + G.pad))] += w; // how much opaque surface lies in each cell (below)
-            if (!m.transparent && over(G, i, j, l)) G.seen[i + G.pad + (G.n[0] + 2 * G.pad) * (l + G.pad + (G.n[2] + 2 * G.pad) * (j + G.pad))] = 1;
+            const cPad = i + G.pad + (G.n[0] + 2 * G.pad) * (l + G.pad + (G.n[2] + 2 * G.pad) * (j + G.pad));
+            if (A >= .04 && solid) G.area[cPad] += w; // how much opaque surface lies in each cell (below)
+            if (opaque && !G.seen[cPad] && over(G, i, j, l)) G.seen[cPad] = 1;
             if (i < 0 || j < 0 || l < 0 || i >= G.n[0] || j >= G.n[1] || l >= G.n[2]) continue; const c = (i + G.n[0] * (l + G.n[2] * j)) * 6 + slot;
-            if (litM.has(m) && A > G.best[c]) { G.best[c] = A; G.mid[c] = id; }
+            if (lit && A > G.best[c]) { G.best[c] = A; G.mid[c] = id; }
 
             if (glow && !nearSrc(G.src, x, y, zz)) { const f = w * G.q * G.q, a = G.em.get(c) || G.em.set(c, [0, 0, 0]).get(c); a[0] += glow.r * f; a[1] += glow.g * f; a[2] += glow.b * f; } } }
         // what is drawn opaque: each cell it passes through is seen (a big triangle on a lattice half a cell apart along its sides, so a big
         // ceiling's two leave no cell out; a small one by its sample above), each grid only the stretch of each row inside its box and margin
         // (a ground plane hundreds of metres across was a hundred thousand points a triangle, every grid near it)
-        if (!m.transparent && A > .04) for (const gi of mine) { const G = grids[gi], bx = boxes[gi], sp = G.h / 2, na = Math.ceil(Math.hypot(ux, uy, uz) / sp), nb = Math.ceil(Math.hypot(vx, vy, vz) / sp);
-          for (let b = 0; b < nb; b++) { const e = (b + .5) / nb; let u0 = 0, u1 = 1;
-            for (let ax = 0; ax < 3; ax++) { const o = A3[ax] + e * [vx, vy, vz][ax] - .05 * [nx, ny, nz][ax], d = [ux, uy, uz][ax], lo = bx[0][ax] - G.h, hi = bx[1][ax] + G.h;
-              if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) u1 = -1; } else { const t0 = (lo - o) / d, t1 = (hi - o) / d; u0 = Math.max(u0, Math.min(t0, t1)); u1 = Math.min(u1, Math.max(t0, t1)); } }
-            for (let ai = Math.max(0, Math.floor(u0 * na - .5)); ai <= Math.min(na - 1, Math.ceil(u1 * na - .5)); ai++) { const u = (ai + .5) / na; if (u + e > 1) continue;
-              const x = A3[0] + u * ux + e * vx - .05 * nx, y = A3[1] + u * uy + e * vy - .05 * ny, zz = A3[2] + u * uz + e * vz - .05 * nz, [i, j, l] = cellAt(G, x, y, zz);
-              if (i <= -G.pad || j <= -G.pad || l <= -G.pad || i >= G.n[0] + G.pad - 1 || j >= G.n[1] + G.pad - 1 || l >= G.n[2] + G.pad - 1) continue; const c = i + G.pad + (G.n[0] + 2 * G.pad) * (l + G.pad + (G.n[2] + 2 * G.pad) * (j + G.pad));
-              if (over(G, i, j, l)) { G.seen[c] = 1; if (shell && litM.has(m)) G.occ[c] = 1; } } } } } } });
+        if (opaque && A > .04) {
+          const edgeU = [ux, uy, uz], edgeV = [vx, vy, vz], normal = [nx, ny, nz];
+          const lenU = Math.hypot(ux, uy, uz), lenV = Math.hypot(vx, vy, vz);
+          for (const gi of mine) { const G = grids[gi], bx = boxes[gi], sp = G.h / 2, na = Math.ceil(lenU / sp), nb = Math.ceil(lenV / sp);
+            for (let b = 0; b < nb; b++) { const e = (b + .5) / nb; let u0 = 0, u1 = 1;
+              for (let axis = 0; axis < 3; axis++) { const o = A3[axis] + e * edgeV[axis] - .05 * normal[axis], d = edgeU[axis], lo = bx[0][axis] - G.h, hi = bx[1][axis] + G.h;
+                if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) u1 = -1; } else { const t0 = (lo - o) / d, t1 = (hi - o) / d; u0 = Math.max(u0, Math.min(t0, t1)); u1 = Math.min(u1, Math.max(t0, t1)); } }
+              const first = Math.max(0, Math.floor(u0 * na - .5)), last = Math.min(na - 1, Math.ceil(u1 * na - .5));
+              for (let ai = first; ai <= last; ai++) { const u = (ai + .5) / na; if (u + e > 1) break;
+                const x = A3[0] + u * ux + e * vx - .05 * nx, y = A3[1] + u * uy + e * vy - .05 * ny, zz = A3[2] + u * uz + e * vz - .05 * nz, [i, j, l] = cellAt(G, x, y, zz);
+                if (i <= -G.pad || j <= -G.pad || l <= -G.pad || i >= G.n[0] + G.pad - 1 || j >= G.n[1] + G.pad - 1 || l >= G.n[2] + G.pad - 1) continue;
+                const c = i + G.pad + (G.n[0] + 2 * G.pad) * (l + G.pad + (G.n[2] + 2 * G.pad) * (j + G.pad));
+                if ((!G.seen[c] || shell && !G.occ[c]) && over(G, i, j, l)) { G.seen[c] = 1; if (shell) G.occ[c] = 1; }
+              }
+            }
+          }
+        }
+      }
+    }
+  });
   // a solid with nothing broad and opaque drawn in it is no wall to the light: a pane of glass, an unseen barrier (a thick wall's inside too, sealed by its faces)
   // a surface of small triangles (a curved shell: one smooth mesh, not boxes) is solid where a cell holds a good share of it (over a third of a
   // cell's face; a 5 cm rail or a glazing bar holds less); then, in each axis plane, two solid cells touching only at a corner get the open cell of
@@ -627,7 +675,9 @@ function bounceGrid() {
     for (const c of graze) { occ[c] = 1; G.seen[c] = 1; ar[c] = A0; } // counted dense below, so the corners between them close too
     const shell = c => ar[c] >= A0, add = [];
     for (const [s1, s2] of [[1, px], [1, px * pz], [px, px * pz]]) // the xz, xy and zy planes
-      for (let c = 0; c + s1 + s2 < L; c++) { if (s1 === 1 && c % px === px - 1 || s2 === px && Math.floor(c / px) % pz === pz - 1 || s1 === px && Math.floor(c / px) % pz === pz - 1) continue; const a = c + s1, b = c + s2, d = c + s1 + s2;
+      for (let c = 0; c + s1 + s2 < L; c++) { const a = c + s1, b = c + s2, d = c + s1 + s2;
+        if (!shell(c) && !shell(a)) continue;
+        if (s1 === 1 && c % px === px - 1 || s2 === px && Math.floor(c / px) % pz === pz - 1 || s1 === px && Math.floor(c / px) % pz === pz - 1) continue;
         if (shell(c) && shell(d) && !occ[a] && !occ[b]) add.push(ar[a] >= ar[b] ? a : b); else if (shell(a) && shell(b) && !occ[c] && !occ[d]) add.push(ar[c] >= ar[d] ? c : d); }
     for (const c of add) { occ[c] = 1; G.seen[c] = 1; } }
   for (const G of grids) for (let c = 0; c < G.occ.length; c++) if (!G.seen[c]) G.occ[c] = 0; // (the margin too: a window there lets the sky in)
@@ -878,7 +928,7 @@ function bakeFixtures() {
       #endif
       w = modelMatrix * w; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: 'uniform vec3 uP; uniform float uCut; varying vec3 vW; void main() { if (uCut > 0. && length(vW.xz - uP.xz) < .14 * uCut && abs(vW.y - uP.y) < .35 * uCut) discard; gl_FragColor = vec4(length(vW - uP)); }' });
-  const oct = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tC: { value: cube.texture }, tB: { value: cubeB.texture }, uF: { value: 0 } }, depthTest: false, depthWrite: false,
+  const oct = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tC: { value: cube.texture }, tB: { value: cubeB.texture }, uF: { value: 0 }, uStand: { value: false } }, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     // red: the distance to the nearest surface that way; green: the share of the 7 x 7 directions round it (6 texels across, about 9 degrees) that meet
     // the fitting's own body within .25 m (a lantern's cage posts), pre-filtered here: mat.js fixVis dims by it instead of a hard, magnified shadow
@@ -887,20 +937,30 @@ function bakeFixtures() {
     // compares' spread softens, gone on the way out; green: the share of bars, foot and what holds it over a window 4 times as wide (about 75
     // degrees), at .9 straight down fading out by 35 degrees: below a post a soft round darker patch, no star of wedges and no black pool (sideways
     // the bars dim nothing past 1.2 m); red within the body .2, so mat.js fixVis takes it for the body from .6 m on.
-    fragmentShader: `uniform samplerCube tC, tB; uniform float uF; varying vec2 vU;
+    fragmentShader: `uniform samplerCube tC, tB; uniform float uF; uniform bool uStand; varying vec2 vU;
       vec3 dir(vec2 u) { vec2 o = clamp(u, 0., 1.) * 2. - 1.; vec3 n = vec3(o.x, 1. - abs(o.x) - abs(o.y), o.y);
         if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.); return normalize(n); }
       float near(vec2 u) { float d = textureCube(tC, dir(u)).r; return d > 0. && d < .25 ? 1. : 0.; }
       float body(vec2 u) { vec3 n = dir(u); float d = textureCube(tC, n).r; return d > 0. && length(n.xz) * d < .14 * uF && n.y * d < .125 * uF && n.y * d > -.35 * uF ? 1. : 0.; }
-      void main() { float d = textureCube(tC, dir(vU)).r, g = 0.;
-        if (uF > 0.) { vec3 n = dir(vU); float b = textureCube(tB, n).r, e = 1. / ${FT}., h = n.y * d; bool bd = body(vU) > 0., bar = bd && h > -.125 * uF;
-          bool core = body(vU + vec2(e, 0.)) * body(vU - vec2(e, 0.)) * body(vU + vec2(0., e)) * body(vU - vec2(0., e)) > 0.;
+      float distanceAt(vec2 uv) { vec3 n = dir(uv); float d = textureCube(tC, n).r, r = d > 0. ? d : 1e4;
+        if (uF > 0.) { float b = textureCube(tB, n).r, e = 1. / ${FT}., h = n.y * d; bool bd = body(uv) > 0., bar = bd && h > -.125 * uF;
+          bool core = body(uv + vec2(e, 0.)) * body(uv - vec2(e, 0.)) * body(uv + vec2(0., e)) * body(uv - vec2(0., e)) > 0.;
+          bool roof = d > 0. && length(n.xz) * d < .14 * uF && h >= .125 * uF && h < .35 * uF; float rb = b > 0. ? b : 1e4;
+          if (bd) r = !bar || core ? min(d, .2) : rb; else if (roof) r = rb; }
+        return r; }
+      void main() { float g = 0.;
+        if (uF > 0.) {
           for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) g += body(vU + (vec2(i, j) - 3.) * 4. / ${FT}.);
-          bool roof = d > 0. && length(n.xz) * d < .14 * uF && h >= .125 * uF && h < .35 * uF; float r = d > 0. ? d : 1e4, rb = b > 0. ? b : 1e4;
-          if (bd) r = !bar || core ? min(d, .2) : rb; else if (roof) r = rb;
-          gl_FragColor = vec4(r, .9 * g / 49. * smoothstep(.82, .96, -n.y), 0., 0.); return; }
-        for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) g += near(vU + (vec2(i, j) - 3.) / ${FT}.);
-        gl_FragColor = vec4(d > 0. ? d : 1e4, g / 49., 0., 0.); }` })), octScene = new THREE.Scene(), octCam = new THREE.Camera();
+          g = .9 * g / 49. * smoothstep(.82, .96, -dir(vU).y);
+        } else {
+          for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) g += near(vU + (vec2(i, j) - 3.) / ${FT}.);
+          g /= 49.; }
+        // Group the two distance samples in each row of the receiver's visibility test in one texel.
+        // Clamp the centers before sampling so the outermost texel's value repeats exactly.
+        const float e = 1. / ${FT}.;
+        float r = distanceAt(vU), a = distanceAt(vec2(min(vU.x + (uStand ? 1. : 2.) * e, 1. - .5 * e), vU.y));
+        float l = uStand ? r : distanceAt(vec2(max(vU.x - e, .5 * e), vU.y));
+        gl_FragColor = vec4(r, g, l, a); }` })), octScene = new THREE.Scene(), octCam = new THREE.Camera();
   octScene.add(oct); oct.frustumCulled = false;
   // what casts: what casts the lamps' shadows, less loose things (they move) and glass — per zone's sky so non-'day' zones (lG, cT) bake against real geometry
   const dyn = [...loose.map(l => l.mesh), ...rings];
@@ -914,6 +974,7 @@ function bakeFixtures() {
   let i = 0; const camL = new THREE.CubeCamera(LAMP_NEAR, 40, cube); // a lamp's stand-in: nothing nearer than its live lamp's views see (its own fitting)
   for (const [z, lamps] of [...fixZ.map(z => [z, false]), ...emZ.map(z => [z, true])]) { // the fixtures, then the lamps' stand-ins
     const back = skyShown(z.sky || 'day'), hid = [];
+    oct.material.uniforms.uStand.value = lamps;
     try {
       scene.traverse(o => { if (o.visible && (o.isPoints || o.isSprite || o.isLine || (o.isMesh && (!o.castShadow || [o.material].flat().every(m => noCast.has(m) || m.transparent && !(lamps && o.customDepthMaterial)))))) { hid.push(o); o.visible = false; } });
       for (const b of dyn) if (b.visible) { hid.push(b); b.visible = false; }

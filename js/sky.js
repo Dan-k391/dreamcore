@@ -127,7 +127,9 @@ const mirror = deep => new THREE.ShaderMaterial({ uniforms: { ...domeU, uDeep: {
     void main() { vec3 v = normalize(vW - cameraPosition); float F = .02 + .98 * pow(1. - abs(v.y), 16.); // steeper than Schlick's 5: matched on screen to the pools' own blend of light from below and mirror at the weir
       gl_FragColor = vec4(mix(uDeep, skyCol(reflect(v, vec3(0., 1., 0.))), F), 1.); }` });
 for (const o of Object.values(skyOnly).flat()) if (o.userData.mirror) { o.material = mirror(o.userData.mirror); seeThrough.push(o); } // out of the AO pass: its far edge, 3 km off against the sky's empty depth, took occlusion there (a dark broken line along the horizon)
-dome.frustumCulled = false; dome.renderOrder = -1; scene.add(dome);
+// The sky writes no depth. Draw it last among opaque surfaces so the
+// depth test discards indoor pixels before evaluating the sky and clouds.
+dome.frustumCulled = false; dome.renderOrder = sky.renderOrder = 1; scene.add(dome);
 dome.onBeforeRender = (r, sc, c) => { dome.position.setFromMatrixPosition(c.matrixWorld); dome.updateMatrixWorld(); }; // always centred on whoever is looking
 Object.assign(sky.material.uniforms.sunPosition.value, V(-1, .5, -.32).normalize()); sky.material.uniforms.turbidity.value = 2; sky.material.uniforms.rayleigh.value = 3.5;
 sky.material.uniforms.mieCoefficient.value = .004; sky.material.uniforms.mieDirectionalG.value = .85;

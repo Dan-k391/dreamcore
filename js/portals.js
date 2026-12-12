@@ -18,7 +18,7 @@ import { initializePortalShadows } from './shadow-pass.js';
 //     to its parent's); one under LIM.minpx px across, or past LIM.depth levels, ends in a flat fill of its far zone's distance colour.
 import * as THREE from 'three';
 import { renderer, scene, camera, clip, inR } from './core.js';
-import { ends, side, across, live, keyOf, colliders } from './build.js';
+import { ends, side, across, live, keyOf, nearSolid } from './build.js';
 import { under } from './sky.js';
 import { ponds } from './water.js'; // its pool hooks run inside the far pictures
 import { groups } from './physics.js';
@@ -66,7 +66,11 @@ THREE.Frustum.prototype.setFromProjectionMatrix = function (m, cs) { if (this ==
 // A cropped frustum also tests each mesh's world box after its bounding sphere: a merged chunk's sphere (15 m across the mall) reaches into
 // the narrow slab behind an opening where its box does not
 let cut = null; const isect = THREE.Frustum.prototype.intersectsObject, _b = new THREE.Box3();
-THREE.Frustum.prototype.intersectsObject = function (o) { if (!isect.call(this, o)) return false; if (this !== cut || o.isSkinnedMesh) return true;
+THREE.Frustum.prototype.intersectsObject = function (o) {
+  // A long ceiling's sphere can reach through a dozen rooms. The level's
+  // static boxes are already in world coordinates, for every camera and light.
+  if (o.staticBounds) return this.intersectsBox(o.staticBounds) && isect.call(this, o);
+  if (!isect.call(this, o)) return false; if (this !== cut || o.isSkinnedMesh) return true;
   const h = o.isInstancedMesh ? o : o.geometry; if (!h.boundingBox) h.computeBoundingBox(); return this.intersectsBox(_b.copy(h.boundingBox).applyMatrix4(o.matrixWorld)); };
 // And its far plane is as deep as anything seen through the far end inside the rectangle can lie: tools/pvs.mjs records, for each end
 // whose zone sees others, the distance of the farthest surface seen through its opening by direction (32 x 32 bins over its front half);
@@ -89,7 +93,7 @@ function depthOf(f, v, r) {
 }
 const cropOf = (r, M) => M.set(2 / (r[2] - r[0]), 0, 0, -(r[0] + r[2]) / (r[2] - r[0]), 0, 2 / (r[3] - r[1]), 0, -(r[1] + r[3]) / (r[3] - r[1]), 0, 0, 1, 0, 0, 0, 0, 1);
 const crops = Array.from({ length: 64 }, () => new THREE.Matrix4());
-const stats = { drawn: 0, levels: 0, ends: [], blits: 0, top: null, hid: 0 }; // what the last main-camera frame drew through portals (ends: each opening ended by the fill, its pixel rectangle [x1, y1, x2, y2]; top: the nearest opening drawn through from the eye, whose rays post.js's shafts follow on into the far space) (tools/portals.mjs, tools/profile.mjs)
+const stats = { drawn: 0, levels: 0, ends: [], top: null, hid: 0 }; // what the last main-camera frame drew through portals (ends: each opening ended by the fill, its pixel rectangle [x1, y1, x2, y2]; top: the nearest opening drawn through from the eye, whose rays post.js's shafts follow on into the far space) (tools/portals.mjs, tools/profile.mjs)
 
 let ref = -1; // while a far side is drawn, every material tests the stencil for this level, whatever its own settings say
 const setMaterial = st.setMaterial.bind(st);
@@ -188,13 +192,10 @@ function pass(cam, level, lim, rt, out) {
 renderer.render = (s, c) => {
   const isMain = s === scene && c === camera, tg = isMain ? renderer.getRenderTarget() : null;
   const hasStencil = !!(tg && (tg.stencilBuffer || tg.depthTexture?.format === THREE.DepthStencilFormat));
-  const defer = !!(hasStencil && tg.samples > 0 && ends.length);
   const lit = [], au = s.matrixWorldAutoUpdate; if (isMain && au) due = () => { carryAt(_at.setFromMatrixPosition(c.matrixWorld), lit); if (lit.length) s.matrixWorldAutoUpdate = false; }; // a render inside this one would put them back
   if (isMain) for (const m of shy = shyFor(c)) m.visible = false;
-  if (defer) heldTarget = tg; // defer msaa resolve across BOTH main draw and portals so msaa resolves once per frame instead of twice
-  try {
-    try { draw(s, c); } finally { if (isMain) { due = null; home(lit); s.matrixWorldAutoUpdate = au; for (const m of shy) m.visible = true; shy = []; } }
-    if (!hasStencil || !ends.length) return;
+  try { draw(s, c); } finally { if (isMain) { due = null; home(lit); s.matrixWorldAutoUpdate = au; for (const m of shy) m.visible = true; shy = []; } }
+  if (hasStencil && ends.length) {
     if (!warm.has(s.overrideMaterial)) { warm.add(s.overrideMaterial); const t = tg.clone(); t.setSize(1, 1); if (t.depthTexture) { t.depthTexture = new THREE.DepthTexture(1, 1, tg.depthTexture.type); t.depthTexture.format = tg.depthTexture.format; } renderer.setRenderTarget(t); // its own 1 px depth: a clone shares the original's full-size one, which left the twin incomplete (every warm-up draw a GL error, and no warm-up) // drawn, not only compiled: ANGLE makes a program's variant for the target's formats on its first draw (2-3 ms on first sight of a portal), so once into a 1 px twin of each pass's target
       try { for (const m of [reset, fill, mark, probe]) { pm.material = m; draw(pocket, c); } draw(taking, c); draw(dimming, c); } finally { renderer.setRenderTarget(tg); t.depthTexture?.dispose(); t.dispose(); } }
     const auto = renderer.autoClear, upd = scene.matrixWorldAutoUpdate;
@@ -202,13 +203,8 @@ renderer.render = (s, c) => {
     renderer.autoClear = false; scene.matrixWorldAutoUpdate = false; // a pool through an opening makes its own pictures for the eye taken through, cut to the opening (water.js)
     try { pass(c, 0, [-1, -1, 1, 1], tg, null); }
     finally { ref = -1; crop = null; cut = null; sb.setMask(0xff); scene.matrixWorldAutoUpdate = upd; scissor(tg, null); renderer.autoClear = auto; }
-  } finally {
-    if (defer) { heldTarget = null; if (stats.blits) { const ac = renderer.autoClear; renderer.autoClear = false; try { draw(none, c); } finally { renderer.autoClear = ac; } } stats.blits = 0; }
   }
 };
-const none = new THREE.Scene(), blit = gl.blitFramebuffer; let heldTarget = null;
-// Gate blit suppression strictly to msaa color resolves on heldTarget so shadow copyDepth blits (DEPTH_BUFFER_BIT) are never swallowed
-gl.blitFramebuffer = function (...a) { if (heldTarget && renderer.getRenderTarget() === heldTarget && (a[8] & gl.COLOR_BUFFER_BIT)) stats.blits++; else blit.apply(gl, a); };
 const warm = new Set(); // the passes (by override material) whose target the pocket's three programs and the take's were drawn into once (a program's output colour space is the target's): none on first sight of a portal
 
 // Is an opening seen from the eye at all? rectOf() answers for the view; what hides it (walls between) an occlusion query answers: at its turn in each
@@ -226,24 +222,12 @@ function drainQuery(q) {
   if (!q.pending.length) activeQueries.delete(q);
 }
 function drainQueries() { for (const q of activeQueries) drainQuery(q); }
-function nearSolid(at) {
-  const ax = at.x, ay = at.y, az = at.z;
-  for (let i = 0; i < colliders.length; i++) {
-    const c = colliders[i];
-    if (ax < c[0] - .4 || ax > c[2] + .4 || az < c[1] - .4 || az > c[3] + .4 || ay < c[4] - .4 || ay > c[5] + .4) continue;
-    const dx = ax < c[0] ? c[0] - ax : ax > c[2] ? ax - c[2] : 0;
-    const dy = ay < c[4] ? c[4] - ay : ay > c[5] ? ay - c[5] : 0;
-    const dz = az < c[1] ? c[1] - az : az > c[3] ? az - c[3] : 0;
-    if (dx * dx + dy * dy + dz * dz < .16) return true;
-  }
-  return false;
-}
 function hiddenEnd(e, cam, level, out) { // out: the end its picture looks out of (null at the top); one record each, as the eye taken through differs
   const m = e.vis ||= new Map(); let q = m.get(out); if (!q) m.set(out, q = { pending: [], last: null, hid: false });
   if (scene.overrideMaterial) return q.hid;
   drainQuery(q);
   const k = q.last, at = _e.setFromMatrixPosition(cam.matrixWorld), p = cam.projectionMatrix.elements;
-  q.hid = !!k?.hidden && frame - k.frame <= QN && at.distanceTo(k.pos) < .15 && (k.inside || k.quat.angleTo(cam.quaternion) < 1e-5 && p[0] === k.p0 && p[5] === k.p5) && !nearSolid(at);
+  q.hid = !!k?.hidden && frame - k.frame <= QN && at.distanceTo(k.pos) < .15 && (k.inside || k.quat.angleTo(cam.quaternion) < 1e-5 && p[0] === k.p0 && p[5] === k.p5) && !nearSolid(at.x, at.y, at.z);
   if (q.pending.length < QN) { const query = gl.createQuery(); let inside = true;
     for (const [u, v, d] of BOX) { _v.copy(_p.copy(e.p).addScaledVector(e.r, u * e.w).addScaledVector(Y, v * e.h).addScaledVector(e.n, -d * D)).applyMatrix4(cam.matrixWorldInverse);
       if (_v.z > -cam.near) { inside = false; break; } _v.applyMatrix4(cam.projectionMatrix); if (Math.abs(_v.x / _v.w) > 1 || Math.abs(_v.y / _v.w) > 1) { inside = false; break; } }

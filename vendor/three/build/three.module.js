@@ -29809,6 +29809,14 @@ class WebGLRenderer {
 
 				renderer.renderInstances( drawStart, drawCount, instanceCount );
 
+			} else if ( object.visibleRanges && group === null && ! material.wireframe && drawStart === 0 && drawCount === ( index || position ).count ) {
+
+				// Static world batches may supply a subset of the original draw.
+				// Use the camera of THIS draw (including nested water and shadows).
+				const ranges = object.visibleRanges( camera );
+				if ( ranges.n === 1 ) renderer.render( ranges.first, ranges.counts[ 0 ] );
+				else if ( ranges.n > 1 ) renderer.renderMultiDraw( ranges.starts, ranges.counts, ranges.n );
+
 			} else {
 
 				renderer.render( drawStart, drawCount );
@@ -30178,7 +30186,7 @@ class WebGLRenderer {
 
 				// resolve multisample renderbuffers to a single-sample texture if necessary
 
-				textures.updateMultisampleRenderTarget( _currentRenderTarget );
+				if ( ! _currentRenderTarget.deferResolve ) textures.updateMultisampleRenderTarget( _currentRenderTarget );
 
 				// Generate mipmap if we're using any kind of mipmap filtering
 
@@ -30274,7 +30282,7 @@ class WebGLRenderer {
 
 				} else if ( object.isMesh || object.isLine || object.isPoints ) {
 
-					if ( ! object.frustumCulled || _frustum.intersectsObject( object ) ) {
+					if ( ! object.frustumCulled || ( camera.cullFrustum || _frustum ).intersectsObject( object ) ) {
 
 						const geometry = objects.update( object );
 						const material = object.material;
@@ -30493,6 +30501,7 @@ class WebGLRenderer {
 			for ( let i = 0, l = renderList.length; i < l; i ++ ) {
 
 				const renderItem = renderList[ i ];
+				if ( overrideMaterial && overrideMaterial.overrideFilter && ! overrideMaterial.overrideFilter( renderItem.material ) ) continue;
 
 				const object = renderItem.object;
 				const geometry = renderItem.geometry;
@@ -31687,6 +31696,14 @@ class WebGLRenderer {
 			warnOnce( 'WebGLRenderer: copyTextureToTexture3D function has been deprecated. Use "copyTextureToTexture" instead.' );
 
 			return this.copyTextureToTexture( srcTexture, dstTexture, srcRegion, dstPosition, level );
+
+		};
+
+		// Dreamcore draws depth, colour and recursive portals into the same MSAA
+		// attachment. Resolve it once when all those draws have finished.
+		this.resolveRenderTarget = function ( target ) {
+
+			textures.updateMultisampleRenderTarget( target );
 
 		};
 

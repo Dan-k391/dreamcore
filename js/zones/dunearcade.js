@@ -10,7 +10,9 @@
 // out the far side (the zone's wrap, js/player.js).
 import * as THREE from 'three';
 import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { arcade, takeGround } from '../terrain-start.js';
 import { terrainModel } from '../desert-terrain.js';
+import { staticMesh } from '../static.js';
 import { WY, zones, defZone, scene } from '../core.js';
 import { M, poolMats, tileFX } from '../mat.js';
 import { flats, pools, skyOnly, spots, add, box, solid, stop, fixture, lampCol, RoundedBoxGeometry } from '../build.js';
@@ -23,7 +25,7 @@ const PI = Math.PI, X0 = 2400, Z0 = -600;
 const W = 5.25, HX = 3.85, SW = 4.25, PW = 2, CW = .35, PZ0 = 4, PZ1 = 21, PF = -1.4, END = 24.8; // half-widths: the walls' outer faces, the piers' inner faces, the side walls' inner faces, the water, the coping's reach past it; the water's ends; its floor; the paving's far edge
 const ROWS = [4.6, 9.2, 13.8, 18.4, 23.6], PD = .6; // the pier pairs' middles (local z), their half-depth: piers 1 m across and 1.2 m deep (the soffits as deep), four cross arches 4.6 m apart, then the end arch framing the dunes past a 1.6 m apron
 const SPG = 5, CROWN = SPG + HX, TOP = 10.3; // the cross arches spring at 5 m, round to a crown at 8.85 (taller than wide); every cross wall's top, and the near wall's
-const SA = [[2, 5.6], [2.4, 5.8]], SWH = 8.6, CZ = 12.4; // the side arches (width, crown), the side walls' height; the middle (local z)
+const SA = [[2, 5.6], [2.4, 5.8]], SWH = 8.6, CZ = arcade.CZ; // the side arches (width, crown), the side walls' height; the middle (local z)
 defZone('sR', { music: 'pool', step: 'stone', amb: { wind: .3, water: .12 }, sky: 'arcade', grp: 'sR', curve: 'neutral', lampBase: 'neutral', bounce: 1, k: 1, exp: .54, fog: [.95, .62, .45, .0002], bloom: .06,
   shaft: 0, hum: 0, water: 1, air: 1, wet: .3, box: [X0 - 172, Z0 + CZ - 172, X0 + 172, Z0 + CZ + 172], probe: [X0, 2.5, Z0 + CZ], env: [[X0 - W, PF - .2, Z0], [X0 + W, 12, Z0 + END]], band: -99, bandCol: [1, 1, 1], shimmer: .25, caus: 1,
   wrap: [X0, Z0 + CZ, 150, 135] }); // js/player.js: past 150 m from the middle, a fade to haze and back in 135 m out the far side (as the oasis)
@@ -66,11 +68,10 @@ const archSolid = (part, a1, a2, y1, y2, [c, w, top]) => { part(a1, c - w / 2, y
   for (let i = 0; i < 8; i++) { const u = Math.max(Math.abs(i / 4 - 1), Math.abs((i + 1) / 4 - 1)) * w / 2; part(c - w / 2 + w * i / 8, c - w / 2 + w * (i + 1) / 8, top - w / 2 + Math.sqrt(Math.max(0, w * w / 4 - u * u)) - .02, y2); } };
 
 // ---------- the sand: one mesh to the horizon, level by the building, the oasis's dune sea rising from 15 m out ----------
-const T = terrainModel(WY), OX = 1200, OZ = 600, g0c = T.ground0(OX, CZ + OZ);
+const T = terrainModel(WY), { OX, OZ, GR } = arcade, g0c = T.ground0(OX, CZ + OZ);
 // the oasis's sea and far ranges (3.5 us a point; smooth at a metre) on a 1 m grid out to GR m round the middle, read bilinear: the 0.5 m tiles
 // below ask for 700 000 points, which straight would add 2 s to the load
-const GR = 232, GN = 2 * GR + 1, GA = new Float32Array(GN * GN), GB = new Float32Array(GN * GN);
-for (let i = 0; i < GN; i++) for (let k = 0; k < GN; k++) { const ox = k - GR + OX, oz = CZ + i - GR + OZ; GA[i * GN + k] = T.ground0(ox, oz) - g0c; GB[i * GN + k] = T.big(ox, oz, Math.hypot(ox, oz - T.PCZ)); }
+const GN = 2 * GR + 1, [GA, GB] = takeGround('arcade');
 const grid = (G, x, zl) => { const u = x + GR, w = zl - CZ + GR, k = Math.floor(u), i = Math.floor(w), f = u - k, g = w - i, o = i * GN + k;
   return (G[o] * (1 - f) + G[o + 1] * f) * (1 - g) + (G[o + GN] * (1 - f) + G[o + GN + 1] * f) * g; };
 const dRect = (x, zl) => Math.hypot(Math.max(Math.abs(x) - W, 0), Math.max(-1.5 - zl, zl - END, 0)); // metres from the building's foot
@@ -106,7 +107,7 @@ function sandTile(ti, tk) { const st = stepAt(ti, tk), x0 = tk * TS, z0 = CZ + t
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); return g; }
 { const TN = Math.ceil(RJ / TS), chunks = new Map();
   for (let ti = -TN; ti < TN; ti++) for (let tk = -TN; tk < TN; tk++) if (stepAt(ti, tk)) { const key = (ti >> 1) + ',' + (tk >> 1); chunks.has(key) || chunks.set(key, []); chunks.get(key).push(sandTile(ti, tk)); }
-  for (const gs of chunks.values()) { const m = new THREE.Mesh(mergeGeometries(gs), Sd); m.receiveShadow = true; scene.add(m); } }
+  for (const gs of chunks.values()) { const m = new THREE.Mesh(mergeGeometries(gs), Sd); m.receiveShadow = true; m.geometry.computeBoundingBox(); staticMesh(m, m.geometry.boundingBox); scene.add(m); } }
 { const NA = 512, radii = []; for (let s = RJ - .5; s < 3600; s = s * 1.025 + .3) radii.push(s); radii.push(3600);
   const pos = new Float32Array(radii.length * NA * 3), idx = [];
   radii.forEach((s, r) => { for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = CZ + s * Math.cos(a), h = ground(x, zl); pos.set([X0 + x, r === radii.length - 1 ? Math.max(h, 30) : h, Z0 + zl], (r * NA + i) * 3); } });

@@ -1,5 +1,5 @@
 // Scripted continuous walk/fly-through p99 benchmark (dependency-free, Node 22+, drives tools/browse.mjs on ?dev&bare):
-//   node tools/flybench.mjs [--port 8200] [--size 1280x720] [--fps 60] [--only seg,seg] [--wait ms] [--json out.json]
+//   node tools/flybench.mjs [--port 8200] [--size 1280x720] [--fps 60] [--taa] [--only seg,seg] [--wait ms] [--json out.json]
 // Runs a deterministic multi-place continuous tour (~21.5 s virtual time across 7 segments), recording per-frame GPU ms
 // (EXT_disjoint_timer_query_webgl2 when available), wall ms, JS CPU ms, draw calls, triangles, and program count (catching
 // any late shader compiles mid-tour). Prints avg / p50 / p95 / p99 / max per segment and overall, plus worst-frame spikes.
@@ -165,6 +165,7 @@ const pageScript = `
   };
 
   dev.hold = true;
+  dev.taa = CFG.taa; // --taa includes the production jitter and history resolve.
   const framesOut = [];
   const segResults = [];
   let globalFrame = 0;
@@ -274,6 +275,8 @@ const pageScript = `
       dpr: devicePixelRatio,
       pr: renderer.getPixelRatio(),
       fps: CFG.fps,
+      taa: dev.taa,
+      readyMs: dev.readyAt,
       hasGpuTimer: !!ext,
       disjointSegments: disjointCount,
       renderer: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : null,
@@ -292,7 +295,7 @@ const here = p => fileURLToPath(new URL(p, import.meta.url));
 const browse = here('./browse.mjs');
 const dir = mkdtempSync(join(tmpdir(), 'dc-flybench-'));
 const evalFile = join(dir, 'eval.js');
-const cfg = { fps, segments };
+const cfg = { fps, segments, taa: argv.includes('--taa') };
 writeFileSync(evalFile, `(() => { const CFG = ${JSON.stringify(cfg)};\nreturn (\n${pageScript}\n); })()`);
 
 let rawOut;

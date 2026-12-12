@@ -34,10 +34,14 @@ scenePass.render = (r, w, read, ...x) => {
   // A potentially visible neighboring room can be entirely behind the camera. Even an empty
   // render into the multisample target resolves its color buffer, so only submit a pass that can draw.
   if (vis.length) preFrustum.setFromProjectionMatrix(preVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  if (!vis.some(o => !o.frustumCulled || preFrustum.intersectsObject(o))) return sceneRender(r, w, msaa, ...x);
-  r.setRenderTarget(msaa); r.clear(); const ac = r.autoClear; r.autoClear = false;
-  try { preDraw(r, vis, preDepth); } finally { r.autoClear = ac; preScene.children = []; preScene.overrideMaterial = null; }
-  scenePass.clear = false; try { return sceneRender(r, w, msaa, ...x); } finally { scenePass.clear = true; } };
+  if (vis.some(o => !o.frustumCulled || preFrustum.intersectsObject(o))) {
+    r.setRenderTarget(msaa); r.clear(); const ac = r.autoClear; r.autoClear = false;
+    try { preDraw(r, vis, preDepth); } finally { r.autoClear = ac; preScene.children = []; preScene.overrideMaterial = null; }
+    scenePass.clear = false;
+  }
+  try { sceneRender(r, w, msaa, ...x); } finally { scenePass.clear = true; }
+  if (msaa.deferResolve) r.resolveRenderTarget(msaa);
+};
 composer.addPass(scenePass);
 const quality = { scale: 1, msaa: 4, ao: 1 }; // render scale, scene samples, AO resolution: High, what the game always drew (settings.js sets the rest)
 const noAO = seeThrough; // the AO pass sees the water's surface (water.js skips its pictures for override passes); other see-through meshes stay hidden
@@ -171,6 +175,7 @@ const taaPass = new TAAPass(ao.depthTexture, ao.normalRenderTarget.texture);
 composer.addPass(taaPass);
 const drawFrame = composer.render.bind(composer);
 composer.render = dt => { const on = taaPass.enabled = taaBegin(msaa.width, msaa.height); try { drawFrame(dt); } finally { if (on) taaEnd(); } }; // the jitter, in pixels of the scene's size, holds for every draw of the frame
+const afterTAA = read => taaPass.enabled ? taaPass.output : read;
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), .3, .85, .95);
 // The blur's taps past the picture's edge read the edge pixel (clamped), so a bright thing reaching the edge was counted several times and
 // flashed as it crossed it (the lift's doorways); a tap outside the picture adds nothing, as light leaving the frame
@@ -179,6 +184,29 @@ for (const m of bloom.separableBlurMaterials) for (const [k, sg] of [[1, '+'], [
   if (!m.fragmentShader.includes(from)) throw new Error("bloom: three's separable blur changed");
   m.fragmentShader = m.fragmentShader.replace(from, `vec2 u${k} = vUv ${sg} uvOffset; vec3 sample${k} = all( equal( u${k}, clamp( u${k}, 0.0, 1.0 ) ) ) ? texture2D( colorTexture, u${k} ).rgb : vec3( 0.0 );`); }
 for (const rt of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) { rt.depthBuffer = false; rt.stencilBuffer = false; } // full-screen blur targets need no depth buffer
+const combineBloom = new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: quadVS,
+  uniforms: { tScene: { value: null }, tDiffuse: bloom.copyUniforms.tDiffuse },
+  fragmentShader: `uniform sampler2D tScene, tDiffuse; varying vec2 vUv;
+    void main() {
+      vec4 glow = texture2D(tDiffuse, vUv);
+      vec3 color = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb;
+      gl_FragColor = vec4(color + glow.rgb * glow.a, 1.);
+    }`,
+});
+let bloomOutput;
+const bloomRender = bloom.render.bind(bloom);
+bloom.render = (r, w, read, dt, mask) => {
+  const input = afterTAA(read);
+  bloomOutput = input;
+  if (bloom.strength === 0 && !bloom.renderToScreen) return;
+  // Bloom reads TAA's output without modifying its history. The final blend
+  // combines into the composer target in place of a full-resolution copy.
+  const mix = input === read ? bloom.blendMaterial : combineBloom;
+  combineBloom.uniforms.tScene.value = input.texture;
+  bloomRender(r, w, read, dt, mask, input, mix);
+  bloomOutput = read;
+};
 composer.addPass(bloom);
 const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged OutputPass), lens fringing, per-zone grade, vignette, grain, TPDF dither
   uniforms: { tDiffuse: { value: null }, toneMappingExposure: { value: 1 }, t: uTime, uTint: { value: look.tint }, uSat: { value: 1 }, uCon: { value: .4 }, uVig: { value: .7 }, uGrain: { value: .035 }, uGrainK: { value: 1 }, uCurve: { value: 0 }, uWhite: { value: 1 }, uFringe: { value: 1 } }, // uCurve: the share of the neutral curve (0 legacy); uWhite: its run to white (a zone's white)
@@ -240,7 +268,10 @@ const film = new THREE.ShaderMaterial({ // Punchy AgX + sRGB transfer (merged Ou
       gl_FragColor = vec4(c, 1.); }`,
 });
 const filmPass = new ShaderPass(film), filmRender = filmPass.render.bind(filmPass);
-filmPass.render = (r, w, read, ...x) => { film.uniforms.toneMappingExposure.value = r.toneMappingExposure; filmRender(r, w, read, ...x); };
+filmPass.render = (r, w, read, ...x) => {
+  film.uniforms.toneMappingExposure.value = r.toneMappingExposure;
+  filmRender(r, w, bloom.enabled ? bloomOutput : afterTAA(read), ...x);
+};
 composer.addPass(filmPass);
 function resize() {
   if (!innerWidth || !innerHeight) return; // hidden tab
@@ -261,6 +292,9 @@ function setQuality(q) { Object.assign(quality, q); if (msaa.samples !== quality
   try { composer.render(0); } finally { renderer.render = draw; atmos.uniforms.uShaft.value = sh0; renderer.setRenderTarget(null); aoReset(); }
   try { await Promise.all(ahead); } catch (e) { console.warn('compiling ahead failed, compiling as drawn instead', e); }
 }
+// The warmup above only compiles. From here on all draws into this target,
+// including the depth pre-pass and every portal, share a single resolve.
+msaa.deferResolve = true;
 performance.mark('load: passes compiled');
 
 export { composer, ao, look, atmos, bloom, film, setQuality, pre };

@@ -1,4 +1,6 @@
+import './terrain-start.js'; // let the terrain workers launch before the room builders occupy this thread
 import { enableShadowLayers } from './shadow-pass.js';
+import { staticMesh } from './static.js';
 // The level builder: shapes go into one list per material and are merged into one mesh each at the end (merge(), run by level.js).
 // The registries here are how places hand things to the rest of the game without knowing about each other.
 import * as THREE from 'three';
@@ -252,6 +254,19 @@ function maskAt(x, z) { // the layers a camera at (x, z) draws: -1 is all
 const SC = 4, EMPTY = [], colRes = [], mergedCbs = [];
 const onMerged = fn => mergedCbs.push(fn);
 let colGrid = null, colMarks = null, colStamp = 0, flatGrid = null;
+// Visibility queries for water and portals are unreliable next to a solid.
+export function nearSolid(x, y, z) {
+  const cells = nearColliders(x, z, .4);
+  for (let i = 0; i < cells.length; i++) {
+    const k = cells[i];
+    if (x < k[0] - .4 || x > k[2] + .4 || z < k[1] - .4 || z > k[3] + .4 || y < k[4] - .4 || y > k[5] + .4) continue;
+    const dx = x < k[0] ? k[0] - x : x > k[2] ? x - k[2] : 0;
+    const dy = y < k[4] ? k[4] - y : y > k[5] ? y - k[5] : 0;
+    const dz = z < k[1] ? k[1] - z : z > k[3] ? z - k[3] : 0;
+    if (dx * dx + dy * dy + dz * dz < .16) return true;
+  }
+  return false;
+}
 function nearColliders(x, z, r = 0) {
   if (!colGrid) return colliders;
   const i1 = Math.floor((x - r) / SC), i2 = Math.floor((x + r) / SC), k1 = Math.floor((z - r) / SC), k2 = Math.floor((z + r) / SC);
@@ -329,6 +344,11 @@ function merge() { // once every place is built (level.js)
       // The cenote's fixture bake writes one texel per non-indexed vertex, then reindexes the baked results itself.
       const expand = !canIndex(m) || zones[id]?.afterFix || m.defines?.FIXB !== undefined;
       const mesh = new THREE.Mesh(mergePart(part, expand), m); mesh.castShadow = !noCast.has(m); mesh.receiveShadow = m !== seaMat; mesh.userData.zone = id;
+      // add() already put every vertex in world space. Keep the boxes we
+      // measured before merging instead of scanning the packed positions again.
+      const bounds = mesh.geometry.boundingBox = new THREE.Box3();
+      for (const g of part) bounds.union(g.boundingBox);
+      staticMesh(mesh, bounds);
       if (bits.has(id)) mesh.layers.set(bits.get(id));
       scene.add(mesh); if (m === seaMat) sea = mesh;
     }

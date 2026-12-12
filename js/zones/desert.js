@@ -6,7 +6,9 @@
 // the horizon are one skyOnly mesh lit in sky.js dunes(). No edge: 150 m out the picture fades into haze and you walk back in from the far
 // side (the zone's wrap, js/player.js).
 import * as THREE from 'three';
-import { terrainModel, takeTerrainJob } from '../desert-terrain.js';
+import { staticMesh } from '../static.js';
+import { shadeGrid, takeGround } from '../terrain-start.js';
+import { terrainModel } from '../desert-terrain.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WY, zones, defZone, scene, camera, renderer, uTime } from '../core.js';
 import { M, P, tileFX, noLamps } from '../mat.js';
@@ -14,7 +16,7 @@ import { flats, pools, skyOnly, add, solid, stop, onMerged, boxUV, RoundedBoxGeo
 import { liftDoor } from '../props/metalwork.js';
 import { datePalms, spring, rng } from '../props/garden.js';
 
-const terrain = terrainModel(WY), { PI, AX, F0, DL, PCZ, PA, PB, RJ, WRAP, vn, sm, dune, fb, WU, ground0, edge, NZ, big } = terrain;
+const terrain = terrainModel(WY), { TS, stepAt, PI, AX, F0, DL, PCZ, PA, PB, RJ, WRAP, vn, sm, dune, fb, WU, ground0, edge, NZ } = terrain;
 const SUN = new THREE.Vector3(-.8203, .2079, .5327).normalize().toArray(); // sky.js oasis
 // the sand with no door: the dip's level floor; round it, from 16 m out, a gentle rise of 1.4 m to the open desert (sea), calmer toward the
 // door and taller behind the pool (a backdrop of lit crests from the door); the door on a low rise 2 m over the water, so the pool shows from it
@@ -54,8 +56,7 @@ flats.push([AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172, (x, zz) => groun
 // shadow, a change of character at the cut. So its shadows are cast here once: the height of the sun's grazing line over a 3 m grid out to
 // SG m round the pool (the highest of the ground upwind toward the sun, less the sun's slope times the distance), compared per pixel with the
 // pixel's own height in sky.js dunes() (a height, not a lit/shade bit, so the edge stays sharp between the grid's nodes)
-const SG = 720, GS = 3, GN = 2 * SG / GS + 1, shade = (() => { const hz = Math.hypot(SUN[0], SUN[2]), sx = SUN[0] / hz, sz = SUN[2] / hz, tn = SUN[1] / hz, Hg = new Float32Array(GN * GN);
-  for (let i = 0; i < GN; i++) for (let k = 0; k < GN; k++) { const x = -SG + k * GS, zl = PCZ - SG + i * GS, r = Math.hypot(x, zl - PCZ); Hg[i * GN + k] = ground0(x, zl) + (r > RJ - 10 ? big(x, zl, r) : 0); }
+const { SG, GS } = shadeGrid, GN = 2 * SG / GS + 1, shade = (() => { const hz = Math.hypot(SUN[0], SUN[2]), sx = SUN[0] / hz, sz = SUN[2] / hz, tn = SUN[1] / hz, [Hg] = takeGround('shade');
   const at = (x, zl, G = Hg) => { const u = Math.min(Math.max((x + SG) / GS, 0), GN - 1.001), w = Math.min(Math.max((zl - PCZ + SG) / GS, 0), GN - 1.001), k = Math.floor(u), i = Math.floor(w), f = u - k, g = w - i, o = i * GN + k;
     return (G[o] * (1 - f) + G[o + 1] * f) * (1 - g) + (G[o + GN] * (1 - f) + G[o + GN + 1] * f) * g; };
   const L = new Uint16Array(GN * GN), Lf = new Float32Array(GN * GN);
@@ -138,14 +139,21 @@ const SHORE = `float shoreD(vec2 p, out float a) { float u = p.x / ${PA.toFixed(
   float qq = q / (1. + .045 * sin(2. * a + 1.9) + .03 * sin(3. * a - .4) + .02 * sin(5. * a + 2.2) + .026 * sin(9. * a + .8) + .016 * sin(6. * a + 2.6));
   return (qq - 1.) * q / max(length(vec2(u / ${PA.toFixed(1)}, w / ${PB.toFixed(1)})), 1e-9); }
 `;
-const sandMeshes = [], TS = 48, eye = c => c === camera || !!c.userData.portal;
+const sandMeshes = [], eye = c => c === camera || !!c.userData.portal;
 // the sand's vertex colour: the faces turned full to the low sun a little deeper ochre, so they
 // glow gold at the top of the curve instead of clipping to cream
 // the ripples' relief: none on a slip face, fullest (past 1) on a windward slope rising into the wind (the wet band's in the shader)
 const ripK = (nx, nz) => (1 - sm(.3, .5, Math.hypot(nx, nz))) * (1 + .5 * sm(0, .2, -(nx * WU[0] + nz * WU[1])));
-function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1], out = null) { // sides: which edges (z0, +x, +z, x0) get a skirt // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
-  const n = Math.round(w / st), N = n + 3, hg = new Float32Array(N * N);
-  for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) hg[i * N + k] = ground(x0 + (k - 1) * st, z0 + (i - 1) * st);
+function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1], out = null, heights = null) { // sides: which edges (z0, +x, +z, x0) get a skirt // snap: the boundary's heights put on the straight lines between the snap-metre grid's nodes (no crack against it)
+  const n = Math.round(w / st), N = n + 3, hg = heights ?? new Float32Array(N * N);
+  // Only the drift around the lift changes the worker's ground0 samples.
+  const reach = CW + 5 + st;
+  if (!heights || (x0 <= reach && x0 + w >= -reach && z0 <= DL + CF + 5 + st && z0 + w >= DL + CBK - 5 - st)) {
+    for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) {
+      const x = x0 + (k - 1) * st, zl = z0 + (i - 1) * st;
+      if (!heights || dCas(x, zl) <= 5) hg[i * N + k] = ground(x, zl);
+    }
+  }
   const nv = (n + 1) ** 2, cap = nv + (coarse ? 4 * n : 0), pos = new Float32Array(cap * 3), nrm = new Float32Array(cap * 3), col = new Float32Array(cap * 3), uv = new Float32Array(cap * 2), rip = new Float32Array(cap * 2), far = new Uint8Array(nv), idx = [];
   for (let i = 0; i <= n; i++) for (let k = 0; k <= n; k++) { const v = i * (n + 1) + k, c = (i + 1) * N + k + 1; let x = x0 + k * st, zl = z0 + i * st, y = hg[c];
     if (snap && (i === 0 || k === 0 || i === n || k === n)) { const t = (i === 0 || i === n ? x : zl) / snap, a = Math.floor(t + 1e-6), f = t - a;
@@ -181,7 +189,7 @@ function tile(x0, z0, st, coarse, w = TS, snap = 0, sides = [1, 1, 1, 1], out = 
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('rip', new THREE.BufferAttribute(rip, 2)); g.setIndex(idx); if (out) out(hg, N); return g; }
-const sandMesh = (gs, cast) => { const g = mergeGeometries(gs); g.computeBoundingSphere(); const m = new THREE.Mesh(g, Sd); m.receiveShadow = false; m.castShadow = cast; scene.add(m); sandMeshes.push(m); return m; }; // the casters' shadows from their own map (PS, below), not the sun's
+const sandMesh = (gs, cast) => { const g = mergeGeometries(gs), m = new THREE.Mesh(g, Sd); g.computeBoundingBox(); staticMesh(m, g.boundingBox); m.receiveShadow = false; m.castShadow = cast; scene.add(m); sandMeshes.push(m); return m; }; // the casters' shadows from their own map (PS, below), not the sun's
 // Drawn as a few merged meshes, each for its own cameras (sight(), below): the eye's fine sand in 96 m chunks (culled whole, and the near sun
 // map's redraw takes only the chunk or two under it), the casing's fine patches with its chunk; the mirror's coarse copy (2 to 4 m a vertex,
 // the pool's own tiles at 0.5 m) one mesh; and the lens and deep pictures, which see only the water's bed, one 36 m patch of it
@@ -193,10 +201,10 @@ const toNH = (x0, z0, st, hg, N) => { const oz = Math.round((z0 - PCZ + NR) / NS
     NH[(oz + j) * NN + ox + k] = (hg[o] * (1 - f) + hg[o + 1] * f) * (1 - g) + (hg[o + N] * (1 - f) + hg[o + N + 1] * f) * g; } };
 // a tile's vertex step by its nearest distance from the pool (0: no tile); a skirt only where the neighbour's differs or there is none (between
 // equal steps the skirt is not needed, and seen edge-on from a camera in its plane it drew a thin dark line up a dune)
-const stepAt = (ti, tk) => { const x0 = ti * TS, z0 = PCZ + tk * TS, dmin = Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); return dmin > RJ ? 0 : dmin > 110 ? 1.5 : dmin > 55 ? 1 : .5; };
+const heights = takeGround('tiles');
 for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
-  const x0 = ti * TS, z0 = PCZ + tk * TS, dmin = Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); if (dmin > RJ) continue;
-  const st = stepAt(ti, tk), key = (ti >> 1) + ',' + (tk >> 1), g = tile(x0, z0, st, st > .5, TS, 0, [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => +(stepAt(ti + a, tk + b) !== st)), (hg, N) => toNH(x0, z0, st, hg, N)); // coarser with distance (skirted: no crack where two steps meet)
+  const st = stepAt(ti, tk); if (!st) continue;
+  const dmin = terrain.tileDistance(ti, tk), x0 = ti * TS, z0 = PCZ + tk * TS, key = (ti >> 1) + ',' + (tk >> 1), g = tile(x0, z0, st, st > .5, TS, 0, [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => +(stepAt(ti + a, tk + b) !== st)), (hg, N) => toNH(x0, z0, st, hg, N), heights.shift()); // coarser with distance (skirted: no crack where two steps meet)
   chunks.has(key) || chunks.set(key, []); chunks.get(key).push(g); pic.push(dmin < 30 ? g : tile(x0, z0, dmin > 100 ? 4 : 2, true)); } // the pool's own tiles: in its pictures as they are
 chunks.get('-1,-1').push(tile(-4, DL - 4, .05, false, 8, .5), // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
   tile(-.7, DL - .1, .01, false, 1.4, .05)); // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
@@ -356,19 +364,16 @@ spring(z, reeds, tufts);
 
 // (RRf: a crest rounded over less than the ring step was cut into a sawtooth where it crosses the rings at a slant)
 // twice: fine for the eye, a third the vertices each way for the pool's pictures (a zero draw range for the other, as the near tiles)
-const ringTasks = [];
+const ringHeights = takeGround('horizon');
 for (const [NA, gr, mine] of [[1536, 1.013, true], [512, 1.035, false]]) { const rings = terrain.radii(gr);
-  const pos = new Float32Array(rings.length * NA * 3), idx = [];
-  rings.forEach((s, r) => { for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = PCZ + s * Math.cos(a); pos.set([AX + x, 0, F0 + zl], (r * NA + i) * 3); } });
+  const pos = new Float32Array(rings.length * NA * 3), idx = [], heights = ringHeights.shift();
+  rings.forEach((s, r) => { for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = PCZ + s * Math.cos(a); const h = heights[r * NA + i]; pos.set([AX + x, r === rings.length - 1 ? Math.max(h, 30) : h, F0 + zl], (r * NA + i) * 3); } });
   for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < NA; i++) { const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, d = b + NA; idx.push(a, c, b, b, c, d); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
-  const finish = heights => { rings.forEach((s, r) => { for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = PCZ + s * Math.cos(a), h = heights ? heights[r * NA + i] : (terrain.setRounding(1.4 * (s * (gr - 1) + .3)), ground0(x, zl) + big(x, zl, s)); terrain.setRounding(0);
-    pos[(r * NA + i) * 3 + 1] = r === rings.length - 1 ? Math.max(h, 30) : h; } }); g.computeVertexNormals(); };
+  g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true, shade, amb: [2.6, 1.75, 1.6], ambLit: [.4, .33, .1], foot: [.4, 8, 1.8, 1, .55, .3], air: [2000, .64, .95, .8, .62], dust: DUST, knee: [.2, 3], sunTint: [.6, .66, .42] }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0);
-  scene.add(m); skyOnly.oasis.push(m); ringTasks.push(finish); }
-// Keep the meshes in their original scene order; their heights and normals are complete before merge or a render.
-const completeRings = result => { try { ringTasks.forEach((finish, i) => finish(result?.[i])); } finally { ringTasks.length = 0; terrain.releaseHashes(); } };
-const ringsReady = (job => job ? job.then(completeRings) : (completeRings(null), Promise.resolve()))(takeTerrainJob());
+  scene.add(m); skyOnly.oasis.push(m); }
+terrain.releaseHashes();
 // What each camera draws of the oasis, by layers (a hidden mesh costs no draw call, where a zero draw range still cost one): the eye (a
 // portal's, the AO and override passes) the fine sand and all; the pool's mirror (under the water's plane) and the ambient bake the coarse
 // sand, palms, reeds and door; the lens and deep pictures (above it) the bed, the bank's stones and the reeds only. The eye's set keeps the
@@ -412,4 +417,4 @@ onMerged(() => {
   drawPS(); // now, outside any render, so no picture reads it undrawn
   scene.onAfterRender = function (...a) { const e = st.pop(); if (e) e[0].layers.mask = e[1]; wa.apply(this, a); drawPS(); }; });
 noLamps(z); // no lamp reaches the oasis (it has none; the nearest are far off): its materials drop the lamps' loop (mat.js)
-export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP, ringsReady };
+export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP };

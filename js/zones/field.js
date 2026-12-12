@@ -73,7 +73,9 @@ let updateGrass;
   const tileSize = 4, tileCache = new Map(), grassCamera = new THREE.Vector3(), direction = new THREE.Vector3(), frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
   const pathSegments = [[3.8, 668.3, 2.6, 672.2], [2.6, 672.2, -11.9, 697.6], [-11.9, 697.6, -11.9, 706.6]];
   const grassCoverage = (rootX, rootZ) => {
-    if (rootZ < 665.8 || rootX < -86 || rootX > 94 || rootZ > 802 || Math.abs(rootX - 3.8) < 1.9 && rootZ < 668.7 || Math.abs(rootX + 18) < 5.66 && Math.abs(rootZ - 705) < 4.16 || Math.abs(rootX - 22) < 1.05 && rootZ > 693.95 && rootZ < 700.45 || rootX > -11.15 && rootX < -9.9 && rootZ > 704.15 && rootZ < 706.65 || Math.max(...padOff(rootX, rootZ)) < .03) return 0;
+    if (rootZ < 665.8 || rootX < -86 || rootX > 94 || rootZ > 802 || Math.abs(rootX - 3.8) < 1.9 && rootZ < 668.7 || Math.abs(rootX + 18) < 5.66 && Math.abs(rootZ - 705) < 4.16 || Math.abs(rootX - 22) < 1.05 && rootZ > 693.95 && rootZ < 700.45 || rootX > -11.15 && rootX < -9.9 && rootZ > 704.15 && rootZ < 706.65 || (Math.abs(rootX - FD[0]) < 2 && Math.abs(rootZ - FD[2]) < 2 && Math.max(...padOff(rootX, rootZ)) < .03)) return 0;
+    // Outside the path expanded by its entire feather, coverage is one.
+    if (rootX < -12.8 || rootX > 4.7 || rootZ < 667.4 || rootZ > 707.5) return 1;
     let distance = Infinity;
     for (const [startX, startZ, endX, endZ] of pathSegments) {
       const deltaX = endX - startX, deltaZ = endZ - startZ, along = Math.max(0, Math.min(1, ((rootX - startX) * deltaX + (rootZ - startZ) * deltaZ) / (deltaX * deltaX + deltaZ * deltaZ)));
@@ -81,11 +83,11 @@ let updateGrass;
     }
     return ss(.67, .89, distance);
   };
-  const tileData = (tileX, tileZ, layer) => {
-    const key = `${tileX},${tileZ}`, tile = tileCache.get(key) || { tileX, tileZ, layers: [] };
-    if (!tileCache.has(key)) tileCache.set(key, tile);
+  const tileData = (tile, layer) => {
     if (tile.layers[layer.index]) return tile.layers[layer.index];
-    const roots = [], shapes = [];
+    const { tileX, tileZ } = tile, n = 256 * layer.leaves * 4;
+    const roots = new Float32Array(n), shapes = new Float32Array(n);
+    let p = 0;
     for (let tuftIndex = 0; tuftIndex < 256; tuftIndex++) {
       const cellX = tileX * 16 + tuftIndex % 16, cellZ = tileZ * 16 + Math.floor(tuftIndex / 16), tuftSeed = hash(cellX, cellZ), tuftX = (cellX + .12 + .76 * hash(cellX + 17, cellZ)) * .25, tuftZ = (cellZ + .12 + .76 * hash(cellX, cellZ + 29)) * .25;
       const lush = .5 + .28 * Math.sin(tuftX * .61 + Math.sin(tuftZ * .23)) + .22 * Math.sin(tuftZ * .83 - tuftX * .29), tuftHeight = .27 + .16 * lush + .07 * tuftSeed, heading = 1.1 + .6 * Math.sin(tuftX * .37 + tuftZ * .19) + (tuftSeed - .5) * 1.4;
@@ -94,11 +96,13 @@ let updateGrass;
         const rootX = tuftX + Math.cos(angle) * spread, rootZ = tuftZ + Math.sin(angle) * spread, coverage = grassCoverage(rootX, rootZ);
         if (!coverage) continue;
         const height = tuftHeight * (.57 + .76 * seed) * coverage, width = (.0065 + .005 * hash(identity + 211, tileX * 101 + tileZ)) * coverage;
-        roots.push(rootX, hill(rootX, rootZ) - .012, rootZ, seed);
-        shapes.push(height, width, .22 + .43 * hash(identity + 313, tileZ * 97 + tileX), heading + (seed - .5) * 2.1);
+        roots[p] = rootX; roots[p + 1] = hill(rootX, rootZ) - .012; roots[p + 2] = rootZ; roots[p + 3] = seed;
+        shapes[p] = height; shapes[p + 1] = width; shapes[p + 2] = .22 + .43 * hash(identity + 313, tileZ * 97 + tileX); shapes[p + 3] = heading + (seed - .5) * 2.1;
+        p += 4;
       }
     }
-    return tile.layers[layer.index] = { roots: new Float32Array(roots), shapes: new Float32Array(shapes) };
+    const trim = a => p < n / 2 ? a.slice(0, p) : a.subarray(0, p);
+    return tile.layers[layer.index] = { roots: trim(roots), shapes: trim(shapes), round: -1, offset: -1 };
   };
   const vertexShader = `#include <clipping_planes_pars_vertex>
     attribute vec4 aRoot, aShape;
@@ -220,17 +224,41 @@ let updateGrass;
         delete mesh.geometry._maxInstanceCount;
       }
       const rootAttribute = mesh.geometry.attributes.aRoot, shapeAttribute = mesh.geometry.attributes.aShape;
-      let count = 0;
+      // A whole tile still in the same slot is already on the GPU. Only
+      // upload changed spans, preserving planting and instance order.
+      let count = 0, start = -1;
+      const flush = () => {
+        if (start >= 0 && count > start) for (const a of [rootAttribute, shapeAttribute]) {
+          a.addUpdateRange(start * 4, (count - start) * 4); a.needsUpdate = true;
+        }
+        start = -1;
+      };
       for (const tile of candidates) if (tile.distance < layer.end + 3) {
-        const data = tileData(tile.tileX, tile.tileZ, layer), R = data.roots, S = data.shapes;
+        const data = tileData(tile, layer), R = data.roots, S = data.shapes;
         const A = rootAttribute.array, H = shapeAttribute.array;
         if (count * 4 + R.length > A.length) break; // two views far apart can hold more tiles than the one disc the buffers were sized for
+        const reuse = tile.whole && data.round === round - 1 && data.offset === count;
+        if (tile.whole) { data.round = round; data.offset = count; }
+        if (reuse) { flush(); count += R.length / 4; continue; }
+        if (start < 0) start = count;
         if (tile.whole) { A.set(R, count * 4); H.set(S, count * 4); count += R.length / 4; continue; }
-        next: for (let k = 0; k < R.length; k += 4) for (const c of tile.edge) { let j = 0; while (j < c.length && c[j] * R[k] + c[j + 1] * R[k + 1] + c[j + 2] * R[k + 2] + c[j + 3] >= -1.6 * S[k]) j += 4; // bent and blown, a blade stays within 1.6 x its height of its root
-          if (j === c.length) { const o = count++ * 4; for (let i = 0; i < 4; i++) { A[o + i] = R[k + i]; H[o + i] = S[k + i]; } continue next; } } // inside one view's planes
+        // A blade bent by the wind stays within 1.6 times its height of the root.
+        const edges = tile.edge;
+        for (let k = 0; k < R.length; k += 4) {
+          const x = R[k], y = R[k + 1], z = R[k + 2], limit = -1.6 * S[k];
+          for (let i = 0; i < edges.length; i++) {
+            const c = edges[i]; let j = 0;
+            while (j < c.length && c[j] * x + c[j + 1] * y + c[j + 2] * z + c[j + 3] >= limit) j += 4;
+            if (j !== c.length) continue;
+            const o = count++ * 4;
+            A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = R[k + 3];
+            H[o] = S[k]; H[o + 1] = S[k + 1]; H[o + 2] = S[k + 2]; H[o + 3] = S[k + 3];
+            break;
+          }
+        }
       }
       mesh.geometry.instanceCount = count;
-      for (const attribute of [rootAttribute, shapeAttribute]) { attribute.clearUpdateRanges(); if (count) attribute.addUpdateRange(0, count * 4); attribute.needsUpdate = true; }
+      flush();
     }
     for (const [key, tile] of tileCache) {
       let distance = Infinity; for (const w of views.values()) distance = Math.min(distance, Math.hypot((tile.tileX + .5) * tileSize - w.at.x, (tile.tileZ + .5) * tileSize - w.at.z));

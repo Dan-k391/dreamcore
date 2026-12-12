@@ -267,8 +267,9 @@ if (on('water')) { const f = run(base + '?dev&bare', `(async () => {
     let captures = 0, depthCaptures = 0, maxCaptures = 0, maxDepthCaptures = 0, maxMean = 0, maxDelta = 0, count = 0;
     r.render = function (s, c) {
       if (s === dev.scene && c !== dev.camera) {
-        let color = false;
-        s.traverse(object => { if (object.material && [].concat(object.material).some(material => material.visible && material.colorWrite)) color = true; });
+        // A depth pre-pass overrides the draw material without editing each mesh's own material.
+        let color = s.overrideMaterial?.colorWrite;
+        if (!s.overrideMaterial) s.traverse(object => { if (object.material && [].concat(object.material).some(material => material.visible && material.colorWrite)) color = true; });
         if (color) captures++; else depthCaptures++;
       }
       return draw.call(this, s, c);

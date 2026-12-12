@@ -100,11 +100,38 @@ function terrainModel(WY) {
     return h; };
 
   const radii = gr => { const out = [RJ - 4]; for (let s = RJ - 1.5; s < 3600; s = s * gr + .3) out.push(s); out.push(3600); return out; };
-  return { radii, PI, AX, F0, DL, PCZ, PA, PB, RJ, WRAP, vn, sm, dune, fb, WU, ground0, edge, NZ, big, setRounding: v => { RRf = v; }, releaseHashes: () => { hashes = null; } };
+  const TS = 48;
+  const tileDistance = (ti, tk) => { const x0 = ti * TS, z0 = PCZ + tk * TS; return Math.hypot(Math.max(x0, -x0 - TS, 0), Math.max(z0 - PCZ, PCZ - z0 - TS, 0)); };
+  const stepAt = (ti, tk) => { const dmin = tileDistance(ti, tk); return dmin > RJ ? 0 : dmin > 110 ? 1.5 : dmin > 55 ? 1 : .5; };
+  return { radii, TS, tileDistance, stepAt, PI, AX, F0, DL, PCZ, PA, PB, RJ, WRAP, vn, sm, dune, fb, WU, ground0, edge, NZ, big, setRounding: v => { RRf = v; }, releaseHashes: () => { hashes = null; } };
 }
-// The horizon rings have no dependencies on scene construction.
-function terrainWork(WY, model) {
+// Each job returns transferable, independent grids. These are the same
+// samples as the synchronous builders, including the border used for normals.
+function terrainWork(WY, model, job = {}) {
   const t = model(WY), { PCZ, ground0, big, setRounding } = t;
+  if (job.kind === 'arcade') {
+    const { OX, OZ, CZ, GR } = job, GN = 2 * GR + 1, g0c = ground0(OX, CZ + OZ);
+    const GA = new Float32Array(GN * GN), GB = new Float32Array(GN * GN);
+    for (let i = 0; i < GN; i++) for (let k = 0; k < GN; k++) { const ox = k - GR + OX, oz = CZ + i - GR + OZ;
+      GA[i * GN + k] = ground0(ox, oz) - g0c; GB[i * GN + k] = big(ox, oz, Math.hypot(ox, oz - PCZ)); }
+    return [GA, GB];
+  }
+  if (job.kind === 'shade') {
+    const { SG, GS } = job, GN = 2 * SG / GS + 1, H = new Float32Array(GN * GN);
+    for (let i = 0; i < GN; i++) for (let k = 0; k < GN; k++) { const x = -SG + k * GS, zl = PCZ - SG + i * GS, r = Math.hypot(x, zl - PCZ);
+      H[i * GN + k] = ground0(x, zl) + (r > t.RJ - 10 ? big(x, zl, r) : 0); }
+    return [H];
+  }
+  if (job.kind === 'tiles') {
+    const tiles = [];
+    for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
+      const st = t.stepAt(ti, tk); if (!st) continue;
+      const x0 = ti * t.TS, z0 = PCZ + tk * t.TS, N = Math.round(t.TS / st) + 3, hg = new Float32Array(N * N);
+      for (let i = 0; i < N; i++) for (let k = 0; k < N; k++) hg[i * N + k] = ground0(x0 + (k - 1) * st, z0 + (i - 1) * st);
+      tiles.push(hg);
+    }
+    return tiles;
+  }
   const rings = [];
   for (const [NA, gr] of [[1536, 1.013], [512, 1.035]]) { const radii = t.radii(gr);
     const h = new Float64Array(radii.length * NA);
@@ -115,20 +142,18 @@ function terrainWork(WY, model) {
 }
 // Start while the other places are built. A blocked or failed worker returns null and the
 // exact same work is done synchronously at the consumer.
-let terrainJob = null;
-function startTerrainJob(WY) {
+function startTerrainJob(WY, job, started) {
   if (typeof Worker === 'undefined') return;
   let url, worker;
   try {
-    url = URL.createObjectURL(new Blob([`onmessage = e => { const r = (${terrainWork})(e.data, (${terrainModel})); postMessage(r, r.map(a => a.buffer)); };`], { type: 'text/javascript' }));
+    url = URL.createObjectURL(new Blob([`onmessage = e => { postMessage(null); const r = (${terrainWork})(e.data.WY, (${terrainModel}), e.data.job); postMessage(r, r.map(a => a.buffer)); };`], { type: 'text/javascript' }));
     worker = new Worker(url);
-    terrainJob = new Promise(resolve => {
+    return new Promise(resolve => {
       let done = false; const finish = value => { if (done) return; done = true; clearTimeout(timer); worker.terminate(); resolve(value); };
       const timer = setTimeout(() => finish(null), 30000);
-      worker.onmessage = e => finish(e.data); worker.onerror = e => { e.preventDefault(); finish(null); }; worker.onmessageerror = () => finish(null);
-      try { worker.postMessage(WY); } catch { finish(null); }
+      worker.onmessage = e => e.data === null ? started() : finish(e.data); worker.onerror = e => { e.preventDefault(); finish(null); }; worker.onmessageerror = () => finish(null);
+      try { worker.postMessage({ WY, job }); } catch { finish(null); }
     });
   } catch { worker?.terminate(); } finally { if (url) URL.revokeObjectURL(url); }
 }
-function takeTerrainJob() { const job = terrainJob; terrainJob = null; return job; }
-export { terrainModel, terrainWork, takeTerrainJob, startTerrainJob };
+export { terrainModel, terrainWork, startTerrainJob };

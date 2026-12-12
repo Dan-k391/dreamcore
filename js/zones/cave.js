@@ -338,10 +338,11 @@ const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, be
     for (let t = .06; t < .69 && -t / 3 > push; t += .06) if (Fg(x - n[0] * t, y - n[1] * t, zc - n[2] * t) < 0) { push = -t / 3; break; }
     return [push, a * cav, a * (hard + 2 * Math.min(fr / .1, 1)), bi]; };
   const Dv = [], dOf = q => Dv[q] || (Dv[q] = dispAt(P[3 * q], P[3 * q + 1], P[3 * q + 2], [N[3 * q], N[3 * q + 1], N[3 * q + 2]]));
-  const cand = new Map(), candOf = (a, b) => { const k = key(a, b); let c = cand.get(k); if (c) return c; let p = [0, 1, 2].map(t => (P[3 * a + t] + P[3 * b + t]) / 2);
-    for (let it = 0; it < 2; it++) { const [x, y, zc] = p, f = Fg(x, y, zc), h = .06, gx = (Fg(x + h, y, zc) - Fg(x - h, y, zc)) / .12, gy = (Fg(x, y + h, zc) - Fg(x, y - h, zc)) / .12, gz = (Fg(x, y, zc + h) - Fg(x, y, zc - h)) / .12, gg = gx * gx + gy * gy + gz * gz;
-      if (gg < 1e-8) break; p = [x - f * gx / gg, y - f * gy / gg, zc - f * gz / gg]; } // onto the surface
-    const n = normal(...p), d = dispAt(...p, n); c = { p, n, d, err: Math.abs(d[0] - (dOf(a)[0] + dOf(b)[0]) / 2) }; cand.set(k, c); return c; };
+  const cand = new Map(), candOf = (a, b) => { const k = key(a, b); let c = cand.get(k); if (c) return c;
+    let x = (P[3 * a] + P[3 * b]) / 2, y = (P[3 * a + 1] + P[3 * b + 1]) / 2, zc = (P[3 * a + 2] + P[3 * b + 2]) / 2;
+    for (let it = 0; it < 2; it++) { const f = Fg(x, y, zc), h = .06, gx = (Fg(x + h, y, zc) - Fg(x - h, y, zc)) / .12, gy = (Fg(x, y + h, zc) - Fg(x, y - h, zc)) / .12, gz = (Fg(x, y, zc + h) - Fg(x, y, zc - h)) / .12, gg = gx * gx + gy * gy + gz * gz;
+      if (gg < 1e-8) break; x -= f * gx / gg; y -= f * gy / gg; zc -= f * gz / gg; } // onto the surface
+    const n = normal(x, y, zc), d = dispAt(x, y, zc, n); c = { p: [x, y, zc], n, d, err: Math.abs(d[0] - (dOf(a)[0] + dOf(b)[0]) / 2) }; cand.set(k, c); return c; };
   const d2 = (p, q) => (P[3 * p] - P[3 * q]) ** 2 + (P[3 * p + 1] - P[3 * q + 1]) ** 2 + (P[3 * p + 2] - P[3 * q + 2]) ** 2;
   for (let pass = 1; pass <= 2; pass++) { const mids = new Map(), I1 = [], l1 = [], split = [];
     for (let t = 0; t < lv.length; t++) { const a = I0[3 * t], b = I0[3 * t + 1], c = I0[3 * t + 2]; // split only where the relief bends between the corners: the steps, joints, pockets and breaks
@@ -349,10 +350,13 @@ const bedD = (x, y, zc, nx, ny, nz) => { // [push (m, < 0), cavity, hard 0/1, be
     const mid = (a, b) => { const k = key(a, b); let m = mids.get(k); if (m !== undefined) return m; m = P.length / 3; mids.set(k, m); const c = candOf(a, b);
       P.push(...c.p); N.push(...c.n); Dv[m] = c.d; for (let t = 0; t < 3; t++) B.push((B[3 * a + t] + B[3 * b + t]) / 2); return m; };
     for (let t = 0; t < lv.length; t++) if (split[t]) { const a = I0[3 * t], b = I0[3 * t + 1], c = I0[3 * t + 2]; mid(a, b); mid(b, c); mid(c, a); }
-    for (let t = 0; t < lv.length; t++) { const v = [I0[3 * t], I0[3 * t + 1], I0[3 * t + 2]], m = [0, 1, 2].map(e => mids.get(key(v[e], v[(e + 1) % 3]))), nm = m.filter(q => q !== undefined).length, L = Math.min(lv[t], pass - 1);
-      if (split[t] || nm === 3) { const [ab, bc, ca] = m, [a, b, c] = v; I1.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca); l1.push(...(split[t] ? [lv[t], lv[t], lv[t], lv[t]] : [L, L, L, L])); continue; }
-      if (!nm) { I1.push(...v); l1.push(L); continue; } // not split now, never later
+    for (let t = 0; t < lv.length; t++) { const a = I0[3 * t], b = I0[3 * t + 1], c = I0[3 * t + 2];
+      const ab = mids.get(key(a, b)), bc = mids.get(key(b, c)), ca = mids.get(key(c, a));
+      const nm = (ab !== undefined) + (bc !== undefined) + (ca !== undefined), L = Math.min(lv[t], pass - 1);
+      if (split[t] || nm === 3) { I1.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca); const next = split[t] ? lv[t] : L; l1.push(next, next, next, next); continue; }
+      if (!nm) { I1.push(a, b, c); l1.push(L); continue; } // not split now, never later
       // a neighbour split its edge: cut through the new vertex (no T-junction, no hairline crack), never split again
+      const v = [a, b, c], m = [ab, bc, ca];
       if (nm === 1) { const e = m.findIndex(q => q !== undefined), [p, q, r] = [v[e], v[(e + 1) % 3], v[(e + 2) % 3]]; I1.push(p, m[e], r, m[e], q, r); l1.push(L, L); continue; }
       const e = m.findIndex(q => q === undefined), [p, q, r] = [v[e], v[(e + 1) % 3], v[(e + 2) % 3]], m1 = m[(e + 1) % 3], m2 = m[(e + 2) % 3];
       I1.push(m1, r, m2); if (d2(p, m1) < d2(q, m2)) I1.push(p, q, m1, p, m1, m2); else I1.push(p, q, m2, q, m1, m2); l1.push(L, L, L); }
@@ -645,14 +649,26 @@ const blade = (L, B, D, N, ln, wd, dr, fold, li) => { const Wv = V().crossVector
   for (let k = 0; k <= 2; k++) { const t = k / 2, hw = wd * Math.min(1, .3 + 3 * t) * Math.pow(1 - t, .6), c = B.clone().addScaledVector(D, ln * t).addScaledVector(V(0, 1, 0), -dr * t * t);
     for (const a of [-1, 0, 1]) { const q = c.clone().addScaledVector(Wv, a * hw * Math.cos(fold)).addScaledVector(N, Math.abs(a) * hw * Math.sin(fold)); L.pos.push(q.x, q.y, q.z); L.uv.push(ln * t + rnd(), (li + .01 + .49 * (a + 1)) / 24); } }
   for (let k = 0; k < 2; k++) for (let a = 0; a < 2; a++) { const v = b0 + k * 3 + a; L.idx.push(v, v + 3, v + 1, v + 1, v + 3, v + 4); } };
+const strandAngles = new Map();
 const strand = (T, pts, r0, r1, seg = .12, ns = 5, tp = 1.6, rid = 0) => { // rid: lengthwise bark ridges, a fraction of the radius, slowly twisting // a round tube tapering from r0 to r1 along pts (world), ns sides, UVs in metres; its frame carried along without twisting (Frenet's flipped: a tube pinched to a tape)
-  const cv = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), len = cv.getLength(), m = Math.max(4, Math.round(len / seg)), b0 = T.pos.length / 3, o = b0 * .618 % 1, nm = V(), bn = V(), tg = V();
-  for (let i = 0; i <= m; i++) { const t = i / m, p = cv.getPointAt(t), r = r0 + (r1 - r0) * t ** tp; cv.getTangentAt(t, tg);
+  const cv = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), p = V(), p1 = V(), p2 = V();
+  // Curve.getLengths uses this same subdivision and sum. Use two scratch vectors for the table.
+  const divisions = cv.arcLengthDivisions, lengths = [0]; let len = 0;
+  cv.getPoint(0, p1);
+  for (let i = 1; i <= divisions; i++) { cv.getPoint(i / divisions, p); len += p.distanceTo(p1); lengths.push(len); p1.copy(p); }
+  cv.cacheArcLengths = lengths;
+  const m = Math.max(4, Math.round(len / seg)), b0 = T.pos.length / 3, o = b0 * .618 % 1, nm = V(), bn = V(), tg = V(), nn = V(), bend = V(), sn = V();
+  let angles = strandAngles.get(ns);
+  if (!angles) { angles = Array.from({ length: ns + 1 }, (_, k) => { const a = k / ns * 2 * PI; return [a, Math.cos(a), Math.sin(a)]; }); strandAngles.set(ns, angles); }
+  for (let i = 0; i <= m; i++) { const t = i / m, u = cv.getUtoTmapping(t), r = r0 + (r1 - r0) * t ** tp;
+    cv.getPoint(u, p); cv.getPoint(Math.max(0, u - .0001), p1); cv.getPoint(Math.min(1, u + .0001), p2); tg.copy(p2).sub(p1).normalize();
     if (i === 0) nm.crossVectors(Math.abs(tg.y) < .9 ? V(0, 1, 0) : V(1, 0, 0), tg); else nm.addScaledVector(tg, -nm.dot(tg)); nm.normalize(); bn.crossVectors(tg, nm);
-    for (let k = 0; k <= ns; k++) { const a = k / ns * 2 * PI, nn = nm.clone().multiplyScalar(Math.cos(a)).addScaledVector(bn, Math.sin(a)), ra = a * 5 + t * len * 1.3 + o * 9, rr = r * (1 + rid * Math.cos(ra));
-      const sn = rid ? nn.clone().addScaledVector(nm.clone().multiplyScalar(-Math.sin(a)).addScaledVector(bn, Math.cos(a)), 3 * rid * Math.sin(ra)).normalize() : nn;
+    const age = T.col ? t ** 2.2 : 0;
+    for (let k = 0; k <= ns; k++) { const [a, ca, sa] = angles[k], ra = a * 5 + t * len * 1.3 + o * 9, wave = rid ? Math.cos(ra) : 0, rr = r * (1 + rid * wave);
+      nn.copy(nm).multiplyScalar(ca).addScaledVector(bn, sa); sn.copy(nn);
+      if (rid) sn.addScaledVector(bend.copy(nm).multiplyScalar(-sa).addScaledVector(bn, ca), 3 * rid * Math.sin(ra)).normalize();
       T.pos.push(p.x + nn.x * rr, p.y + nn.y * rr, p.z + nn.z * rr); T.nrm.push(sn.x, sn.y, sn.z); T.uv.push(t * len + o, k / ns * (rid ? .45 : .15) + o);
-      if (T.col) { const l = rid ? (.8 + .17 * t ** 2.2) * (1 + .14 * Math.cos(ra)) : .42 + .5 * t ** 2.2; T.col.push(l * 1.04, l, l * .92); } } } // a root's bark grey-brown, its ridges paler, its young tip pale // the bark's set turned: its rings run along the strand as fissures; a root's bark dark, its young tip pale
+      if (T.col) { const l = rid ? (.8 + .17 * age) * (1 + .14 * wave) : .42 + .5 * age; T.col.push(l * 1.04, l, l * .92); } } } // a root's bark grey-brown, its ridges paler, its young tip pale // the bark's set turned: its rings run along the strand as fissures; a root's bark dark, its young tip pale
   for (let i = 0; i < m; i++) for (let k = 0; k < ns; k++) { const a = b0 + i * (ns + 1) + k; T.idx.push(a, a + 1, a + ns + 1, a + 1, a + ns + 2, a + ns + 1); }
   return cv; };
 const T = { pos: [], nrm: [], uv: [], idx: [] }, T2 = { pos: [], nrm: [], uv: [], idx: [], col: [] }, Lv = { pos: [], uv: [], idx: [] };
@@ -811,10 +827,14 @@ const nets = (fn, hx, hy, hz, cs, sc = 1.15, open = false) => { // surface nets 
       py += (j + ay + (by - ay) * t - m[1]) * cs;
       pz += (k + az + (bz - az) * t - m[2]) * cs;
       c += Cv[ia] + (Cv[ib] - Cv[ia]) * t; q++; }
-    let v = [px / q, py / q, pz / q]; const lo = [0, 1, 2].map(t => ([i, j, k][t] - m[t]) * cs); // pulled onto the broken planes (twice, kept in its cell): the arris sharp and straight, not the grid's saw
-    for (let it = 0; it < 2; it++) { const f = fn(...v)[0], e = cs * .1, g = [0, 1, 2].map(t => { const a = v.slice(), b = v.slice(); a[t] += e; b[t] -= e; return (fn(...a)[0] - fn(...b)[0]) / (2 * e); }), gg = g[0] * g[0] + g[1] * g[1] + g[2] * g[2]; if (gg < 1e-8) break;
-      v = v.map((x, t) => Math.min(Math.max(x - f * g[t] / gg, lo[t]), lo[t] + cs)); }
-    vid[I3(i, j, k)] = pos.length / 3; pos.push(...v); cav.push(c / q); }
+    let x = px / q, y = py / q, zc = pz / q;
+    const lx = (i - m[0]) * cs, ly = (j - m[1]) * cs, lz = (k - m[2]) * cs, e = cs * .1; // onto the broken planes, kept in the cell
+    for (let it = 0; it < 2; it++) {
+      const f = fn(x, y, zc)[0], gx = (fn(x + e, y, zc)[0] - fn(x - e, y, zc)[0]) / (2 * e), gy = (fn(x, y + e, zc)[0] - fn(x, y - e, zc)[0]) / (2 * e), gz = (fn(x, y, zc + e)[0] - fn(x, y, zc - e)[0]) / (2 * e);
+      const gg = gx * gx + gy * gy + gz * gz; if (gg < 1e-8) break;
+      x = Math.min(Math.max(x - f * gx / gg, lx), lx + cs); y = Math.min(Math.max(y - f * gy / gg, ly), ly + cs); zc = Math.min(Math.max(zc - f * gz / gg, lz), lz + cs);
+    }
+    vid[w] = pos.length / 3; pos.push(x, y, zc); cav.push(c / q); }
   const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; if (flip) idx.push(a, c, b, a, d, c); else idx.push(a, b, c, a, c, d); };
   for (let k = 1; k < n[2] - 1; k++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) { const s0 = F[I3(i, j, k)] < 0;
     if (s0 !== F[I3(i + 1, j, k)] < 0) quad(vid[I3(i, j - 1, k - 1)], vid[I3(i, j, k - 1)], vid[I3(i, j, k)], vid[I3(i, j - 1, k)], !s0);
@@ -900,9 +920,16 @@ seed = 52021; for (let i = 0, n = 0; i < 6000 && n < 460; i++) { const x = -14.5
 add(Rt, leafG(T.pos, T.uv, T.idx, T.nrm), true); { const g2 = leafG(T2.pos, T2.uv, T2.idx, T2.nrm); g2.setAttribute('color', new THREE.Float32BufferAttribute(T2.col, 3)); const me = new THREE.Mesh(g2, M(z, 'palmTrunk', { color: 0xd6bc94, vertexColors: true })); me.receiveShadow = true; scene.add(me); } // the roots and vines: no sun shadow (thin strands 10 m up drew hard stripes in the beam's edge)
 { // the roof's stand-in for the sun: the field above CUT blurred over 75 cm (a box of three nodes each way), sunk 15 cm into the rock, meshed on a 50 cm grid; drawn only into the shadow maps
   const A = new Float32Array(F), Bf = new Float32Array(F.length), dims = [[1, nx, 0], [nx, ny, 1], [nx * ny, nz, 2]];
-  for (const [d, n, ax] of dims) { const [src, dst] = ax === 1 ? [Bf, A] : [A, Bf]; for (let w = 0; w < src.length; w++) { const c = ax === 0 ? w % nx : ax === 1 ? Math.floor(w / nx) % ny : Math.floor(w / (nx * ny)); dst[w] = (src[c > 0 ? w - d : w] + src[w] + src[c < n - 1 ? w + d : w]) / 3; } }
-  const fb = (x, y, zc) => { const gx = (x - ox) / S, gy = (y - oy) / S, gz = (zc - oz) / S, i = cl(Math.floor(gx), nx - 2), j = cl(Math.floor(gy), ny - 2), k = cl(Math.floor(gz), nz - 2), a = gx - i, b = gy - j, c = gz - k; let f = 0;
-    for (let q = 0; q < 8; q++) f += (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c) * Bf[I(i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))]; return f; };
+  for (const [d, n, ax] of dims) { const [src, dst] = ax === 1 ? [Bf, A] : [A, Bf];
+    for (let base = 0; base < src.length; base += d * n) for (let c = 0; c < n; c++) {
+      const from = base + c * d, to = from + d, lo = c > 0 ? d : 0, hi = c < n - 1 ? d : 0;
+      for (let w = from; w < to; w++) dst[w] = (src[w - lo] + src[w] + src[w + hi]) / 3;
+    } }
+  const fb = (x, y, zc) => { const gx = (x - ox) / S, gy = (y - oy) / S, gz = (zc - oz) / S, i = cl(Math.floor(gx), nx - 2), j = cl(Math.floor(gy), ny - 2), k = cl(Math.floor(gz), nz - 2), a = gx - i, b = gy - j, c = gz - k;
+    const w = I(i, j, k), back = w + nx * ny, u = 1 - a, v = 1 - b, t = 1 - c;
+    // Keep the original accumulation order and recombine the neighbouring addresses by their strides.
+    return 0 + u * v * t * Bf[w] + a * v * t * Bf[w + 1] + u * b * t * Bf[w + nx] + a * b * t * Bf[w + nx + 1]
+      + u * v * c * Bf[back] + a * v * c * Bf[back + 1] + u * b * c * Bf[back + nx] + a * b * c * Bf[back + nx + 1]; };
   const cy = (CUT - .5 + 19) / 2, cz = 14, pg = nets((x, y, zc) => [Math.max(.15 - fb(x, y + cy, zc + cz), CUT - y - cy), 0], 15.75, 19 - cy, 19, .5, 1.15, true);
   pg.deleteAttribute('cav'); pg.translate(X0, cy, Z0 + cz); const pm = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide })); pm.castShadow = true; seeThrough.push(pm); scene.add(pm); z.skin.proxy = pg.index.count / 3;
   // the sun's reach (mat.js SUNREACH): every line along the sun, by where it crosses y = 0 on a 50 cm grid, marched down from the sky to the first
@@ -959,10 +986,18 @@ Cw.defines = { ...Cw.defines, NOFIX: '', SUN1: '', AGV: '', IBLR: '', FLATN: '' 
 // picture's vertex work, the pool's three above all): each corner drawn once, an index into the same floats pointing every exact copy (all its
 // attributes equal, bit for bit) at its first (the baked light is made from the position and normal alone, so a copy's is its first's)
 const reIndex = () => { const seen = new Set(); for (const m of scene.children) { const g = m.geometry; if (!m.isMesh || m.isInstancedMesh || m.userData.zone !== z.id || g.index || seen.has(g) || g.attributes.position.count < 3e4 || Object.values(g.attributes).some(a => !a.array)) continue; seen.add(g);
-  const A = Object.values(g.attributes).map(a => new Uint32Array(a.array.buffer, a.array.byteOffset, a.array.byteLength >> 2)), w = A.map(a => a.length / g.attributes.position.count), n = g.attributes.position.count;
+  const attributes = Object.values(g.attributes), n = g.attributes.position.count;
+  const A = attributes.map(a => new Uint32Array(a.array.buffer, a.array.byteOffset, a.array.byteLength >> 2)), w = A.map(a => a.length / n);
   if (w.some(k => k % 1)) continue; // (half floats in an odd count: left as they are)
-  const S = 1 << Math.ceil(Math.log2(n * 2)), T = new Int32Array(S).fill(-1), ix = new Uint32Array(n), same = (a, b) => A.every((x, j) => { for (let k = 0; k < w[j]; k++) if (x[a * w[j] + k] !== x[b * w[j] + k]) return false; return true; });
-  for (let i = 0; i < n; i++) { let h = 0; for (let j = 0; j < A.length; j++) for (let k = 0; k < w[j]; k++) h = Math.imul(h ^ A[j][i * w[j] + k], 0x9e3779b1) >>> 0;
-    let s = h & (S - 1); while (T[s] >= 0 && !same(T[s], i)) s = (s + 1) & (S - 1); if (T[s] < 0) T[s] = i; ix[i] = T[s]; }
+  const P = A[attributes.indexOf(g.attributes.position)], pw = P.length / n;
+  const S = 1 << Math.ceil(Math.log2(n * 2)), T = new Int32Array(S), ix = new Uint32Array(n), same = (a, b) => {
+    for (let j = 0; j < A.length; j++) { const x = A[j], width = w[j], ai = a * width, bi = b * width;
+      for (let k = 0; k < width; k++) if (x[ai + k] !== x[bi + k]) return false; }
+    return true;
+  };
+  // Exact copies must have identical positions. Hash those three words and still check every attribute on a hit.
+  for (let i = 0; i < n; i++) { let h = 0; for (let k = 0; k < pw; k++) h = Math.imul(h ^ P[i * pw + k], 0x9e3779b1);
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h ^= h >>> 13;
+    let s = h & (S - 1); while (T[s] && !same(T[s] - 1, i)) s = (s + 1) & (S - 1); if (!T[s]) T[s] = i + 1; ix[i] = T[s] - 1; }
   g.setIndex(new THREE.BufferAttribute(ix, 1)); } };
 noLamps(z); // no lamp reaches the cenote (the nearest are hundreds of metres off): its materials drop the lamps' loop (mat.js)

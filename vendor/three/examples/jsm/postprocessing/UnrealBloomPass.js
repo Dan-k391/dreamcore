@@ -201,7 +201,7 @@ class UnrealBloomPass extends Pass {
 
 	}
 
-	render( renderer, writeBuffer, readBuffer, deltaTime, maskActive ) {
+	render( renderer, writeBuffer, readBuffer, deltaTime, maskActive, inputBuffer = readBuffer, blendMaterial = this.blendMaterial ) {
 
 		renderer.getClearColor( this._oldClearColor );
 		this.oldClearAlpha = renderer.getClearAlpha();
@@ -217,7 +217,7 @@ class UnrealBloomPass extends Pass {
 		if ( this.renderToScreen ) {
 
 			this.fsQuad.material = this.basic;
-			this.basic.map = readBuffer.texture;
+			this.basic.map = inputBuffer.texture;
 
 			renderer.setRenderTarget( null );
 			renderer.clear();
@@ -225,9 +225,9 @@ class UnrealBloomPass extends Pass {
 
 		}
 
-		// 1. Extract Bright Areas
+		// 1. Extract Bright Areas from the input, which can be a separate history buffer.
 
-		this.highPassUniforms[ 'tDiffuse' ].value = readBuffer.texture;
+		this.highPassUniforms[ 'tDiffuse' ].value = inputBuffer.texture;
 		this.highPassUniforms[ 'luminosityThreshold' ].value = this.threshold;
 		this.fsQuad.material = this.materialHighPassFilter;
 
@@ -272,7 +272,7 @@ class UnrealBloomPass extends Pass {
 
 		// Blend it additively over the input texture
 
-		this.fsQuad.material = this.blendMaterial;
+		this.fsQuad.material = this.renderToScreen ? this.blendMaterial : blendMaterial;
 		this.copyUniforms[ 'tDiffuse' ].value = this.renderTargetsHorizontal[ 0 ].texture;
 
 		if ( maskActive ) renderer.state.buffers.stencil.setTest( true );

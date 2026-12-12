@@ -29,21 +29,40 @@ function box(o, m, [X, Y, W, H]) { // o's bounding box under the view matrix m, 
   x0 = X + Math.max(0, Math.floor((x0 + 1) / 2 * W) - 1); y0 = Y + Math.max(0, Math.floor((y0 + 1) / 2 * H) - 1); x1 = X + Math.min(W, Math.ceil((x1 + 1) / 2 * W) + 1); y1 = Y + Math.min(H, Math.ceil((y1 + 1) / 2 * H) + 1);
   return x0 < x1 && y0 < y1 ? [x0, y0, x1, y1] : null;
 }
-const pose = o => [o.visible, o.count, o.instanceMatrix?.version, ...o.matrixWorld.elements]; // what decides what o draws
-for (const s of [sun.shadow, nearSun]) s.record = () => new Map(looseRoot.children.map(o => [o, [pose(o), cover(o, s)]])); // where each loose thing stood and drew, in the map just drawn (sky.js keeps the far map's)
+const snapshot = (o, s) => ({ visible: o.visible, count: o.count, version: o.instanceMatrix?.version, world: o.matrixWorld.clone(), rect: cover(o, s) });
+function record(s) {
+  const poses = new Map();
+  for (const o of looseRoot.children) poses.set(o, snapshot(o, s));
+  return poses;
+}
+// Partial updates keep the same shadow camera. A moving ring shouldn't
+// re-project every stationary door and ball into all the lamp's faces.
+function moved(s, u) {
+  for (const o of looseRoot.children) {
+    const p = s.drawn.get(o);
+    if (p && p.visible === o.visible && p.count === o.count && p.version === o.instanceMatrix?.version && p.world.equals(o.matrixWorld)) continue;
+    const next = snapshot(o, s);
+    s.drawn.set(o, next);
+    for (const q of [p?.rect, next.rect]) if (q) {
+      if (s.views) { for (let i = 0; i < q.length; i++) if (q[i]) grow(u[i], q[i]); }
+      else grow(u, q);
+    }
+  }
+}
+for (const s of [sun.shadow, nearSun]) s.record = () => record(s); // sky.js keeps the far map's own snapshot
 function renderCachedShadows(ls, scene, cam) {
   if (!SM.enabled || !SM.needsUpdate) return;
   const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel(); // the blits rebind: put back what three was drawing to
   try {
     const sunDraw = (light = sun) => { if (light.shadow.needsUpdate || light.shadow.loose) { const s = light.shadow, m = s.map, u = [1e9, 1e9, -1e9, -1e9]; // the sun, loose things and all: in full when asked, else
-      if (!s.needsUpdate && m && s.drawn) for (const o of looseRoot.children) { const [p0, r0] = s.drawn.get(o) || [], p = pose(o); if (!p0 || p.some((v, i) => v !== p0[i])) for (const q of [r0, cover(o, s)]) if (q) grow(u, q); }
+      if (!s.needsUpdate && m && s.drawn) moved(s, u);
       else u.splice(0, 4, -1, 0, 0, 0); // only where what moved was and is (a drifting ring asks every step: the whole map was .3 ms at 1440p, the ring's box a fraction)
       if (u[0] < u[2]) { const W = s.mapSize.x, H = s.mapSize.y, crop = u[0] >= 0; s.needsUpdate = true;
         if (crop) { // the box alone: drawn and cleared within the scissor, and three culls by the box's frustum (its camera unchanged: narrowing it changed every texel's depth in its last bits)
           m.scissor.set(u[0], u[1], u[2] - u[0], u[3] - u[1]); m.scissorTest = true; const x0 = u[0] / W * 2 - 1, x1 = u[2] / W * 2 - 1, y0 = u[1] / H * 2 - 1, y1 = u[3] / H * 2 - 1;
           s.getFrustum = function () { _m.set(2 / (x1 - x0), 0, 0, -(x1 + x0) / (x1 - x0), 0, 2 / (y1 - y0), 0, -(y1 + y0) / (y1 - y0), 0, 0, 1, 0, 0, 0, 0, 1).multiply(this.camera.projectionMatrix).multiply(this.camera.matrixWorldInverse); return _f.setFromProjectionMatrix(_m); }; }
         try { drawShadowMaps([light], scene, cam); } finally { if (m) m.scissorTest = false; delete s.getFrustum; }
-        SM.needsUpdate = true; s.drawn = s.record(); }
+        SM.needsUpdate = true; if (!crop) s.drawn = s.record(); }
       s.loose = s.needsUpdate = false; } };
     if (ls.includes(sun)) { sunDraw(); if (nearSun.needsUpdate || nearSun.loose) nearSun.draw(sunDraw); }
     const all = ls.filter(l => l !== sun && (l.shadow.needsUpdate || l.shadow.loose)), full = all.filter(l => l.shadow.needsUpdate || !l.shadow.cached), kids = looseRoot.children;
@@ -59,9 +78,10 @@ function renderCachedShadows(ls, scene, cam) {
       for (const { shadow: s } of full) { const [x, y, w, h] = s.block; blit(atlas, cache, [x, y, x + w, y + h]); s.cached = true; }
     }
     const dueLamps = [];
-    for (const l of all) { const s = l.shadow, was = s.drawn; s.drawn = new Map(kids.map(o => [o, [pose(o), cover(o, s)]]));
-      if (!full.includes(l)) { const u = s.views.map(() => [1e9, 1e9, -1e9, -1e9]); // per view, one box round where what moved was and is: a blit costs more than its texels (ANGLE)
-        for (const [o, [p, r]] of s.drawn) { const [p0, r0] = was.get(o); if (p.some((v, i) => v !== p0[i])) for (const q of [r0, r]) if (q) q.forEach((b, v) => b && grow(u[v], b)); }
+    for (const l of all) { const s = l.shadow;
+      if (full.includes(l)) s.drawn = record(s);
+      else { const u = s.views.map(() => [1e9, 1e9, -1e9, -1e9]); // per view, one box round where what moved was and is: a blit costs more than its texels (ANGLE)
+        moved(s, u);
         const go = u.filter(b => b[0] < b[2]); if (go.length) for (const b of go) blit(cache, atlas, b); else { s.loose = false; continue; } } // nothing that moved reaches this map, before or now: it is as it was (a lamp near a swinging door whose cone misses it)
       s.needsUpdate = true; s.loose = false; dueLamps.push(l); }
     if (dueLamps.length) {
