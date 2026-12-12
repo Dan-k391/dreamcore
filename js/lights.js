@@ -103,7 +103,7 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
   // of its opening, and on through up to two more beyond by the same rule (the lift lobby seen from the vestibule across the hallway); a shut one within 3 m
   // (so its lamps are settled before the leaf opens; not its wall's plane: every door along it would count). The rule is the same at every step, so the set is
   // the same either side of a plane (a shut door counted only on the first step lost the lift lobby's lamps on entering the vestibule from the hallway).
-  // Ranked from where you will be too (`ahead`, player.js), so a swap (1/3 s out, 1/3 s in) is done by the time you get there; and a shut door only from
+  // Ranked from where you will be too (`ahead`, player.js), so a swap (1 s out, 1 s in) is under way before you get there; and a shut door only from
   // there: its room is unseen, so walking away from one it gives up its lamps early to the room you go into (they were still coming up at the plane)
   _viaF.length = _viaQ.length = 0; _viaN = 0;
   if (wts) {
