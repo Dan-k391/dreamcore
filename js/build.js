@@ -1,6 +1,7 @@
 import './terrain-start.js'; // let the terrain workers launch before the room builders occupy this thread
 import { enableShadowLayers } from './shadow-pass.js';
-import { staticMesh } from './static.js';
+import { registerWall, wallFrustum } from './occlusion.js';
+import { staticMesh, addDepthFaces } from './static.js';
 // The level builder: shapes go into one list per material and are merged into one mesh each at the end (merge(), run by level.js).
 // The registries here are how places hand things to the rest of the game without knowing about each other.
 import * as THREE from 'three';
@@ -98,9 +99,10 @@ function copyIndexed(g) {
   }
   return copy;
 }
-function add(mat, g, ownUV = false) { // ownUV: keep the geometry's own UVs (a library material's `uv` option says how many metres one unit is)
+function add(mat, g, ownUV = false, wallBlock = false) { // ownUV: keep the geometry's own UVs (a library material's `uv` option says how many metres one unit is)
   if (g.index) g = canIndex(mat) ? copyIndexed(g) : g.toNonIndexed();
   if (!ownUV) boxUV(g);
+  if (wallBlock) g.userData.wallBlock = true;
   if (early.length) { let nz = 0; for (const _ in zones) nz++; if (nz !== early.zones) { early.zones = nz; compileEarly(); } } // a new place has begun: the last ones' materials are done
   if (!geo.has(mat)) early.push([mat, g]);
   geo.has(mat) ? geo.get(mat).push(g) : geo.set(mat, [g]);
@@ -134,7 +136,7 @@ function boxUV(g) { // world-space UVs by the face's main axis (a moving part ta
 // sizeable share of the load) and handed out as a copy; works with `new`, as the places call it.
 const rounded = new Map();
 function RoundedBoxGeometry(...a) { const k = a.join(); if (!rounded.has(k)) rounded.set(k, new RoundedBox(...a)); return new THREE.BufferGeometry().copy(rounded.get(k)); }
-const block = (mat, x1, y1, z1, x2, y2, z2) => add(mat, new THREE.BoxGeometry(x2 - x1, y2 - y1, z2 - z1).translate((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2)); // a box that never blocks
+const block = (mat, x1, y1, z1, x2, y2, z2) => add(mat, new THREE.BoxGeometry(x2 - x1, y2 - y1, z2 - z1).translate((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2), false, y2 - y1 >= 1.45 && x2 > x1 && z2 > z1); // a box without a collider
 function box(mat, x1, y1, z1, x2, y2, z2) { // a box that is solid, all of it: walls, floors, ceilings, seats
   block(mat, x1, y1, z1, x2, y2, z2);
   if (y2 - y1 >= .02) solid(x1, y1, z1, x2, y2, z2); // a flush inlay is not something to bump into
@@ -350,6 +352,11 @@ function merge() { // once every place is built (level.js)
       for (const g of part) bounds.union(g.boundingBox);
       staticMesh(mesh, bounds);
       if (bits.has(id)) mesh.layers.set(bits.get(id));
+      if (m.isMeshStandardMaterial && canIndex(m) && m.side === THREE.FrontSide && m.depthWrite && m.depthTest &&
+          !m.transparent && !m.alphaTest && !m.alphaHash && !m.alphaToCoverage && !m.polygonOffset && !m.displacementMap) {
+        addDepthFaces(mesh);
+        for (const g of part) if (g.userData.wallBlock) registerWall(mesh, g.boundingBox);
+      }
       scene.add(mesh); if (m === seaMat) sea = mesh;
     }
   }
@@ -401,6 +408,7 @@ function merge() { // once every place is built (level.js)
     else { const x = cam.matrixWorld.elements[12], z = cam.matrixWorld.elements[14]; let m = cam.userData.mask ?? maskAt(x, z);
       for (const e of ends) if (m !== -1 && reveal(e, x, z, .01)) m |= e.mask; // in a portal's reveal (outside its zone's box, inside a neighbour's): see as its zone
       cam.layers.mask = m; }
+    if (cam === camera && !cam.cullFrustum) cam.cullFrustum = wallFrustum(cam);
   };
   for (const fn of mergedCbs) fn();
   mergedCbs.length = 0;

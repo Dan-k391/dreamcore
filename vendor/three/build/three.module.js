@@ -21363,9 +21363,9 @@ function painterSortStable( a, b ) {
 
 		return a.renderOrder - b.renderOrder;
 
-	} else if ( a.material.id !== b.material.id ) {
+	} else if ( a.materialId !== b.materialId ) {
 
-		return a.material.id - b.material.id;
+		return a.materialId - b.materialId;
 
 	} else if ( a.z !== b.z ) {
 
@@ -21432,6 +21432,7 @@ function WebGLRenderList() {
 				object: object,
 				geometry: geometry,
 				material: material,
+				materialId: material.id,
 				groupOrder: groupOrder,
 				renderOrder: object.renderOrder,
 				z: z,
@@ -21446,6 +21447,7 @@ function WebGLRenderList() {
 			renderItem.object = object;
 			renderItem.geometry = geometry;
 			renderItem.material = material;
+			renderItem.materialId = material.id;
 			renderItem.groupOrder = groupOrder;
 			renderItem.renderOrder = object.renderOrder;
 			renderItem.z = z;
@@ -26314,7 +26316,14 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 					}
 
+					// Dreamcore's water-light targets preserve the multisample colour
+					// outside the updated rectangle. A full resolve can take the
+					// direct hardware path. Keep the clipped resolve if the driver
+					// was allowed to discard the previous multisample contents.
+					const whole = renderTarget.resolveFullColor && renderTarget.scissorTest && ! supportsInvalidateFramebuffer;
+					if ( whole ) state.setScissorTest( false );
 					_gl.blitFramebuffer( 0, 0, width, height, 0, 0, width, height, mask, _gl.NEAREST );
+					if ( whole ) state.setScissorTest( true );
 
 					if ( supportsInvalidateFramebuffer === true ) {
 

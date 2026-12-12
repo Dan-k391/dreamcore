@@ -56,7 +56,7 @@
   // ---------- waste: what the main pass draws, judged against the frustum, the picture and the lamps ----------
   async function waste() {
     const drawn = [], rec = Object.getPrototypeOf(THREE.Mesh.prototype).onBeforeRender; let grab = false; // what three really draws in the scene pass
-    THREE.Object3D.prototype.onBeforeRender = function (r, s, c, g, m) { if (grab && this.geometry?.attributes?.position && c === camera && !s.overrideMaterial) drawn.push(this); };
+    THREE.Object3D.prototype.onBeforeRender = function (r, s, c, g, m) { if (grab && s === scene && this.geometry?.attributes?.position && c === camera && !s.overrideMaterial) drawn.push(this); };
     grab = true; dev.step(1); grab = false; THREE.Object3D.prototype.onBeforeRender = rec;
     for (const w of pools) if (w.visible) drawn.push(w); // a pool draws through its own hook: in, so its pixels count (and hide the floor under it)
     const meshes = [...new Set(drawn)], fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

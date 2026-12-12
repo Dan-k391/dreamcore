@@ -193,8 +193,9 @@ renderer.render = (s, c) => {
   const isMain = s === scene && c === camera, tg = isMain ? renderer.getRenderTarget() : null;
   const hasStencil = !!(tg && (tg.stencilBuffer || tg.depthTexture?.format === THREE.DepthStencilFormat));
   const lit = [], au = s.matrixWorldAutoUpdate; if (isMain && au) due = () => { carryAt(_at.setFromMatrixPosition(c.matrixWorld), lit); if (lit.length) s.matrixWorldAutoUpdate = false; }; // a render inside this one would put them back
+  const savedFrustum = c.cullFrustum;
   if (isMain) for (const m of shy = shyFor(c)) m.visible = false;
-  try { draw(s, c); } finally { if (isMain) { due = null; home(lit); s.matrixWorldAutoUpdate = au; for (const m of shy) m.visible = true; shy = []; } }
+  try { draw(s, c); } finally { if (isMain) { c.cullFrustum = savedFrustum; due = null; home(lit); s.matrixWorldAutoUpdate = au; for (const m of shy) m.visible = true; shy = []; } }
   if (hasStencil && ends.length) {
     if (!warm.has(s.overrideMaterial)) { warm.add(s.overrideMaterial); const t = tg.clone(); t.setSize(1, 1); if (t.depthTexture) { t.depthTexture = new THREE.DepthTexture(1, 1, tg.depthTexture.type); t.depthTexture.format = tg.depthTexture.format; } renderer.setRenderTarget(t); // its own 1 px depth: a clone shares the original's full-size one, which left the twin incomplete (every warm-up draw a GL error, and no warm-up) // drawn, not only compiled: ANGLE makes a program's variant for the target's formats on its first draw (2-3 ms on first sight of a portal), so once into a 1 px twin of each pass's target
       try { for (const m of [reset, fill, mark, probe]) { pm.material = m; draw(pocket, c); } draw(taking, c); draw(dimming, c); } finally { renderer.setRenderTarget(tg); t.depthTexture?.dispose(); t.dispose(); } }

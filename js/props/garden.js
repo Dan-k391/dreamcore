@@ -712,6 +712,7 @@ void RE_Direct_Straw(const in IncidentLight dl, const in vec3 p, const in vec3 n
   r.directDiffuse += dl.color * BRDF_Lambert(m.diffuseColor) * m.diffuseColor * vec3(.95, .78, .42) * thru; } // as a lambert (/pi): never brighter than the blade's lit face; deepened toward gold, not red
 #undef RE_Direct
 #define RE_Direct RE_Direct_Straw
+#define STRAW
 `;
 const straws = new Map(), strawMat = z => { let m = straws.get(z); if (!m) { m = P(z, { vertexColors: true, roughness: .75, color: 0xffffff }); const env = m.onBeforeCompile;
   m.onBeforeCompile = function (sh, r) { env.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + STRAW); };

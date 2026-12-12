@@ -502,6 +502,9 @@ function lightGrid(S) { // instanced tile grid over each of the sheet's pools, m
   g.index = tileGeo.index; g.attributes.position = tileGeo.attributes.position;
   const aTile = new THREE.InstancedBufferAttribute(new Float32Array(tiles), 4), aSpan = new THREE.InstancedBufferAttribute(new Float32Array(spans), 2);
   if (spans.length >= 512 && !renderer.extensions.has('WEBGL_multisampled_render_to_texture')) { // a million vertices or more, and an explicit MSAA resolve
+    // The full grid was drawn before any partial updates. Only the growing
+    // wake changes, so the retained samples outside the scissor stay valid.
+    S.light.resolveFullColor = true;
     S.lightTiles = aTile.array.slice(); S.lightSpans = aSpan.array.slice();
     aTile.setUsage(THREE.DynamicDrawUsage); aSpan.setUsage(THREE.DynamicDrawUsage);
   }
@@ -526,8 +529,7 @@ function advanceWake(S, drops) {
 function cutLightGrid(S, dir) {
   const o = S.light, R = S.rect, b = S.wake, w = R.z - R.x, h = R.w - R.y;
   const g = S.grid.children[0].geometry, t = S.lightTiles, s = S.lightSpans, count = s.length / 2;
-  // The wake bounds grow until calm clears the sheet. A scissored MSAA resolve keeps the
-  // previously resolved flat texels outside them. Redraw everything if the light changes direction.
+  // Only draw the growing wake until calm clears it. Redraw everything if the light changes direction.
   if (b && b[0] < b[2] && dir.y >= 0 && S.lightDir?.equals(dir) && renderer.properties.get(o).__webglMultisampledFramebuffer) {
     // .45 m covers the cubic spline and a light cell. Snell (0.75, slope up to 0.1)
     // bounds horizontal deflection relative to the flat ray to .45 per metre down.
@@ -913,7 +915,13 @@ const warmWater = () => {
   w.add(new THREE.Mesh(g, depthOnlyMat), new THREE.InstancedMesh(g, depthOnlyMat, 1), ic);
   renderer.setRenderTarget(deepZ); renderer.compile(w, camera, scene); renderer.setRenderTarget(t); g.dispose(); ic.instanceColor.dispose?.();
   for (const S of sheets) { S.stir = S.amp = 0; S.lightDirty = false; light(S); } // the light pictures, flat
-  waveStep(sheets[0], []); }; // one step of still water (which stays still): the wave step's program used at load, not when a pool is first disturbed
+  // Exercise the moving caustics program and clear its transient state
+  // before baking the first scene. A flat grid takes the early return.
+  const S = sheets[0], r = S.rect, drops = [[(r.x + r.z) * .5, (r.y + r.w) * .5, .1]];
+  S.stir = S.amp = .1;
+  advanceWake(S, drops); waveStep(S, drops); light(S);
+  S.stir = S.amp = 0; calm(S);
+};
 for (const w of ponds) for (const u of [w.material.uniforms, w.tileU]) for (const k in u) if (u[k].value?.isTexture && !u[k].value.isRenderTargetTexture) renderer.initTexture(u[k].value);
 const simCut = [0, 0, 1, 1];
 function waveStep(S, drops) {

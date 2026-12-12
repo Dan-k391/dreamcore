@@ -1,6 +1,6 @@
 // The field on the hills, through the doorway at the north end of the hotel hallway.
 import * as THREE from 'three';
-import { scene, camera, uTime, sunDir, dry, zones, defZone, sunNear } from '../core.js';
+import { renderer, scene, camera, uTime, sunDir, dry, zones, defZone, sunNear } from '../core.js';
 import { hash, ss } from '../tex.js';
 import { M, P, wallMat, paintedBall } from '../mat.js';
 import { colliders, flats, seeThrough, skyOnly, onSun, loose, add, block, box, portal, RoundedBoxGeometry } from '../build.js';
@@ -14,13 +14,32 @@ import { changing } from '../taa.js';
 defZone('fD', { music: 'field', ...dry, step: 'grass', amb: { wind: 1, grass: 1 }, sky: 'hill', air: 1, grp: 'f', k: 1, exp: .3, fog: [.72, .82, .95, .002], sat: 1.15, bloom: .07, shaft: .04, wet: 0, box: [-50, 665.2, 58, 760], probe: [4, 6, 690] });
 // ---------- the field: through the doorway at the north end of the hotel hallway (a portal, below) ----------
 // Rolling ground, written once for the walking floor and once for the shaders that plant grass on it. Flat at the door and at the playground, rising to a rim all round.
-const rise = (x, z) => { const h = (3 + 2.2 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 1.4 * Math.sin(x * .13 + z * .11) + .5 * Math.sin(x * .31) * Math.cos(z * .27) + 12 * ss(40, 62, Math.hypot(x - 4, z - 712)) ** 2) * ss(5, 22, Math.hypot(x - 3.8, z - 665.6));
-  return 3.2 + (h - 3.2) * ss(10, 18, Math.hypot(x + 18, z - 705)); };
+const radialGrade = (dx, dz, a, b) => {
+  const d2 = dx * dx + dz * dz;
+  if (d2 < a * a - 1e-10) return 0;
+  if (d2 > b * b + 1e-10) return 1;
+  return ss(a, b, Math.hypot(dx, dz));
+};
+const rise = (x, z) => {
+  const play = radialGrade(x + 18, z - 705, 10, 18);
+  if (play === 0) return 3.2;
+  const door = radialGrade(x - 3.8, z - 665.6, 5, 22);
+  const h = door === 0 ? 0 : (3 + 2.2 * Math.sin(x * .07 + 1) * Math.cos(z * .06) + 1.4 * Math.sin(x * .13 + z * .11) + .5 * Math.sin(x * .31) * Math.cos(z * .27) + 12 * radialGrade(x - 4, z - 712, 40, 62) ** 2) * door;
+  return 3.2 + (h - 3.2) * play;
+};
 // The blue door on the grass (below) is the terrace court door's far copy (js/zones/terrace.js): it stands on a level precast pad, the turf
 // graded to it over 1.2 m (2.5 cm under its top), so you step through on the level either way. FD: its place [x, y, z, ry]; padAt: in the pad (door's own axes)
 const FD = [-30, rise(-30, 728), 728, -.9], FDc = Math.cos(FD[3]), FDs = Math.sin(FD[3]), PAD = [.75, 1.05];
 const padOff = (x, z) => { const dx = x - FD[0], dz = z - FD[2]; return [Math.abs(dx * FDc - dz * FDs) - PAD[0], Math.abs(dx * FDs + dz * FDc) - PAD[1]]; };
-const hill = (x, z) => { const h = rise(x, z), [a, n] = padOff(x, z); if (a > 1.2 || n > 1.2) return h; const lv = FD[1] - .025; return lv + (h - lv) * ss(0, 1.2, Math.hypot(Math.max(a, 0), Math.max(n, 0))); };
+const padReach = PAD[0] + PAD[1] + 2.4;
+const hill = (x, z) => {
+  const h = rise(x, z);
+  if (Math.abs(x - FD[0]) > padReach || Math.abs(z - FD[2]) > padReach) return h;
+  const [a, n] = padOff(x, z);
+  if (a > 1.2 || n > 1.2) return h;
+  const lv = FD[1] - .025;
+  return lv + (h - lv) * ss(0, 1.2, Math.hypot(Math.max(a, 0), Math.max(n, 0)));
+};
 const grass = [];
 let updateGrass;
 { const z = zones.fD, W = wallMat(z, 0xf4f1ea), G = M(z, 'fieldTurf'), stone = M(z, 'concreteFloor', { color: 0xd8d2c4 }),
@@ -71,15 +90,20 @@ let updateGrass;
   { const x = -8.2, zc = 702.5, r = .17; // a rubber ball left on the grass by the playground: red, with a darker seam round it each way
     loose.push({ mesh: paintedBall(z, r, (a, b, c) => Math.abs(b) < .045 || Math.abs(a) < .045 ? 0x7a1a14 : 0xc8322c, { roughness: .55 }), r, pos: [x, hill(x, zc) + r, zc], region: [-44, 665.7, 52, 757], bounce: .45, grip: 1.3, spin: 1, solid: 1, slope: 1 }); }
   const tileSize = 4, tileCache = new Map(), grassCamera = new THREE.Vector3(), direction = new THREE.Vector3(), frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
-  const pathSegments = [[3.8, 668.3, 2.6, 672.2], [2.6, 672.2, -11.9, 697.6], [-11.9, 697.6, -11.9, 706.6]];
+  const atlasWidth = 512, atlasHeight = 1024;
+  const pathSegments = [[3.8, 668.3, 2.6, 672.2], [2.6, 672.2, -11.9, 697.6], [-11.9, 697.6, -11.9, 706.6]].map(([x, z, x2, z2]) => {
+    const dx = x2 - x, dz = z2 - z;
+    return { x, z, dx, dz, lengthSq: dx * dx + dz * dz, left: Math.min(x, x2) - .9, right: Math.max(x, x2) + .9, low: Math.min(z, z2) - .9, high: Math.max(z, z2) + .9 };
+  });
   const grassCoverage = (rootX, rootZ) => {
     if (rootZ < 665.8 || rootX < -86 || rootX > 94 || rootZ > 802 || Math.abs(rootX - 3.8) < 1.9 && rootZ < 668.7 || Math.abs(rootX + 18) < 5.66 && Math.abs(rootZ - 705) < 4.16 || Math.abs(rootX - 22) < 1.05 && rootZ > 693.95 && rootZ < 700.45 || rootX > -11.15 && rootX < -9.9 && rootZ > 704.15 && rootZ < 706.65 || (Math.abs(rootX - FD[0]) < 2 && Math.abs(rootZ - FD[2]) < 2 && Math.max(...padOff(rootX, rootZ)) < .03)) return 0;
     // Outside the path expanded by its entire feather, coverage is one.
     if (rootX < -12.8 || rootX > 4.7 || rootZ < 667.4 || rootZ > 707.5) return 1;
     let distance = Infinity;
-    for (const [startX, startZ, endX, endZ] of pathSegments) {
-      const deltaX = endX - startX, deltaZ = endZ - startZ, along = Math.max(0, Math.min(1, ((rootX - startX) * deltaX + (rootZ - startZ) * deltaZ) / (deltaX * deltaX + deltaZ * deltaZ)));
-      distance = Math.min(distance, Math.hypot(rootX - startX - along * deltaX, rootZ - startZ - along * deltaZ));
+    for (const p of pathSegments) {
+      if (rootX < p.left || rootX > p.right || rootZ < p.low || rootZ > p.high) continue;
+      const x = rootX - p.x, z = rootZ - p.z, along = Math.max(0, Math.min(1, (x * p.dx + z * p.dz) / p.lengthSq));
+      distance = Math.min(distance, Math.hypot(x - along * p.dx, z - along * p.dz));
     }
     return ss(.67, .89, distance);
   };
@@ -102,15 +126,134 @@ let updateGrass;
       }
     }
     const trim = a => p < n / 2 ? a.slice(0, p) : a.subarray(0, p);
-    return tile.layers[layer.index] = { roots: trim(roots), shapes: trim(shapes), round: -1, offset: -1 };
+    return tile.layers[layer.index] = { roots: trim(roots), shapes: trim(shapes), round: -1, offset: -1, slot: -1 };
+  };
+  // Cull groups of nearby blades before testing the ones straddling a portal plane.
+  const bladeGroup = 32 * 4;
+  const bladeBounds = ({ roots, shapes }) => {
+    const bounds = new Float32Array(Math.ceil(roots.length / bladeGroup) * 8);
+    for (let start = 0, b = 0; start < roots.length; start += bladeGroup, b += 8) {
+      for (let axis = 0; axis < 4; axis++) bounds[b + axis] = bounds[b + axis + 4] = axis === 3 ? shapes[start] : roots[start + axis];
+      for (let k = start + 4; k < Math.min(start + bladeGroup, roots.length); k += 4) {
+        for (let axis = 0; axis < 4; axis++) {
+          const value = axis === 3 ? shapes[k] : roots[k + axis];
+          bounds[b + axis] = Math.min(bounds[b + axis], value);
+          bounds[b + axis + 4] = Math.max(bounds[b + axis + 4], value);
+        }
+      }
+    }
+    return bounds;
+  };
+  const crossedEdges = [];
+  const bladeSpans = (data, edges, copy) => {
+    const { roots, shapes } = data;
+    const bounds = data.bounds ??= bladeBounds(data);
+    let span = -1;
+    const add = k => { if (span === -1) span = k; };
+    const end = k => { if (span !== -1) { copy(span, k); span = -1; } };
+    for (let start = 0, b = 0; start < roots.length; start += bladeGroup, b += 8) {
+      const stop = Math.min(start + bladeGroup, roots.length);
+      let crossings = 0;
+      let inside = false;
+      for (const planes of edges) {
+        let outside = false, crossed = false;
+        for (let j = 0; j < planes.length; j += 4) {
+          const x = planes[j], y = planes[j + 1], z = planes[j + 2], w = planes[j + 3];
+          const i = x < 0 ? 4 : 0, k = y < 0 ? 5 : 1, l = z < 0 ? 6 : 2;
+          // The old blade inequality is plane(root) + 1.6 * height >= 0.
+          // Leave a floating-point guard on the bounds, so the per-blade test owns the boundary.
+          if (x * bounds[b + (i ^ 4)] + y * bounds[b + (k ^ 4)] + z * bounds[b + (l ^ 4)] + w + 1.6 * bounds[b + 7] < -1e-8) { outside = true; break; }
+          if (x * bounds[b + i] + y * bounds[b + k] + z * bounds[b + l] + w + 1.6 * bounds[b + 3] < 1e-8) crossed = true;
+        }
+        if (outside) continue;
+        if (!crossed) { inside = true; break; }
+        crossedEdges[crossings++] = planes;
+      }
+      if (inside) { add(start); continue; }
+      if (!crossings) { end(start); continue; }
+      for (let k = start; k < stop; k += 4) {
+        const x = roots[k], y = roots[k + 1], z = roots[k + 2], limit = -1.6 * shapes[k];
+        let visible = false;
+        for (let i = 0; i < crossings; i++) {
+          const c = crossedEdges[i];
+          let j = 0;
+          while (j < c.length && c[j] * x + c[j + 1] * y + c[j + 2] * z + c[j + 3] >= limit) j += 4;
+          if (j === c.length) { visible = true; break; }
+        }
+        if (visible) add(k); else end(k);
+      }
+    }
+    end(roots.length);
+  };
+  // Keep each tile's immutable roots and shapes in a slot on the GPU. Rebuilding a view sends only the visible blade indices.
+  // Slots start on rows and never cross a page. More pages are allocated only when the visible tiles need them.
+  const uploadSource = new THREE.DataTexture(), uploadAt = new THREE.Vector3();
+  let atlasStaging;
+  const reserveSlot = (layer, data) => {
+    if (data.slot !== -1) return;
+    data.slot = layer.freeSlots.pop() ?? layer.slots.length;
+    const base = data.slot * layer.stride;
+    data.indices = new Uint32Array(data.roots.length / 4);
+    for (let i = 0; i < data.indices.length; i++) data.indices[i] = base + i;
+    layer.slots[data.slot] = data;
+    layer.pending.push(data);
+  };
+  const releaseTile = (tile, layer) => {
+    const data = tile.layers[layer.index];
+    if (!data) return;
+    tile.layers[layer.index] = null;
+    if (data.slot === -1) return;
+    layer.slots[data.slot] = null;
+    layer.freeSlots.push(data.slot);
+  };
+  const uploadAtlas = (mesh, layer) => {
+    if (!layer.pending.length && layer.atlas) return;
+    if (!layer.slots.length) return;
+    const depth = Math.ceil(layer.slots.length * layer.stride / (atlasWidth * atlasHeight));
+    let uploads = layer.pending;
+    if (!layer.atlas || depth > layer.atlas.image.depth) {
+      layer.atlas?.dispose();
+      const texture = new THREE.DataArrayTexture(null, atlasWidth, atlasHeight, Math.max(depth, layer.initialPages));
+      texture.type = THREE.FloatType; texture.source.dataReady = false; texture.needsUpdate = true;
+      layer.atlas = mesh.material.uniforms.uBlades.value = texture;
+      uploads = layer.slots;
+    }
+    if (uploads === layer.pending) uploads.sort((a, b) => a.slot - b.slot);
+    atlasStaging ??= new Float32Array(atlasWidth * atlasHeight * 4);
+    // One subimage per run of adjacent dirty slots within a page.
+    const rowsPerTile = layer.rows * 2, floatsPerTile = layer.stride * 4;
+    for (let i = 0; i < uploads.length;) {
+      const first = uploads[i++];
+      if (!first) continue;
+      const row = first.slot * rowsPerTile, y = row % atlasHeight, page = Math.floor(row / atlasHeight);
+      let count = 0, tile = first;
+      for (;;) {
+        const offset = count * floatsPerTile;
+        atlasStaging.set(tile.roots, offset);
+        atlasStaging.set(tile.shapes, offset + floatsPerTile / 2);
+        count++;
+        tile = uploads[i];
+        if (y + (count + 1) * rowsPerTile > atlasHeight || tile?.slot !== first.slot + count) break;
+        i++;
+      }
+      const height = count * rowsPerTile;
+      uploadSource.image = { data: atlasStaging.subarray(0, count * floatsPerTile), width: atlasWidth, height };
+      renderer.copyTextureToTexture(uploadSource, layer.atlas, null, uploadAt.set(0, y, page));
+    }
+    layer.pending.length = 0;
   };
   const vertexShader = `#include <clipping_planes_pars_vertex>
-    attribute vec4 aRoot, aShape;
+    attribute uint aBlade;
+    uniform highp sampler2DArray uBlades;
+    uniform int uShapeRows;
     uniform vec3 uCam; uniform vec2 uFade, uShadowTexel, sunNearMax; uniform vec4 sunNearAt; uniform float uTime, uPixelHeight, uNearTexel; uniform mat4 uSM; uniform sampler2D tShadow, sunNearMap;
     centroid varying vec3 vPosition, vNormal, vAcross; centroid varying vec2 vBlade; centroid varying float vSeed, vLight, vCoverage;
     void main() {
+      ivec3 address = ivec3(int(aBlade % ${atlasWidth}u), int(aBlade / ${atlasWidth}u % ${atlasHeight}u), int(aBlade / ${atlasWidth * atlasHeight}u));
+      vec4 aRoot = texelFetch(uBlades, address, 0);
       float distanceToEye = distance(aRoot.xz, uCam.xz), fade = 1. - smoothstep(uFade.x, uFade.y, distanceToEye);
       if (fade < .001) { gl_Position = vec4(2., 2., 2., 1.); return; }
+      vec4 aShape = texelFetch(uBlades, address + ivec3(0, uShapeRows, 0), 0);
       float along = position.y, seed = aRoot.w, height = aShape.x * fade;
       vec2 heading = vec2(cos(aShape.w), sin(aShape.w));
       float twist = aShape.w + (seed - .5) * along * 1.35;
@@ -169,26 +312,46 @@ let updateGrass;
     layer.index = index;
     const geometry = new THREE.InstancedBufferGeometry(), positions = [], indices = [], capacity = Math.ceil(Math.PI * (layer.end + 6) ** 2 / (tileSize * tileSize)) * 256 * layer.leaves;
     layer.capacity = capacity;
+    layer.rows = 256 * layer.leaves / atlasWidth; layer.stride = 2 * layer.rows * atlasWidth;
+    layer.initialPages = Math.ceil(2 * capacity / (atlasWidth * atlasHeight));
+    layer.slots = []; layer.freeSlots = []; layer.pending = [];
     for (let section = 0; section < layer.sections; section++) positions.push(-1, section / layer.sections, 0, 1, section / layer.sections, 0);
     positions.push(0, 1, 0);
     for (let section = 0; section < layer.sections - 1; section++) { const base = section * 2; indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3); }
     indices.push(layer.sections * 2 - 2, layer.sections * 2 - 1, layer.sections * 2);
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); geometry.setIndex(indices);
-    // Lazy-allocated on first updateGrass() (~97 MB RAM+VRAM saved while indoors)
-    for (const name of ['aRoot', 'aShape']) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(4), 4).setUsage(THREE.DynamicDrawUsage));
+    // The index buffer and tile atlas are allocated on the first view of the field.
+    geometry.setAttribute('aBlade', new THREE.InstancedBufferAttribute(new Uint32Array(1), 1).setUsage(THREE.DynamicDrawUsage));
     geometry.instanceCount = 0;
-    const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, clipping: true, uniforms: { uTime, uCam: { value: grassCamera }, uSun: { value: sunDir }, uFade: { value: new THREE.Vector2(layer.start, layer.end) }, uPixelHeight: { value: 0 }, uSM: { value: new THREE.Matrix4() }, tShadow: { value: null }, uShadowTexel: { value: new THREE.Vector2() }, sunNearMap: { value: sunNear.depth }, sunNearAt: { value: sunNear.at }, sunNearMax: { value: sunNear.max }, uNearTexel: { value: 1 / sunNear.depth.image.width } }, vertexShader, fragmentShader });
+    const material = new THREE.ShaderMaterial({ side: THREE.DoubleSide, alphaToCoverage: true, clipping: true, uniforms: { uTime, uBlades: { value: null }, uShapeRows: { value: layer.rows }, uCam: { value: grassCamera }, uSun: { value: sunDir }, uFade: { value: new THREE.Vector2(layer.start, layer.end) }, uPixelHeight: { value: 0 }, uSM: { value: new THREE.Matrix4() }, tShadow: { value: null }, uShadowTexel: { value: new THREE.Vector2() }, sunNearMap: { value: sunNear.depth }, sunNearAt: { value: sunNear.at }, sunNearMax: { value: sunNear.max }, uNearTexel: { value: 1 / sunNear.depth.image.width } }, vertexShader, fragmentShader });
     const mesh = new THREE.Mesh(geometry, material); mesh.name = `field-grass-${layer.name}`; mesh.frustumCulled = false; mesh.userData.grassLayer = layer;
     grass.push(mesh); scene.add(mesh); seeThrough.push(mesh); skyOnly.hill.push(mesh);
   }
   // the planes of a view a tile's box (blades up to 1.6 m) is not wholly inside of: none, it is all in view; its most-inside corner outside one, out of it
-  const MARGIN = .75, cuts = (t, f) => { const c = []; for (const q of f.planes) { const n = q.normal, w = q.constant + MARGIN, at = (lo, up) => n.x * (t.tileX + lo(n.x)) * tileSize + n.y * up(n.y) + n.z * (t.tileZ + lo(n.z)) * tileSize + w;
-    if (at(v => v < 0 ? 0 : 1, v => v < 0 ? t.low : t.high + 1.6) < 0) return null; if (at(v => v < 0 ? 1 : 0, v => v < 0 ? t.high + 1.6 : t.low) < 0) c.push(n.x, n.y, n.z, w); } return c; };
+  const MARGIN = .75;
+  const cuts = (t, f) => {
+    const planes = [], x = t.tileX, z = t.tileZ, hi = t.high + 1.6;
+    for (const q of f.planes) {
+      const n = q.normal, w = q.constant + MARGIN;
+      const dx = n.x < 0 ? 0 : 1, dz = n.z < 0 ? 0 : 1;
+      if (n.x * (x + dx) * tileSize + n.y * (n.y < 0 ? t.low : hi) + n.z * (z + dz) * tileSize + w < 0) return null;
+      if (n.x * (x + 1 - dx) * tileSize + n.y * (n.y < 0 ? hi : t.low) + n.z * (z + 1 - dz) * tileSize + w < 0)
+        planes.push(n.x, n.y, n.z, w);
+    }
+    return planes;
+  };
+  const candidates = [], noCuts = [];
+  const distanceSq = (x, z, at) => (x - at.x) ** 2 + (z - at.z) ** 2;
   // Every camera that draws the grass keeps its own record here (the eye; a far picture's camera at each level, js/portals.js), and the one
   // planting holds what all of them see. With one record for all, two cameras in a frame (the field through the terrace court's blue door,
   // and again through the terrace's west doorway by the vault and the hotel hallway) each planted it again for itself at every draw, and
   // threw out the other's tiles: 25 ms of script a frame. shortcut: two openings at one level share a camera and so a record, and take turns as before
   const views = new Map(); let round = 0; // a record unused for half a second plants again once without it: kept, its blades stayed drawn (the hotel hallway, still, drew 1.04 M blades of a view left at load for its 8 k)
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    // The atlas has no contiguous client image. Recreate its pages from the retained tiles.
+    for (const layer of layers) { layer.atlas?.dispose(); layer.atlas = null; }
+    views.clear();
+  });
   const stale = now => { for (const w of views.values()) if (Math.abs(now - w.used) > .5) return true; return false; };
   updateGrass = viewCamera => {
     grassCamera.setFromMatrixPosition(viewCamera.matrixWorld); viewCamera.getWorldDirection(direction);
@@ -202,68 +365,66 @@ let updateGrass;
       && g.distanceToSquared(v.at) < .0625 && direction.dot(v.dir) > .9998 && v.proj.elements.every((x, i) => Math.abs(x - viewCamera.projectionMatrix.elements[i]) <= (i === 8 || i === 9 ? .01 : 0)) && !stale(now)) { v.used = now; return; } // 8, 9: js/taa.js's sub-pixel jitter is no new view
     v.used = now; v.at.copy(g); v.dir.copy(direction); v.proj.copy(viewCamera.projectionMatrix); v.frustum.copy(frustum);
     for (const [c, w] of views) if (Math.abs(now - w.used) > .5) views.delete(c); // a camera that draws the grass no more
-    const candidates = []; round++;
+    const single = views.size === 1;
+    for (const tile of tileCache.values()) {
+      const x = (tile.tileX + .5) * tileSize, z = (tile.tileZ + .5) * tileSize;
+      let distance = distanceSq(x, z, v.at);
+      if (!single) for (const w of views.values()) distance = Math.min(distance, distanceSq(x, z, w.at));
+      if (distance > 66 ** 2) tileCache.delete(tile.key);
+      for (const layer of layers) if (distance > (layer.end + 6) ** 2) releaseTile(tile, layer);
+    }
+    candidates.length = 0; round++;
     for (const w of views.values()) { const centerX = Math.floor(w.at.x / tileSize), centerZ = Math.floor(w.at.z / tileSize);
       for (let tileZ = Math.max(166, centerZ - 16); tileZ <= Math.min(200, centerZ + 16); tileZ++) for (let tileX = Math.max(-22, centerX - 16); tileX <= Math.min(23, centerX + 16); tileX++) {
-        const tileCenterX = (tileX + .5) * tileSize, tileCenterZ = (tileZ + .5) * tileSize, distance = Math.hypot(tileCenterX - w.at.x, tileCenterZ - w.at.z);
-        if (distance > 62) continue;
-        const key = `${tileX},${tileZ}`;
+        const tileCenterX = (tileX + .5) * tileSize, tileCenterZ = (tileZ + .5) * tileSize, distance = distanceSq(tileCenterX, tileCenterZ, w.at);
+        if (distance > 62 ** 2) continue;
+        const key = tileZ * 64 + tileX; // the field has 46 columns
         let tile = tileCache.get(key);
         if (!tile) {
           const cornerHeights = [hill(tileCenterX - 2, tileCenterZ - 2), hill(tileCenterX + 2, tileCenterZ - 2), hill(tileCenterX - 2, tileCenterZ + 2), hill(tileCenterX + 2, tileCenterZ + 2)], low = Math.min(...cornerHeights), high = Math.max(...cornerHeights);
-          tile = { tileX, tileZ, low, high, layers: [], bounds: new THREE.Sphere(new THREE.Vector3(tileCenterX, (low + high) * .5 + .4, tileCenterZ), Math.hypot(3, (high - low) * .5 + .8) + 1.3) }; tileCache.set(key, tile);
+          tile = { key, tileX, tileZ, low, high, edge: [], layers: [], bounds: new THREE.Sphere(new THREE.Vector3(tileCenterX, (low + high) * .5 + .4, tileCenterZ), Math.hypot(3, (high - low) * .5 + .8) + 1.3) }; tileCache.set(key, tile);
         }
-        const e = w.frustum.intersectsSphere(tile.bounds) ? w.tight ? cuts(tile, w.frustum) : [] : null; if (!e) continue;
-        if (tile.round !== round) { tile.round = round; tile.distance = distance; tile.edge = []; tile.whole = false; candidates.push(tile); } else tile.distance = Math.min(tile.distance, distance); // nearest of the views; edge: each view's planes across it
+        const e = w.frustum.intersectsSphere(tile.bounds) ? w.tight ? cuts(tile, w.frustum) : noCuts : null; if (!e) continue;
+        if (tile.round !== round) { tile.round = round; tile.distance = distance; tile.edge.length = 0; tile.whole = false; candidates.push(tile); } else tile.distance = Math.min(tile.distance, distance); // nearest of the views; edge: each view's planes across it
         if (e.length) tile.edge.push(e); else tile.whole = true;
       } }
     for (const mesh of grass) {
       const layer = mesh.userData.grassLayer;
-      if (mesh.geometry.attributes.aRoot.count < layer.capacity) {
-        for (const name of ['aRoot', 'aShape']) mesh.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(layer.capacity * 4), 4).setUsage(THREE.DynamicDrawUsage));
+      if (mesh.geometry.attributes.aBlade.count < layer.capacity) {
+        mesh.geometry.setAttribute('aBlade', new THREE.InstancedBufferAttribute(new Uint32Array(layer.capacity), 1).setUsage(THREE.DynamicDrawUsage));
         delete mesh.geometry._maxInstanceCount;
       }
-      const rootAttribute = mesh.geometry.attributes.aRoot, shapeAttribute = mesh.geometry.attributes.aShape;
-      // A whole tile still in the same slot is already on the GPU. Only
-      // upload changed spans, preserving planting and instance order.
+      const attribute = mesh.geometry.attributes.aBlade, ids = attribute.array;
+      // A whole tile at the same offset in the draw list still has the same indices.
       let count = 0, start = -1;
       const flush = () => {
-        if (start >= 0 && count > start) for (const a of [rootAttribute, shapeAttribute]) {
-          a.addUpdateRange(start * 4, (count - start) * 4); a.needsUpdate = true;
+        if (start >= 0 && count > start) {
+          attribute.addUpdateRange(start, count - start); attribute.needsUpdate = true;
         }
         start = -1;
       };
-      for (const tile of candidates) if (tile.distance < layer.end + 3) {
-        const data = tileData(tile, layer), R = data.roots, S = data.shapes;
-        const A = rootAttribute.array, H = shapeAttribute.array;
-        if (count * 4 + R.length > A.length) break; // two views far apart can hold more tiles than the one disc the buffers were sized for
+      for (const tile of candidates) if (tile.distance < (layer.end + 3) ** 2) {
+        const data = tileData(tile, layer), length = data.roots.length / 4;
+        if (count + length > ids.length) break; // two views far apart can hold more tiles than the one disc the buffers were sized for
+        if (!length) continue;
         const reuse = tile.whole && data.round === round - 1 && data.offset === count;
         if (tile.whole) { data.round = round; data.offset = count; }
-        if (reuse) { flush(); count += R.length / 4; continue; }
-        if (start < 0) start = count;
-        if (tile.whole) { A.set(R, count * 4); H.set(S, count * 4); count += R.length / 4; continue; }
-        // A blade bent by the wind stays within 1.6 times its height of the root.
-        const edges = tile.edge;
-        for (let k = 0; k < R.length; k += 4) {
-          const x = R[k], y = R[k + 1], z = R[k + 2], limit = -1.6 * S[k];
-          for (let i = 0; i < edges.length; i++) {
-            const c = edges[i]; let j = 0;
-            while (j < c.length && c[j] * x + c[j + 1] * y + c[j + 2] * z + c[j + 3] >= limit) j += 4;
-            if (j !== c.length) continue;
-            const o = count++ * 4;
-            A[o] = x; A[o + 1] = y; A[o + 2] = z; A[o + 3] = R[k + 3];
-            H[o] = S[k]; H[o + 1] = S[k + 1]; H[o + 2] = S[k + 2]; H[o + 3] = S[k + 3];
-            break;
-          }
-        }
+        if (reuse) { flush(); count += length; continue; }
+        if (tile.whole) {
+          reserveSlot(layer, data);
+          if (start < 0) start = count;
+          ids.set(data.indices, count); count += length;
+        } else bladeSpans(data, tile.edge, (first, end) => {
+          reserveSlot(layer, data);
+          if (start < 0) start = count;
+          first /= 4; end /= 4;
+          if (end - first <= 4) for (let j = first; j < end; j++) ids[count++] = data.indices[j];
+          else { ids.set(data.indices.subarray(first, end), count); count += end - first; }
+        });
       }
       mesh.geometry.instanceCount = count;
       flush();
-    }
-    for (const [key, tile] of tileCache) {
-      let distance = Infinity; for (const w of views.values()) distance = Math.min(distance, Math.hypot((tile.tileX + .5) * tileSize - w.at.x, (tile.tileZ + .5) * tileSize - w.at.z));
-      if (distance > 66) tileCache.delete(key);
-      else for (const layer of layers) if (distance > layer.end + 6) tile.layers[layer.index] = null;
+      uploadAtlas(mesh, layer);
     }
   };
   // clouds: soft shapes on big cards standing round the horizon

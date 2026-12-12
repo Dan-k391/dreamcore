@@ -51,10 +51,20 @@ export function depthTarget(renderer, width, height, depth = new THREE.DepthText
 // leave framebuffer bindings null; callers rebind their render target afterward.
 // No synchronous GL queries in the production per-block path.
 export function copyDepth(renderer, source, dest, from = [0, 0, source.width, source.height], to = from) {
+  blitDepth(renderer, source, dest, gl => gl.blitFramebuffer(...from, ...to, gl.DEPTH_BUFFER_BIT, gl.NEAREST));
+}
+
+export function copyDepthRects(renderer, source, dest, rects) {
+  if (rects.length) blitDepth(renderer, source, dest, gl => {
+    for (const rect of rects) gl.blitFramebuffer(...rect, ...rect, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+  });
+}
+
+function blitDepth(renderer, source, dest, blit) {
   const gl = renderer.getContext(), state = renderer.state;
   state.setScissorTest(false);
   state.bindFramebuffer(gl.READ_FRAMEBUFFER, renderer.properties.get(source).__webglFramebuffer);
   state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, renderer.properties.get(dest).__webglFramebuffer);
-  try { gl.blitFramebuffer(...from, ...to, gl.DEPTH_BUFFER_BIT, gl.NEAREST); }
+  try { blit(gl); }
   finally { state.bindFramebuffer(gl.READ_FRAMEBUFFER, null); state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); }
 }

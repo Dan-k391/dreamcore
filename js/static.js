@@ -53,3 +53,42 @@ export function staticMesh(mesh, bounds) {
     return spans;
   };
 }
+
+// The opaque shell of a few rooms hides a lot of expensive shading. Use
+// one position-only depth draw per room. Copy original triangles verbatim
+// so their depth agrees with the colour pass (including jitter and MSAA).
+const shells = new Map();
+const shellZones = new Set(['bA', 'bB', 'bC', 'lG', 'mL', 'pB', 'pE']);
+export function addDepthFaces(mesh) {
+  const id = mesh.userData.zone;
+  if (!shellZones.has(id) || mesh.material.userData.prepass) return;
+  let shell = shells.get(id);
+  if (!shell) shells.set(id, shell = { positions: [], sources: [], mesh: null });
+  const p = shell.positions, start = p.length;
+  const g = mesh.geometry, a = g.attributes.position.array, ix = g.index?.array;
+  const n = ix ? ix.length : a.length / 3;
+  // Skip small details: the threshold only decides which surfaces to
+  // draw twice. The complete mesh always goes through the colour pass.
+  for (let i = 0; i < n; i += 3) {
+    const j = (ix ? ix[i] : i) * 3, k = (ix ? ix[i + 1] : i + 1) * 3, l = (ix ? ix[i + 2] : i + 2) * 3;
+    const x = a[k] - a[j], y = a[k + 1] - a[j + 1], z = a[k + 2] - a[j + 2];
+    const u = a[l] - a[j], v = a[l + 1] - a[j + 1], w = a[l + 2] - a[j + 2];
+    const nx = y * w - z * v, ny = z * u - x * w, nz = x * v - y * u;
+    if (nx * nx + ny * ny + nz * nz > 4 * .065 * .065)
+      p.push(a[j], a[j + 1], a[j + 2], a[k], a[k + 1], a[k + 2], a[l], a[l + 1], a[l + 2]);
+  }
+  if (p.length > start) shell.sources.push(mesh);
+}
+
+export function depthShell(id, camera, material) {
+  const shell = shells.get(id);
+  if (!shell || !shell.sources.length) return;
+  for (const o of shell.sources) if (!o.visible || !o.material.visible || !o.layers.test(camera.layers)) return;
+  if (!shell.mesh) {
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(shell.positions, 3));
+    shell.mesh = new THREE.Mesh(g, material);
+    shell.mesh.layers.mask = shell.sources[0].layers.mask;
+    shell.positions = null;
+  }
+  return shell.mesh;
+}

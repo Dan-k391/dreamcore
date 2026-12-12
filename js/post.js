@@ -6,7 +6,8 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { renderer, scene, camera, uTime, sunDir, quadVS } from './core.js';
-import { seeThrough } from './build.js';
+import { depthShell } from './static.js';
+import { seeThrough, zoneAt } from './build.js';
 import { sun, farSun } from './sky.js';
 import './water.js';
 import { stats as seen } from './portals.js'; // hooks the scene draws below: what is seen through a portal goes into the same buffers
@@ -31,6 +32,10 @@ const preDraw = (r, list, m) => { preScene.children = list; preScene.overrideMat
 scenePass.render = (r, w, read, ...x) => {
   if (scene.children.length !== pre.n) { pre.n = scene.children.length; pre.list = scene.children.filter(o => o.isMesh && o.material?.userData?.prepass && !o.material.transparent); }
   const vis = pre.on ? pre.list.filter(o => o.visible && o.layers.test(camera.layers)) : [];
+  if (pre.on) {
+    const shell = depthShell(zoneAt(camera.position.x, camera.position.z)?.id, camera, preDepth);
+    if (shell) vis.push(shell);
+  }
   // A potentially visible neighboring room can be entirely behind the camera. Even an empty
   // render into the multisample target resolves its color buffer, so only submit a pass that can draw.
   if (vis.length) preFrustum.setFromProjectionMatrix(preVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));

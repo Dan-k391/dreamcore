@@ -148,13 +148,28 @@ for (const [map, sh, coord, sun] of [['spotShadowMap', 'spotLightShadow', 'vSpot
 // angle ran a hundred times past the glass, and the bloom spread it over the whole picture (the lift's brass reveal flashed through every doorway).
 // Only that peak is capped; the sheen below it, and every lamp without a glass given, are drawn exactly as before.
 { const L = THREE.ShaderChunk.lights_fragment_begin, a = '\tSpotLight spotLight;\n', r = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );\n\t}\n\t#pragma unroll_loop_end\n#endif\n#if ( NUM_DIR_LIGHTS > 0 )';
-  if (!L.includes(a) || !L.includes(r)) throw new Error("three's lights_fragment_begin changed");
-  THREE.ShaderChunk.lights_fragment_begin = L.replace(a, a + '\tvec3 lampS0;\n').replace(r, `#if defined( STANDARD ) && defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS )
-\t\tlampS0 = reflectedLight.directSpecular;
+  // Ordinary surfaces receive no direct light from behind. Leaves and straw
+  // transmit it, so retain their backlighting. Once the shadow is known, a
+  // black light can also skip the full diffuse/specular evaluation.
+  const spot = 'getSpotLightInfo( spotLight, geometryPosition, directLight );';
+  if (!L.includes(a) || !L.includes(r) || !L.includes(spot)) throw new Error("three's lights_fragment_begin changed");
+  THREE.ShaderChunk.lights_fragment_begin = L.replace(a, a + '\tvec3 lampS0;\n').replace(spot, spot + `
+    #if defined( STANDARD ) && !defined( LEAF ) && !defined( STRAW )
+    if ( directLight.visible && ( dot( geometryNormal, directLight.direction ) > 0.
+      #ifdef USE_CLEARCOAT
+        || dot( geometryClearcoatNormal, directLight.direction ) > 0.
+      #endif
+    ) ) {
+    #endif
+  `).replace(r, `#if defined( STANDARD ) && defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS )
+\t\tif ( any( notEqual( directLight.color, vec3( 0. ) ) ) ) { lampS0 = reflectedLight.directSpecular;
 \t\t#endif
 \t\t${r.split('\n')[0]}
 \t\t#if defined( STANDARD ) && defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_SPOT_LIGHT_SHADOWS )
-\t\tif ( spotLightShadow.lampGlow > 0.0 ) reflectedLight.directSpecular = lampS0 + min( reflectedLight.directSpecular - lampS0, spotLight.color * spotLightShadow.lampGlow );
+\t\tif ( spotLightShadow.lampGlow > 0.0 ) reflectedLight.directSpecular = lampS0 + min( reflectedLight.directSpecular - lampS0, spotLight.color * spotLightShadow.lampGlow ); }
+    #endif
+    #if defined( STANDARD ) && !defined( LEAF ) && !defined( STRAW )
+    }
 \t\t#endif
 ${r.slice(r.indexOf('\n') + 1)}`); }
 
