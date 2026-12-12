@@ -9998,6 +9998,9 @@ function hasPackedFloatXYZ( a ) {
 
 }
 
+// Dreamcore: the merged, static meshes share vertex buffers across passes.
+let vertexBufferRevision = 0;
+
 class BufferAttribute {
 
 	constructor( array, itemSize, normalized = false ) {
@@ -10029,7 +10032,12 @@ class BufferAttribute {
 
 	set needsUpdate( value ) {
 
-		if ( value === true ) this.version ++;
+		if ( value === true ) {
+
+			this.version ++;
+			vertexBufferRevision ++;
+
+		}
 
 	}
 
@@ -10719,6 +10727,7 @@ class BufferGeometry extends EventDispatcher {
 	setAttribute( name, attribute ) {
 
 		this.attributes[ name ] = attribute;
+		vertexBufferRevision ++;
 
 		return this;
 
@@ -10727,6 +10736,7 @@ class BufferGeometry extends EventDispatcher {
 	deleteAttribute( name ) {
 
 		delete this.attributes[ name ];
+		vertexBufferRevision ++;
 
 		return this;
 
@@ -13863,6 +13873,7 @@ function WebGLAttributes( gl ) {
 			gl.deleteBuffer( data.buffer );
 
 			buffers.delete( attribute );
+			vertexBufferRevision ++;
 
 		}
 
@@ -18138,6 +18149,7 @@ function WebGLMorphtargets( gl, capabilities, textures ) {
 function WebGLObjects( gl, geometries, attributes, info ) {
 
 	let updateMap = new WeakMap();
+	let staticUpdates = new WeakMap();
 
 	function update( object ) {
 
@@ -18150,7 +18162,13 @@ function WebGLObjects( gl, geometries, attributes, info ) {
 
 		if ( updateMap.get( buffergeometry ) !== frame ) {
 
-			geometries.update( buffergeometry );
+			if ( ! object.staticBounds || staticUpdates.get( buffergeometry ) !== vertexBufferRevision ) {
+
+				const revision = vertexBufferRevision;
+				geometries.update( buffergeometry );
+				if ( object.staticBounds ) staticUpdates.set( buffergeometry, revision );
+
+			}
 
 			updateMap.set( buffergeometry, frame );
 
@@ -18201,6 +18219,7 @@ function WebGLObjects( gl, geometries, attributes, info ) {
 	function dispose() {
 
 		updateMap = new WeakMap();
+		staticUpdates = new WeakMap();
 
 	}
 
@@ -30558,7 +30577,7 @@ class WebGLRenderer {
 
 		}
 
-		function getProgram( material, scene, object ) {
+		function getProgram( material, scene, object, lightsOnly = false ) {
 
 			if ( scene.isScene !== true ) scene = _emptyScene; // scene could be a Mesh, Line, Points, ...
 
@@ -30569,8 +30588,28 @@ class WebGLRenderer {
 
 			const lightsStateVersion = lights.state.version;
 
-			const parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object );
-			const programCacheKey = programCache.getProgramCacheKey( parameters );
+			// Render states belong to their scene and nesting depth. The material still needs
+			// the new state's uniform references even when both use the same shader variant.
+			const cacheVariant = material.userData.libU && object.isMesh;
+			const variant = cacheVariant && materialProperties.lightProgramVariant;
+			let parameters, programCacheKey;
+			if ( lightsOnly && variant && variant.rendererColorSpace === _this.outputColorSpace &&
+				variant.side === material.side && variant.parameters.customProgramCacheKey === material.customProgramCacheKey() &&
+				variant.parameters.reverseDepthBuffer === state.buffers.depth.getReversed() &&
+				variant.parameters.shadowMapEnabled === ( shadowMap.enabled && shadowsArray.length > 0 ) &&
+				variant.parameters.shadowMapType === shadowMap.type && sameLightLayout( variant.parameters, lights.state ) ) {
+
+				( { parameters, programCacheKey } = variant );
+
+			} else {
+
+				parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object );
+				programCacheKey = programCache.getProgramCacheKey( parameters );
+				if ( cacheVariant ) materialProperties.lightProgramVariant = { parameters, programCacheKey,
+					rendererColorSpace: _this.outputColorSpace, side: material.side };
+				else materialProperties.lightProgramVariant = undefined;
+
+			}
 
 			let programs = materialProperties.programs;
 
@@ -30669,6 +30708,22 @@ class WebGLRenderer {
 
 		}
 
+		function sameLightLayout( parameters, lights ) {
+
+			return parameters.numDirLights === lights.directional.length &&
+				parameters.numPointLights === lights.point.length &&
+				parameters.numSpotLights === lights.spot.length &&
+				parameters.numSpotLightMaps === lights.spotLightMap.length &&
+				parameters.numRectAreaLights === lights.rectArea.length &&
+				parameters.numHemiLights === lights.hemi.length &&
+				parameters.numDirLightShadows === lights.directionalShadowMap.length &&
+				parameters.numPointLightShadows === lights.pointShadowMap.length &&
+				parameters.numSpotLightShadows === lights.spotShadowMap.length &&
+				parameters.numSpotLightShadowsWithMaps === lights.numSpotLightShadowsWithMaps &&
+				parameters.numLightProbes === lights.numLightProbes;
+
+		}
+
 		function getUniformList( materialProperties ) {
 
 			if ( materialProperties.uniformsList === null ) {
@@ -30762,11 +30817,7 @@ class WebGLRenderer {
 
 			if ( material.version === materialProperties.__version ) {
 
-				if ( materialProperties.needsLights && ( materialProperties.lightsStateVersion !== lights.state.version ) ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.outputColorSpace !== colorSpace ) {
+				if ( materialProperties.outputColorSpace !== colorSpace ) {
 
 					needsProgramChange = true;
 
@@ -30873,9 +30924,10 @@ class WebGLRenderer {
 
 			let program = materialProperties.currentProgram;
 
-			if ( needsProgramChange === true ) {
+			const lightsChanged = materialProperties.needsLights && materialProperties.lightsStateVersion !== lights.state.version;
+			if ( needsProgramChange || lightsChanged ) {
 
-				program = getProgram( material, scene, object );
+				program = getProgram( material, scene, object, ! needsProgramChange && lightsChanged );
 
 			}
 
@@ -31956,7 +32008,12 @@ class InterleavedBuffer {
 
 	set needsUpdate( value ) {
 
-		if ( value === true ) this.version ++;
+		if ( value === true ) {
+
+			this.version ++;
+			vertexBufferRevision ++;
+
+		}
 
 	}
 
@@ -52376,7 +52433,12 @@ class GLBufferAttribute {
 
 	set needsUpdate( value ) {
 
-		if ( value === true ) this.version ++;
+		if ( value === true ) {
+
+			this.version ++;
+			vertexBufferRevision ++;
+
+		}
 
 	}
 
