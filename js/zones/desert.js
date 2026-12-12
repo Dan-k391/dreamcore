@@ -396,8 +396,8 @@ onMerged(() => {
     for (const [f, m] of pairs) { f.layers.mask = f.userData.near ? Z : 0; m.layers.mask = f.userData.near ? Mi : Z | Mi; } // garden.js near(), just run: which stems the eye holds within reach
     cam.layers.mask = eye(cam) || !cam.isPerspectiveCamera ? m0 & ~K : m0 & ~(Z | K) | (cam.parent?.type === 'CubeCamera' || cam.matrixWorld.elements[13] < WY ? Mi : L); };
   // the casters' own shadow map (PS, above): its camera along the sun, fitted to their bounds in its view, a square centimetre or so a texel;
-  // drawn again (after the frame, so no draw nests inside another's traversal) whenever what they draw changes (the near crowns' leaflets)
-  const cast = [...new Set([...zm, ...palmMeshes])].filter(m => m.castShadow && !sandMeshes.includes(m)), lc = new THREE.OrthographicCamera(), c0 = new THREE.Vector3(AX, WY, F0 + PCZ - 8);
+  // drawn again (after the frame, so no draw nests inside another's traversal) whenever what they draw changes (a loose caster; the crowns are every palm's leaflets, the same wherever the eye is: datePalms psOnly)
+  const cast = [...new Set([...zm, ...palmMeshes])].filter(m => (m.castShadow || m.userData.psOnly) && !m.userData.psNot && !sandMeshes.includes(m)), lc = new THREE.OrthographicCamera(), c0 = new THREE.Vector3(AX, WY, F0 + PCZ - 8);
   lc.position.copy(c0).addScaledVector(new THREE.Vector3(...SUN), 300); lc.lookAt(c0); lc.updateMatrixWorld(); lc.layers.enableAll();
   const bx = [1e9, 1e9, -1e9, -1e9], sp = new THREE.Sphere();
   const M4 = new THREE.Matrix4(), fit = () => { const p = sp.center.applyMatrix4(lc.matrixWorldInverse); bx[0] = Math.min(bx[0], p.x - sp.radius); bx[1] = Math.min(bx[1], p.y - sp.radius); bx[2] = Math.max(bx[2], p.x + sp.radius); bx[3] = Math.max(bx[3], p.y + sp.radius); };
@@ -415,6 +415,7 @@ onMerged(() => {
     cast.forEach(m => { const d = m.customDepthMaterial ?? DM; if (d !== DM) Object.assign(d, { map: m.material.map, alphaMap: m.material.alphaMap, alphaTest: m.material.alphaTest }); m.material = d; m.visible = true; }); renderer.shadowMap.enabled = false; // the map, as three's shadow pass gives a custom depth material (its uv declared only with a map)
     try { renderer.setRenderTarget(rt); renderer.clear(); renderer.render(ss, lc); } finally { cast.forEach((m, i) => { m.material = mats[i]; m.visible = vis[i]; }); renderer.shadowMap.enabled = en; renderer.setRenderTarget(t, f, l); } };
   drawPS(); // now, outside any render, so no picture reads it undrawn
+  import('../level.js').then(l => l.libBaked).then(() => { sig = ''; }); // and again once the library's maps are baked: the leaflets' cut-out reads them (drawn before, the crowns cast nothing)
   scene.onAfterRender = function (...a) { const e = st.pop(); if (e) e[0].layers.mask = e[1]; wa.apply(this, a); drawPS(); }; });
 noLamps(z); // no lamp reaches the oasis (it has none; the nearest are far off): its materials drop the lamps' loop (mat.js)
 export { ground, edge, palms, PCZ, F0, AX, NZ, DL, Y0, WRAP };
