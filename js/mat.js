@@ -152,8 +152,8 @@ const fixPars = `
       uniform vec3 uFixtureBinsAt;
       uniform ivec3 uFixtureBinsSize;
       uniform float uFixtureBinsMin, uFixtureBinsBase;
-      uint fixtureBits(vec3 p, vec3 n) {
-        uint allLights = uNL >= 32 ? 0xffffffffu : (1u << uint(max(uNL, 0))) - 1u;
+      uvec2 fixtureBits(vec3 p, vec3 n) {
+        uvec2 allLights = uvec2(uNL >= 32 ? 0xffffffffu : (1u << uint(max(uNL, 0))) - 1u, (1u << uint(max(uNL - 32, 0))) - 1u);
         if (uNL != FIXBINS || uFixBase != uFixtureBinsBase || uFixK < 1. || uFixMin < uFixtureBinsMin) return allLights;
         ivec3 c = ivec3(floor(p - uFixtureBinsAt));
         if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uFixtureBinsSize))) return allLights;
@@ -164,7 +164,7 @@ const fixPars = `
           else if (abs(n.z) >= ${FIXTURE_BIN_AXIS}) axis = n.z > 0. ? 5 : 6;
         #endif
         int at = ((c.z * uFixtureBinsSize.y + c.y) * uFixtureBinsSize.x + c.x) * 14 + (uFixK >= 4. ? 7 : 0) + axis;
-        return texelFetch(tFixtureBins, ivec2(at % ${FIXTURE_BIN_WIDTH}, at / ${FIXTURE_BIN_WIDTH}), 0).r;
+        return texelFetch(tFixtureBins, ivec2(at % ${FIXTURE_BIN_WIDTH}, at / ${FIXTURE_BIN_WIDTH}), 0).rg;
       }
     #endif
     #ifndef FIXS
@@ -253,11 +253,12 @@ const fixMain = `
   #if defined(NL) && !defined(NOFIX) // NOFIX (opt-in, the cenote's canopy): a material no fixture reaches skips the loop
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
       #ifdef FIXBINS
-        uint left = fixtureBits(vEW, nW); int next = 32;
+        uvec2 left = fixtureBits(vEW, nW);
         for (int slot = 0; slot < NL; slot++) {
           int i;
-          if (left != 0u) { uint low = left & (0u - left); left ^= low; i = int(log2(float(low)) + .5); }
-          else { if (next >= uNL) break; i = next++; } // full traversal if a caller supplies more than 32 fixtures
+          if (left.x != 0u) { uint low = left.x & (0u - left.x); left.x ^= low; i = int(log2(float(low)) + .5); }
+          else if (left.y != 0u) { uint low = left.y & (0u - left.y); left.y ^= low; i = 32 + int(log2(float(low)) + .5); }
+          else break;
       #else
         for (int i = 0; i < NL; i++) { if (i >= uNL) break;
       #endif

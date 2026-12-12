@@ -286,8 +286,8 @@ function standIns(zone) {
   // A single vec4 per point fits comfortably beside the other fragment uniforms on larger GPUs.
   const points = plain && z.fix.length <= NL && renderer.capabilities.maxFragmentUniforms >= 256 + z.fix.length ? z.fix.length : 0;
   if (points) u.uFixturePoints = { value: Float32Array.from(z.fix.flatMap(p => [p.x, p.y, p.z, p.w])) };
-  // The great baths have enough out-of-range fixtures to repay the extra lookup in the native and pool pictures.
-  const bins = z.id === 'pB' ? fixtureBins(z, fixP, base, u.uFixMin.value, renderer.capabilities.maxTextureSize) : null;
+  // A room with many fixtures repays one cell lookup instead of testing each fixture on every fragment.
+  const bins = z.fix.length >= 16 ? fixtureBins(z, fixP, base, u.uFixMin.value, renderer.capabilities.maxTextureSize) : null;
   let binU;
   for (const m of z.mats) if (m.userData.envU) {
     const simple = plain && m.defines?.FIXB === undefined && m.defines?.NOFIX === undefined;
@@ -306,7 +306,8 @@ function standIns(zone) {
       const units = 7 + maps + (m.userData.libU ? 3 : 0) + (m.userData.tileU ? 1 : 0);
       if (units <= Math.min(16, renderer.capabilities.maxTextures)) {
         if (!binU) {
-          const texture = new THREE.DataTexture(bins.data, bins.width, bins.height, THREE.RedIntegerFormat, THREE.UnsignedIntType);
+          const format = bins.words === 2 ? THREE.RGIntegerFormat : THREE.RedIntegerFormat;
+          const texture = new THREE.DataTexture(bins.data, bins.width, bins.height, format, THREE.UnsignedIntType);
           texture.needsUpdate = true;
           binU = { ...u, tFixtureBins: { value: texture }, uFixtureBinsAt: { value: new THREE.Vector3(...bins.origin) },
             uFixtureBinsSize: { value: new Int32Array(bins.size) }, uFixtureBinsMin: { value: u.uFixMin.value }, uFixtureBinsBase: { value: base } };
