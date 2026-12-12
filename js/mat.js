@@ -152,8 +152,8 @@ const fixPars = `
       uniform vec3 uFixtureBinsAt;
       uniform ivec3 uFixtureBinsSize;
       uniform float uFixtureBinsMin, uFixtureBinsBase;
-      uint fixtureBits(vec3 p, vec3 n) {
-        uint allLights = uNL >= 32 ? 0xffffffffu : (1u << uint(max(uNL, 0))) - 1u;
+      uvec2 fixtureBits(vec3 p, vec3 n) {
+        uvec2 allLights = uvec2(uNL >= 32 ? 0xffffffffu : (1u << uint(max(uNL, 0))) - 1u, (1u << uint(max(uNL - 32, 0))) - 1u);
         if (uNL != FIXBINS || uFixBase != uFixtureBinsBase || uFixK < 1. || uFixMin < uFixtureBinsMin) return allLights;
         ivec3 c = ivec3(floor(p - uFixtureBinsAt));
         if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uFixtureBinsSize))) return allLights;
@@ -164,7 +164,7 @@ const fixPars = `
           else if (abs(n.z) >= ${FIXTURE_BIN_AXIS}) axis = n.z > 0. ? 5 : 6;
         #endif
         int at = ((c.z * uFixtureBinsSize.y + c.y) * uFixtureBinsSize.x + c.x) * 14 + (uFixK >= 4. ? 7 : 0) + axis;
-        return texelFetch(tFixtureBins, ivec2(at % ${FIXTURE_BIN_WIDTH}, at / ${FIXTURE_BIN_WIDTH}), 0).r;
+        return texelFetch(tFixtureBins, ivec2(at % ${FIXTURE_BIN_WIDTH}, at / ${FIXTURE_BIN_WIDTH}), 0).rg;
       }
     #endif
     #ifndef FIXS
@@ -261,11 +261,15 @@ const fixMain = `
   #if defined(NL) && !defined(NOFIX) // NOFIX (opt-in, the cenote's canopy): a material no fixture reaches skips the loop
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
       #ifdef FIXBINS
-        uint left = fixtureBits(vEW, nW); int next = 32;
+        uvec2 left = fixtureBits(vEW, nW);
         for (int slot = 0; slot < NL; slot++) {
           int i;
-          if (left != 0u) { uint low = left & (0u - left); left ^= low; i = int(log2(float(low)) + .5); }
-          else { if (next >= uNL) break; i = next++; } // full traversal if a caller supplies more than 32 fixtures
+          // An isolated bit is an exact float power of two. Its exponent is the fixture index.
+          if (left.x != 0u) { uint low = left.x & (0u - left.x); left.x ^= low; i = int(floatBitsToUint(float(low)) >> 23u) - 127; }
+          #if FIXBINS > 32
+          else if (left.y != 0u) { uint low = left.y & (0u - left.y); left.y ^= low; i = 32 + int(floatBitsToUint(float(low)) >> 23u) - 127; }
+          #endif
+          else break;
       #else
         for (int i = 0; i < NL; i++) { if (i >= uNL) break;
       #endif
@@ -287,7 +291,7 @@ const fixMain = `
         #ifdef FIXB
           if (dot(dW, dW) > 16.) continue; // (baked) past 4 m its light is in the vertices'; nearer, where it turns and falls off faster than they could hold, it fades in here
         #endif
-        #ifdef FIXWHITE
+        #if defined(FIXWHITE) || defined(FIX_POINT_ONLY)
           vec3 dL = dW;
         #else
           vec4 T = texelFetch(tFixP, ivec2(1, fi), 0); float a = dot(dW, T.xyz);
@@ -303,7 +307,9 @@ const fixMain = `
         #ifdef FIXWHITE
           float ke = k;
         #else
+        #ifndef FIX_POINT_ONLY
         if (T.w > 0.) { float h = sqrt(max(dot(dW, dW) - a * a, 0.) + .2); k = FP.w / (2. * T.w * h) * (atan((T.w - a) / h) + atan((T.w + a) / h)); if (k < fw) continue; } // its power spread evenly along it, so lines end to end make one even strip
+        #endif
         // its emission profile (tFixP texel 2, build.js fixture shape): xyz its axis times the lobe's power p (0: all round); w packs the cosine where the lobe
         // ends, c0 (w's part below 2, less 1), and the share it glows all round through its shade (w's even part / 2000). Lobe ((c - c0) / (1 - c0))^p:
         // c0 0, p 1 a cosine hemisphere (an opening); c0 cos(a) a cone of half-angle a with a soft edge
@@ -325,20 +331,31 @@ const fixMain = `
           float vis = la * vv.x + bk * vv.y;
         #endif
         if (vis <= 0.) continue;
-        #if defined(STANDARD) && !defined(FIXWHITE)
+        #ifdef FIXNICHES
+          // Only underwater tile needs to measure the diffuse light from an underwater fixture.
+          bool niche = vEW.y < ${WY} && FP.y < ${WY};
+          vec3 priorDiffuse = niche ? reflectedLight.directDiffuse : vec3(0.);
+        #endif
+        #if defined(STANDARD) && !defined(FIXWHITE) && !defined(FIX_POINT_ONLY)
           if (T.w > 0.) { // a line: diffuse from its nearest point, the highlight from its point nearest the reflected ray (a streak, not a dot per line)
             vec3 c = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * wt * k * vis, Td = (viewMatrix * vec4(T.xyz, 0.)).xyz, L0 = (viewMatrix * vec4(-dW, 0.)).xyz - Td * T.w, Ld = Td * (2. * T.w), r = reflect(-geometryViewDir, geometryNormal);
             float rd = dot(r, Ld); vec3 Ls = L0 + Ld * clamp((dot(r, L0) * rd - dot(L0, Ld)) / max(dot(Ld, Ld) - rd * rd, 1e-6), 0., 1.), Lp = normalize((viewMatrix * vec4(-dL, 0.)).xyz);
             reflectedLight.directDiffuse += saturate(dot(geometryNormal, Lp)) * c * BRDF_Lambert(material.diffuseColor);
             float a2 = pow2(material.roughness), nz = a2 / saturate(a2 + T.w / length(Ls)); Ls = normalize(Ls); // the streak's energy spread along the line (Karis 2013)
-            reflectedLight.directSpecular += nz * saturate(dot(geometryNormal, Ls)) * c * BRDF_GGX(Ls, geometryViewDir, geometryNormal, material); continue; } // (no clearcoat or sheen from lines)
+            reflectedLight.directSpecular += nz * saturate(dot(geometryNormal, Ls)) * c * BRDF_GGX(Ls, geometryViewDir, geometryNormal, material); } // (no clearcoat or sheen from lines)
+          else
         #endif
-        #ifdef FIXWHITE
-          IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * wt * k * vis; fx.visible = true;
-          RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-        #else
-          IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * wt * k * vis; fx.visible = true;
-          RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+        {
+          #ifdef FIXWHITE
+            IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * wt * k * vis; fx.visible = true;
+            RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+          #else
+            IncidentLight fx; fx.direction = normalize((viewMatrix * vec4(-dL, 0.)).xyz); fx.color = uLampCol * texelFetch(tFixP, ivec2(3, fi), 0).rgb * wt * k * vis; fx.visible = true;
+            RE_Direct(fx, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+          #endif
+        }
+        #ifdef FIXNICHES
+          if (niche) causLamp += reflectedLight.directDiffuse - priorDiffuse;
         #endif
       } }
   #endif
@@ -610,13 +627,8 @@ function tileFX(m, z) {
     const LB = THREE.ShaderChunk.lights_fragment_begin, DM = '#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', i = LB.indexOf(DM), j = LB.indexOf('#endif', LB.indexOf('#pragma unroll_loop_end', i)) + 6;
     if (i < 0 || !s.fragmentShader.includes('#include <lights_fragment_begin>')) throw new Error("pool tiles: three's lights_fragment_begin changed"); // the sun's own share of direct light, taken round its loop
     s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', (LB.slice(0, i) + 'vec3 causSun0 = reflectedLight.directDiffuse;\n' + LB.slice(i, j) + '\ncausSun = reflectedLight.directDiffuse - causSun0;\n' + LB.slice(j)))
-    // a lamp in the water (a pool's niche light): its light never crosses the surface, so the surface's net is not on it. Each fixture's diffuse is taken
-    // when the next one starts (its own code has several ways out), the last before the stand-ins
-    const FW = 'float fw = fm / max(wt.g, wt.b);', SJ = `for (int j = 0; j < ${SNL}; j++)`, take = 'if (causUW) causLamp += reflectedLight.directDiffuse - causD0;';
-    if (!s.fragmentShader.includes(FW) || !s.fragmentShader.includes(SJ)) throw new Error('pool tiles: fixMain or standMain changed');
-    s.fragmentShader = s.fragmentShader.replace(FW, `${take} causD0 = reflectedLight.directDiffuse; causUW = FP.y < ${WY};\n        ${FW}`).replace(SJ, `${take} causUW = false;\n      ${SJ}`);
     Object.assign(s.uniforms, u);
-    s.fragmentShader = `float causShare = 0.; vec3 causSun = vec3(0.), causLamp = vec3(0.), causD0; bool causUW = false; uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond;
+    s.fragmentShader = `float causShare = 0.; vec3 causSun = vec3(0.), causLamp = vec3(0.); uniform float uTime, uBand, uShimmer, uCaus, uBaking; uniform vec3 uBandCol, uCausDir; uniform sampler2D uLight; uniform vec4 uPond;
       ${causticsGLSL}
     ` + s.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>

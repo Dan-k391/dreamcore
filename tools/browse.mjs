@@ -6,6 +6,7 @@
 //   node tools/browse.mjs --url ... --eval-file test.js --shot a.png --size 1280x720 --wait 60000
 //
 // --eval / --eval-file: an expression (may be async, may use await) evaluated after the page is ready; its value is printed as JSON.
+// --cpu file.json profiles the expression. Return {frames: n, ...} to include times per frame.
 // Wait for window.dev.ready in the game, or for document load with --no-ready. --settle is the fallback delay.
 // Output: one JSON object {result, errors, ready, ms, requests} (requests: every URL the page asked for, data: and blob: left out). Exit code 1 if the page threw, logged an error, or the expression failed.
 import { spawn, execSync, execFileSync } from 'node:child_process';
@@ -17,9 +18,9 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ?
 // A functional suite area shares GPU time with the other workers. Its transport
 // deadline scales with that contention. Tests measure their own performance budgets.
 const defaultWait = 90000 * (Number(process.env.DREAMCORE_TEST_WORKERS) || 1);
-const url = arg('url'), shot = arg('shot'), wait = +arg('wait', defaultWait), settle = +arg('settle', 4000), [w, h] = arg('size', '1280x720').split('x').map(Number);
+const url = arg('url'), shot = arg('shot'), cpu = arg('cpu'), wait = +arg('wait', defaultWait), settle = +arg('settle', 4000), [w, h] = arg('size', '1280x720').split('x').map(Number);
 const expr = arg('eval-file') ? readFileSync(arg('eval-file'), 'utf8') : arg('eval');
-if (!url) { console.error('usage: node tools/browse.mjs --url URL [--eval EXPR | --eval-file FILE] [--shot FILE.png] [--size WxH] [--wait MS] [--settle MS] [--no-ready]'); process.exit(2); }
+if (!url || (cpu && !expr)) { console.error('usage: node tools/browse.mjs --url URL [--eval EXPR | --eval-file FILE] [--cpu FILE.json] [--shot FILE.png] [--size WxH] [--wait MS] [--settle MS] [--no-ready]'); process.exit(2); }
 const exe = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p));
 if (!exe) { console.error('no Edge or Chrome found; set BROWSER to its path'); process.exit(2); }
@@ -72,7 +73,34 @@ for (const end = Date.now() + (process.argv.includes('--headed') ? Math.min(wait
 }
 ready = !noReady && pageReady;
 if (!pageReady) await sleep(settle); // not the game's dev mode: just give the page time
+if (cpu) { await send('Profiler.enable'); await send('Profiler.start'); }
 try { if (expr) result = await run(expr); } catch (e) { errors.push(String(e.message || e)); failed = true; }
+if (cpu) {
+  const { profile: p } = await send('Profiler.stop');
+  const nodes = new Map(p.nodes.map(n => [n.id, n])), parent = new Map(), totals = new Map();
+  for (const n of p.nodes) for (const child of n.children || []) parent.set(child, n.id);
+  const key = n => JSON.stringify([n.callFrame.functionName, n.callFrame.url, n.callFrame.lineNumber, n.callFrame.columnNumber]);
+  const entry = n => {
+    const k = key(n);
+    if (!totals.has(k)) totals.set(k, { function: n.callFrame.functionName || '(anonymous)', file: n.callFrame.url,
+      line: n.callFrame.lineNumber + 1, column: n.callFrame.columnNumber + 1, selfMs: 0, inclusiveMs: 0 });
+    return totals.get(k);
+  };
+  for (let i = 0; i < (p.samples || []).length; i++) {
+    const ms = (p.timeDeltas?.[i] || 0) / 1000, seen = new Set();
+    let n = nodes.get(p.samples[i]);
+    if (n) entry(n).selfMs += ms;
+    while (n) {
+      const k = key(n);
+      if (!seen.has(k)) { entry(n).inclusiveMs += ms; seen.add(k); }
+      n = nodes.get(parent.get(n.id));
+    }
+  }
+  const frames = Number.isFinite(result?.frames) && result.frames > 0 ? result.frames : null;
+  const functions = [...totals.values()].map(e => ({ ...e, selfMsPerFrame: frames ? e.selfMs / frames : null,
+    inclusiveMsPerFrame: frames ? e.inclusiveMs / frames : null })).sort((a, b) => b.selfMs - a.selfMs);
+  writeFileSync(cpu, JSON.stringify({ frames, durationMs: (p.endTime - p.startTime) / 1000, samples: p.samples?.length || 0, functions }, null, 2));
+}
 if (shot) writeFileSync(shot, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 console.log(JSON.stringify({ result, errors, ready, ms: Date.now() - t0, requests }, null, 1));
 quit(errors.length || failed ? 1 : 0);

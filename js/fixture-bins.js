@@ -3,11 +3,12 @@ const WIDTH = 512, PAD = .008, AXIS = .95, SIN = Math.sqrt(1 - AXIS * AXIS);
 
 function fixtureBins(zone, packed, base, minimum, maxSize) {
   const count = zone.fix.length;
-  if (!zone.env || count > 32 || minimum <= 0 || maxSize < WIDTH) return null;
+  if (!zone.env || count > 40 || minimum <= 0 || maxSize < WIDTH) return null;
   const origin = zone.env[0].map(v => Math.floor(v - 1)), size = zone.env[1].map((v, i) => Math.ceil(v + 1 - origin[i]));
   const [nx, ny, nz] = size, height = Math.ceil(14 * nx * ny * nz / WIDTH);
   if (height > maxSize || height < 1) return null;
-  const data = new Uint32Array(WIDTH * height), main = Math.fround(minimum) * .9999, capture = 4 * main;
+  const words = count > 32 ? 2 : 1;
+  const data = new Uint32Array(WIDTH * height * words), main = Math.fround(minimum) * .9999, capture = 4 * main;
 
   // Read the same float32 positions, line segments and emission profile the GPU sees in tFixP.
   for (let i = 0; i < count; i++) {
@@ -16,7 +17,8 @@ function fixtureBins(zone, packed, base, minimum, maxSize) {
     const ey = Math.abs(packed[p + 5] * half) + 2 * PAD, ez = Math.abs(packed[p + 6] * half) + 2 * PAD;
     const dx = packed[p + 8], dy = packed[p + 9], dz = packed[p + 10], code = packed[p + 11];
     const exponent = Math.hypot(dx, dy, dz), shade = Math.floor(.5 * code);
-    const cosine = code - 2 * shade - 1, back = shade * .001, shaped = exponent > 0 && cosine < .9999, bit = 1 << i;
+    const cosine = code - 2 * shade - 1, back = shade * .001, shaped = exponent > 0 && cosine < .9999;
+    const word = i >>> 5, bit = 1 << (i & 31);
     for (let z = 0; z < nz; z++) {
       const z0 = lz - (origin[2] + z + 1) - ez, z1 = lz - (origin[2] + z) + ez;
       const nz0 = Math.max(z0, -z1, 0) ** 2, nz1 = Math.max(Math.abs(z0), Math.abs(z1)) ** 2;
@@ -39,21 +41,21 @@ function fixtureBins(zone, packed, base, minimum, maxSize) {
           }
           // If the *actual* normal is near an axis, a light may be behind every normal in that cone.
           const px = Math.sqrt(ny1 + nz1) * SIN, py = Math.sqrt(nx1 + nz1) * SIN, pz = Math.sqrt(nx1 + ny1) * SIN;
-          const dst = ((z * ny + y) * nx + x) * 14, end = dst + (upper >= capture ? 14 : 7);
-          for (let at = dst; at < end; at += 7) {
+          const dst = ((z * ny + y) * nx + x) * 14 * words + word, end = dst + (upper >= capture ? 14 : 7) * words;
+          for (let at = dst; at < end; at += 7 * words) {
             data[at] |= bit;
-            if (x1 * AXIS + px >= -PAD) data[at + 1] |= bit;
-            if (-x0 * AXIS + px >= -PAD) data[at + 2] |= bit;
-            if (y1 * AXIS + py >= -PAD) data[at + 3] |= bit;
-            if (-y0 * AXIS + py >= -PAD) data[at + 4] |= bit;
-            if (z1 * AXIS + pz >= -PAD) data[at + 5] |= bit;
-            if (-z0 * AXIS + pz >= -PAD) data[at + 6] |= bit;
+            if (x1 * AXIS + px >= -PAD) data[at + words] |= bit;
+            if (-x0 * AXIS + px >= -PAD) data[at + 2 * words] |= bit;
+            if (y1 * AXIS + py >= -PAD) data[at + 3 * words] |= bit;
+            if (-y0 * AXIS + py >= -PAD) data[at + 4 * words] |= bit;
+            if (z1 * AXIS + pz >= -PAD) data[at + 5 * words] |= bit;
+            if (-z0 * AXIS + pz >= -PAD) data[at + 6 * words] |= bit;
           }
         }
       }
     }
   }
-  return { data, origin, size, width: WIDTH, height };
+  return { data, origin, size, width: WIDTH, height, words };
 }
 
 export { fixtureBins, AXIS as FIXTURE_BIN_AXIS, WIDTH as FIXTURE_BIN_WIDTH };

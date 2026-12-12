@@ -155,6 +155,23 @@ const maskMat = new THREE.ShaderMaterial({ uniforms: { tDeepZ: { value: deepZ.de
 { const t = renderer.getRenderTarget(); renderer.setRenderTarget(deep); const warm = (async () => renderer.compileAsync?.(maskQuad._mesh, camera))(); renderer.setRenderTarget(t); // compiled at load, not on the first pool seen
   try { await warm; } catch (e) { console.warn('compiling ahead failed, compiling as drawn instead', e); } }
 const depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false });
+const MAX_GUARD_EDGES = 16; // a rectangle clipped against one half-plane has at most three triangles
+const guardCam = new THREE.Camera(), guardMaterial = new THREE.ShaderMaterial({
+  vertexShader: 'void main() { gl_Position = vec4(position.xy, -1., 1.); }',
+  fragmentShader: 'void main() { gl_FragColor = vec4(0.); }',
+  colorWrite: false, depthFunc: THREE.AlwaysDepth,
+});
+function depthGuard() {
+  const position = new THREE.BufferAttribute(new Float32Array(MAX_GUARD_EDGES * 9 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  position.array.set([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
+  const geometry = new THREE.BufferGeometry().setAttribute('position', position);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4); // sorting still uses the bounds; the warm-up triangle reaches past the viewport
+  geometry.setDrawRange(0, 3);
+  const mesh = new THREE.Mesh(geometry, guardMaterial); mesh.frustumCulled = false;
+  return { mesh, position, corners: [], error: 0 };
+}
+const mirrorGuard = depthGuard(), deepGuard = depthGuard();
+const resetGuard = guard => { guard.mesh.geometry.setDrawRange(0, 0); guard.corners.length = 0; guard.error = 0; };
 // Filter the renderer's already-visible items. No edits to shared materials,
 // and nothing to traverse or restore in the rooms outside this capture.
 depthOnlyMat.overrideFilter = m => !m.transparent && m.depthWrite && !m.isShaderMaterial;
@@ -177,7 +194,15 @@ const captureUnder = capture => { // the three pictures drawn with what lies who
       if ((view !== lens.camera && view !== mirror.camera) || !waterViews.depth || world.overrideMaterial) return draw.call(this, world, view); // the mirror too: at the screen's sharpness its overdraw costs
       depthOnly(() => draw.call(this, world, view));
       const autoClear = this.autoClear; this.autoClear = false;
-      try { return draw.call(this, world, view); } finally { this.autoClear = autoClear; }
+      const crop = view === lens.camera && narrowLens;
+      if (crop) this.state.scissor(lensColor);
+      try {
+        if (view === mirror.camera && mirrorGuard.mesh.geometry.drawRange.count) draw.call(this, mirrorGuard.mesh, guardCam);
+        return draw.call(this, world, view);
+      } finally {
+        if (crop) this.state.scissor(sc);
+        this.autoClear = autoClear;
+      }
     } finally { view.cullFrustum = null; }
   };
   // The containing draw already updated the world, or is itself a portal draw reusing it.
@@ -199,7 +224,9 @@ const drawDeep = c => { // c: the wide camera. Its projection times the squash (
     deepZ.scissor.copy(deep.scissor); deepZ.scissorTest = deep.scissorTest; renderer.autoClear = false;
     renderer.setRenderTarget(deepZ); renderer.clearDepth(); depthOnly(() => renderer.render(scene, deepCam));
     maskMat.uniforms.uDeepInv.value.copy(uDeep.value).invert(); maskMat.uniforms.uView.value.copy(c.matrixWorldInverse);
-    renderer.setRenderTarget(deep); renderer.setClearColor(0, 0); renderer.clear(); maskQuad.render(renderer); renderer.render(scene, deepCam);
+    renderer.setRenderTarget(deep); renderer.setClearColor(0, 0); renderer.clear(); maskQuad.render(renderer);
+    if (deepGuard.mesh.geometry.drawRange.count) renderer.render(deepGuard.mesh, guardCam);
+    renderer.render(scene, deepCam);
   } finally { renderer.setClearColor(CLEAR, al); renderer.autoClear = ac; renderer.setRenderTarget(t); renderer.shadowMap.autoUpdate = au; }
 };
 let deepRows = 1;
@@ -292,6 +319,13 @@ const scissor = (rt, r, flip) => { // past the bound by the mirror's four taps (
 // (measured: a run and a jump into the pool hall's water reach .27 and .15); only steeper splashes are held to that.
 const SLACK = [.4, .3], A0 = (l, h) => { const s = .75 * l / Math.hypot(l, h); return s / Math.sqrt(1 - s * s); }; // l: from the eye's foot, h: the eye over the surface
 const _scM = [1, 1, 0, 0], _scL = [1, 1, 0, 0], _scD = [1, 1, 0, 0];
+let guardOK = false;
+const guardRoundoff = (m, o) => 1e-5 * Math.max(1, Math.abs(m[12]), Math.abs(m[13]), Math.abs(m[14]), Math.abs(o.x), Math.abs(o.y), Math.abs(o.z), Math.abs(o.w));
+function guardPoint(guard, rt, u, v, w, roundoff) {
+  if (w <= 2 * roundoff) { guard.error = Infinity; return; }
+  guard.error = Math.max(guard.error, roundoff / (w - roundoff));
+  guard.corners.push([u * rt.width, v * rt.height]);
+}
 const surfaceOnScreen = (o, e, planes) => {
   const xW = e[4] * WY + e[12], yW = e[5] * WY + e[13], wW = e[7] * WY + e[15];
   for (let i = 0; i < 4; i++) {
@@ -308,10 +342,30 @@ const mirrorBounds = (o, c, waves) => {
   // A portal rounds its scissor outwards by up to two pixels. Include those origins before bounding the rays they cast.
   const rt = renderer.getRenderTarget(), dx = 4 / (rt?.width ?? BUF.x), dy = 4 / (rt?.height ?? BUF.y);
   const [poly, pn] = surfaceOnScreen(o, e, screenOf(c, dx, dy));
-  const side = waves ? MIRROR_REACH : 0, drop = MIRROR_REACH * (waves ? 1 : MIRROR_MIN_Y);
-  // A flat ray continues the line from the eye through the surface. Its downward clamp moves its projection by at most the
-  // shift of the origin itself by reach × min slope. Moving rays can reach the whole box of offsets around each origin.
-  for (let j = 0; j < (waves ? 8 : 2); j++) {
+  const side = waves ? MIRROR_REACH : 0;
+  let drop = MIRROR_REACH * (waves ? 1 : MIRROR_MIN_Y);
+  if (!waves) {
+    const m = c.matrixWorld.elements, h = m[13] - WY;
+    let far2 = 0;
+    for (let i = 0; i < pn; i++) {
+      const x = poly[i * 5 + 3] - m[12], z = poly[i * 5 + 4] - m[14];
+      far2 = Math.max(far2, x * x + z * z);
+    }
+    // The flat ray from an origin at distance L keeps its projection unless the shader clamps its slope. At distance t its
+    // extra drop, after dividing out the factor 1 + t/L along the sightline, grows with both t and L.
+    const L = Math.sqrt(far2 + h * h);
+    drop = MIRROR_REACH * Math.max(0, MIRROR_MIN_Y * L - h) / (L + MIRROR_REACH);
+    if (guardOK && pn) {
+      const roundoff = guardRoundoff(m, o);
+      guardOK = h - MIRROR_MIN_Y * L > roundoff; // leave space for float32 scene positions near the slope clamp
+      if (guardOK) for (let i = 0; i < pn; i++) {
+        const at = i * 5, w = poly[at + 2];
+        guardPoint(mirrorGuard, mirrorRT, .5 - wideUV * poly[at] / w, .5 + wideUV * poly[at + 1] / w, w, roundoff);
+      }
+    }
+  }
+  // Moving rays can reach the whole box of offsets around each origin.
+  for (let j = 0; j < (waves ? 8 : drop > 0 ? 2 : 1); j++) {
     const x = j & 2 ? side : -side, y = j & 1 ? -drop : 0, z = j & 4 ? side : -side;
     const sx = e[0] * x + e[4] * y + e[8] * z, sy = e[1] * x + e[5] * y + e[9] * z, sw = e[3] * x + e[7] * y + e[11] * z;
     for (let i = 0; i < pn; i++) {
@@ -323,6 +377,44 @@ const mirrorBounds = (o, c, waves) => {
   }
   return true;
 };
+const orient = (a, b, p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+function guardCut(c, rt, { mesh, position, corners, error }) {
+  // The hull contains the origins of every read. Grow each edge by the support of the taps,
+  // bilinear filtering and projected roundoff. Draw the outside of the expanded hull at the near plane.
+  const hull = [], n = corners.length;
+  if (n < 3 || error === Infinity) return;
+  corners.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  for (const dir of [1, -1]) {
+    const first = hull.length;
+    for (let i = 0; i < n; i++) {
+      const p = corners[dir > 0 ? i : n - 1 - i];
+      while (hull.length >= first + 2 && orient(hull.at(-2), hull.at(-1), p) <= 0) hull.pop();
+      hull.push(p);
+    }
+    hull.pop();
+  }
+  if (hull.length < 3 || hull.length > MAX_GUARD_EDGES) return;
+  const { width, height, scissor: r } = rt;
+  const area = hull.reduce((s, a, i) => { const b = hull[(i + 1) % hull.length]; return s + a[0] * b[1] - a[1] * b[0]; }, 0) * .5;
+  if (area >= .85 * r.z * r.w) return; // small cuts cannot repay the added draw
+  const p = c.projectionMatrix.elements, px = 2 + width * error * (Math.abs(p[0]) + 2);
+  const py = (rt === mirrorRT ? 1.5 + .5 * height / width : 2) + height * error * (Math.abs(p[5]) + 2);
+  let count = 0;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i], b = hull[(i + 1) % hull.length], x = b[1] - a[1], y = a[0] - b[0];
+    for (let j = 0; j < 4; j++) {
+      _clipA[j * 5] = r.x + (j === 1 || j === 2 ? r.z : 0);
+      _clipA[j * 5 + 1] = r.y + (j >= 2 ? r.w : 0);
+      _clipA[j * 5 + 2] = 1;
+    }
+    const [poly, pn] = clipFlat(4, [[x, y, 0, -x * a[0] - y * a[1] - Math.abs(x) * px - Math.abs(y) * py]]);
+    for (let j = 1; j + 1 < pn; j++) for (const at of [0, j * 5, (j + 1) * 5]) {
+      position.setXYZ(count++, 2 * poly[at] / width - 1, 2 * poly[at + 1] / height - 1, 0);
+    }
+  }
+  position.needsUpdate = true;
+  mesh.geometry.setDrawRange(0, count);
+}
 const reach = (o, c, floor, squash, r) => { // widen r by every point a ray from this pool's surface on screen can reach, to the sheet's deepest floor (and 10 cm past it, the
   // deep march's overshoot), squashed for the deep picture; false if that cannot be bounded so (some of it near or behind the eye)
   const e = M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements, H = WY - floor + .1, ex = c.matrixWorld.elements[12], ez = c.matrixWorld.elements[14];
@@ -366,25 +458,74 @@ const reach = (o, c, floor, squash, r) => { // widen r by every point a ray from
   }
   return true;
 };
+const lensColor = new THREE.Vector4();
+let narrowLens = false;
+const flatL = [1, 1, 0, 0], flatD = [1, 1, 0, 0];
+const wideUV = Number(HALF_OVER.toFixed(5)); // the lens sampler's rounded shader constant
+const flatReach = (o, c, floor, guard) => { // exact bounds on the heights of the refracted rays as seen by the eye
+  const e = M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements;
+  const rt = renderer.getRenderTarget(), dx = 4 / (rt?.width ?? BUF.x), dy = 4 / (rt?.height ?? BUF.y);
+  const [poly, n] = surfaceOnScreen(o, e, screenOf(c, dx, dy));
+  if (!n) return true;
+  const m = c.matrixWorld.elements, h = m[13] - WY, H = WY - floor + .1;
+  let lx = Infinity, lz = Infinity, hx = -Infinity, hz = -Infinity, far2 = 0;
+  for (let i = 0; i < n; i++) {
+    const x = poly[i * 5 + 3] - m[12], z = poly[i * 5 + 4] - m[14];
+    lx = Math.min(lx, x); lz = Math.min(lz, z); hx = Math.max(hx, x); hz = Math.max(hz, z);
+    far2 = Math.max(far2, x * x + z * z);
+  }
+  const nx = Math.max(0, lx, -hx), nz = Math.max(0, lz, -hz);
+  // At depth y, Snell's law scales the horizontal distance by 1 + y * k. Divide the eye-relative
+  // point by that scale: same projection, original xz, effective drop (h + y * squash) / (1 + y * k).
+  // The drop is monotone in y and k, so its extremes come from the surface and the closest/farthest ray at H.
+  const nearScale = 1 + H * .75 / Math.sqrt(h * h + .4375 * (nx * nx + nz * nz));
+  const farScale = 1 + H * .75 / Math.sqrt(h * h + .4375 * far2);
+  const p = c.projectionMatrix.elements, jx = -.5 * (1 - 1 / OVER) * p[8], jy = -.5 * (1 - 1 / OVER) * p[9];
+  const bound = (r, squash, uv, ox, oy, trim) => {
+    const lo = Math.min(h, (h + H * squash) / nearScale) - h, hi = Math.max(h, (h + H * squash) / farScale) - h;
+    const roundoff = trim && guardRoundoff(m, o);
+    for (let i = 0; i < n; i++) for (const d of [lo, hi]) {
+      const at = i * 5, w = poly[at + 2] - e[7] * d;
+      if (w < .01) return false; // a corner at or behind the eye: use the ordinary wide cut
+      const u = (poly[at] - e[4] * d) / w * uv + .5 + ox, v = (poly[at + 1] - e[5] * d) / w * uv + .5 + oy;
+      r[0] = Math.min(r[0], u); r[1] = Math.min(r[1], v); r[2] = Math.max(r[2], u); r[3] = Math.max(r[3], v);
+      if (trim) guardPoint(trim, deep, u, v, w, roundoff);
+    }
+    return true;
+  };
+  return bound(flatD, SQUASH, HALF_OVER, jx, jy, guard) && bound(flatL, 1, wideUV, 0, 0);
+};
 const scissors = (users, c) => { // the pictures cut to what these pools' pixels can sample (waterFS). The lens is read along the bent ray, from a bit of surface on
   // screen to its end (reach); the deep picture along the same ray squashed. Only from above: below the plane the pictures are whole. The mirror at a point
   // up to 9 m along the mirrored ray, eased toward the picture's edge one axis at a time, never past it.
   _scM[0] = _scM[1] = _scL[0] = _scL[1] = _scD[0] = _scD[1] = 1; _scM[2] = _scM[3] = _scL[2] = _scL[3] = _scD[2] = _scD[3] = 0;
   const above = c.matrixWorld.elements[13] > WY + .001;
+  resetGuard(mirrorGuard); resetGuard(deepGuard);
+  guardOK = above && waterViews.cull && waterViews.depth && users.every(q => !q.sheet.stir);
+  flatL[0] = flatL[1] = flatD[0] = flatD[1] = 1; flatL[2] = flatL[3] = flatD[2] = flatD[3] = 0;
+  const guard = waterViews.cull && waterViews.mask ? deepGuard : null;
+  const flat = above && !uTest.value && users.every(q => !q.sheet.stir && flatReach(q.rect, c, q.sheet.floor, guard));
   for (let i = 0; i < users.length; i++) {
     const { rect: o, sheet: { rect, floor } } = users[i];
-    if (above && !(reach(o, c, floor, 1, _scL) && reach(o, c, floor, SQUASH, _scD))) { // near the eye: the sheet's box, cut to the wide picture
+    if (above && !(reach(o, c, floor, 1, _scL) && (flat || reach(o, c, floor, SQUASH, _scD)))) { // near the eye: the sheet's box, cut to the wide picture
       project(LO.set(rect.x, floor - .1, rect.y), HI.set(rect.z, WY, rect.w), c, _scL, WIDE);
       project(LO.set(rect.x, WY - SQUASH * (WY - floor + .1), rect.y), HI.set(rect.z, WY, rect.w), c, _scD, WIDE);
     }
     const waves = !!users[i].sheet.stir;
     if (!above || !mirrorBounds(o, c, waves)) {
+      guardOK = false;
       const m = waves ? MIRROR_REACH : 0;
       project(LO.set(o.x - m, WY - Math.max(m, .3), o.y - m), HI.set(o.z + m, WY, o.w + m), c, _scM, NEAR);
     }
   }
   if (!above) { _scL[0] = _scL[1] = _scD[0] = _scD[1] = 0; _scL[2] = _scL[3] = _scD[2] = _scD[3] = 1; }
-  scissor(mirrorRT, _scM, true); scissor(under, _scL, false); scissor(deep, _scD, false);
+  // The deep mask reprojects arbitrary geometry into the lens. Keep its full depth and cut,
+  // restricting only the colour pass to what flat-water rays can read.
+  narrowLens = flat && waterViews.cull && waterViews.depth;
+  if (narrowLens) { scissor(under, flatL, false); lensColor.copy(under.scissor); }
+  scissor(mirrorRT, _scM, true); scissor(under, _scL, false); scissor(deep, flat ? flatD : _scD, false);
+  if (guardOK) guardCut(c, mirrorRT, mirrorGuard);
+  if (flat && guard) guardCut(c, deep, guard);
   const u = under.scissor, W = under.width, H = under.height; uMaskCut.value.set(u.x / W, u.y / H, (u.x + u.z) / W, (u.y + u.w) / H); // the deep picture leans on the lens only inside its cut, cut or not (so cull off changes nothing)
   if (waterViews.cull) uLensCut.value.copy(uMaskCut.value); else { uLensCut.value.set(0, 0, 1, 1); mirrorRT.scissorTest = under.scissorTest = deep.scissorTest = false; }
 };
@@ -646,6 +787,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
     }
     vec2 plan(vec2 xz) { vec2 s = (xz - uPond.xy) / (uPond.zw - uPond.xy); return vec2(s.x, 1. - s.y); } // a world position's place in the pool's top-down picture
     float ground(vec2 xz) { return texture2D(tGround, (xz - uPond.xy) / (uPond.zw - uPond.xy)).r; } // height of whatever is under the water there
+    bool groundHit(vec3 q) { return q.y < ground(q.xz); }
     void main() {
       if (uTest == 3.) { gl_FragColor = vec4(-1., -1., -1., 1.); return; } // ?dev: where the water is
       vec4 c0 = clip(vW); vec2 here = wide(c0);
@@ -672,9 +814,21 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       vec2 tw = mix(vW.xz - uPond.xy, uPond.zw - vW.xz, step(0., T.xz)) / (abs(T.xz) + 1e-5);
       float t = clamp(min((uFloor - vW.y) / min(T.y, -.001), min(tw.x, tw.y)), 0., 30.); // furthest the ray can go: the basin's floor or wall. Never negative, or exp() below overflows
       float tB = t; // the basin's own bound, before the height map
-      { float lo = 0., hi = t; bool found = false; // stop where the ray goes under the floor, a step or into a column
-        for (int i = 1; i <= 32; i++) { float ti = t * float(i) / 32.; vec3 q = vW + T * ti; if (q.y < ground(q.xz)) { hi = ti; found = true; break; } lo = ti; }
-        if (found) { for (int i = 0; i < 6; i++) { float tm = .5 * (lo + hi); vec3 q = vW + T * tm; if (q.y < ground(q.xz)) hi = tm; else lo = tm; } t = hi; }
+      // Read four heights at a time and keep the first crossing along the ray.
+      for (int i = 1; i <= 32; i += 4) {
+        vec4 ts = t * (vec4(float(i)) + vec4(0., 1., 2., 3.)) / 32.;
+        bvec4 hits = bvec4(groundHit(vW + T * ts.x), groundHit(vW + T * ts.y),
+                          groundHit(vW + T * ts.z), groundHit(vW + T * ts.w));
+        if (!any(hits)) continue;
+        int j = firstCrossing(hits);
+        float lo = t * float(i + j - 1) / 32., hi = ts[j];
+        for (int k = 0; k < 6; k++) {
+          float mid = .5 * (lo + hi);
+          if (groundHit(vW + T * mid)) hi = mid;
+          else lo = mid;
+        }
+        t = hi;
+        break;
       }
       float tH = t; // the height map's answer
       vec4 cStep = projectionMatrix * viewMatrix * vec4(T, 0.);
@@ -912,9 +1066,12 @@ for (const r of [...sheets.flatMap(S => S.sim), mirrorRT]) renderer.initRenderTa
 for (const S of sheets) lightGrid(S); // their grids now, while the GPU compiles
 renderer.setRenderTarget(sheets[0].light); renderer.compile(sheets[0].grid, lightCam);
 renderer.setRenderTarget(sheets[0].sim[1]); renderer.compile(simQuad._mesh, lightCam);
+renderer.setRenderTarget(mirrorRT); renderer.compile(mirrorGuard.mesh, guardCam);
 renderer.setRenderTarget(null);
 const warmWater = () => {
   const t = renderer.getRenderTarget(), w = new THREE.Scene(), g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+  renderer.setRenderTarget(mirrorRT); renderer.render(mirrorGuard.mesh, guardCam); resetGuard(mirrorGuard);
+  renderer.setRenderTarget(deep); renderer.render(deepGuard.mesh, guardCam); resetGuard(deepGuard);
   const ic = new THREE.InstancedMesh(g, depthOnlyMat, 1); ic.setColorAt(0, CLEAR);
   w.add(new THREE.Mesh(g, depthOnlyMat), new THREE.InstancedMesh(g, depthOnlyMat, 1), ic);
   renderer.setRenderTarget(deepZ); renderer.compile(w, camera, scene); renderer.setRenderTarget(t); g.dispose(); ic.instanceColor.dispose?.();

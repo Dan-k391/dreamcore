@@ -354,7 +354,11 @@ function merge() { // once every place is built (level.js)
       if (bits.has(id)) mesh.layers.set(bits.get(id));
       if (m.isMeshStandardMaterial && canIndex(m) && m.side === THREE.FrontSide && m.depthWrite && m.depthTest &&
           !m.transparent && !m.alphaTest && !m.alphaHash && !m.alphaToCoverage && !m.polygonOffset && !m.displacementMap) {
-        addDepthFaces(mesh);
+        // The room shell drops small triangles. Dense pool fittings and flumes can still
+        // hide a lot of expensive shading, so reuse their full mesh in the depth pass.
+        if (!m.userData.prepass && zones[id]?.tile && m.userData.lib && !m.userData.tileU && (mesh.geometry.index || mesh.geometry.attributes.position).count > 1000)
+          mesh.userData.prepass = true;
+        else addDepthFaces(mesh);
         for (const g of part) if (g.userData.wallBlock) registerWall(mesh, g.boundingBox);
       }
       scene.add(mesh); if (m === seaMat) sea = mesh;
