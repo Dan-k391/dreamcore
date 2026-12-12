@@ -137,12 +137,17 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
       }
     }
   }
+  // The zones in view (seen.js, and through open portals): a lamp of one of them competes on its distance alone, so a lamp 1.5 m away through an
+  // open door is live before you reach the door (its group's 8 m handicap put it tenth, and it swapped as you stepped up: hotel door 306). The handicap
+  // stays for zones out of view, so the room you are in keeps its lamps against rooms behind a wall. A live lamp keeps its place by 2 m and a fifth of
+  // its distance, so two lamps at nearly the same distance do not trade places at every step
+  const hasVis = wts && viewInto(zone, _vis, _visNear);
   if (!_rank || _rank.length !== emitters.length) _rank = emitters.map(e => ({ s: 0, e }));
   for (let i = 0; i < emitters.length; i++) {
     const r = _rank[i], e = r.e = emitters[i];
     let d = Math.min(e.p.distanceTo(pos), e.p.distanceTo(pAhead));
     for (let j = 0; j < _viaF.length; j++) if (side(_viaF[j], e.p.x, e.p.z) > 0) { const dj = e.p.distanceTo(_viaQ[j]); if (dj < d) d = dj; }
-    r.s = d + 8 * (1 - Math.min(1, gw[e.zone.grp] || 0)) - (e.light ? 2 : 0);
+    r.s = d + 8 * (1 - Math.min(1, hasVis && _vis.has(e.zone.id) ? 1 : gw[e.zone.grp] || 0)) - (e.light ? 2 + .2 * d : 0);
   }
   _rank.sort((a, b) => a.s - b.s);
   const nw = Math.min(lights.length, _rank.length); _want.length = nw;
@@ -152,11 +157,11 @@ function relight(pos, zone, fade, wts, ahead) { // fade: how far to move brightn
   // those the zone behind it and what that sees, up to three portals on. So a room behind a shut door takes its lamps the moment they are
   // wanted and is fully lit before the leaf moves (they faded in 1/3 s after 1/3 s out, and were still coming up as you stepped through)
   // so does one in a zone seen directly whose reach (a sphere: nothing past its distance is lit) is out of the view (through a portal: always in it)
-  const hasVis = wts && viewInto(zone, _vis, _visNear);
   if (hasVis) { camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
   for (let i = 0; i < lights.length; i++) {
     const l = lights[i], keep = _want.includes(l.e);
-    const hid = hasVis && l.e && (!_vis.has(l.e.zone.id) || _visNear.has(l.e.zone.id) && !frustum.intersectsSphere(_s.set(l.e.p, l.e.dist)));
+    // (its light carried through an open portal into a zone in view (cems) is seen there: never at once)
+    const hid = hasVis && l.e && (!_vis.has(l.e.zone.id) || _visNear.has(l.e.zone.id) && !frustum.intersectsSphere(_s.set(l.e.p, l.e.dist))) && !l.e.cc?.some(c => live(c.f) && _vis.has(c.zone.id));
     const f = (l.hid = !!hid) ? 1 : fade;
     l.k = Math.min(1, Math.max(0, l.k + (keep ? f : -f)));
     let e = null;
@@ -211,8 +216,12 @@ const fixH = FT * Math.max(1, Math.ceil((nFix + ems.length) / FA));
 // (hotel door 306: the hallway lamp over it lit the lounge's landing). Only in front of the far opening, as the far picture is cut there (portals.js clip):
 // the row's last two, the far end's facing and its plane's distance from the lamp; and only on the far place's own meshes, as the far picture draws its layers
 // (a lamp taken into the hallway reached the backrooms behind its wall in world space)
-const cems = ends.filter(f => f.zone !== f.to.zone && !f.twin && !f.to.twin).flatMap(f => ems.filter(e => side(f, e.p.x, e.p.z) > 0 && e.p.distanceTo(f.p) <= e.dist + f.w)
+// (and only where its cone takes in the opening: the opening's sphere, round its foot, against the cone's angle)
+const _co = new THREE.Vector3(), _ca = new THREE.Vector3(), seesEnd = (e, f) => { const r = Math.hypot(f.w, f.h), d = _co.copy(f.p).sub(e.p).length(); if (d <= r) return true;
+  return Math.acos(Math.min(1, _co.dot(_ca.copy(e.t).sub(e.p).normalize()) / d)) - Math.asin(r / d) < e.angle; };
+const cems = ends.filter(f => f.zone !== f.to.zone && !f.twin && !f.to.twin).flatMap(f => ems.filter(e => side(f, e.p.x, e.p.z) > 0 && e.p.distanceTo(f.p) <= e.dist + f.w && seesEnd(e, f))
   .map(e => ({ src: e, f, zone: f.to.zone, p: e.p.clone().applyMatrix4(f.M), t: e.t.clone().applyMatrix4(f.M), dist: e.dist, angle: e.angle, color: e.color, power: e.power, glow: e.glow, tile: e.tile })));
+for (const c of cems) (c.src.cc ||= []).push(c); // each lamp's carried copies (relight: one lighting a zone in view never changes at once)
 const sems = [...ems, ...cems]; sems.forEach((e, i) => e.si = i);
 // ---------- ambient that varies with place: each indoor zone's grid of the bounced light every cell receives, in the same atlas below the fixtures ----------
 // The zone's capture is the light at its probe, out in the open: its level and its overall colour. A cell holds, for each of the six axis
@@ -245,8 +254,10 @@ for (const z of emZ) z.stand = emitters.filter(e => e.zone === z);
 const standL = [], _sb = new THREE.Box3(), _ss = new THREE.Sphere(), _sq = new THREE.Vector3();
 { const t0s = performance.now(); const boxes = new Map(), lists = new Map(); let base = nFix; scene.updateMatrixWorld(true);
   scene.traverse(o => { if (!o.isMesh) return; const ms = [o.material].flat().filter(m => m.userData?.envU); if (!ms.length) return;
-    if (o.isInstancedMesh) { o.computeBoundingBox(); _sb.copy(o.boundingBox); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); _sb.copy(o.geometry.boundingBox); }
-    _sb.applyMatrix4(o.matrixWorld); const b = _sb.clone(), P = o.geometry.attributes.position, ix = o.geometry.index;
+    const lo = loose.find(g => g.mesh === o)?.region; // a loose thing goes anywhere in its region, and is put there only after this (physics.js pours them): the region's box
+    if (lo) { const f = floorH((lo[0] + lo[2]) / 2, (lo[1] + lo[3]) / 2); _sb.min.set(lo[0], f - 2, lo[1]); _sb.max.set(lo[2], f + 4, lo[3]); }
+    else { if (o.isInstancedMesh) { o.computeBoundingBox(); _sb.copy(o.boundingBox); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); _sb.copy(o.geometry.boundingBox); }
+    _sb.applyMatrix4(o.matrixWorld); } const b = _sb.clone(), P = o.geometry.attributes.position, ix = o.geometry.index;
     let hit = s => b.intersectsSphere(s);
     if (!o.isInstancedMesh && b.getSize(_sq).length() > 100 && P.count < 20000) { // a mesh across the level (the ground under it): its triangles, not its box
       const n = Math.floor((ix || P).count / 3), w = new Float32Array(9 * n), tb = new Float32Array(6 * n), t = new THREE.Triangle(), v = new THREE.Vector3();
@@ -256,9 +267,10 @@ const standL = [], _sb = new THREE.Box3(), _ss = new THREE.Sphere(), _sq = new T
         for (let i = 0; i < n; i++) { const j = 6 * i, dx = Math.max(tb[j] - x, 0, x - tb[j + 3]), dy = Math.max(tb[j + 1] - y, 0, y - tb[j + 4]), dz = Math.max(tb[j + 2] - z, 0, z - tb[j + 5]);
           if (dx * dx + dy * dy + dz * dz < r2 && t.set(t.a.fromArray(w, 9 * i), t.b.fromArray(w, 9 * i + 3), t.c.fromArray(w, 9 * i + 6)).closestPointToPoint(s.center, _sq).distanceToSquared(s.center) < r2) return true; }
         return false; }; }
-    const zid = o.userData.zone; for (const m of ms) (boxes.get(m) || boxes.set(m, []).get(m)).push([hit, zid]); });
+    const zid = o.userData.zone; for (const m of ms) (boxes.get(m) || boxes.set(m, []).get(m)).push([hit, zid, b]); });
+  const front = (t, b) => t.n.x * ((t.n.x > 0 ? b.max.x : b.min.x) - t.p.x) + t.n.z * ((t.n.z > 0 ? b.max.z : b.min.z) - t.p.z) > 0; // a carried row: only meshes with some part in front of the far end
   for (const [m, bs] of boxes) {
-    const list = sems.filter(e => bs.some(([hit, zid]) => (!e.src || !zid || zid === e.zone.id) && hit(_ss.set(e.p, e.dist)))), key = list.map(e => e.si).join();
+    const list = sems.filter(e => bs.some(([hit, zid, b]) => (!e.src || zid === e.zone.id && front(e.f.to, b)) && hit(_ss.set(e.p, e.dist)))), key = list.map(e => e.si).join();
     let L = lists.get(key); if (!L) { L = { list, u: { uNS: { value: 0 }, uSBase: { value: base }, tFixP: { value: null }, tFix: { value: fixRT.texture } } }; base += list.length; lists.set(key, L); standL.push(L); }
     setU(m, L.u); }
   const f = new Float32Array(16 * Math.max(1, base)); f.set(fixP); fixP = f; performance.measure("load: stand-in lists", { start: t0s }); }
@@ -1075,4 +1087,4 @@ bakingU.value = 0; env0.dispose(); disposeBakeRT(); performance.mark('load: zone
 const zone0 = Object.values(zones).find(z => inR(camera.position.x, camera.position.z, ...z.box)) || zones.bA;
 setSky(zone0.sky || 'day'); relight(camera.position, zone0, 1); relight(camera.position, zone0, 1); // the zone you start in
 
-export { lights, relight, bake, zone0, openings, weights, view, agJob, bnJob, agSky };
+export { lights, relight, standIns, bake, zone0, openings, weights, view, agJob, bnJob, agSky };
