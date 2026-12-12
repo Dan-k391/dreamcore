@@ -52,8 +52,8 @@ function flushLights() {
   };
 }
 const drainQueries = (dropAll = false) => {
-  for (let i = 0; i < ponds.length; i++) {
-    const w = ponds[i], q = w.q, pending = q.pending;
+  for (let i = 0; i < ponds.length; i++) for (const q of [ponds[i].q, ...ponds[i].qs.values()]) {
+    const pending = q.pending;
     if (!pending.length) continue;
     if (dropAll) { for (let j = 0; j < pending.length; j++) gl.deleteQuery(pending[j].query); pending.length = 0; q.last = null; continue; }
     while (pending.length && gl.getQueryParameter(pending[0].query, gl.QUERY_RESULT_AVAILABLE)) {
@@ -229,11 +229,15 @@ const wideCam = new THREE.PerspectiveCamera(), P = new THREE.Vector3(), M4 = new
 // trusted while the eye is within 40 cm of a solid (the body is 30 cm round): jumping into a door head opens metres of a far room per cm. A result
 // covers only what was on screen: unless the whole proxy was, the view must not have turned, zoomed or changed shape since (even narrower: an edge sliver under a pixel moves with the projection). Anything else is
 // unknown, which counts as seen. Rendered in one task (dev.step(n), tools/shots.mjs) no result is ever ready, so nothing is skipped.
+// A far picture's eye (js/portals.js) has a record of its own, by the far end it looks out of (qs): its proxy is drawn inside the picture, under the
+// opening's stencil, so the query counts only what shows through the opening (the sky lido's pool, seen past the loggia through the hallway door, made
+// its three pictures every frame with none of it in sight: half a millisecond). Its eye stands behind the far end, so the solid nearby is tested at the
+// real eye, and never as whole on screen (a turn shows another part of the opening).
 const hidden = (w, c) => {
-  const e = w.q.last; // after a far picture's captures the shared pictures hold that eye's view: nothing is skipped until the main view makes them again
-  if (c !== camera || farTaken || !waterViews.cull || !e?.hidden || e.epoch !== epoch || frameNo - e.frame > 8 || P.setFromMatrixPosition(c.matrixWorld).distanceTo(e.pos) > .15) return false;
-  const p = c.projectionMatrix.elements;
-  return (e.inside || (e.quat.angleTo(c.quaternion) < 1e-5 && p[0] === e.p0 && p[5] === e.p5)) && !nearSolid(P.x, P.y, P.z);
+  const far = c !== camera, e = (far ? w.qs.get(c.userData.end) : w.q)?.last; // after a far picture's captures the shared pictures hold that eye's view: nothing is skipped in the main view until it makes them again
+  if ((far ? !c.userData.end : farTaken) || !waterViews.cull || !e?.hidden || e.epoch !== epoch || frameNo - e.frame > 8 || P.setFromMatrixPosition(c.matrixWorld).distanceTo(e.pos) > .15) return false;
+  const p = c.projectionMatrix.elements; if (far) P.setFromMatrixPosition(camera.matrixWorld);
+  return ((e.inside && !far) || (e.quat.angleTo(c.quaternion) < 1e-5 && p[0] === e.p0 && p[5] === e.p5)) && !nearSolid(P.x, P.y, P.z);
 };
 const FACES = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]], CV = Array.from({ length: 8 }, () => new THREE.Vector4()), EYE = new THREE.Vector3();
 const NEAR = [[0, 0, 1, -.01]], WIDE = [...NEAR, [-1, 0, OVER, 0], [1, 0, OVER, 0], [0, -1, OVER, 0], [0, 1, OVER, 0]], SCREEN = [...NEAR, [-1, 0, 1, 0], [1, 0, 1, 0], [0, -1, 1, 0], [0, 1, 1, 0]];
@@ -789,7 +793,7 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen]) => { // a pool's ei
               tMirrorZ: { value: mirrorRT.depthTexture }, uMirrorW,
               tSim: { value: sim[0].texture }, tLight: { value: S.light.texture }, uPond: { value: S.rect }, uPx: { value: px }, uFloor: { value: S.floor }, uScatter: { value: V(.003, .004, .005) }, uLook: { value: new THREE.Vector4(1, 1, 1, 1) }, uMain: { value: 0 }, uMoving: { value: 0 }, uTest, uTime }; // uPond, uFloor: the sheet's box and deepest floor, which its field, height map and plan span
   const w = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: U, vertexShader: waterVS, fragmentShader: waterFS, transparent: true }));
-  Object.assign(w, { lens, mirror, deep, seen, rect, floor, q: { pending: [], last: null }, sheet: S, tileU: zones[zid].tileU, zone: zones[zid], twin: S.twin });
+  Object.assign(w, { lens, mirror, deep, seen, rect, floor, q: { pending: [], last: null }, qs: new Map(), sheet: S, tileU: zones[zid].tileU, zone: zones[zid], twin: S.twin });
   S.ponds.push(w);
   w.drawPlan = z => { // once per zone, while that zone's lamps are lit for its bake: the part of this pool that lies in its room, into this pool's part of the sheet's plan
     const c1 = Math.max(x1, z.box[0]), d1 = Math.max(z1, z.box[1]), c2 = Math.min(x2, z.box[2]), d2 = Math.min(z2, z.box[3]); if (c1 >= c2 || d1 >= d2) return; // so where a pool runs on into the next room (a channel into a pool hall) it is drawn under that room's lamps, as the live view shows it
@@ -830,17 +834,17 @@ const ponds = pools.map(([x1, z1, x2, z2, floor, zid, seen]) => { // a pool's ei
   proxy.geometry.computeBoundingBox();
   let open = null;
   proxy.onBeforeRender = (r, s, c) => {
-    if (s !== scene || c !== camera || s.overrideMaterial) return; // only the world's color pass has the main occlusion depth
-    const q = w.q; // take what has arrived, oldest first
+    if (s !== scene || s.overrideMaterial || c !== camera && !c.userData.end) return; // only the world's color pass and a far picture's (hidden(), above) have the depth that hides it
+    const q = c === camera ? w.q : w.qs.get(c.userData.end) ?? w.qs.set(c.userData.end, { pending: [], last: null }).get(c.userData.end); // take what has arrived, oldest first
     while (q.pending.length && gl.getQueryParameter(q.pending[0].query, gl.QUERY_RESULT_AVAILABLE)) { const e = q.pending.shift(); e.hidden = !gl.getQueryParameter(e.query, gl.QUERY_RESULT); gl.deleteQuery(e.query); q.last = e; }
     if (q.pending.length >= 8) return;
     LO.copy(proxy.geometry.boundingBox.min).applyMatrix4(proxy.matrixWorld); HI.copy(proxy.geometry.boundingBox.max).applyMatrix4(proxy.matrixWorld);
-    const r4 = [1, 1, 0, 0], inside = project(P.copy(LO).min(HI), HI.max(LO), c, r4) && r4[0] >= .5 - .5 / OVER && r4[1] >= .5 - .5 / OVER && r4[2] <= .5 + .5 / OVER && r4[3] <= .5 + .5 / OVER;
+    const r4 = [1, 1, 0, 0], inside = c === camera && project(P.copy(LO).min(HI), HI.max(LO), c, r4) && r4[0] >= .5 - .5 / OVER && r4[1] >= .5 - .5 / OVER && r4[2] <= .5 + .5 / OVER && r4[3] <= .5 + .5 / OVER;
     const p = c.projectionMatrix.elements;
-    open = { query: gl.createQuery(), frame: frameNo, epoch, pos: new THREE.Vector3().setFromMatrixPosition(c.matrixWorld), quat: c.quaternion.clone(), p0: p[0], p5: p[5], inside };
+    open = { q, query: gl.createQuery(), frame: frameNo, epoch, pos: new THREE.Vector3().setFromMatrixPosition(c.matrixWorld), quat: c.quaternion.clone(), p0: p[0], p5: p[5], inside };
     gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, open.query);
   };
-  proxy.onAfterRender = () => { if (open) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); w.q.pending.push(open); open = null; } };
+  proxy.onAfterRender = () => { if (open) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); open.q.pending.push(open); open = null; } };
   w.onBeforeRender = (r, s, c) => {
     U.uMain.value = +eyeOf(c);
     U.uMoving.value = +!!S.stir;

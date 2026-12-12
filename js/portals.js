@@ -100,19 +100,22 @@ const setMaterial = st.setMaterial.bind(st);
 st.setMaterial = (m, cw) => { setMaterial(m, cw); if (ref >= 0) { sb.setTest(true); sb.setMask(0); sb.setFunc(gl.EQUAL, ref, 0xff); sb.setOp(gl.KEEP, gl.KEEP, gl.KEEP); } };
 
 const _rc = Array.from({ length: 8 }, () => new THREE.Vector3()), _rq = new THREE.Vector3();
-function rectOf(e, cam, lim) { // the screen rectangle in NDC [x1, y1, x2, y2] of the pocket (what can mark the stencil: the opening and the box behind it, so it holds
+function rectOf(e, cam, lim, box = false) { // the screen rectangle in NDC [x1, y1, x2, y2] of the pocket (what can mark the stencil: the opening and the box behind it, so it holds
   // with the eye in the plane), inside lim; null if none. Each face is cut at the near plane first: a corner behind the eye used to give all of
   // lim, and that far draw then covered another opening's picture at the same level (the gallery seen through 308 with 307 open behind you)
-  const n = -cam.near; let x1 = 1, y1 = 1, x2 = -1, y2 = -1, any = false;
-  for (let k = 0; k < 8; k++) { const [u, v, d] = BOX[k]; _rc[k].copy(e.p).addScaledVector(e.r, u * e.w).addScaledVector(Y, v * e.h).addScaledVector(e.n, -d * D).applyMatrix4(cam.matrixWorldInverse); }
-  for (const f of FACES) for (let i = 0; i < 4; i++) { const a = _rc[f[i]], b = _rc[f[(i + 1) % 4]], ia = a.z <= n, ib = b.z <= n; // keep z <= -near (Sutherland-Hodgman, one plane)
+  // With the eye 5 cm or more in front of the plane only the opening itself can be marked (a mark is where a ray crosses it), so its own rectangle bounds the
+  // picture, cut just in front of the eye rather than at the near plane (a point of it nearer than that is still seen through). The box's was up to ten times
+  // as wide for a side door seen edge-on, and the far draw submitted all of that cone (unless box: the size LIM.minpx ends a nested opening by, as before)
+  const front = !box && side(e, cam.matrixWorld.elements[12], cam.matrixWorld.elements[14]) > .05, n = front ? -1e-4 : -cam.near; let x1 = 1, y1 = 1, x2 = -1, y2 = -1, any = false;
+  for (let k = 0; k < (front ? 4 : 8); k++) { const [u, v, d] = BOX[k]; _rc[k].copy(e.p).addScaledVector(e.r, u * e.w).addScaledVector(Y, v * e.h).addScaledVector(e.n, -d * D).applyMatrix4(cam.matrixWorldInverse); }
+  for (const f of front ? OPENING : FACES) for (let i = 0; i < 4; i++) { const a = _rc[f[i]], b = _rc[f[(i + 1) % 4]], ia = a.z <= n, ib = b.z <= n; // keep z <= -near (Sutherland-Hodgman, one plane)
     if (ia) { any = true; _v.set(a.x, a.y, a.z, 1).applyMatrix4(cam.projectionMatrix); const x = _v.x / _v.w, y = _v.y / _v.w; if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y; }
     if (ia !== ib) { any = true; _rq.copy(a).lerp(b, (n - a.z) / (b.z - a.z)); _v.set(_rq.x, _rq.y, _rq.z, 1).applyMatrix4(cam.projectionMatrix); const x = _v.x / _v.w, y = _v.y / _v.w; if (x < x1) x1 = x; if (x > x2) x2 = x; if (y < y1) y1 = y; if (y > y2) y2 = y; } }
   if (!any) return null;
   const r = [Math.max(x1, lim[0]), Math.max(y1, lim[1]), Math.min(x2, lim[2]), Math.min(y2, lim[3])];
   return r[0] < r[2] && r[1] < r[3] ? r : null;
 }
-const BOX = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [(i & 1) - .5, i >> 1 & 1, i >> 2]), FACES = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]];
+const BOX = [0, 1, 2, 3, 4, 5, 6, 7].map(i => [(i & 1) - .5, i >> 1 & 1, i >> 2]), FACES = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]], OPENING = FACES.slice(0, 1);
 function scissor(rt, r) { // r in NDC, widened a pixel; null: off
   if (r) { const W = rt.width, H = rt.height, x = Math.max(0, Math.floor((r[0] * .5 + .5) * W) - 1), y = Math.max(0, Math.floor((r[1] * .5 + .5) * H) - 1);
     rt.scissor.set(x, y, Math.min(W, Math.ceil((r[2] * .5 + .5) * W) + 1) - x, Math.min(H, Math.ceil((r[3] * .5 + .5) * H) + 1) - y); }
@@ -161,17 +164,17 @@ initializePortalShadows(() => { for (const m of shy) m.visible = true; }, () => 
 // nor a two-faced opening (its other face is seen from there).
 let shy = []; const _eye = new THREE.Vector3(), shyFor = c => { _eye.setFromMatrixPosition(c.matrixWorld); return ends.filter(e => e.door && !e.twin && (!e.zone || !inR(_eye.x, _eye.z, ...e.zone.box)) && side(e, _eye.x, _eye.z) < -.1).flatMap(e => e.door.meshes).filter(m => m.visible); };
 const home = moved => { for (const l of moved) { const u = l.userData.home; l.matrixWorld.copy(u[0]); l.target.matrixWorld.copy(u[1]); l.shadow.matrix.copy(u[2]); } };
-function pass(cam, level, lim, rt, out) {
+function pass(cam, level, lim, rt, out, limB = lim) { // limB: the parent's pocket rectangle (LIM.minpx's measure)
   const at = _at.setFromMatrixPosition(cam.matrixWorld), list = []; // not _p: rectOf() writes the corners there, and every end after the first was tested against one
-  for (const e of ends) if (!(out && e.p.distanceToSquared(out.p) < 1e-6) && live(e) && (side(e, at.x, at.z) > 1e-3 || side(e, at.x, at.z) >= (e.twin ? 0 : -1e-3) && Math.abs(across(e, at.x, at.z)) < e.w / 2) /* on its plane (to a millimetre: float32 matrices) only from inside its opening; another opening in the same wall is edge-on; one face of a two-faced opening only from its own side */ && (cam.layers.mask & e.bit) && (level || e.p.distanceToSquared(at) < REACH * REACH)) { const r = rectOf(e, cam, lim); if (r) list.push([e.p.distanceToSquared(at), e, r, dimOf(e, at)]); }
+  for (const e of ends) if (!(out && e.p.distanceToSquared(out.p) < 1e-6) && live(e) && (side(e, at.x, at.z) > 1e-3 || side(e, at.x, at.z) >= (e.twin ? 0 : -1e-3) && Math.abs(across(e, at.x, at.z)) < e.w / 2) /* on its plane (to a millimetre: float32 matrices) only from inside its opening; another opening in the same wall is edge-on; one face of a two-faced opening only from its own side */ && (cam.layers.mask & e.bit) && (level || e.p.distanceToSquared(at) < REACH * REACH)) { const r = rectOf(e, cam, lim), b = level ? rectOf(e, cam, limB, true) : r; if (r && b) list.push([e.p.distanceToSquared(at), e, r, dimOf(e, at), b]); } // b: the pocket's rectangle, which LIM.minpx measures
   list.sort((a, b) => a[0] - b[0]); // nearest first: a nearer opening overlapping a farther one keeps its pixels
-  for (const [, e, r, k] of list) {
+  for (const [, e, r, k, b] of list) {
     scissor(rt, r);
     if (hiddenEnd(e, cam, level, out)) { if (!scene.overrideMaterial) stats.hid++; continue; } // behind walls (at any level: the hallway's lounge door behind the vault's walls, seen from the terrace, drew the lounge and held its sun map): no far picture, no far sun map
-    if (level >= LIM.depth || level && Math.min((r[2] - r[0]) * rt.width, (r[3] - r[1]) * rt.height) < 2 * LIM.minpx) { if (!scene.overrideMaterial) stats.ends.push(r.map((q, i) => Math.round((q * .5 + .5) * (i % 2 ? rt.height : rt.width)))); U.uMode.value = 0; endFill(e, cam); drawPocket(e, fill, cam, level); continue; }
+    if (level >= LIM.depth || level && Math.min((b[2] - b[0]) * rt.width, (b[3] - b[1]) * rt.height) < 2 * LIM.minpx) { if (!scene.overrideMaterial) stats.ends.push(r.map((q, i) => Math.round((q * .5 + .5) * (i % 2 ? rt.height : rt.width)))); U.uMode.value = 0; endFill(e, cam); drawPocket(e, fill, cam, level); continue; }
     U.uMode.value = 0; drawPocket(e, mark, cam, level); U.uMode.value = 1; drawPocket(e, reset, cam, level + 1);
     const v = cams[level]; v.projectionMatrix.copy(cam.projectionMatrix); v.projectionMatrixInverse.copy(cam.projectionMatrixInverse); v.near = cam.near; v.far = cam.far;
-    v.matrixWorld.multiplyMatrices(e.M, cam.matrixWorld); v.matrixWorld.decompose(v.position, v.quaternion, v.scale); v.updateMatrixWorld(true); v.userData.mask = e.to.mask; v.userData.rect = r;
+    v.matrixWorld.multiplyMatrices(e.M, cam.matrixWorld); v.matrixWorld.decompose(v.position, v.quaternion, v.scale); v.updateMatrixWorld(true); v.userData.mask = e.to.mask; v.userData.rect = r; v.userData.end = keyOf(e.to); // a string: three copies userData through JSON (water.js wideCam.copy)
     const was = clip.clone(); clip.normal.copy(e.to.n); clip.constant = -e.to.n.dot(e.to.p) + 4e-3; // keep what lies in front of the far end, from the pocket's 4 mm on (at 1 mm, what crossed the plane lost a 3 mm band to both pictures: a strip of the far room down a swinging leaf)
     let back; const vis = [], lit = [];
     try {
@@ -183,7 +186,7 @@ function pass(cam, level, lim, rt, out) {
       ref = level + 1; crop = cropOf(r, crops[level]); pv.multiplyMatrices(v.projectionMatrix, v.matrixWorldInverse);
       try { draw(scene, v); } finally { due = null; crop = null; cut = null; ref = -1; home(lit); }
       if (!scene.overrideMaterial) { stats.drawn++; if (!level) stats.top ??= e; } stats.levels = Math.max(stats.levels, level + 1);
-      pass(v, level + 1, r, rt, e.to);
+      pass(v, level + 1, r, rt, e.to, b);
     } finally { clip.copy(was); back?.(); for (const [o, visible] of vis) o.visible = visible; }
     scissor(rt, r); if (k < 1 && !scene.overrideMaterial) { dim.material.uniforms.uK.value = k; dim.material.stencilRef = level; draw(dimming, cam); } take.material.stencilRef = TAKEN | level; draw(taking, cam);
   }
