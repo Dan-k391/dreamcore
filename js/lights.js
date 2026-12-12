@@ -989,7 +989,8 @@ function bakeFixtures() {
         float l = uStand ? r : distanceAt(vec2(max(vU.x - e, .5 * e), vU.y));
         gl_FragColor = vec4(r, g, l, a); }` })), octScene = new THREE.Scene(), octCam = new THREE.Camera();
   octScene.add(oct); oct.frustumCulled = false;
-  // what casts: what casts the lamps' shadows, less loose things (they move) and glass — per zone's sky so non-'day' zones (lG, cT) bake against real geometry
+  // what casts: what casts the lamps' shadows, less loose things (they move); the fixtures also less glass. A lamp's stand-in keeps glass: three's shadow pass
+  // draws it for the live lamp (the night hall's panes shadowed the live lamp and not its stand-in) — per zone's sky so non-'day' zones (lG, cT) bake against real geometry
   const dyn = [...loose.map(l => l.mesh), ...rings];
   const sm = renderer.shadowMap.enabled, bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
   renderer.shadowMap.enabled = false; scene.background = null; scene.overrideMaterial = dist; renderer.setClearColor(0, 0);
@@ -1008,7 +1009,7 @@ function bakeFixtures() {
     const back = skyShown(z.sky || 'day'), hid = [];
     oct.material.uniforms.uStand.value = lamps;
     try {
-      scene.traverse(o => { if (o.visible && (o.isPoints || o.isSprite || o.isLine || (o.isMesh && (!o.castShadow || [o.material].flat().every(m => noCast.has(m) || m.transparent && !(lamps && o.customDepthMaterial)))))) { hid.push(o); o.visible = false; } });
+      scene.traverse(o => { if (o.visible && (o.isPoints || o.isSprite || o.isLine || (o.isMesh && (!o.castShadow || [o.material].flat().every(m => noCast.has(m) || m.transparent && !lamps))))) { hid.push(o); o.visible = false; } });
       for (const b of dyn) if (b.visible) { hid.push(b); b.visible = false; }
       // a lamp's stand-in is shadowed as its live lamp is (three's shadow map): a cut-out card (leaves, nets, wire mesh) cut as its own depth material cuts it, so
       // the scene is drawn with each mesh's own: the distance material, or that card's twin of it
