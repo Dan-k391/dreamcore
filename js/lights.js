@@ -726,7 +726,9 @@ function agSky(keys) {
     const keep = new Set([dome, sky, ...s.show]), hid = []; scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible && !keep.has(o)) { hid.push(o); o.visible = false; } });
     // no shadow map drawn here: with everything else hidden the sun's and the lamps' maps came out empty and stayed so (cached) for every later bake and frame
     const sm = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false;
-    cam.position.copy(at); cam.update(renderer, scene); for (const o of hid) o.visible = true; renderer.shadowMap.needsUpdate = sm;
+    // the sky drawn first here, as before it moved behind the opaque surfaces (sky.js): drawn last, this cube's picture of the arcade's sky came out different and its bounce changed
+    const ro = [dome.renderOrder, sky.renderOrder]; dome.renderOrder = -1; sky.renderOrder = 0;
+    cam.position.copy(at); cam.update(renderer, scene); [dome.renderOrder, sky.renderOrder] = ro; for (const o of hid) o.visible = true; renderer.shadowMap.needsUpdate = sm;
     renderer.setRenderTarget(rt); renderer.render(sc, oc); const px = new Float32Array(32 * 16 * 4); renderer.readRenderTargetPixels(rt, 0, 0, 32, 16, px); renderer.setRenderTarget(null);
     const c = new THREE.Color(s.color).multiplyScalar(s.light), d = V(...s.dir).normalize(); out[k] = { tab: px, sun: [d.x, d.y, d.z, c.r, c.g, c.b] }; }
   bakingU.value = b; cube.dispose(); rt.dispose(); q.material.dispose(); q.geometry.dispose();

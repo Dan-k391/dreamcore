@@ -25,7 +25,7 @@ const msaa = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samp
 const scenePass = new RenderPass(scene, camera), sceneRender = scenePass.render.bind(scenePass);
 // a depth pre-pass (opt-in: a material's userData.prepass) for a place whose costly surfaces overlap on screen: their depth first, so each
 // pixel shades only the nearest. Opaque ones only (a leaf card's cut-out drawn first thickened the canopy: its alpha to coverage cuts finer)
-const pre = { on: true, list: [], n: -1 }, preScene = new THREE.Scene(), preDepth = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false }); preScene.matrixWorldAutoUpdate = false;
+const pre = { on: true, list: [], n: -1 }, preScene = new THREE.Scene(), preDepth = new THREE.MeshBasicMaterial({ colorWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }); preScene.matrixWorldAutoUpdate = false; // a hair behind: another program's depth for the same triangle may differ by a step on some GPU, and the colour pass must never lose to it
 { const m = new THREE.Mesh(new THREE.BufferGeometry(), preDepth); preScene.add(m); renderer.setRenderTarget(msaa); renderer.compile(preScene, camera); renderer.setRenderTarget(null); preScene.remove(m); } // its program at load, not on the first pre-pass (a hitch)
 const preFrustum = new THREE.Frustum(), preVP = new THREE.Matrix4();
 const preDraw = (r, list, m) => { preScene.children = list; preScene.overrideMaterial = m; r.render(preScene, camera); };
@@ -45,7 +45,7 @@ scenePass.render = (r, w, read, ...x) => {
     scenePass.clear = false;
   }
   try { sceneRender(r, w, msaa, ...x); } finally { scenePass.clear = true; }
-  if (msaa.deferResolve) r.resolveRenderTarget(msaa);
+  if (msaa.deferResolve && r.getRenderTarget() === msaa) r.resolveRenderTarget(msaa); // not when the pass drew to the screen (a dev capture)
 };
 composer.addPass(scenePass);
 const quality = { scale: 1, msaa: 4, ao: 1 }; // render scale, scene samples, AO resolution: High, what the game always drew (settings.js sets the rest)
