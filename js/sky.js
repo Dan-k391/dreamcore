@@ -312,9 +312,10 @@ const _sq = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _c2 = new 
 sun.shadow.sunSeals = true;
 initializeSunCasters(() => sealsOf(cur));
 let cur, depth = 0; const back = []; // cur: the sky put now; back: each nesting level's way back
-// three draws a shadow map only inside a render() (its programs need the render state): the far one is drawn by the one empty mesh of a scene of its own, as it is drawn
-const kick = new THREE.Scene(), km = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
-km.frustumCulled = false; kick.add(km); km.onBeforeRender = () => {
+// The far sun needs the stand-in lights' render state. It is still active in onAfterRender,
+// so the shadow pass needs no dummy mesh or first-use shader at a doorway.
+const kick = new THREE.Scene();
+kick.onAfterRender = () => {
   renderer.shadowMap.needsUpdate = true; // the stand-in pass cleared it
   drawShadowMaps([sun], scene, camera); // raw traversal, inside the stand-in render state
 };
