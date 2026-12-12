@@ -177,7 +177,12 @@ const captureUnder = capture => { // the three pictures drawn with what lies who
       if ((view !== lens.camera && view !== mirror.camera) || !waterViews.depth || world.overrideMaterial) return draw.call(this, world, view); // the mirror too: at the screen's sharpness its overdraw costs
       depthOnly(() => draw.call(this, world, view));
       const autoClear = this.autoClear; this.autoClear = false;
-      try { return draw.call(this, world, view); } finally { this.autoClear = autoClear; }
+      const crop = view === lens.camera && narrowLens;
+      if (crop) this.state.scissor(lensColor);
+      try { return draw.call(this, world, view); } finally {
+        if (crop) this.state.scissor(sc);
+        this.autoClear = autoClear;
+      }
     } finally { view.cullFrustum = null; }
   };
   // The containing draw already updated the world, or is itself a portal draw reusing it.
@@ -366,14 +371,51 @@ const reach = (o, c, floor, squash, r) => { // widen r by every point a ray from
   }
   return true;
 };
+const lensColor = new THREE.Vector4();
+let narrowLens = false;
+const flatL = [1, 1, 0, 0], flatD = [1, 1, 0, 0];
+const wideUV = Number(HALF_OVER.toFixed(5)); // the lens sampler's rounded shader constant
+const flatReach = (o, c, floor) => { // exact bounds on the heights of the refracted rays as seen by the eye
+  const e = M4.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).elements;
+  const rt = renderer.getRenderTarget(), dx = 4 / (rt?.width ?? BUF.x), dy = 4 / (rt?.height ?? BUF.y);
+  const [poly, n] = surfaceOnScreen(o, e, screenOf(c, dx, dy));
+  if (!n) return true;
+  const m = c.matrixWorld.elements, h = m[13] - WY, H = WY - floor + .1;
+  let lx = Infinity, lz = Infinity, hx = -Infinity, hz = -Infinity, far2 = 0;
+  for (let i = 0; i < n; i++) {
+    const x = poly[i * 5 + 3] - m[12], z = poly[i * 5 + 4] - m[14];
+    lx = Math.min(lx, x); lz = Math.min(lz, z); hx = Math.max(hx, x); hz = Math.max(hz, z);
+    far2 = Math.max(far2, x * x + z * z);
+  }
+  const nx = Math.max(0, lx, -hx), nz = Math.max(0, lz, -hz);
+  // At depth y, Snell's law scales the horizontal distance by 1 + y * k. Divide the eye-relative
+  // point by that scale: same projection, original xz, effective drop (h + y * squash) / (1 + y * k).
+  // The drop is monotone in y and k, so its extremes come from the surface and the closest/farthest ray at H.
+  const nearScale = 1 + H * .75 / Math.sqrt(h * h + .4375 * (nx * nx + nz * nz));
+  const farScale = 1 + H * .75 / Math.sqrt(h * h + .4375 * far2);
+  const p = c.projectionMatrix.elements, jx = -.5 * (1 - 1 / OVER) * p[8], jy = -.5 * (1 - 1 / OVER) * p[9];
+  const bound = (r, squash, uv, ox, oy) => {
+    const lo = Math.min(h, (h + H * squash) / nearScale) - h, hi = Math.max(h, (h + H * squash) / farScale) - h;
+    for (let i = 0; i < n; i++) for (const d of [lo, hi]) {
+      const at = i * 5, w = poly[at + 2] - e[7] * d;
+      if (w < .01) return false; // a corner at or behind the eye: use the ordinary wide cut
+      const u = (poly[at] - e[4] * d) / w * uv + .5 + ox, v = (poly[at + 1] - e[5] * d) / w * uv + .5 + oy;
+      r[0] = Math.min(r[0], u); r[1] = Math.min(r[1], v); r[2] = Math.max(r[2], u); r[3] = Math.max(r[3], v);
+    }
+    return true;
+  };
+  return bound(flatD, SQUASH, HALF_OVER, jx, jy) && bound(flatL, 1, wideUV, 0, 0);
+};
 const scissors = (users, c) => { // the pictures cut to what these pools' pixels can sample (waterFS). The lens is read along the bent ray, from a bit of surface on
   // screen to its end (reach); the deep picture along the same ray squashed. Only from above: below the plane the pictures are whole. The mirror at a point
   // up to 9 m along the mirrored ray, eased toward the picture's edge one axis at a time, never past it.
   _scM[0] = _scM[1] = _scL[0] = _scL[1] = _scD[0] = _scD[1] = 1; _scM[2] = _scM[3] = _scL[2] = _scL[3] = _scD[2] = _scD[3] = 0;
   const above = c.matrixWorld.elements[13] > WY + .001;
+  flatL[0] = flatL[1] = flatD[0] = flatD[1] = 1; flatL[2] = flatL[3] = flatD[2] = flatD[3] = 0;
+  const flat = above && !uTest.value && users.every(q => !q.sheet.stir && flatReach(q.rect, c, q.sheet.floor));
   for (let i = 0; i < users.length; i++) {
     const { rect: o, sheet: { rect, floor } } = users[i];
-    if (above && !(reach(o, c, floor, 1, _scL) && reach(o, c, floor, SQUASH, _scD))) { // near the eye: the sheet's box, cut to the wide picture
+    if (above && !(reach(o, c, floor, 1, _scL) && (flat || reach(o, c, floor, SQUASH, _scD)))) { // near the eye: the sheet's box, cut to the wide picture
       project(LO.set(rect.x, floor - .1, rect.y), HI.set(rect.z, WY, rect.w), c, _scL, WIDE);
       project(LO.set(rect.x, WY - SQUASH * (WY - floor + .1), rect.y), HI.set(rect.z, WY, rect.w), c, _scD, WIDE);
     }
@@ -384,7 +426,11 @@ const scissors = (users, c) => { // the pictures cut to what these pools' pixels
     }
   }
   if (!above) { _scL[0] = _scL[1] = _scD[0] = _scD[1] = 0; _scL[2] = _scL[3] = _scD[2] = _scD[3] = 1; }
-  scissor(mirrorRT, _scM, true); scissor(under, _scL, false); scissor(deep, _scD, false);
+  // The deep mask reprojects arbitrary geometry into the lens. Keep its full depth and cut,
+  // restricting only the colour pass to what flat-water rays can read.
+  narrowLens = flat && waterViews.cull && waterViews.depth;
+  if (narrowLens) { scissor(under, flatL, false); lensColor.copy(under.scissor); }
+  scissor(mirrorRT, _scM, true); scissor(under, _scL, false); scissor(deep, flat ? flatD : _scD, false);
   const u = under.scissor, W = under.width, H = under.height; uMaskCut.value.set(u.x / W, u.y / H, (u.x + u.z) / W, (u.y + u.w) / H); // the deep picture leans on the lens only inside its cut, cut or not (so cull off changes nothing)
   if (waterViews.cull) uLensCut.value.copy(uMaskCut.value); else { uLensCut.value.set(0, 0, 1, 1); mirrorRT.scissorTest = under.scissorTest = deep.scissorTest = false; }
 };
@@ -646,6 +692,7 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
     }
     vec2 plan(vec2 xz) { vec2 s = (xz - uPond.xy) / (uPond.zw - uPond.xy); return vec2(s.x, 1. - s.y); } // a world position's place in the pool's top-down picture
     float ground(vec2 xz) { return texture2D(tGround, (xz - uPond.xy) / (uPond.zw - uPond.xy)).r; } // height of whatever is under the water there
+    bool groundHit(vec3 q) { return q.y < ground(q.xz); }
     void main() {
       if (uTest == 3.) { gl_FragColor = vec4(-1., -1., -1., 1.); return; } // ?dev: where the water is
       vec4 c0 = clip(vW); vec2 here = wide(c0);
@@ -672,9 +719,21 @@ const waterFS = `uniform sampler2D tMirror, tMirrorZ, tUnder, tUnderZ, tDeep, tD
       vec2 tw = mix(vW.xz - uPond.xy, uPond.zw - vW.xz, step(0., T.xz)) / (abs(T.xz) + 1e-5);
       float t = clamp(min((uFloor - vW.y) / min(T.y, -.001), min(tw.x, tw.y)), 0., 30.); // furthest the ray can go: the basin's floor or wall. Never negative, or exp() below overflows
       float tB = t; // the basin's own bound, before the height map
-      { float lo = 0., hi = t; bool found = false; // stop where the ray goes under the floor, a step or into a column
-        for (int i = 1; i <= 32; i++) { float ti = t * float(i) / 32.; vec3 q = vW + T * ti; if (q.y < ground(q.xz)) { hi = ti; found = true; break; } lo = ti; }
-        if (found) { for (int i = 0; i < 6; i++) { float tm = .5 * (lo + hi); vec3 q = vW + T * tm; if (q.y < ground(q.xz)) hi = tm; else lo = tm; } t = hi; }
+      // Read four heights at a time and keep the first crossing along the ray.
+      for (int i = 1; i <= 32; i += 4) {
+        vec4 ts = t * (vec4(float(i)) + vec4(0., 1., 2., 3.)) / 32.;
+        bvec4 hits = bvec4(groundHit(vW + T * ts.x), groundHit(vW + T * ts.y),
+                          groundHit(vW + T * ts.z), groundHit(vW + T * ts.w));
+        if (!any(hits)) continue;
+        int j = firstCrossing(hits);
+        float lo = t * float(i + j - 1) / 32., hi = ts[j];
+        for (int k = 0; k < 6; k++) {
+          float mid = .5 * (lo + hi);
+          if (groundHit(vW + T * mid)) hi = mid;
+          else lo = mid;
+        }
+        t = hi;
+        break;
       }
       float tH = t; // the height map's answer
       vec4 cStep = projectionMatrix * viewMatrix * vec4(T, 0.);
