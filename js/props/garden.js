@@ -471,8 +471,8 @@ function frondLeaf(len, el, bend, vee, droop, twist, age, R) {
   return g;
 }
 // the near crowns' swap: a palm whose trunk stands within LF1 m of the eye draws its fronds leaf by leaf, its cards dithered out over LF0-LF1
-// (vFd: 0 near, 1 far; a 4 x 4 ordered dither, which the temporal pass smooths). Their shadows switch whole, palm by palm (aNear), as the
-// near set changes, and the sun's maps are drawn again then.
+// (vFd: 0 near, 1 far; a 4 x 4 ordered dither, which the temporal pass smooths). Their shadows in the sun's maps switch whole, palm by palm (aNear),
+// as the near set changes, and those maps are drawn again then; the sand's (the oasis's own map, desert.js PS) are every crown's leaflets, always.
 const LF0 = 14, LF1 = 18, uEye = { value: V(0, -1e5, 0) };
 const fadeIn = (m, near, key) => { const f = m.onBeforeCompile, k = m.customProgramCacheKey;
   m.onBeforeCompile = function (s, r) { f?.call(this, s, r); s.uniforms.uEye = uEye; if (!s.vertexShader.includes('#include <begin_vertex>') || !s.fragmentShader.includes('void main() {')) throw new Error('datePalms: the shader changed');
@@ -586,7 +586,13 @@ function datePalms(z, list, o = {}) {
   Ll.color.setRGB(.66, .9, .52); // a touch cooler than the cards: the leaflets' own faces read khaki in the low sun
   warmShade(Lf, .6); warmShade(Ll, .7); warmShade(Ld, .5); fadeIn(Lf, false, 'fadeCard'); fadeIn(Lf.userData.normal, false, 'fadeCard'); nearOff(Lf.userData.depth); fadeIn(Ll, true, 'fadeLeaf'); fadeIn(Ll.userData.normal, true, 'fadeLeaf');
   const lm = leafy.map((g, c) => { if (!mf[c].length) return null; const im = new THREE.InstancedMesh(g, Ll, mf[c].length); im.count = 0; im.visible = false; im.setColorAt(0, col.setRGB(1, 1, 1));
-    im.castShadow = im.receiveShadow = true; im.customDepthMaterial = Ll.userData.depth; seeThrough.push(im); scene.add(im); meshes.push(im); return im; });
+    im.castShadow = im.receiveShadow = true; im.customDepthMaterial = Ll.userData.depth; seeThrough.push(im); scene.add(im); meshes.push(im); im.userData.psNot = true; return im; });
+  // and every crown leaf by leaf for the oasis's own caster map (desert.js PS, the sand's shadows; psOnly: drawn there alone), the
+  // green cards and the near set left out of it (psNot): the cards' flat picture and the folded leaflets throw different shadows, and a palm crossing LF1 switched
+  // one for the other on the sand in a frame. The map is then the same wherever the eye is, drawn once.
+  cards.forEach((im, c) => { if (im && c < NC * 3) im.userData.psNot = true; });
+  leafy.forEach((g, c) => { if (!mf[c].length) return; const im = new THREE.InstancedMesh(g, Ll, mf[c].length); mf[c].forEach((M4, j) => im.setMatrixAt(j, M4));
+    im.castShadow = false; im.customDepthMaterial = Ll.userData.depth; im.userData.psOnly = true; im.computeBoundingSphere(); meshes.push(im); }); // not in the scene: drawPS draws its own list
   const _e = V(); let mask = -1, sky = null;
   const near = () => { _e.setFromMatrixPosition(camera.matrixWorld); uEye.value.copy(_e); let m = 0; for (const [f, at] of lodPairs) f.userData.near = Math.hypot(at.x - _e.x, at.z - _e.z) < LOD;
     list.forEach(([x, , zc], i) => { if (Math.hypot(x - _e.x, zc - _e.z) < LF1 + 1) m |= 1 << i; });
