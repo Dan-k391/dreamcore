@@ -205,6 +205,15 @@ const fixZ = Object.values(zones).filter(z => z.fix), nFix = fixZ.reduce((n, z) 
 const emZ = Object.values(zones).filter(z => emitters.some(e => e.zone === z)), ems = emZ.flatMap(z => emitters.filter(e => e.zone === z));
 ems.forEach((e, i) => { e.tile = nFix + i; console.assert(e.dist < 64, 'a lamp reaches 64 m or more: its stand-in packs distance / 64 beside its tile'); });
 const fixH = FT * Math.max(1, Math.ceil((nFix + ems.length) / FA));
+// A live lamp in front of an open link, within its reach of it, lights the far place too (portals.js carry: taken through with its shadow map). Its stand-in
+// does the same: each such pair a stand-in of its own in the far place, its position and aim taken through, its shadow the lamp's own tile looked up from
+// the point taken back (the row's turn). Was: a stand-in lit its own place only, so the floor past a door went dark as the lamp by it left for another
+// (hotel door 306: the hallway lamp over it lit the lounge's landing). Only in front of the far opening, as the far picture is cut there (portals.js clip):
+// the row's last two, the far end's facing and its plane's distance from the lamp; and only on the far place's own meshes, as the far picture draws its layers
+// (a lamp taken into the hallway reached the backrooms behind its wall in world space)
+const cems = ends.filter(f => f.zone !== f.to.zone && !f.twin && !f.to.twin).flatMap(f => ems.filter(e => side(f, e.p.x, e.p.z) > 0 && e.p.distanceTo(f.p) <= e.dist + f.w)
+  .map(e => ({ src: e, f, zone: f.to.zone, p: e.p.clone().applyMatrix4(f.M), t: e.t.clone().applyMatrix4(f.M), dist: e.dist, angle: e.angle, color: e.color, power: e.power, glow: e.glow, tile: e.tile })));
+const sems = [...ems, ...cems]; sems.forEach((e, i) => e.si = i);
 // ---------- ambient that varies with place: each indoor zone's grid of the bounced light every cell receives, in the same atlas below the fixtures ----------
 // The zone's capture is the light at its probe, out in the open: its level and its overall colour. A cell holds, for each of the six axis
 // directions, the coloured light a surface facing that way receives there, as a share of the room's mean (lights.js agWork: the room's lamps
@@ -247,9 +256,9 @@ const standL = [], _sb = new THREE.Box3(), _ss = new THREE.Sphere(), _sq = new T
         for (let i = 0; i < n; i++) { const j = 6 * i, dx = Math.max(tb[j] - x, 0, x - tb[j + 3]), dy = Math.max(tb[j + 1] - y, 0, y - tb[j + 4]), dz = Math.max(tb[j + 2] - z, 0, z - tb[j + 5]);
           if (dx * dx + dy * dy + dz * dz < r2 && t.set(t.a.fromArray(w, 9 * i), t.b.fromArray(w, 9 * i + 3), t.c.fromArray(w, 9 * i + 6)).closestPointToPoint(s.center, _sq).distanceToSquared(s.center) < r2) return true; }
         return false; }; }
-    for (const m of ms) (boxes.get(m) || boxes.set(m, []).get(m)).push(hit); });
+    const zid = o.userData.zone; for (const m of ms) (boxes.get(m) || boxes.set(m, []).get(m)).push([hit, zid]); });
   for (const [m, bs] of boxes) {
-    const list = ems.filter(e => bs.some(hit => hit(_ss.set(e.p, e.dist)))), key = list.map(e => e.tile).join();
+    const list = sems.filter(e => bs.some(([hit, zid]) => (!e.src || !zid || zid === e.zone.id) && hit(_ss.set(e.p, e.dist)))), key = list.map(e => e.si).join();
     let L = lists.get(key); if (!L) { L = { list, u: { uNS: { value: 0 }, uSBase: { value: base }, tFixP: { value: null }, tFix: { value: fixRT.texture } } }; base += list.length; lists.set(key, L); standL.push(L); }
     setU(m, L.u); }
   const f = new Float32Array(16 * Math.max(1, base)); f.set(fixP); fixP = f; performance.measure("load: stand-in lists", { start: t0s }); }
@@ -262,18 +271,19 @@ const _sc = new THREE.Color(), _sa = new THREE.Vector3(), _sv = new Set(), _svN 
 const _sk = []; // what the lists were last written from: the zones in view (doors open and shut), the switch, each live lamp's lamp and brightness, each zone's look
 function standIns(zone) {
   const all = !viewInto(zone, _sv, _svN); let i = 0; const same = v => { const r = _sk[i] === v; _sk[i++] = v; return r; };
-  let keep = same(all) & same(_sv.size) & same(relight.standOnly); for (const id of _sv) keep &= same(id); for (const l of lights) keep &= same(l.e) & same(l.k); for (const z of emZ) keep &= same(z.lk);
+  let keep = same(all) & same(_sv.size) & same(relight.standOnly); for (const id of _sv) keep &= same(id); for (const l of lights) keep &= same(l.e) & same(l.k); for (const z of emZ) keep &= same(z.lk); for (const c of cems) keep &= same(live(c.f));
   _sk.length = i; if (keep) return;
   let changed = false;
   const put = (o, v) => { if (fixP[o] !== Math.fround(v)) { fixP[o] = v; changed = true; } };
   for (const e of ems) e.stand = relight.standOnly || !e.light ? 1 : 1 - e.light.k * e.light.k;
+  for (const c of cems) c.stand = live(c.f) ? c.src.stand : 0;
   for (const { list, u } of standL) { let n = 0;
     for (const e of list) {
       if (e.stand <= 0 || !all && !_sv.has(e.zone.id)) continue;
       if (n === SNL) break; // (the shader's loop bound; the ground under the level is in reach of nearly every lamp, but most are out of view)
-      const o = 16 * (u.uSBase.value + n++), lk = e.zone.lk, w = e.stand; _sc.set(e.color); if (lk) _sc.multiply(lk.warmC); _sc.multiplyScalar(e.power * w * (lk?.light ?? 1)); _sa.copy(e.t).sub(e.p).normalize();
-      put(o, e.p.x); put(o + 1, e.p.y); put(o + 2, e.p.z); put(o + 3, e.tile + e.dist / 64); put(o + 4, _sa.x); put(o + 5, _sa.y); put(o + 6, _sa.z); put(o + 7, Math.cos(e.angle));
-      put(o + 8, _sc.r); put(o + 9, _sc.g); put(o + 10, _sc.b); put(o + 11, e.glow ? e.glow / e.power : 0);
+      const o = 16 * (u.uSBase.value + n++), lk = (e.src || e).zone.lk, w = e.stand; _sc.set(e.color); if (lk) _sc.multiply(lk.warmC); _sc.multiplyScalar(e.power * w * (lk?.light ?? 1)); _sa.copy(e.t).sub(e.p).normalize();
+      put(o, e.p.x); put(o + 1, e.p.y); put(o + 2, e.p.z); put(o + 3, e.tile + e.dist / 64); put(o + 4, _sa.x); put(o + 5, _sa.y); put(o + 6, _sa.z); put(o + 7, e.f ? -Math.cos(e.angle) : Math.cos(e.angle));
+      put(o + 8, _sc.r); put(o + 9, _sc.g); put(o + 10, _sc.b); put(o + 11, e.glow ? e.glow / e.power : 0); if (e.f) { put(o + 12, e.f.c); put(o + 13, e.f.s); put(o + 14, e.f.to.ry); put(o + 15, e.f.to.n.dot(_sa.copy(e.f.to.p).sub(e.p))); }
     }
     u.uNS.value = n; }
   if (changed) fixPT.needsUpdate = true;
@@ -968,11 +978,16 @@ function bakeFixtures() {
   const dyn = [...loose.map(l => l.mesh), ...rings];
   const sm = renderer.shadowMap.enabled, bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
   renderer.shadowMap.enabled = false; scene.background = null; scene.overrideMaterial = dist; renderer.setClearColor(0, 0);
-  const swap = [], twins = new Map(), twin = d => { let m = twins.get(d); if (m) return m;
-    m = d.clone(); m.onBeforeCompile = (s, r) => { d.onBeforeCompile(s, r); s.uniforms.uP = dist.uniforms.uP;
+  // a lamp's stand-in sees each caster from the side three's shadow pass draws it (WebGLShadowMap getDepthMaterial: its shadowSide, else the side opposite its
+  // own), as its live lamp's map does: drawn both sides, a wall facing the lamp with nothing behind it (a neighbour's outer face, back to back with the hallway's
+  // wall behind door 306) shadowed the stand-in where the live lamp shines past it
+  const sideOf = m => m.shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][m.side];
+  const dists = [0, 1, 2].map(k => k === 2 ? dist : Object.assign(dist.clone(), { side: k, uniforms: dist.uniforms }));
+  const swap = [], twins = new Map(), twin = (d, k) => { let m = twins.get(d)?.[k]; if (m) return m;
+    m = d.clone(); m.side = k; m.onBeforeCompile = (s, r) => { d.onBeforeCompile(s, r); s.uniforms.uP = dist.uniforms.uP;
       s.vertexShader = 'varying vec3 vDW;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvDW = (inverse(viewMatrix) * mvPosition).xyz;');
       s.fragmentShader = 'varying vec3 vDW; uniform vec3 uP;\n' + s.fragmentShader.replace(/}\s*$/, 'gl_FragColor = vec4(length(vDW - uP)); }'); };
-    m.customProgramCacheKey = () => d.customProgramCacheKey() + ' distance'; twins.set(d, m); return m; };
+    m.customProgramCacheKey = () => d.customProgramCacheKey() + ' distance'; (twins.get(d) || twins.set(d, []).get(d))[k] = m; return m; };
   let i = 0; const camL = new THREE.CubeCamera(LAMP_NEAR, 40, cube); // a lamp's stand-in: nothing nearer than its live lamp's views see (its own fitting)
   for (const [z, lamps] of [...fixZ.map(z => [z, false]), ...emZ.map(z => [z, true])]) { // the fixtures, then the lamps' stand-ins
     const back = skyShown(z.sky || 'day'), hid = [];
@@ -982,7 +997,7 @@ function bakeFixtures() {
       for (const b of dyn) if (b.visible) { hid.push(b); b.visible = false; }
       // a lamp's stand-in is shadowed as its live lamp is (three's shadow map): a cut-out card (leaves, nets, wire mesh) cut as its own depth material cuts it, so
       // the scene is drawn with each mesh's own: the distance material, or that card's twin of it
-      if (lamps) { scene.overrideMaterial = null; scene.traverse(o => { if (o.isMesh && o.visible) { swap.push([o, o.material]); o.material = o.customDepthMaterial ? twin(o.customDepthMaterial) : dist; } }); }
+      if (lamps) { scene.overrideMaterial = null; scene.traverse(o => { if (o.isMesh && o.visible) { swap.push([o, o.material]); const by = m => o.customDepthMaterial ? twin(o.customDepthMaterial, sideOf(m)) : dists[sideOf(m)]; o.material = Array.isArray(o.material) ? o.material.map(by) : by(o.material); } }); }
       for (const p of lamps ? [] : z.fix) {
         dist.uniforms.uP.value.copy(p); cam.position.copy(p); cam.update(renderer, scene); oct.material.uniforms.uF.value = p.flame ?? 0;
         if (p.flame) { dist.uniforms.uCut.value = p.flame; camB.position.copy(p); camB.update(renderer, scene); dist.uniforms.uCut.value = 0; }
@@ -1001,7 +1016,7 @@ function bakeFixtures() {
     }
   }
   renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; renderer.shadowMap.enabled = sm; renderer.setClearColor(cc, ca);
-  cube.dispose(); cubeB.dispose(); dist.dispose(); for (const m of twins.values()) m.dispose(); oct.material.dispose(); oct.geometry.dispose();
+  cube.dispose(); cubeB.dispose(); for (const m of dists) m.dispose(); for (const t of twins.values()) for (const m of t) m?.dispose(); oct.material.dispose(); oct.geometry.dispose();
   performance.measure('load: fixture shadows', { start: t0 });
 }
 const env0 = pmrem.fromCubemap(cubeRT.texture), shown = [];

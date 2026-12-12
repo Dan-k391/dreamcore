@@ -233,7 +233,10 @@ const fixPars = `
     float standVis(float tile, vec3 d, float dist, float nd) {
       vec3 n = d / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
       vec2 p = (o * .5 + .5) * ${FT}. - .5, f = fract(p); ivec2 org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT}, i0 = ivec2(floor(p));
-      float b = .04 + .02 * dist + .045 * dist * min(sqrt(1. - nd * nd) / max(nd, .05), 8.); // fixVis's bias at its tightest
+      // a small bias, as the live lamp's (none, shadow-shaders.js): the tile holds what three's shadow pass draws (lights.js bakeFixtures: back faces, mostly),
+      // not the lit face itself, so no slope term. It was fixVis's at its tightest, .045 m a metre times the slope: 1.5 m on a wall 15 m from the court's
+      // flood, which lit the wall under the canopy past it
+      float b = .04 + .005 * dist;
       vec2 low = texelFetch(tFix, org + clamp(i0, 0, ${FT - 1}), 0).ba;
       vec2 high = texelFetch(tFix, org + clamp(i0 + ivec2(0, 1), 0, ${FT - 1}), 0).ba;
       if (i0.x < 0) { low.y = low.x; high.y = high.x; }
@@ -352,13 +355,16 @@ const standMain = `
         #elif !defined(LEAF) // a leaf card takes the light from behind too (its glow through, mat.js LEAF)
           if (dot(nW, dW) >= 0.) continue;
         #endif
-        vec4 B = texelFetch(tFixP, ivec2(1, si), 0); float sa = smoothstep(B.w, 1., dot(dW, B.xyz) / d);
+        vec4 B = texelFetch(tFixP, ivec2(1, si), 0); float sa = smoothstep(abs(B.w), 1., dot(dW, B.xyz) / d); // B.w < 0: carried through a link (lights.js cems), its turn and far end in the row's fourth texel
         if (sa <= 0.) continue;
         vec4 C = texelFetch(tFixP, ivec2(2, si), 0); float k = sa * pow2(saturate(1. - pow4(d / dist))) / (d2 + .04), ke = k * max(C.r, max(C.g, C.b));
         if (ke < fm) continue; // past what shows at the zone's exposure (uFixMin, as a fixture's range), fading in over its last part
         k *= smoothstep(fm, 2. * fm, ke);
-        float nd = max(-dot(nW, dW) / d, 0.); vec3 dO = dW + nW * (.03 + .025 * d * (1. - nd));
-        float vis = ke < FIXS * fm ? 1. : standVis(tile, dO, length(dO), nd); if (vis <= 0.) continue; // a faint one: its shadow would not show
+        float nd = max(-dot(nW, dW) / d, 0.); vec3 dO = dW + nW * (.03 + .01 * d * sqrt(1. - nd * nd)); // off its plane, a little more as the light grazes
+        vec4 D = vec4(1., 0., 0., 0.); if (B.w < 0.) { D = texelFetch(tFixP, ivec2(3, si), 0); if (dot(vec2(sin(D.z), cos(D.z)), dW.xz) < D.w) continue; } // carried: only in front of its far end
+        float vis = 1.; // a faint one: its shadow would not show
+        if (ke >= FIXS * fm) { vec2 cs = D.xy; // the turn of the link it shines through (lights.js cems; else none): its map looked up from the point taken back
+          vis = standVis(tile, vec3(cs.x * dO.x - cs.y * dO.z, dO.y, cs.y * dO.x + cs.x * dO.z), length(dO), nd); if (vis <= 0.) continue; }
         IncidentLight sl; sl.direction = normalize((viewMatrix * vec4(-dW, 0.)).xyz); sl.color = C.rgb * (k * vis); sl.visible = true;
         #ifdef STANDARD
           vec3 s0 = reflectedLight.directSpecular;
