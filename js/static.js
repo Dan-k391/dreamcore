@@ -58,10 +58,11 @@ export function staticMesh(mesh, bounds) {
 // one position-only depth draw per room. Copy original triangles verbatim
 // so their depth agrees with the colour pass (including jitter and MSAA).
 const shells = new Map();
-const shellZones = new Set(['bA', 'bB', 'bC', 'lG', 'mL', 'pB', 'pE']);
+// Every place has one: a shell is a few thousand triangles (only faces over 65 mm), none ran slower with it, and the hotel hallway,
+// the cinema, the soft play and the parking level ran 25 to 40 % faster (it was seven places by name).
 export function addDepthFaces(mesh) {
   const id = mesh.userData.zone;
-  if (!shellZones.has(id) || mesh.material.userData.prepass) return;
+  if (!id || mesh.material.userData.prepass) return;
   let shell = shells.get(id);
   if (!shell) shells.set(id, shell = { positions: [], sources: [], mesh: null });
   const p = shell.positions, start = p.length;
