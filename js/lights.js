@@ -281,25 +281,35 @@ function standIns(zone) {
 { let base = 0; for (const z of fixZ) {
   const u = { uNL: { value: z.fix.length }, uFixMin: { value: .006 * (z.fixMin || 1) / z.exp }, // z.fixMin (opt-in, default 1): a zone whose fixtures reach every wall raises it (their faint far light and its shadow lookups) // a fixture's range: where its light (k, before albedo) falls to what shows at the zone's exposure
     tFixP: { value: fixPT }, uLampCol: { value: lampBase(z) }, uFixBase: { value: base }, tFix: { value: fixRT.texture } };
+  // Use the stored half-length and height so the shader agrees with the atlas, including at the waterline.
+  const pointOnly = z.fix.every((_, i) => fixP[16 * (base + i) + 7] === 0);
+  const hasNiches = z.fix.some((_, i) => fixP[16 * (base + i) + 1] < Math.fround(WY));
   // In rooms with many plain white points each fragment needs only their positions and powers.
   const plain = z.fix.length > 8 && z.fix.every(p => !p.seg && !p.D && (p.col ?? 0xffffff) === 0xffffff);
   // A single vec4 per point fits comfortably beside the other fragment uniforms on larger GPUs.
   const points = plain && z.fix.length <= NL && renderer.capabilities.maxFragmentUniforms >= 256 + z.fix.length ? z.fix.length : 0;
   if (points) u.uFixturePoints = { value: Float32Array.from(z.fix.flatMap(p => [p.x, p.y, p.z, p.w])) };
   // A room with many fixtures repays one cell lookup instead of testing each fixture on every fragment.
-  const bins = z.fix.length >= 16 ? fixtureBins(z, fixP, base, u.uFixMin.value, renderer.capabilities.maxTextureSize) : null;
+  // Pool tiles are shaded in all three water views too, so even ten lights repay the lookup there.
+  const dense = z.fix.length >= 16;
+  const bins = dense || (z.tile && z.fix.length >= 10) ? fixtureBins(z, fixP, base, u.uFixMin.value, renderer.capabilities.maxTextureSize) : null;
   let binU;
   for (const m of z.mats) if (m.userData.envU) {
-    const simple = plain && m.defines?.FIXB === undefined && m.defines?.NOFIX === undefined;
-    const pointCount = simple ? points : 0;
-    if (simple !== (m.defines?.FIXWHITE !== undefined) || pointCount !== (m.defines?.FIXPOINTS || 0)) {
-      if (simple) m.defines = { ...m.defines, FIXWHITE: '' };
-      else delete m.defines.FIXWHITE;
-      if (pointCount) m.defines.FIXPOINTS = pointCount;
-      else delete m.defines.FIXPOINTS;
-      m.needsUpdate = true;
+    const live = m.defines?.NOFIX === undefined;
+    const simple = live && plain && m.defines?.FIXB === undefined;
+    let defines;
+    for (const [key, value] of [
+      ['FIXWHITE', simple ? '' : undefined],
+      ['FIXPOINTS', simple && points ? points : undefined],
+      ['FIX_POINT_ONLY', live && pointOnly && !simple && m.userData.tileU ? '' : undefined],
+      ['FIXNICHES', live && hasNiches && m.userData.tileU ? '' : undefined],
+    ]) {
+      if (m.defines?.[key] === value) continue;
+      defines ||= { ...m.defines };
+      if (value === undefined) delete defines[key]; else defines[key] = value;
     }
-    const useBins = bins && canIndex(m) && m.defines?.FIXB === undefined && m.defines?.NOFIX === undefined;
+    if (defines) { m.defines = defines; m.needsUpdate = true; }
+    const useBins = bins && live && (dense || m.userData.tileU) && canIndex(m) && m.defines?.FIXB === undefined;
     if (useBins) {
       // The three shared shadow maps, fixture data/atlas, probe and bin texture use seven units.
       const maps = Object.entries(m).filter(([key, value]) => key !== 'envMap' && value?.isTexture).length;
