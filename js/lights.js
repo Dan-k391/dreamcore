@@ -208,8 +208,11 @@ const fixZ = Object.values(zones).filter(z => z.fix), nFix = fixZ.reduce((n, z) 
 // Every shared lamp's stand-in (mat.js standMain): the tFixP rows after the fixtures' hold those standing in, in the zones in view, rewritten every
 // relight (standIns); its shadow map a tile of the atlas after the fixtures' (bakeFixtures)
 const emZ = Object.values(zones).filter(z => emitters.some(e => e.zone === z)), ems = emZ.flatMap(z => emitters.filter(e => e.zone === z));
-ems.forEach((e, i) => { e.tile = nFix + i; console.assert(e.dist < 64, 'a lamp reaches 64 m or more: its stand-in packs distance / 64 beside its tile'); });
-const fixH = FT * Math.max(1, Math.ceil((nFix + ems.length) / FA));
+// A lamp reaching 40 m or more (the courts' floods) has a tile 4 times as fine, a 4 x 4 block of tiles after the others, two a row of blocks: at 128
+// texels the porch roof's shadow edge 30 m off was a row of teeth its live lamp does not show (the pool halls' 26 and 34 m lamps showed none)
+let nT = nFix; for (const e of ems) { console.assert(e.dist < 64, 'a lamp reaches 64 m or more: its stand-in packs distance / 64 beside its tile'); if (e.dist < 40) e.tile = nT++; }
+nT = Math.ceil(nT / FA) * FA; let nB = 0; for (const e of ems) if (e.dist >= 40) { e.sz = 4; e.tile = nT + (nB % 2) * 4 + Math.floor(nB / 2) * 4 * FA; nB++; }
+const fixH = FT * Math.max(1, nT / FA + 4 * Math.ceil(nB / 2));
 // A live lamp in front of an open link, within its reach of it, lights the far place too (portals.js carry: taken through with its shadow map). Its stand-in
 // does the same: each such pair a stand-in of its own in the far place, its position and aim taken through, its shadow the lamp's own tile looked up from
 // the point taken back (the row's turn). Was: a stand-in lit its own place only, so the floor past a door went dark as the lamp by it left for another
@@ -220,7 +223,7 @@ const fixH = FT * Math.max(1, Math.ceil((nFix + ems.length) / FA));
 const _co = new THREE.Vector3(), _ca = new THREE.Vector3(), seesEnd = (e, f) => { const r = Math.hypot(f.w, f.h), d = _co.copy(f.p).sub(e.p).length(); if (d <= r) return true;
   return Math.acos(Math.min(1, _co.dot(_ca.copy(e.t).sub(e.p).normalize()) / d)) - Math.asin(r / d) < e.angle; };
 const cems = ends.filter(f => f.zone !== f.to.zone && !f.twin && !f.to.twin).flatMap(f => ems.filter(e => side(f, e.p.x, e.p.z) > 0 && e.p.distanceTo(f.p) <= e.dist + f.w && seesEnd(e, f))
-  .map(e => ({ src: e, f, zone: f.to.zone, p: e.p.clone().applyMatrix4(f.M), t: e.t.clone().applyMatrix4(f.M), dist: e.dist, angle: e.angle, color: e.color, power: e.power, glow: e.glow, tile: e.tile })));
+  .map(e => ({ src: e, f, zone: f.to.zone, p: e.p.clone().applyMatrix4(f.M), t: e.t.clone().applyMatrix4(f.M), dist: e.dist, angle: e.angle, color: e.color, power: e.power, glow: e.glow, tile: e.tile, sz: e.sz })));
 for (const c of cems) (c.src.cc ||= []).push(c); // each lamp's carried copies (relight: one lighting a zone in view never changes at once)
 const sems = [...ems, ...cems]; sems.forEach((e, i) => e.si = i);
 // ---------- ambient that varies with place: each indoor zone's grid of the bounced light every cell receives, in the same atlas below the fixtures ----------
@@ -294,7 +297,7 @@ function standIns(zone) {
       if (e.stand <= 0 || !all && !_sv.has(e.zone.id)) continue;
       if (n === SNL) break; // (the shader's loop bound; the ground under the level is in reach of nearly every lamp, but most are out of view)
       const o = 16 * (u.uSBase.value + n++), lk = (e.src || e).zone.lk, w = e.stand; _sc.set(e.color); if (lk) _sc.multiply(lk.warmC); _sc.multiplyScalar(e.power * w * (lk?.light ?? 1)); _sa.copy(e.t).sub(e.p).normalize();
-      put(o, e.p.x); put(o + 1, e.p.y); put(o + 2, e.p.z); put(o + 3, e.tile + e.dist / 64); put(o + 4, _sa.x); put(o + 5, _sa.y); put(o + 6, _sa.z); put(o + 7, e.f ? -Math.cos(e.angle) : Math.cos(e.angle));
+      put(o, e.p.x); put(o + 1, e.p.y); put(o + 2, e.p.z); put(o + 3, (e.sz ? -1 : 1) * (e.tile + e.dist / 64)); put(o + 4, _sa.x); put(o + 5, _sa.y); put(o + 6, _sa.z); put(o + 7, e.f ? -Math.cos(e.angle) : Math.cos(e.angle));
       put(o + 8, _sc.r); put(o + 9, _sc.g); put(o + 10, _sc.b); put(o + 11, e.glow ? e.glow / e.power : 0); if (e.f) { put(o + 12, e.f.c); put(o + 13, e.f.s); put(o + 14, e.f.to.ry); put(o + 15, e.f.to.n.dot(_sa.copy(e.f.to.p).sub(e.p))); }
     }
     u.uNS.value = n; }
@@ -952,7 +955,7 @@ function bakeFixtures() {
       #endif
       w = modelMatrix * w; vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: 'uniform vec3 uP; uniform float uCut; varying vec3 vW; void main() { if (uCut > 0. && length(vW.xz - uP.xz) < .14 * uCut && abs(vW.y - uP.y) < .35 * uCut) discard; gl_FragColor = vec4(length(vW - uP)); }' });
-  const oct = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tC: { value: cube.texture }, tB: { value: cubeB.texture }, uF: { value: 0 }, uStand: { value: false } }, depthTest: false, depthWrite: false,
+  const oct = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tC: { value: cube.texture }, tB: { value: cubeB.texture }, uF: { value: 0 }, uStand: { value: false }, uE: { value: 1 / FT } }, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0., 1.); }',
     // red: the distance to the nearest surface that way; green: the share of the 7 x 7 directions round it (6 texels across, about 9 degrees) that meet
     // the fitting's own body within .25 m (a lantern's cage posts), pre-filtered here: mat.js fixVis dims by it instead of a hard, magnified shadow
@@ -961,7 +964,7 @@ function bakeFixtures() {
     // compares' spread softens, gone on the way out; green: the share of bars, foot and what holds it over a window 4 times as wide (about 75
     // degrees), at .9 straight down fading out by 35 degrees: below a post a soft round darker patch, no star of wedges and no black pool (sideways
     // the bars dim nothing past 1.2 m); red within the body .2, so mat.js fixVis takes it for the body from .6 m on.
-    fragmentShader: `uniform samplerCube tC, tB; uniform float uF; uniform bool uStand; varying vec2 vU;
+    fragmentShader: `uniform samplerCube tC, tB; uniform float uF, uE; uniform bool uStand; varying vec2 vU;
       vec3 dir(vec2 u) { vec2 o = clamp(u, 0., 1.) * 2. - 1.; vec3 n = vec3(o.x, 1. - abs(o.x) - abs(o.y), o.y);
         if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.); return normalize(n); }
       float near(vec2 u) { float d = textureCube(tC, dir(u)).r; return d > 0. && d < .25 ? 1. : 0.; }
@@ -981,7 +984,7 @@ function bakeFixtures() {
           g /= 49.; }
         // Group the two distance samples in each row of the receiver's visibility test in one texel.
         // Clamp the centers before sampling so the outermost texel's value repeats exactly.
-        const float e = 1. / ${FT}.;
+        float e = uE; // a texel of the tile drawn
         float r = distanceAt(vU), a = distanceAt(vec2(min(vU.x + (uStand ? 1. : 2.) * e, 1. - .5 * e), vU.y));
         float l = uStand ? r : distanceAt(vec2(max(vU.x - e, .5 * e), vU.y));
         gl_FragColor = vec4(r, g, l, a); }` })), octScene = new THREE.Scene(), octCam = new THREE.Camera();
@@ -1000,7 +1003,7 @@ function bakeFixtures() {
       s.vertexShader = 'varying vec3 vDW;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvDW = (inverse(viewMatrix) * mvPosition).xyz;');
       s.fragmentShader = 'varying vec3 vDW; uniform vec3 uP;\n' + s.fragmentShader.replace(/}\s*$/, 'gl_FragColor = vec4(length(vDW - uP)); }'); };
     m.customProgramCacheKey = () => d.customProgramCacheKey() + ' distance'; (twins.get(d) || twins.set(d, []).get(d))[k] = m; return m; };
-  let i = 0; const camL = new THREE.CubeCamera(LAMP_NEAR, 40, cube); // a lamp's stand-in: nothing nearer than its live lamp's views see (its own fitting)
+  let i = 0; const camL = new THREE.CubeCamera(LAMP_NEAR, 40, cube), cube4 = new THREE.WebGLCubeRenderTarget(4 * 128, { type: THREE.HalfFloatType }), camL4 = new THREE.CubeCamera(LAMP_NEAR, 64, cube4); // a lamp's stand-in: nothing nearer than its live lamp's views see (its own fitting)
   for (const [z, lamps] of [...fixZ.map(z => [z, false]), ...emZ.map(z => [z, true])]) { // the fixtures, then the lamps' stand-ins
     const back = skyShown(z.sky || 'day'), hid = [];
     oct.material.uniforms.uStand.value = lamps;
@@ -1017,9 +1020,10 @@ function bakeFixtures() {
         fixRT.viewport.set(x, y, FT, FT); fixRT.scissor.set(x, y, FT, FT); fixRT.scissorTest = true; renderer.setRenderTarget(fixRT); renderer.render(octScene, octCam);
       }
       if (lamps) for (const e of z.stand) {
-        dist.uniforms.uP.value.copy(e.p); camL.position.copy(e.p); camL.update(renderer, scene); oct.material.uniforms.uF.value = 0;
+        const n = (e.sz || 1) * FT, c = e.sz ? camL4 : camL, u = oct.material.uniforms; dist.uniforms.uP.value.copy(e.p); c.position.copy(e.p); c.update(renderer, scene);
+        u.uF.value = 0; u.uE.value = 1 / n; u.tC.value = c.renderTarget.texture;
         const x = (e.tile % FA) * FT, y = Math.floor(e.tile / FA) * FT;
-        fixRT.viewport.set(x, y, FT, FT); fixRT.scissor.set(x, y, FT, FT); fixRT.scissorTest = true; renderer.setRenderTarget(fixRT); renderer.render(octScene, octCam);
+        fixRT.viewport.set(x, y, n, n); fixRT.scissor.set(x, y, n, n); fixRT.scissorTest = true; renderer.setRenderTarget(fixRT); renderer.render(octScene, octCam);
       }
     } finally {
       for (const [o, m] of swap) o.material = m; swap.length = 0; scene.overrideMaterial = dist;
@@ -1028,7 +1032,7 @@ function bakeFixtures() {
     }
   }
   renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; renderer.shadowMap.enabled = sm; renderer.setClearColor(cc, ca);
-  cube.dispose(); cubeB.dispose(); for (const m of dists) m.dispose(); for (const t of twins.values()) for (const m of t) m?.dispose(); oct.material.dispose(); oct.geometry.dispose();
+  cube.dispose(); cubeB.dispose(); cube4.dispose(); for (const m of dists) m.dispose(); for (const t of twins.values()) for (const m of t) m?.dispose(); oct.material.dispose(); oct.geometry.dispose();
   performance.measure('load: fixture shadows', { start: t0 });
 }
 const env0 = pmrem.fromCubemap(cubeRT.texture), shown = [];

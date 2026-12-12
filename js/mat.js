@@ -230,17 +230,22 @@ const fixPars = `
       return vec2(mix(s.x, s.z * (1. - gN), w), s.y) * .25; }
     // A lamp's stand-in's shadow (standMain): the same map, one bilinear 2 x 2 compare, not fixVis's kernel (a stand-in's shadow may be softer than its
     // live lamp's; a second copy of that kernel in every lit program cost most of a second of compile at load)
-    float standVis(float tile, vec3 d, float dist, float nd) {
+    // sz: the tile's side in FT (lights.js: 4 for a lamp reaching 40 m, a block of 4 x 4 tiles from its own)
+    float standVis(float tile, float sz, vec3 d, float dist, float nd) {
       vec3 n = d / (abs(d.x) + abs(d.y) + abs(d.z)); vec2 o = n.y >= 0. ? n.xz : (1. - abs(n.zx)) * vec2(n.x >= 0. ? 1. : -1., n.z >= 0. ? 1. : -1.);
-      vec2 p = (o * .5 + .5) * ${FT}. - .5, f = fract(p); ivec2 org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT}, i0 = ivec2(floor(p));
+      int m = int(sz) * ${FT} - 1; vec2 p = (o * .5 + .5) * sz * ${FT}. - .5, f = fract(p); ivec2 org = ivec2(int(mod(tile, ${FA}.)), int(tile / ${FA}.)) * ${FT}, i0 = ivec2(floor(p));
       // a small bias, as the live lamp's (none, shadow-shaders.js): the tile holds what three's shadow pass draws (lights.js bakeFixtures: back faces, mostly),
       // not the lit face itself, so no slope term. It was fixVis's at its tightest, .045 m a metre times the slope: 1.5 m on a wall 15 m from the court's
       // flood, which lit the wall under the canopy past it
       float b = .04 + .005 * dist;
-      vec2 low = texelFetch(tFix, org + clamp(i0, 0, ${FT - 1}), 0).ba;
-      vec2 high = texelFetch(tFix, org + clamp(i0 + ivec2(0, 1), 0, ${FT - 1}), 0).ba;
+      vec2 low = texelFetch(tFix, org + clamp(i0, 0, m), 0).ba;
+      vec2 high = texelFetch(tFix, org + clamp(i0 + ivec2(0, 1), 0, m), 0).ba;
       if (i0.x < 0) { low.y = low.x; high.y = high.x; }
       vec4 t = vec4(low, high);
+      // where the four hold one surface (their spread under a tenth of the distance), its distance interpolated and compared, softened over that spread:
+      // each texel's own compared was a staircase where a blocker is grazed (the court's porch roof's underside over the wall, teeth of light under the eaves)
+      float lo = min(min(t.x, t.y), min(t.z, t.w)), sp = max(max(t.x, t.y), max(t.z, t.w)) - lo;
+      if (sp < .1 * dist) return clamp((mix(mix(t.x, t.y, f.x), mix(t.z, t.w, f.x), f.y) + b - dist) / max(sp, .01) + .5, 0., 1.);
       vec4 l = step(vec4(dist), t + b); return mix(mix(l.x, l.y, f.x), mix(l.z, l.w, f.x), f.y); }
   #endif
 `;
@@ -347,7 +352,7 @@ const standMain = `
   #ifdef NL
     { vec3 nW = inverseTransformDirection(geometryNormal, viewMatrix); float fm = uFixMin * uFixK;
       for (int j = 0; j < ${SNL}; j++) { if (j >= uNS) break; int si = uSBase + j;
-        vec4 A = texelFetch(tFixP, ivec2(0, si), 0); vec3 dW = vEW - A.xyz; float d2 = dot(dW, dW), tile = floor(A.w), dist = (A.w - tile) * 64.;
+        vec4 A = texelFetch(tFixP, ivec2(0, si), 0); vec3 dW = vEW - A.xyz; float d2 = dot(dW, dW), aw = abs(A.w), tile = floor(aw), dist = (aw - tile) * 64.; // A.w < 0: a tile 4 times as fine
         if (d2 >= dist * dist) continue; // past its distance
         float d = sqrt(d2);
         #if defined(USE_CLEARCOAT)
@@ -364,7 +369,7 @@ const standMain = `
         vec4 D = vec4(1., 0., 0., 0.); if (B.w < 0.) { D = texelFetch(tFixP, ivec2(3, si), 0); if (dot(vec2(sin(D.z), cos(D.z)), dW.xz) < D.w) continue; } // carried: only in front of its far end
         float vis = 1.; // a faint one: its shadow would not show
         if (ke >= FIXS * fm) { vec2 cs = D.xy; // the turn of the link it shines through (lights.js cems; else none): its map looked up from the point taken back
-          vis = standVis(tile, vec3(cs.x * dO.x - cs.y * dO.z, dO.y, cs.y * dO.x + cs.x * dO.z), length(dO), nd); if (vis <= 0.) continue; }
+          vis = standVis(tile, A.w < 0. ? 4. : 1., vec3(cs.x * dO.x - cs.y * dO.z, dO.y, cs.y * dO.x + cs.x * dO.z), length(dO), nd); if (vis <= 0.) continue; }
         IncidentLight sl; sl.direction = normalize((viewMatrix * vec4(-dW, 0.)).xyz); sl.color = C.rgb * (k * vis); sl.visible = true;
         #ifdef STANDARD
           vec3 s0 = reflectedLight.directSpecular;

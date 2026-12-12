@@ -22,8 +22,10 @@ for (const chunk of ['shadowmap_pars_vertex', 'shadowmap_pars_fragment']) {
   THREE.ShaderChunk[chunk] = required(THREE.ShaderChunk[chunk],
     'struct DirectionalLightShadow {', 'struct DirectionalLightShadow { float sunDepthPerMetre;');
 }
+// the lamps' matrices in the fragment stage too (getShadow's receiver plane: the normal turned into each lamp's space)
+THREE.ShaderChunk.shadowmap_pars_fragment = required(THREE.ShaderChunk.shadowmap_pars_fragment, '\tvarying vec4 vSpotLightCoord[ NUM_SPOT_LIGHT_COORDS ];', '\tuniform mat4 spotLightMatrix[ NUM_SPOT_LIGHT_COORDS ];\n$&');
 
-const LAMP_ATLAS = [4608, 3456], LAMP_NEAR = .5; // the lamps' shadow atlas: nine blocks of 1536 x 1152 (lights.js); a lamp view's near plane
+const LAMP_ATLAS =[4608, 3456], LAMP_NEAR = .5; // the lamps' shadow atlas: nine blocks of 1536 x 1152 (lights.js); a lamp view's near plane
 // The sun's near map (sky.js): NEAR_T texels square over NEAR_M metres of ground round the feet, faded into the sky's own map over the last FADE_M.
 // Its uniforms are shared by every program as an array and a plain object (three's uniform cloning copies those by reference; a render target's texture it drops)
 const NEAR_T = 4096, NEAR_M = 16, FADE_M = 1;
@@ -71,13 +73,21 @@ THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fra
   // kernel never reads a neighbour's cell. The one 166 degree 1024 map before stepped 5 cm a texel 3 m out: teeth on every lamp shadow's edge.
   // The kernel: the hardware's depth compare, bilinear, as 16 fetches over 8 x 8 texels weighted as a 7-texel box (of a texel staircase along
   // an edge it keeps nothing of period 7 or 3.5, 0.14 of 8; the 7-texel tent before it kept 0.58 of 8). Lamps are area sources: the soft band is right.
+  // The receiver's own plane: lampN, its geometric normal in the lamp's space (set by the caller, inside the lamp's branch; 0: none). Along a plane
+  // N.x = k, 1 / d is linear in a view's texels, so the stored depth is too. The compare is loosened by the plane's rise toward the lamp over the
+  // kernel's 4 texels, at most 30 cm: a floor's own back face a centimetre under it (the courts' painted panels and lines, 1 cm boxes) read nearer
+  // than the point in the taps toward the lamp at a grazing angle, and the court's flood lit its floor a fifth darker than its stand-in. Was tried:
+  // the plane from screen derivatives for all nine lamps on every pixel (0.4 to 1.1 ms of the scene pass); per tap (no cheaper to compile than this)
+  vec3 lampN = vec3( 0.0 );
   float getShadow( sampler2DShadow shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float lampAtlasBlock, vec4 shadowCoord ) {
     float shadow = 0.0;
-    vec3 p = shadowCoord.xyz, a = abs( p ); float d; vec2 c; // d: distance along the view's axis; c: texels into the lamp's block
-    if ( - p.z >= max( a.x, a.y ) ) { d = - p.z; c = 384.0 + 378.0 * p.xy / d; }
-    else if ( a.x >= a.y ) { d = a.x; c = vec2( 1152.0 + 378.0 * sign( p.x ) * p.y / d, ( p.x > 0.0 ? 0.0 : 384.0 ) - 378.0 * p.z / d ); }
-    else { d = a.y; c = vec2( ( p.y > 0.0 ? 384.0 : 1152.0 ) - 378.0 * sign( p.y ) * p.x / d, 768.0 - 378.0 * p.z / d ); }
+    vec3 p = shadowCoord.xyz, a = abs( p ), N = lampN; float d; vec2 c, g; // d: distance along the view's axis; c: texels into the lamp's block; g: the plane's 1 / d a texel, times k
+    if ( - p.z >= max( a.x, a.y ) ) { d = - p.z; c = 384.0 + 378.0 * p.xy / d; g = N.xy; }
+    else if ( a.x >= a.y ) { d = a.x; c = vec2( 1152.0 + 378.0 * sign( p.x ) * p.y / d, ( p.x > 0.0 ? 0.0 : 384.0 ) - 378.0 * p.z / d ); g = vec2( sign( p.x ) * N.y, - N.z ); }
+    else { d = a.y; c = vec2( ( p.y > 0.0 ? 384.0 : 1152.0 ) - 378.0 * sign( p.y ) * p.x / d, 768.0 - 378.0 * p.z / d ); g = vec2( - sign( p.y ) * N.x, - N.z ); }
     float f = shadowCoord.w, z = f * ( d - ${LAMP_NEAR.toFixed(2)} ) / ( ( f - ${LAMP_NEAR.toFixed(2)} ) * d ) + shadowBias; // the depth the view's camera stores there
+    float A = ${LAMP_NEAR.toFixed(2)} * f / ( f - ${LAMP_NEAR.toFixed(2)} ), k = dot( N, p ), K = 0.3 * A / ( d * d ); // K: 30 cm of stored depth at d
+    z -= abs( k ) > 1e-4 ? min( 4.0 * A * ( abs( g.x ) + abs( g.y ) ) / ( 378.0 * abs( k ) ), K ) : 0.0; // the plane's rise toward the lamp over the kernel's 4 texels
     if ( p.z < 0.0 && z <= 1.0 ) {
       float r = floor( lampAtlasBlock / 3.0 + 0.1 );
       vec2 t = vec2( 1.0 ) / vec2( ${LAMP_ATLAS.join('.0, ')}.0 ), q = vec2( lampAtlasBlock - 3.0 * r, r ) * vec2( 1536.0, 1152.0 ) + c + 0.5, b = floor( q ), s = q - b;
@@ -141,7 +151,7 @@ for (const [map, sh, coord, sun] of [['spotShadowMap', 'spotLightShadow', 'vSpot
       vec2 dz = shadowDz; float t = 0.0;
       for ( int j = 0; j < 2; j ++ ) { bool nr = j == 1; float w = nr ? m : 1.0 - m; if ( w > 0.0 ) { shadowDz = nr ? dz / sunNearAt.xy : dz;
         t += w * getSunShadow( ${map}[ i ], sunNearMap[ 0 ], nr, nr ? vec2( ${NEAR_T}.0 ) : ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.sunDepthPerMetre, nr ? vec4( n, c.zw ) : c ); } }
-      directLight.color *= t; } }` : `directLight.color *= getShadow( lampShadowMap, ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.lampAtlasBlock, ${coord}[ i ] );`}`);
+      directLight.color *= t; } }` : `lampN = mat3( spotLightMatrix[ i ] ) * inverseTransformDirection( nonPerturbedNormal, viewMatrix ); directLight.color *= getShadow( lampShadowMap, ${sh}.shadowMapSize, ${sh}.shadowIntensity, ${sh}.shadowBias, ${sh}.lampAtlasBlock, ${coord}[ i ] );`}`);
 }
 // A lamp drawn with a glass (lights.js lampGlow: the glass's own luminance over the lamp's power, so it follows the lamp's fades) is never seen in
 // a reflection brighter than that glass, as no mirror returns more than its source shows. As a point its GGX peak on a glossy face seen at a grazing
