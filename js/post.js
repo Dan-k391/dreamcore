@@ -30,10 +30,14 @@ const pre = { on: true, list: [], n: -1 }, preScene = new THREE.Scene(), preDept
 const preFrustum = new THREE.Frustum(), preVP = new THREE.Matrix4();
 const preDraw = (r, list, m) => { preScene.children = list; preScene.overrideMaterial = m; r.render(preScene, camera); };
 scenePass.render = (r, w, read, ...x) => {
-  if (scene.children.length !== pre.n) { pre.n = scene.children.length; pre.list = scene.children.filter(o => o.isMesh && o.material?.userData?.prepass && !o.material.transparent); }
-  const vis = pre.on ? pre.list.filter(o => o.visible && o.layers.test(camera.layers)) : [];
+  if (scene.children.length !== pre.n) { pre.n = scene.children.length; pre.list = scene.children.filter(o => o.isMesh && (o.userData.prepass || o.material?.userData?.prepass) && !o.material.transparent); }
+  // Like the depth shell, the extra merged meshes belong to the current room only.
+  // The previous camera layer mask may still include neighbours we have just left.
+  const id = pre.on && zoneAt(camera.position.x, camera.position.z)?.id;
+  const vis = pre.on ? pre.list.filter(o => o.visible && o.material.visible && o.layers.test(camera.layers) &&
+    (!o.userData.prepass || o.userData.zone === id)) : [];
   if (pre.on) {
-    const shell = depthShell(zoneAt(camera.position.x, camera.position.z)?.id, camera, preDepth);
+    const shell = depthShell(id, camera, preDepth);
     if (shell) vis.push(shell);
   }
   // A potentially visible neighboring room can be entirely behind the camera. Even an empty
