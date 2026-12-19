@@ -10,6 +10,7 @@ import { sfx, startAudio } from './audio.js';
 import { wakes, stepLoose, drawLoose, resetLoose, reshade } from './physics.js';
 import { t } from './i18n.js';
 import { enter } from './places.js';
+import { trimLibrary } from './tex.js';
 
 // ---------- walking ----------
 const canvas = renderer.domElement, o = document.getElementById('o'), keys = {}, eu = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -30,8 +31,8 @@ function capture() {
   tries++;
   try { canvas.requestPointerLock({ unadjustedMovement: true })?.catch(e => e.name === 'NotSupportedError' ? canvas.requestPointerLock()?.catch(refused) : refused(e)); } catch (e) { refused(e); }
 }
-const paused = () => o.style.display !== 'none', letGo = () => { for (const c in keys) keys[c] = 0; };
-o.onclick = () => { o.style.display = 'none'; sfx || startAudio(zone); tries = 0; capture(); };
+const paused = () => o.disabled || o.style.display !== 'none', letGo = () => { for (const c in keys) keys[c] = 0; };
+o.onclick = () => { if (o.disabled) return; o.style.display = 'none'; sfx || startAudio(zone); tries = 0; capture(); };
 canvas.addEventListener('click', () => { if (free) { tries = 3; capture(); } });
 document.addEventListener('pointerlockerror', () => refused());
 document.addEventListener('pointerlockchange', () => { clearTimeout(again); if (locked()) setFree(false); else if (!free) { o.style.display = ''; letGo(); } }); // Esc pauses
@@ -44,7 +45,6 @@ addEventListener('mousemove', e => { // mouse look: captured pointer where the b
 addEventListener('keydown', e => { if (paused()) return; keys[e.code] = 1; if (e.code === 'Space' || e.ctrlKey && /^Key[WASDEC]$/.test(e.code)) e.preventDefault(); if (e.code === 'KeyM') sfx?.mute(); });
 addEventListener('keyup', e => keys[e.code] = 0);
 addEventListener('beforeunload', e => { if (keys.ControlLeft || keys.ControlRight) e.preventDefault(); }); // crouching forward is Ctrl+W, which a page cannot stop: the browser asks before it closes the tab
-{ const s = document.getElementById('s'); s.dataset.t = 'start'; s.textContent = t('start'); } // the hint line (i18n.js), in place of loading…
 let zone = zone0; enter(zone, true); // the zone you are in: its place counts as found from the first frame, without a notice
 
 // The body: an upright cylinder of radius R from the soles (feet) up 1.75 m. A solid blocks it sideways where it overlaps the body
@@ -288,7 +288,7 @@ const frame = dt => { // one game frame of dt seconds: the loop below passes the
   looseCost.ms = drawLoose(nearIds);
   mood(wts, 1 - Math.exp(-dt * 8));
   nearSun.follow(camera.position.x, feet, camera.position.z);
-  composer.render(dt);
+  composer.render(dt); trimLibrary();
 };
 // The look is where you stand: each zone in weights() has a share, eased toward it in time (about 0.12 s) so a teleport or the small
 // steps where several openings meet never show as a one-frame jump (a: share of the way this frame, 1 = at once). Exposure mixes on

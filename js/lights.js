@@ -9,6 +9,9 @@ import { sky, dome, skies, setSky, shown as skyShown } from './sky.js';
 import { ponds, warmWater } from './water.js';
 import { libBaked } from './level.js';
 import seen from './seen.js';
+import { breathe, checkpoint } from './boot.js';
+import { trimGeometry } from './residency.js';
+import { streamLibrary, libraryMean, trimLibrary } from './tex.js';
 
 // lamps: nine shadow-casting spotlights are shared by every light fixture in the level and follow the player from
 // fixture to fixture, fading out before they move. More fixtures cost nothing; the world can grow without more lights.
@@ -382,10 +385,16 @@ function surfaceNormalLength(x, y, z) {
   return Math.hypot(x, y, z);
 }
 
+async function visitSurfaces(visit) {
+  // Keep traversal order (the surface samplers are seeded), yielding between meshes.
+  const meshes = [];
+  scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const o of meshes) { visit(o); await breathe(); }
+}
 // What the grids' workers need from the main thread: what is solid in each grid (the level's colliders), what each solid cell face is made of
 // (a material id, from the drawn triangles), what glows (emissive surfaces), and what lights the room. The bounces then run in workers while the
 // GPU compiles; the materials' colours follow once the library is baked (agPalette). -> { send(palette), done: the grids' texels }
-function ambientGrid() {
+async function ambientGrid() {
   const t0 = performance.now(), PAD = Math.ceil(AG_RB / AG_H) + 2, q = 1 / AG_H, mats = [null], mid = new Map(), litM = new Set(Object.values(zones).flatMap(z => z.mats));
   const grids = agZ.map(z => { const { lo, n, per, y0, rows } = z.ag, N = n[0] * n[1] * n[2], occ = new Uint8Array((n[0] + 2 * PAD) * (n[1] + 2 * PAD) * (n[2] + 2 * PAD)), px = n[0] + 2 * PAD, pz = n[2] + 2 * PAD;
     // the level's solids (build.js: walls, floors, ceilings, seats, tables, columns; what you stand on and cannot walk through), each
@@ -414,7 +423,7 @@ function ambientGrid() {
   let seed = 1; const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   const skip = new Set([...ponds, ...seeThrough, ...loose.map(l => l.mesh), ...rings, sky, dome]);
   scene.updateMatrixWorld(true);
-  scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry || skip.has(o)) return; const g = o.geometry, pos = g.attributes.position, idx = g.index?.array, cnt = (idx ? idx.length : pos.count) / 3;
+  await visitSurfaces(o => { if (o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry || skip.has(o)) return; const g = o.geometry, pos = g.attributes.position, idx = g.index?.array, cnt = (idx ? idx.length : pos.count) / 3;
     if (!g.boundingBox) g.computeBoundingBox(); bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
     const mine = [];
     for (let gi = 0; gi < grids.length; gi++) if (surfaceIntersects(bb, boxes[gi], .5)) mine.push(gi);
@@ -463,12 +472,16 @@ function ambientGrid() {
 // material's colour; a plain one its colour. One draw a set into a row of float texels, read back once.
 function agPalette(mats) {
   const tex = [...new Set(mats.map(m => m?.userData.libU?.tLA.value).filter(Boolean))], at = new Map(tex.map((t, i) => [t, i])), n = Math.max(1, tex.length);
-  const rt = new THREE.WebGLRenderTarget(n, 1, { type: THREE.FloatType, depthBuffer: false }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
-    vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; void main() { gl_FragColor = vec4(textureLod(t, vec2(.5), 16.).rgb, 1.); }' })), sc = new THREE.Scene(), cam = new THREE.Camera();
-  sc.add(q); q.frustumCulled = false; rt.scissorTest = true;
-  tex.forEach((t, i) => { q.material.uniforms.t.value = t; rt.viewport.set(i, 0, 1, 1); rt.scissor.set(i, 0, 1, 1); renderer.setRenderTarget(rt); renderer.render(sc, cam); });
-  const px = new Float32Array(n * 4); if (tex.length) renderer.readRenderTargetPixels(rt, 0, 0, n, 1, px); renderer.setRenderTarget(null);
-  rt.dispose(); q.material.dispose(); q.geometry.dispose();
+  const px = new Float32Array(n * 4);
+  if (streamLibrary()) tex.forEach((t, i) => px.set(libraryMean(t), i * 4));
+  else {
+    const rt = new THREE.WebGLRenderTarget(n, 1, { type: THREE.FloatType, depthBuffer: false }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform sampler2D t; void main() { gl_FragColor = vec4(textureLod(t, vec2(.5), 16.).rgb, 1.); }' })), sc = new THREE.Scene(), cam = new THREE.Camera();
+    sc.add(q); q.frustumCulled = false; rt.scissorTest = true;
+    tex.forEach((t, i) => { q.material.uniforms.t.value = t; rt.viewport.set(i, 0, 1, 1); rt.scissor.set(i, 0, 1, 1); renderer.setRenderTarget(rt); renderer.render(sc, cam); });
+    if (tex.length) renderer.readRenderTargetPixels(rt, 0, 0, n, 1, px); renderer.setRenderTarget(null);
+    rt.dispose(); q.material.dispose(); q.geometry.dispose();
+  }
   const out = new Float32Array(mats.length * 3).fill(.45);
   mats.forEach((m, i) => { if (!m) return; const t = at.get(m.userData.libU?.tLA.value), c = m.color || new THREE.Color(1, 1, 1);
     for (let k = 0; k < 3; k++) out[i * 3 + k] = Math.min(.9, (t == null ? 1 : px[t * 4 + k]) * [c.r, c.g, c.b][k] * (m.metalness > .5 && t == null ? .3 : 1)); });
@@ -592,7 +605,7 @@ function agWork({ grids, AW, H, R, RB, PAD }) {
     return { grids: out, ms: [t1 - t0, Date.now() - t1] }; };
 }
 // ---------- indirect light from what is lit (bounce: true, art/lighting.md): ported from feat/light-final ----------
-function bounceGrid() {
+async function bounceGrid() {
   const t0 = performance.now(), mats = [null], mid = new Map(), litM = new Set(Object.values(zones).flatMap(z => z.mats));
   const G0 = []; // each grid's test of a place's id: one this room can see (the level folds places into the same space; seen.js and the portals say which are seen from here), or none
   const grids = bnZ.map(z => { const { lo, n, per, y0, rows, h: AG_H } = z.ag, q = 1 / AG_H, PAD = Math.ceil(AG_RB / AG_H) + 2, N = n[0] * n[1] * n[2], occ = new Uint8Array((n[0] + 2 * PAD) * (n[1] + 2 * PAD) * (n[2] + 2 * PAD)), px = n[0] + 2 * PAD, pz = n[2] + 2 * PAD;
@@ -621,7 +634,7 @@ function bounceGrid() {
   let seed = 1; const rnd =() => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   const skip = new Set([...ponds, ...seeThrough, ...loose.map(l => l.mesh), ...rings, sky, dome]);
   scene.updateMatrixWorld(true);
-  scene.traverse(o => { if (!o.isMesh || o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry || skip.has(o)) return; const g = o.geometry, pos = g.attributes.position, idx = g.index?.array, cnt = (idx ? idx.length : pos.count) / 3;
+  await visitSurfaces(o => { if (o.isInstancedMesh || o.geometry?.isInstancedBufferGeometry || skip.has(o)) return; const g = o.geometry, pos = g.attributes.position, idx = g.index?.array, cnt = (idx ? idx.length : pos.count) / 3;
     if (!g.boundingBox) g.computeBoundingBox(); bb.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
     const zid = o.userData.zone, mine = [];
     for (let gi = 0; gi < boxes.length; gi++) if (surfaceIntersects(bb, boxes[gi], 0) && G0[gi](zid)) mine.push(gi);
@@ -956,7 +969,7 @@ function bnWork({ grids, AW, H, R, RB, WY }) {
       out.push({ y0, rows, out: o16, patches: nIn, id: G.id, sunlit, skyRays, mean, miss }); }
     return { grids: out, ms: [t1 - t0, Date.now() - t1] }; };
 }
-function bakeFixtures() {
+async function bakeFixtures() {
   const t0 = performance.now(), cube = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }), cam = new THREE.CubeCamera(.03, 40, cube);
   const cubeB = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType }), camB = new THREE.CubeCamera(.03, 40, cubeB); // a flame lantern's view with its own body left out
   const dist = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uP: { value: V(0, 0, 0) }, uCut: { value: 0 } },
@@ -1042,6 +1055,7 @@ function bakeFixtures() {
       for (const o of hid) o.visible = true;
       back?.();
     }
+    trimGeometry('bake'); await breathe();
   }
   renderer.setRenderTarget(null); scene.overrideMaterial = null; scene.background = bg; renderer.shadowMap.enabled = sm; renderer.setClearColor(cc, ca);
   cube.dispose(); cubeB.dispose(); cube4.dispose(); for (const m of dists) m.dispose(); for (const t of twins.values()) for (const m of t) m?.dispose(); oct.material.dispose(); oct.geometry.dispose();
@@ -1076,14 +1090,15 @@ const BAND = 2.5, openings = []; // BAND: metres either side of an opening over 
   performance.measure('load: openings', { start: t0 }); // half a second when every sample scanned every solid (tools/test.mjs)
   for (const [i, e] of ends.entries()) { const j = ends.indexOf(e.to); if (j >= 0 && j < i) continue; const o = { p: e.zone, q: e.to.zone, e: [e, e.to] }; o.p.openings.push(o); if (o.q !== o.p) o.q.openings.push(o); } // portals (build.js): an opening each pair
 }
-const agJob = agZ.length ? ambientGrid() : null, bnJob = bnZ.length ? bounceGrid() : null; // workers work them out while the GPU compiles
+const agJob = agZ.length ? await ambientGrid() : null, bnJob = bnZ.length ? await bounceGrid() : null; // workers work them out while the GPU compiles
 libBaked.then(() => { if (bnJob) { const t0 = performance.now(); bnJob.send({ pal: agPalette(bnJob.mats), sky: agSky(bnJob.skies) }); performance.measure('load: bounce, colours and skies', { start: t0 }); }
   if (!agJob) return; const t0 = performance.now(); agJob.send(agPalette(agJob.mats)); performance.measure('load: ambient grids, colours', { start: t0 }); }); // the materials' colours, for the bounces, as soon as the library is baked
 warmWater(); // its programs went to the GPU before the scene's last ones
 await libBaked; // the palette and sky jobs already queued on this promise run before the captures
+await checkpoint('loadLighting', 3);
 for (const w of ponds) w.visible = false; // a pool's nested renders would reset the active cube face
 // Fixture distances and vertex lighting have their own shaders. Run them while the scene's material programs compile.
-bakeFixtures();
+await bakeFixtures();
 for (const z of fixZ) z.afterFix?.();
 await compiled; // the probes and plans draw with the scene's material programs
 if (agJob) { const t0 = performance.now(), res = await agJob.done; performance.measure('load: ambient grids, waited', { start: t0 });
@@ -1098,9 +1113,11 @@ for (let pass = 0; pass < 2; pass++) for (const z of Object.values(zones)) { // 
   if (z.mats.length) bake(z); // a zone with nothing of its own has nothing to light
   if (z.nook) { const p = z.probe; z.probe = z.nook.probe; bake(z, z.nook.mats, z.nook.k); z.probe = p; } // a roofed corner of an open place: its own materials lit from a probe inside it (an outdoor zone has no ambient grid to shade it)
   if (pass && z.mats.length) for (const w of ponds) w.drawPlan(z); // each pool's plan, the part in this room
+  trimLibrary('bake'); trimGeometry('bake'); await breathe();
 }
 bakingU.value = 0; env0.dispose(); disposeBakeRT(); performance.mark('load: zones baked'); // every material has its bake's now
 const zone0 = Object.values(zones).find(z => inR(camera.position.x, camera.position.z, ...z.box)) || zones.bA;
 setSky(zone0.sky || 'day'); relight(camera.position, zone0, 1); relight(camera.position, zone0, 1); // the zone you start in
+await checkpoint('loadEffects', 4);
 
 export { lights, relight, standIns, bake, zone0, openings, weights, view, agJob, bnJob, agSky };

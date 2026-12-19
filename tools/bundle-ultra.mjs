@@ -326,8 +326,7 @@ async function main() {
   });
 
   const htmlMin = minifyHTML(readFileSync(join(ROOT, 'index.html'), 'utf8'));
-  const fontWarm = `{const g=document.createElement("canvas").getContext("2d");g.font="600 150px Georgia, serif";g.fillText("EXIT",0,0);}`;
-  const payloadBuf = Buffer.from(htmlMin + '\0' + fontWarm + jsMin, 'utf8');
+  const payloadBuf = Buffer.from(htmlMin + '\0' + jsMin, 'utf8');
 
   const deflated = zopfli
     ? Buffer.from(await zopfli.deflateAsync(payloadBuf, { numiterations: 50 }))

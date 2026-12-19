@@ -2,6 +2,8 @@ import './terrain-start.js'; // let the terrain workers launch before the room b
 import { enableShadowLayers } from './shadow-pass.js';
 import { registerWall, wallFrustum } from './occlusion.js';
 import { staticMesh, addDepthFaces } from './static.js';
+import { breathe } from './boot.js';
+import { trackDirectGeometry } from './residency.js';
 // The level builder: shapes go into one list per material and are merged into one mesh each at the end (merge(), run by level.js).
 // The registries here are how places hand things to the rest of the game without knowing about each other.
 import * as THREE from 'three';
@@ -334,16 +336,19 @@ function mergePart(part, expand) {
   merged.setIndex(new THREE.BufferAttribute(indices, 1));
   return merged;
 }
-function merge() { // once every place is built (level.js)
+function* mergeParts() { // once every place is built (level.js)
   for (const c of colliders) if (c.length === 4) c.push(-1e4, 1e4); // a bare rectangle is a wall of any height
   rounded.clear();
+  early.length = 0;
   zl = Object.values(zones);
   for (const [m, list] of geo) {
+    geo.delete(m);
     const parts = new Map();
     const fl = m.userData.noFloor ? null : (m.userData.surface || m.userData.lib);
     for (const g of list) { g.computeBoundingBox(); g.boundingBox.getCenter(_c); const q = m === seaMat ? null : zoneAt(_c.x, _c.z); if (fl) addFloor(g, fl, q); const id = q?.id || ''; parts.has(id) ? parts.get(id).push(g) : parts.set(id, [g]); }
+    list.length = 0;
     for (const [id, part] of parts) {
-      // The cenote's fixture bake writes one texel per non-indexed vertex, then reindexes the baked results itself.
+      // The cenote packs its own exact vertex stream before baking fixture light.
       const expand = !canIndex(m) || zones[id]?.afterFix || m.defines?.FIXB !== undefined;
       const mesh = new THREE.Mesh(mergePart(part, expand), m); mesh.castShadow = !noCast.has(m); mesh.receiveShadow = m !== seaMat; mesh.userData.zone = id;
       // add() already put every vertex in world space. Keep the boxes we
@@ -362,11 +367,12 @@ function merge() { // once every place is built (level.js)
         for (const g of part) if (g.userData.wallBlock) registerWall(mesh, g.boundingBox);
       }
       scene.add(mesh); if (m === seaMat) sea = mesh;
+      parts.delete(id);
+      part.length = 0;
+      yield;
     }
   }
-  // The merged meshes own their buffers. The build and early-compile queues and pre-compile resources can now be released.
-  geo.clear();
-  early.length = 0;
+  // The merged meshes own their buffers. Release the early-compile resources.
   litMats.clear(); litSeen.clear();
   preRT.dispose(); envPH.dispose(); pre.clear();
   // Build 4 m spatial hashes for colliders (padding swinging door leaves to cover their full sweep) and flats (preserving override order).
@@ -416,6 +422,11 @@ function merge() { // once every place is built (level.js)
   };
   for (const fn of mergedCbs) fn();
   mergedCbs.length = 0;
+  const moving = new Set([...rings, ...loose.map(g => g.mesh), ...doors.flatMap(d => d.meshes)]);
+  trackDirectGeometry(scene, moving);
 }
+
+function merge() { for (const _ of mergeParts()) {} }
+export async function mergeBudgeted() { for (const _ of mergeParts()) await breathe(); }
 
 export { LAMP, lampCol, ENV, keyOf, stops, stop, lift, doors, via, turn, boxUV, live, gap, ends, portal, side, across, carry, spin, behind, reveal, colliders, emitters, flats, seeThrough, skyOnly, pools, onSun, spots, ladders, rings, loose, add, block, box, solid, round, turned, clear, out, near, flight, slab, room, wall, fixture, lit, put, spot, solidAt, floorH, sea, merge, maskAt, zoneAt, onMerged, nearColliders, nearFlats, RoundedBoxGeometry, floorAt };

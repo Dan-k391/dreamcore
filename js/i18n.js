@@ -1,10 +1,13 @@
 // Every on-screen string, in English and Simplified Chinese. t(key) gives one in the language in use; setLang('auto' | 'en' | 'zh')
 // switches the page at once (auto: Chinese when the browser's first language is zh). An element with data-t="key" (index.html) takes
-// its text from here; a place's name is keyed by its first zone id (js/places.js). main.js imports this first, so the page is in the
-// saved language (js/settings.js's `lang`) before the places are built.
+// its text from here; a place's name is keyed by its first zone id (js/places.js). Startup applies the saved language before the places are built.
 const T = {
   en: {
-    loading: 'loading…',
+    loading: 'starting up…', loadPlaces: 'building the places…', loadMaterials: 'preparing materials…',
+    loadLighting: 'baking the lighting…', loadEffects: 'preparing rendering…', loadFrame: 'drawing the first frame…',
+    loadError: 'dreamcore could not start', graphicsError: 'WebGL 2 could not start', contextLost: 'the graphics device stopped responding',
+    retryAdvice: 'Try low quality and 720p, then retry.', graphicsAdvice: 'Enable hardware acceleration in your browser or try another browser with WebGL 2.',
+    retry: 'retry',
     start: 'click to enter  ·  wasd walk  ·  mouse look  ·  space jump (hold to hop)  ·  shift run  ·  ctrl crouch  ·  c zoom  ·  e open  ·  m mute  ·  v noclip  ·  p settings  ·  f fps',
     free: "this window won't let the page capture the mouse, so mouse look stops at its edges — Q / E turn further · click to try again, or open the page in its own browser tab · p settings",
     settings: 'settings', sound: 'sound', mute: 'mute', music: 'music', quality: 'quality', low: 'low', medium: 'medium', high: 'high',
@@ -17,7 +20,11 @@ const T = {
     mT: 'the metro', gH: 'the glasshouse', pB: 'the great baths', sL: 'the sky lido', cT: 'the floodlit courts', lG: 'the sunken lounge',
   },
   zh: {
-    loading: '载入中…',
+    loading: '正在启动…', loadPlaces: '正在构建场景…', loadMaterials: '正在准备材质…',
+    loadLighting: '正在烘焙光照…', loadEffects: '正在准备渲染…', loadFrame: '正在绘制首帧…',
+    loadError: '无法启动 dreamcore', graphicsError: '无法启动 WebGL 2', contextLost: '图形设备停止响应',
+    retryAdvice: '请尝试选择低画质和 720p，再重试。', graphicsAdvice: '请开启浏览器的硬件加速，或换用支持 WebGL 2 的浏览器。',
+    retry: '重试',
     start: '点击进入  ·  WASD 行走  ·  鼠标 环顾  ·  空格 跳跃（按住连跳）  ·  Shift 奔跑  ·  Ctrl 蹲下  ·  C 拉近  ·  E 开门  ·  M 静音  ·  V 穿墙  ·  P 设置  ·  F 帧率',
     free: '这个窗口不让页面锁定鼠标，视角转到窗口边缘就会停住 — 按 Q / E 继续转身 · 点击可再试一次，或在单独的浏览器标签页中打开 · P 设置',
     settings: '设置', sound: '音量', mute: '静音', music: '音乐', quality: '画质', low: '低', medium: '中', high: '高',
@@ -38,5 +45,4 @@ function setLang(l) {
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
   document.getElementById('p').setAttribute('aria-label', t('settings'));
 }
-try { setLang(JSON.parse(localStorage.getItem('dreamcore.settings'))?.lang); } catch { setLang(); }
 export { t, setLang };

@@ -15,7 +15,7 @@ const AREAS = { // area: [check count (a full run warns when it differs), runs a
   perf: [5, 1, 'checks that measure time: library bake, ready, first sign, openings, physics budgets'],
   seen: [1, 0, 'js/seen.js covers what each zone can see (tools/pvs.mjs --check, the longest single check)'],
   move: [62, 0, 'walks between places, jumping and hopping, ladders, portals, doors, noclip, the flume'],
-  load: [12, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
+  load: [13, 0, 'page loads, draw-call and shader-compile guards, frame ceilings, the single file, other hosts, production'],
   water: [12, 0, 'pool pictures, still-water reflectance, optics, mirror occlusion, skipped pool pictures, sky visibility'],
   solid: [10, 0, 'what stops you: benches, doors, arches, the flume; coplanar faces; nothing pops at an opening'],
   light: [3, 0, 'shadow maps: every caster, the loose-things cache, none drawn by the bounce\'s sky'],
@@ -583,11 +583,19 @@ if (on('look')) { const f = run(base + '?dev&bare', `(async () => { const L = aw
   check('no grey wash walking through a far-off doorway', f.result && Object.values(f.result.wash).every(v => v < .3), JSON.stringify(f.result?.wash ?? f.errors)); }
 
 if (on('load')) {
-const prod = run(base, `await new Promise(ok => { const t = setInterval(() => /click to enter/.test(document.getElementById('s')?.textContent || '') && (clearInterval(t), ok()), 100); }),
-  { dev: typeof window.dev, overlay: getComputedStyle(document.getElementById('o')).display !== 'none' }`, '--no-ready', '--settle', '0'); // production has no dev.ready; give its own load assertion the normal wait
+const prod = run(base, `(async () => {
+  const low = document.querySelector('[data-q="0"]'), bar = document.getElementById('boot-progress'), entry = document.getElementById('o');
+  const loading = entry.disabled && bar.value < bar.max;
+  low.click();
+  const selected = () => low.getAttribute('aria-pressed') === 'true', early = loading && selected();
+  await new Promise(ok => { const t = setInterval(() => /click to enter/.test(document.getElementById('s')?.textContent || '') && (clearInterval(t), ok()), 100); });
+  return { dev: typeof window.dev, overlay: !entry.disabled && getComputedStyle(entry).display !== 'none',
+    low: early && selected() && bar.value === bar.max };
+})()`, '--no-ready', '--settle', '0');
 check('production loads without console errors', !prod.errors.length, prod.errors.join(' | ').slice(0, 600));
 check('production has no window.dev', prod.result?.dev === 'undefined', JSON.stringify(prod.result));
 check('production shows the start overlay', prod.result?.overlay === true);
+check('Low responds during loading and stays selected through the first frame', prod.result?.low, JSON.stringify(prod.result));
 }
 console.log(`${passes} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);

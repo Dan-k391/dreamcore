@@ -15,13 +15,15 @@ import { setSize as aoTargets, render as aoTemporal, reset as aoReset } from './
 import { TAAPass, begin as taaBegin, end as taaEnd, mark as taaMark, state as taaState } from './taa.js'; // temporal supersampling: the camera jittered for the whole frame, resolved before bloom
 
 import { zone0 as zone } from './lights.js'; // the starting zone: the look starts from it
+import { s, levels } from './boot.js';
 // ---------- post ----------
+const quality = { ...levels[s.q], res: s.res };
 // Only the scene render is multisampled: it draws into msaa, which the AO pass and atmos read; the full-screen passes after it
 // write the same value to every sample, so their ping-pong target needs none (a 4x resolve per pass saved, same picture).
 // With OutputPass merged into film, only one composer target is needed: atmos writes rt1, bloom adds into rt1, film reads rt1 to screen.
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })); // full-screen passes only: no depth (64 MB at 2160 lines)
 composer.renderTarget2.dispose(); composer.renderTarget2 = composer.readBuffer = composer.writeBuffer = composer.renderTarget1;
-const msaa = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, stencilBuffer: true, resolveDepthBuffer: false, resolveStencilBuffer: false }); // stencil/depth used only while drawing (resolving them is slow on D3D)
+const msaa = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality.msaa, stencilBuffer: true, resolveDepthBuffer: false, resolveStencilBuffer: false }); // stencil/depth used only while drawing (resolving them is slow on D3D)
 const scenePass = new RenderPass(scene, camera), sceneRender = scenePass.render.bind(scenePass);
 // a depth pre-pass (opt-in: a material's userData.prepass) for a place whose costly surfaces overlap on screen: their depth first, so each
 // pixel shades only the nearest. Opaque ones only (a leaf card's cut-out drawn first thickened the canopy: its alpha to coverage cuts finer)
@@ -52,7 +54,6 @@ scenePass.render = (r, w, read, ...x) => {
   if (msaa.deferResolve && r.getRenderTarget() === msaa) r.resolveRenderTarget(msaa); // not when the pass drew to the screen (a dev capture)
 };
 composer.addPass(scenePass);
-const quality = { scale: 1, msaa: 4, ao: 1 }; // render scale, scene samples, AO resolution: High, what the game always drew (settings.js sets the rest)
 const noAO = seeThrough; // the AO pass sees the water's surface (water.js skips its pictures for override passes); other see-through meshes stay hidden
 class NormalDepthPass extends Pass { // lightweight replacement for GTAOPass: only view-space RGBA8 normals + D24S8 depth, feeding js/ao.js
   constructor() {
