@@ -2,29 +2,14 @@
 import { renderer, camera } from './core.js';
 import { sound } from './audio.js';
 import { setQuality } from './post.js';
-import { setLang } from './i18n.js';
 import { load as loadPlaces, shown as showPlaces } from './places.js';
+import { s, levels, qualityButtons, loadSettings, saveSettings, syncChoices } from './boot.js';
+import { syncGeometryResidency } from './residency.js';
+import { syncLibraryResidency } from './tex.js';
 
-// Low and Medium chosen from tools/perf-style timings (see the commit): render scale, scene MSAA samples, AO resolution. High: what the game always drew.
-const levels = [{ scale: .6, msaa: 2, ao: .5 }, { scale: .85, msaa: 2, ao: .5 }, { scale: 1, msaa: 4, ao: 1 }];
-const $ = id => document.getElementById(id), o = $('o'), isDev = new URLSearchParams(location.search).has('dev'), KEY = 'dreamcore.settings', LOAD_KEY = 'dreamcore.loading';
-const s = { vol: 100, mus: 100, muted: false, q: 2, res: 0, fps: true, vsync: true, lang: 'auto' }, sizes = [0, 720, 1080, 1440, 2160]; // res: lines drawn, 0 the window's own ("native")
-const hooks = {}; // main.js's: vsync(on) switches the frame loop; settings.js's: frame(t), called once per game frame, feeds the fps readout and dynamic resolution
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} }; // a private window may refuse storage: the settings then last the visit
-const qBtns = [...$('p').querySelectorAll('[data-q]')], f = $('f'), fpsTxt = f.querySelector('b'), cv = f.querySelector('canvas');
-
-// First-visit hardware detection (!isDev only): mobile/low-RAM start Low, Intel iGPU (non-Arc) starts Medium, dedicated desktop stays High.
-function detectQuality() {
-  const mem = navigator.deviceMemory || 0;
-  if (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches) return mem >= 8 ? 1 : 0;
-  if (mem > 0 && mem <= 4) return 0;
-  try {
-    const gl = renderer.getContext(), dbg = gl?.getExtension('WEBGL_debug_renderer_info');
-    const r = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
-    if (/intel/i.test(r) && !/arc/i.test(r)) return 1;
-  } catch {}
-  return 2;
-}
+const $ = id => document.getElementById(id), o = $('o'), isDev = new URLSearchParams(location.search).has('dev');
+const hooks = {}; // game.js switches the frame loop with vsync(on) and calls frame(t) once per frame for the fps readout and dynamic resolution
+const f = $('f'), fpsTxt = f.querySelector('b'), cv = f.querySelector('canvas');
 
 // Dynamic resolution (!isDev && native resolution only): trims render scale smoothly when frame times miss 60 fps, never touching saved s.q / s.res.
 let dynScale = 1, dynAcc = 0, dynN = 0, dynMax = 0, dynSlow = 0, dynFast = 0, dynSkip = 0;
@@ -65,29 +50,19 @@ function dynTick(dt) {
 }
 
 function apply() {
+  syncChoices();
+  if (renderer.getContext().isContextLost()) return;
   sound.onchange = null; sound.set((s.vol / 100) ** 2, s.muted, (s.mus / 100) ** 2); sound.onchange = fromSound; // squared: even steps sound even
-  applyQuality(); $('pr').value = s.res; setLang(s.lang); $('pl').value = s.lang; showPlaces();
+  applyQuality(); syncGeometryResidency(); syncLibraryResidency(); showPlaces();
   $('pv').value = s.vol; $('pu').value = s.mus; $('pm').setAttribute('aria-pressed', s.muted); $('pf').setAttribute('aria-pressed', s.fps); $('py').setAttribute('aria-pressed', s.vsync); hooks.vsync?.(s.vsync);
-  qBtns.forEach((b, i) => b.setAttribute('aria-pressed', i === s.q));
   showFps(s.fps && (!isDev || window.dev?.fps)); // under ?dev (the photo and test tools) only when a hook asks
 }
-function fromSound() { s.muted = sound.muted; $('pm').setAttribute('aria-pressed', s.muted); save(); } // the M key
-let booted = false;
+function fromSound() { s.muted = sound.muted; $('pm').setAttribute('aria-pressed', s.muted); saveSettings(); } // the M key
 function load() { // also the test's stand-in for a reload
-  let v = null;
-  try { v = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (v) Object.assign(s, { vol: Math.min(100, Math.max(0, +v.vol || 0)), mus: Math.min(100, Math.max(0, +(v.mus ?? 100) || 0)), muted: !!v.muted, q: [0, 1, 2].includes(v.q) ? v.q : 2, res: sizes.includes(v.res) ? v.res : 0, fps: v.fps !== false, vsync: v.vsync !== false, lang: ['en', 'zh'].includes(v.lang) ? v.lang : 'auto' });
-  else if (!isDev && !booted) s.q = detectQuality();
-  if (!isDev && !booted) {
-    booted = true;
-    let crashed = false;
-    try { crashed = localStorage.getItem(LOAD_KEY) === '1'; } catch {}
-    if (crashed && s.q > 0) { s.q--; save(); }
-    try { localStorage.setItem(LOAD_KEY, '1'); } catch {}
-  }
+  loadSettings();
   loadPlaces(); apply();
 }
-const set = v => { if ('q' in v || 'res' in v) dynReset(); Object.assign(s, v); save(); apply(); };
+const set = v => { if ('q' in v || 'res' in v) dynReset(); Object.assign(s, v); saveSettings(); apply(); };
 $('pv').addEventListener('input', e => set({ vol: +e.target.value }));
 $('pu').addEventListener('input', e => set({ mus: +e.target.value }));
 $('pm').onclick = () => set({ muted: !s.muted });
@@ -95,12 +70,12 @@ $('pf').onclick = () => set({ fps: !s.fps });
 $('py').onclick = () => set({ vsync: !s.vsync });
 $('pr').onchange = e => set({ res: +e.target.value });
 $('pl').onchange = e => set({ lang: e.target.value });
-qBtns.forEach((b, i) => b.onclick = () => set({ q: i }));
+qualityButtons.forEach((b, i) => b.onclick = () => set({ q: i }));
 
 // P opens the panel by pausing (Esc's way when the mouse is captured, the overlay directly in the bare-cursor mode) and closes it by resuming; F shows or hides the fps.
 o.addEventListener('click', () => document.activeElement?.blur?.()); // a panel button keeping focus would catch Space (jump) during play
 addEventListener('keydown', e => {
-  if (e.repeat || isDev && !window.dev?.fps) return;
+  if (e.repeat || o.disabled || isDev && !window.dev?.fps) return;
   if (e.code === 'KeyF') set({ fps: !s.fps });
   if (e.code === 'KeyG' && !(pos.hidden = !pos.hidden)) copyPos(); // shown: copied at once (the mouse is captured, so no click can)
   if (e.code !== 'KeyP') return;
@@ -150,5 +125,5 @@ function showFps(on) {
 }
 
 if (isDev && window.dev) Object.defineProperty(window.dev, 'settings', { value: { load, s, levels } }); // fps: set dev.fps = true, then dev.settings.load()
-load();
-export { s, hooks };
+loadPlaces(); apply();
+export { hooks };

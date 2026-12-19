@@ -7,13 +7,14 @@
 - `js/build.js`: the level builder and the registries places hand things to the rest of the game through.
 - `js/props/<group>.js`: the prop kits (lights, metalwork, garden, play, structure); places call them for objects (see [props.md](props.md)).
 - `js/zones/<place>.js`: everything about one place: its zones, materials, geometry, floors, lights, props. `js/level.js` imports them in order.
-- `js/sky.js`, `water.js`, `lights.js`, `post.js`, `audio.js`, `player.js`, `physics.js`, `dev.js`, `main.js`.
+- `js/sky.js`, `water.js`, `lights.js`, `post.js`, `audio.js`, `player.js`, `physics.js` and `dev.js`.
+- `js/main.js` starts the menu in `boot.js` before importing `game.js` for the world and frame loop. `residency.js` manages room buffers. A cold room keeps its CPU geometry, colliders and simulation state so a draw can restore its buffers immediately.
 - Places register themselves through the shared modules. `level.js` controls their build order and merges their geometry after the optional dev areas have loaded. Some shared modules have cyclic imports, so initialization order matters when moving top-level work.
 - `vendor/three/`: the three.js r170 files the game imports (the import map in `index.html` points there; no CDN). After changing any code, run `node tools/bundle.mjs` to rebuild `dreamcore.html`, the single-file copy; `tools/test.mjs` fails while it is stale. Imports must stay plain strings (`import('./x.js')`, not a computed path) and modules must not use `import.meta`; the bundler refuses both.
 
 ## Adding a place
 
-A new file in `js/zones/` and one import line in `js/level.js`, plus these shared edits when they apply:
+Add a file in `js/zones/` and an entry in the ordered `places` object in `js/level.js`. Use the filename without `.js` as its key so the page can preload the module. Make the shared edits below when they apply.
 
 - A far-off place is joined to the place it is reached from by a portal between a doorway in each, threshold to threshold (`portal()` in the far place's file, below: the hotel–field, parking–car park and vault–terrace doorways, and the hotel's six open room doors onto the laundromat, the metro, the glasshouse, the sky lido (east 34.8), the sunken lounge (west 49) and the floodlit courts (west 24)). Its zone box reaches its end's plane; run `node tools/pvs.mjs` after.
 - A new sky adds an entry to `skies` in `js/sky.js` and a key to `skyOnly` in `js/build.js`.

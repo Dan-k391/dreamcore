@@ -1,9 +1,10 @@
 // Procedural textures: the tools that make them and the ones more than one place uses.
 // Two engines: makeTex (CPU, one JS call per pixel; kept for the few small textures still made with it) and the material
-// library (GPU): every set (js/tex/<family>.js) is a GLSL function baked once at load into an albedo and a normal/roughness/metal texture.
+// library (GPU): every set (js/tex/<family>.js) is a GLSL function baked into an albedo and a normal/roughness/metal texture.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { renderer, quadVS } from './core.js';
+import { constrained } from './residency.js';
 
 // ---------- procedural textures (albedo + normal + roughness from one function) ----------
 const hash = (x, y) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -69,8 +70,9 @@ set('detail', .1, 0, 512, .5, 0, `
   r = .5 + .8 * (fbm(uv * 12., vec2(12), 3, 5) - .5);
   m = .5 + .5 * tanh((fbm(uv * 4., vec2(4), 5, 7) - .5) * 5.); // stretched softly: no flat plateaus with edges (they read as camouflage blotches)`);
 
-// The library's textures, made on first use: { A, B } (A null for the detail set). bakeLibrary() fills every one in use.
+// Stable targets keep the texture objects shared by every material and compiled uniform. The backing storage can be rebuilt.
 const queue = [];
+const setOf = new WeakMap();
 const rnd = new Float32Array(256 * 256 * 4); for (let i = 0, x = 12345; i < rnd.length; i++) { x = Math.imul(x ^ (x >>> 15), 2246822519) + 374761393 | 0; x ^= x >>> 13; rnd[i] = (x >>> 0) / 4294967296; }
 const tR = new THREE.DataTexture(rnd, 256, 256, THREE.RGBAFormat, THREE.FloatType); tR.needsUpdate = true;
 const rt = (n, srgb, mip = true) => new THREE.WebGLRenderTarget(n, n, { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: maxA,
@@ -89,11 +91,23 @@ function compileEarly(m) { // hand a bake program to the GPU now, while the plac
 }
 function libTex(name) {
   const s = sets[name]; if (!s) throw new Error('no texture set ' + name);
-  if (!s.B) { s.A = s.a ? rt(s.a, true, true) : null; s.B = rt(s.b, false, name === 'detail'); queue.push(s); compileEarly(s.p1 = p1Of(s)); } // non-detail s.B skips hardware mipgen: mipChain() builds levels 1.. directly
+  if (!s.B) {
+    s.A = s.a ? rt(s.a, true, true) : null;
+    s.B = rt(s.b, false, name === 'detail'); // mipChain() builds the other sets' normal mips
+    if (s.A) setOf.set(s.A.texture, s);
+    queue.push(s); compileEarly(s.p1 = p1Of(s));
+  }
   return s;
 }
 const detailTex = libTex('detail').B.texture;
-const libStats = { ms: 0, compileMs: 0, sets: 0, bytes: 0, programs: 0 }; // what the last bake cost (programs: made for it, all freed after)
+const libStats = { ms: 0, compileMs: 0, sets: 0, bytes: 0, programs: 0 };
+const BUDGET = 192 * 1048576, IDLE = 1250;
+const resident = new Set();
+let streaming = false, paletteStreaming = false, runtime = false, demandAttached = false;
+let scratch = null, epoch = 0, residentBytes = 0, peakBytes = 0, streamedBakes = 0;
+const streamLibrary = () => paletteStreaming; // the startup palette's source, captured before the probe and grid bakes
+const libraryMean = t => setOf.get(t)?.mean;
+const libraryResidency = () => ({ enabled: streaming, sets: resident.size, bytes: residentBytes, peakBytes, bakes: streamedBakes });
 const P2 = `uniform highp sampler2D t0, t1; uniform int uN, uK; uniform float uMM, uCav; layout(location = 0) out highp vec4 o0;
   vec4 T0(ivec2 p) { return texelFetch(t0, (p + uN) % uN, 0); } float H(ivec2 p) { return T0(p).a; }`;
 const pass2A = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: quadVS, uniforms: { t0: { value: null }, t1: { value: null }, uN: { value: 1 }, uK: { value: 1 }, uMM: { value: 1 }, uCav: { value: 0 } },
@@ -136,36 +150,158 @@ function mipChain(s, tmp) { // s.B's levels 1.. from passMip, each drawn into tm
     passMip.uniforms.uL.value = k - 1; tmp.viewport.set(0, 0, w, w); renderer.setRenderTarget(tmp); quad.render(renderer);
     renderer.state.bindTexture(gl.TEXTURE_2D, tex); gl.copyTexSubImage2D(gl.TEXTURE_2D, k, 0, 0, 0, 0, w, w);
   }
-  s.B.texture.generateMipmaps = true; // never rendered to again; keeps dev.texMem() mip accounting accurate
+  s.B.texture.generateMipmaps = true; // includes these levels in dev.texMem(); reset before any rebake
 }
 
-async function bakeLibrary() { // run once, after every place has asked for its materials and before anything is drawn (level.js)
-  if (!queue.length) return;
-  const t0 = performance.now(), list = queue.splice(0), N = Math.max(...list.map(s => Math.max(s.a, s.b)));
+function workTargets(n) {
   // Two single targets, the set's shader drawn once into each (uOut picks what it writes), not one two-target draw: ANGLE on
   // D3D11 compiles a program ahead (compileAsync, in parallel) only for its first output, so a two-output program was compiled
   // again, one after another, on its first draw (30-250 ms a set). Drawing it twice costs a few ms; the texels are the same.
-  const sc0 = () => new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  const scratch = [sc0(), sc0()], tmp = new THREE.WebGLRenderTarget(N >> 1, N >> 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+  const sc0 = () => new THREE.WebGLRenderTarget(n, n, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  return [sc0(), sc0(), new THREE.WebGLRenderTarget(n >> 1, n >> 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false })];
+}
+
+function bakeSet(s, [first, second, tmp], albedo = !!s.A, normal = true) {
+  const n = Math.max(s.a, s.b); quad.material = s.p1;
+  for (const [k, target] of [[0, first], [1, second]]) {
+    target.viewport.set(0, 0, n, n); s.p1.uniforms.uOut.value = k; renderer.setRenderTarget(target); quad.render(renderer);
+  }
+  const u = pass2A.uniforms;
+  u.t0.value = first.texture; u.t1.value = second.texture;
+  u.uN.value = n; u.uMM.value = s.m * 1000 / n; u.uCav.value = s.cav;
+  if (albedo) { u.uK.value = n / s.a; renderer.setRenderTarget(s.A); quad.material = pass2A; quad.render(renderer); }
+  if (normal) {
+    s.B.texture.generateMipmaps = s.name === 'detail';
+    u.uK.value = n / s.b; renderer.setRenderTarget(s.B); quad.material = pass2B; quad.render(renderer);
+    if (s.name !== 'detail') mipChain(s, tmp); // the detail set's blue is a roughness offset
+  }
+}
+
+const mipBytes = n => n ? (4 * n * n - 1) * 4 / 3 : 0;
+function keep(s, albedo, normal) {
+  if (albedo) { s.hasA = true; residentBytes += mipBytes(s.a); }
+  if (normal) { s.hasB = true; residentBytes += mipBytes(s.b); }
+  peakBytes = Math.max(peakBytes, residentBytes);
+  s.used = epoch; s.usedAt = performance.now();
+  resident.delete(s); resident.add(s);
+}
+
+function evict(s) {
+  if (s.hasA && !s.cutout) { s.A.dispose(); s.hasA = false; residentBytes -= mipBytes(s.a); }
+  if (s.hasB && s.name !== 'detail') { s.B.dispose(); s.hasB = false; residentBytes -= mipBytes(s.b); }
+  if (!s.hasA && !s.hasB) resident.delete(s);
+}
+
+function trimLibrary(stage) {
+  if (scratch) { for (const t of scratch) t.dispose(); scratch = null; }
+  if (!streaming) return;
+  const now = performance.now();
+  for (const s of resident) {
+    const overBudget = residentBytes > BUDGET && s.used < epoch;
+    const cold = stage !== 'bake' && s.used < epoch && now - s.usedAt > IDLE;
+    if (overBudget || cold) evict(s);
+  }
+  epoch++;
+}
+
+function loadSet(s) {
+  const albedo = !!s.A && !s.hasA, normal = !s.hasB;
+  if (!albedo && !normal) { if (streaming && s.used !== epoch) keep(s, false, false); return; }
+  if (streaming) {
+    const added = (albedo ? mipBytes(s.a) : 0) + (normal ? mipBytes(s.b) : 0);
+    // A transition can draw both rooms. Keep last frame's sets until this frame's full working set is known.
+    const keepFrom = runtime ? epoch - 1 : epoch;
+    for (const old of resident) {
+      if (residentBytes + added <= BUDGET) break;
+      if (old !== s && old.used < keepFrom) evict(old);
+    }
+  }
+
+  // A draw may be inside a probe face, a portal or a water capture. Keep its exact framebuffer and scissor.
+  const gl = renderer.getContext(), target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
+  const scissor = new THREE.Vector4().fromArray(gl.getParameter(gl.SCISSOR_BOX)), scissorOn = gl.isEnabled(gl.SCISSOR_TEST);
+  const viewport = new THREE.Vector4().fromArray(gl.getParameter(gl.VIEWPORT)), before = renderer.shadowMap.render, autoReset = renderer.info.autoReset;
+  const n = Math.max(s.a, s.b);
+  if (!scratch || scratch[0].width < n) { if (scratch) for (const t of scratch) t.dispose(); scratch = workTargets(n); }
+  s.p1 ||= p1Of(s); // an eager load already freed the bake programs
+  renderer.shadowMap.render = () => {}; renderer.info.autoReset = false;
+  try { bakeSet(s, scratch, albedo, normal); }
+  catch (error) {
+    if (albedo) s.A.dispose();
+    if (normal) s.B.dispose();
+    throw error;
+  }
+  finally {
+    renderer.shadowMap.render = before; renderer.info.autoReset = autoReset;
+    renderer.setRenderTarget(target, face, level);
+    renderer.state.viewport(viewport); renderer.state.scissor(scissor); renderer.state.setScissorTest(scissorOn);
+  }
+  keep(s, albedo, normal); streamedBakes++;
+}
+
+function attachTextureDemand() {
+  if (demandAttached) return;
+  demandAttached = true;
+  const draw = renderer.renderBufferDirect;
+  renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
+    const s = setOf.get(material.userData.libU?.tLA.value);
+    if (s) loadSet(s);
+    return draw.call(this, camera, scene, geometry, material, object, group);
+  };
+}
+
+function syncLibraryResidency() { // settings apply after the startup probes and grids have taken their palette
+  runtime = true;
+  const on = constrained();
+  if (streaming === on) return;
+  streaming = on;
+  if (!on) return; // any missing sets fill on first use and stay resident
+  attachTextureDemand();
+  const now = performance.now();
+  for (const s of resident) { s.used = epoch - 1; s.usedAt = now; } // the next frame marks the maps still in use
+}
+
+// Ambient grids need the same last albedo mip they sampled when all maps were resident. Keep one float RGB per set.
+function bakePalette(list, targets) {
+  const colors = list.filter(s => s.A), rt = new THREE.WebGLRenderTarget(Math.max(1, colors.length), 1, { type: THREE.FloatType, depthBuffer: false });
+  const material = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, depthTest: false, depthWrite: false,
+    vertexShader: quadVS, fragmentShader: 'uniform sampler2D t; void main() { gl_FragColor = vec4(textureLod(t, vec2(.5), 16.).rgb, 1.); }' });
+  rt.scissorTest = true;
+  colors.forEach((s, i) => {
+    bakeSet(s, targets, true, false);
+    material.uniforms.t.value = s.A.texture; quad.material = material;
+    rt.viewport.set(i, 0, 1, 1); rt.scissor.copy(rt.viewport); renderer.setRenderTarget(rt); quad.render(renderer);
+    if (s.cutout) keep(s, true, false); else s.A.dispose();
+  });
+  const pixels = new Float32Array(rt.width * 4);
+  if (colors.length) renderer.readRenderTargetPixels(rt, 0, 0, rt.width, 1, pixels);
+  colors.forEach((s, i) => { s.mean = pixels.subarray(i * 4, i * 4 + 3); });
+  renderer.setRenderTarget(null); material.dispose(); rt.dispose();
+  const detail = sets.detail;
+  bakeSet(detail, targets, false, true); keep(detail, false, true);
+}
+
+async function bakeLibrary() { // after all place builders register their materials (level.js)
+  if (!queue.length) return;
+  streaming = paletteStreaming = constrained();
+  const t0 = performance.now(), list = queue.splice(0), targets = workTargets(Math.max(...list.map(s => Math.max(s.a, s.b))));
   const sc = new THREE.Scene(); // the programs were handed to the GPU as each set was first asked for (compileEarly): this waits for them
   for (const m of [...list.map(s => s.p1), pass2A, pass2B, passMip]) { const q = new THREE.Mesh(quad._mesh.geometry, m); q.frustumCulled = false; sc.add(q); }
-  renderer.setRenderTarget(scratch[0]); // the programs must be made for drawing into a target, as they will be
+  renderer.setRenderTarget(targets[0]); // the programs must be made for drawing into a target, as they will be
   await renderer.compileAsync(sc, new THREE.Camera()); // all at once, in parallel where the browser can
   libStats.compileMs += performance.now() - t0; performance.mark('load: library compiled');
-  const u = pass2A.uniforms; u.t0.value = scratch[0].texture; u.t1.value = scratch[1].texture;
-  for (const s of list) {
-    const n = Math.max(s.a, s.b); quad.material = s.p1;
-    for (let k = 0; k < 2; k++) { scratch[k].viewport.set(0, 0, n, n); s.p1.uniforms.uOut.value = k; renderer.setRenderTarget(scratch[k]); quad.render(renderer); }
-    u.uN.value = n; u.uMM.value = s.m * 1000 / n; u.uCav.value = s.cav;
-    if (s.A) { u.uK.value = n / s.a; renderer.setRenderTarget(s.A); quad.material = pass2A; quad.render(renderer); }
-    u.uK.value = n / s.b; renderer.setRenderTarget(s.B); quad.material = pass2B; quad.render(renderer);
-    if (s.name !== 'detail') mipChain(s, tmp); // (the detail set's blue is a roughness offset, not a roughness)
-    s.p1.dispose(); delete s.p1;
-    libStats.bytes += ((s.a * s.a) + s.b * s.b) * 4 * 1.33; libStats.sets++;
+  if (streaming) {
+    bakePalette(list, targets);
+    attachTextureDemand();
+  } else {
+    for (const s of list) { bakeSet(s, targets); keep(s, !!s.A, true); s.p1.dispose(); delete s.p1; }
+    pass2A.dispose(); pass2B.dispose(); passMip.dispose(); quad.dispose(); tR.dispose();
   }
-  renderer.setRenderTarget(null); for (const t of [...scratch, tmp]) t.dispose(); pass2A.dispose(); pass2B.dispose(); passMip.dispose(); quad.dispose(); preRT.dispose(); tR.dispose(); // three remakes them if a later bake needs them
+  renderer.setRenderTarget(null); for (const t of targets) t.dispose(); preRT.dispose();
+  libStats.bytes += list.reduce((sum, s) => sum + ((s.a * s.a) + s.b * s.b) * 4 * 1.33, 0);
+  libStats.sets += list.length;
   libStats.programs += list.length + 2;
   libStats.ms += performance.now() - t0;
 }
 
-export { hash, ss, maxA, makeTex, waves, wn0, sets, LIB, libTex, detailTex, bakeLibrary, libStats };
+export { hash, ss, maxA, makeTex, waves, wn0, sets, LIB, libTex, detailTex, bakeLibrary, libStats, streamLibrary, libraryMean, libraryResidency, syncLibraryResidency, trimLibrary };

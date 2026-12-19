@@ -20,6 +20,7 @@ import { liftDoor } from '../props/metalwork.js';
 import { rockLamp, groundUplight, poolLight } from '../props/lights.js';
 import { boulder, dryTuft, rockMat } from '../props/garden.js';
 import { stoneBench } from '../props/structure.js';
+import { breathe } from '../boot.js';
 
 const PI = Math.PI, X0 = 2400, Z0 = -600;
 const W = 5.25, HX = 3.85, SW = 4.25, PW = 2, CW = .35, PZ0 = 4, PZ1 = 21, PF = -1.4, END = 24.8; // half-widths: the walls' outer faces, the piers' inner faces, the side walls' inner faces, the water, the coping's reach past it; the water's ends; its floor; the paving's far edge
@@ -106,13 +107,21 @@ function sandTile(ti, tk) { const st = stepAt(ti, tk), x0 = tk * TS, z0 = CZ + t
     if (sides[Math.floor(j / n)] && !(out(pos[3 * v] - X0, pos[3 * v + 2] - Z0) && out(pos[3 * w] - X0, pos[3 * w + 2] - Z0))) idx.push(v, bv, w, w, bv, bw, v, w, bv, w, bw, bv); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); return g; }
 { const TN = Math.ceil(RJ / TS), chunks = new Map();
-  for (let ti = -TN; ti < TN; ti++) for (let tk = -TN; tk < TN; tk++) if (stepAt(ti, tk)) { const key = (ti >> 1) + ',' + (tk >> 1); chunks.has(key) || chunks.set(key, []); chunks.get(key).push(sandTile(ti, tk)); }
-  for (const gs of chunks.values()) { const m = new THREE.Mesh(mergeGeometries(gs), Sd); m.receiveShadow = true; m.geometry.computeBoundingBox(); staticMesh(m, m.geometry.boundingBox); scene.add(m); } }
+  for (let ti = -TN; ti < TN; ti++) for (let tk = -TN; tk < TN; tk++) if (stepAt(ti, tk)) {
+    await breathe();
+    const key = (ti >> 1) + ',' + (tk >> 1); chunks.has(key) || chunks.set(key, []); chunks.get(key).push(sandTile(ti, tk)); }
+  for (const gs of chunks.values()) {
+    await breathe();
+    const m = new THREE.Mesh(mergeGeometries(gs), Sd); m.receiveShadow = true; m.geometry.computeBoundingBox(); staticMesh(m, m.geometry.boundingBox); scene.add(m); } }
 { const NA = 512, radii = []; for (let s = RJ - .5; s < 3600; s = s * 1.025 + .3) radii.push(s); radii.push(3600);
   const pos = new Float32Array(radii.length * NA * 3), idx = [];
-  radii.forEach((s, r) => { for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = CZ + s * Math.cos(a), h = ground(x, zl); pos.set([X0 + x, r === radii.length - 1 ? Math.max(h, 30) : h, Z0 + zl], (r * NA + i) * 3); } });
+  for (const [r, s] of radii.entries()) {
+    await breathe();
+    for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = CZ + s * Math.cos(a), h = ground(x, zl); pos.set([X0 + x, r === radii.length - 1 ? Math.max(h, 30) : h, Z0 + zl], (r * NA + i) * 3); }
+  }
   for (let r = 0; r < radii.length - 1; r++) for (let i = 0; i < NA; i++) { const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, d = b + NA;
     idx.push(a, c, b, b, c, d); }
+  await breathe();
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [X0 - W, -.6, Z0 - 1.5, X0 + W, TOP, Z0 + ROWS.at(-1) + PD], amb: [11.5, 10.2, 8.8], ambLit: [.4, .33, .1], air: [1600, .45, .95, .8, .62], dust: [900, 1200], knee: [.2, 3], sunTint: [.5, 1.05, 2.4], under: true };
   m.frustumCulled = false; scene.add(m); skyOnly.arcade.push(m); }
@@ -125,7 +134,9 @@ const pave = (x1, z1, x2, z2) => { B(Gt, x1, -.6, z1, x2, -.05, z2); const nx = 
   for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const g = cellUV(new RoundedBoxGeometry(dx - .003, .06, dz - .003, 2, .006), dx, dz, i * 7 + j * 5 + Math.round(x1 + z1));
     add(PV[(i * 5 + j * 3 + nz) % 3], g.translate(X0 + x1 + (i + .5) * dx, -.03, Z0 + z1 + (j + .5) * dz), true); }
   S(x1, -.6, z1, x2, 0, z2); };
+await breathe();
 pave(-W, 0, W, PZ0 - CW); pave(-W, PZ1 + CW, W, END); // the aprons at the near end (3.65 m before the lift) and the far end
+await breathe();
 pave(-W, PZ0 - CW, -P1, PZ1 + CW); pave(P1, PZ0 - CW, W, PZ1 + CW); // the walks
 B(Bs, -PW - CW, PF - .2, PZ0 - CW, -PW, -.101, PZ1 + CW); B(Bs, PW, PF - .2, PZ0 - CW, PW + CW, -.101, PZ1 + CW); // the basin's long walls
 B(Bs, -PW, PF - .2, PZ0 - CW, PW, -.101, PZ0); B(Bs, -PW, PF - .2, PZ1, PW, -.101, PZ1 + CW); // its end walls
@@ -146,13 +157,17 @@ cope(-PW - CW, PZ0 - CW, -PW + .02, PZ1 + CW); cope(PW - .02, PZ0 - CW, PW + CW,
 // ---------- the walls: the cross walls over the tall arches, the side walls between the piers with their lower arches, the near wall ----------
 const Y0 = -.6; // every wall stands down into the paving and the sand
 const ARCH = k => k === ROWS.length - 1 ? [0, 6, 8.6] : [0, 2 * HX, CROWN]; // the plain end arch narrower and taller in proportion, framing the dunes
-ROWS.forEach((zc, k) => { addW(ext(outline(-W, W, Y0, TOP, ARCH(k)), 2 * PD).translate(X0, 0, Z0 + zc - PD)); // (outline x runs -W..W: +x the left)
-  archSolid((a, b, lo, hi) => S(a, lo, zc - PD, b, hi, zc + PD), -W, W, Y0, TOP, ARCH(k)); });
+for (const [k, zc] of ROWS.entries()) {
+  await breathe();
+  addW(ext(outline(-W, W, Y0, TOP, ARCH(k)), 2 * PD).translate(X0, 0, Z0 + zc - PD)); // (outline x runs -W..W: +x the left)
+  archSolid((a, b, lo, hi) => S(a, lo, zc - PD, b, hi, zc + PD), -W, W, Y0, TOP, ARCH(k)); }
 // the side walls, their tops level at 8.6 m
 const side = (sx, za, zb, open) => { const arch = open ? [(za + zb) / 2, ...SA[sx > 0 ? 1 : 0]] : null;
   addW(ext(outline(za, zb, Y0, SWH, arch), W - SW).rotateY(-PI / 2).translate(X0 + (sx > 0 ? W : -SW), 0, Z0)); const part = (a, b, lo, hi) => S(sx > 0 ? SW : -W, lo, a, sx > 0 ? W : -SW, hi, b);
   if (open) archSolid(part, za, zb, Y0, SWH, arch); else part(za, zb, Y0, SWH); };
-for (const sx of [-1, 1]) { side(sx, 0, ROWS[0] - PD, false); for (let k = 0; k < ROWS.length - 1; k++) side(sx, ROWS[k] + PD, ROWS[k + 1] - PD, true); }
+for (const sx of [-1, 1]) {
+  await breathe();
+  side(sx, 0, ROWS[0] - PD, false); for (let k = 0; k < ROWS.length - 1; k++) side(sx, ROWS[k] + PD, ROWS[k + 1] - PD, true); }
 // the near wall, the lift's doorway on the axis: its face 30 cm deep round the opening, then the wall behind
 { const s = new THREE.Shape().moveTo(-W, Y0).lineTo(-W, TOP).lineTo(W, TOP).lineTo(W, Y0).lineTo(.55, Y0).lineTo(.55, 2.25).lineTo(-.55, 2.25).lineTo(-.55, Y0).closePath();
   addW(ext(s, .3).translate(X0, 0, Z0 - .3)); addW(ext(outline(-W, W, Y0, TOP, null), 1.18, .02).translate(X0, 0, Z0 - 1.5));

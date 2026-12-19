@@ -17619,17 +17619,32 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 
 	function onGeometryDispose( event ) {
 
-		const geometry = event.target;
+		release( event.target );
+
+	}
+
+	// Dreamcore: evict buffers between renders, keeping upload-only attributes
+	// (the cenote's baked lighting) whose CPU arrays were discarded.
+	function release( geometry, reloadableOnly = false ) {
+
+		if ( geometries[ geometry.id ] !== true ) return;
+		let kept = false;
+		const remove = attribute => {
+
+			if ( reloadableOnly && attribute.array == null ) { kept = true; return; }
+			attributes.remove( attribute );
+
+		};
 
 		if ( geometry.index !== null ) {
 
-			attributes.remove( geometry.index );
+			remove( geometry.index );
 
 		}
 
 		for ( const name in geometry.attributes ) {
 
-			attributes.remove( geometry.attributes[ name ] );
+			remove( geometry.attributes[ name ] );
 
 		}
 
@@ -17639,15 +17654,19 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 
 			for ( let i = 0, l = array.length; i < l; i ++ ) {
 
-				attributes.remove( array[ i ] );
+				remove( array[ i ] );
 
 			}
 
 		}
 
-		geometry.removeEventListener( 'dispose', onGeometryDispose );
+		if ( ! kept ) {
 
-		delete geometries[ geometry.id ];
+			geometry.removeEventListener( 'dispose', onGeometryDispose );
+			delete geometries[ geometry.id ];
+			info.memory.geometries --;
+
+		}
 
 		const attribute = wireframeAttributes.get( geometry );
 
@@ -17666,9 +17685,21 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 
 		}
 
-		//
+	}
 
-		info.memory.geometries --;
+	function bufferBytes( geometry, reloadableOnly ) {
+
+		let bytes = 0;
+		const count = attribute => {
+
+			if ( attribute && ( ! reloadableOnly || attribute.array != null ) ) bytes += attributes.get( attribute )?.size || 0;
+
+		};
+		count( geometry.index );
+		for ( const name in geometry.attributes ) count( geometry.attributes[ name ] );
+		for ( const name in geometry.morphAttributes ) for ( const attribute of geometry.morphAttributes[ name ] ) count( attribute );
+		count( wireframeAttributes.get( geometry ) );
+		return bytes;
 
 	}
 
@@ -17811,6 +17842,8 @@ function WebGLGeometries( gl, attributes, info, bindingStates ) {
 
 		get: get,
 		update: update,
+		bufferBytes: bufferBytes,
+		release: release,
 
 		getWireframeAttribute: getWireframeAttribute
 
@@ -18146,7 +18179,7 @@ function WebGLMorphtargets( gl, capabilities, textures ) {
 
 }
 
-function WebGLObjects( gl, geometries, attributes, info ) {
+function WebGLObjects( gl, geometries, attributes, info, renderer ) {
 
 	let updateMap = new WeakMap();
 	let staticUpdates = new WeakMap();
@@ -18157,6 +18190,7 @@ function WebGLObjects( gl, geometries, attributes, info ) {
 
 		const geometry = object.geometry;
 		const buffergeometry = geometries.get( object, geometry );
+		renderer.onGeometryUse?.( buffergeometry );
 
 		// Update once per frame
 
@@ -18223,6 +18257,14 @@ function WebGLObjects( gl, geometries, attributes, info ) {
 
 	}
 
+	function forget( geometry ) {
+
+		// A shadow pass and the next render's traversal can share a frame number.
+		updateMap.delete( geometry );
+		staticUpdates.delete( geometry );
+
+	}
+
 	function onInstancedMeshDispose( event ) {
 
 		const instancedMesh = event.target;
@@ -18238,6 +18280,7 @@ function WebGLObjects( gl, geometries, attributes, info ) {
 	return {
 
 		update: update,
+		forget: forget,
 		dispose: dispose
 
 	};
@@ -29239,7 +29282,7 @@ class WebGLRenderer {
 			attributes = new WebGLAttributes( _gl );
 			bindingStates = new WebGLBindingStates( _gl, attributes );
 			geometries = new WebGLGeometries( _gl, attributes, info, bindingStates );
-			objects = new WebGLObjects( _gl, geometries, attributes, info );
+			objects = new WebGLObjects( _gl, geometries, attributes, info, _this );
 			morphtargets = new WebGLMorphtargets( _gl, capabilities, textures );
 			clipping = new WebGLClipping( properties );
 			programCache = new WebGLPrograms( _this, cubemaps, cubeuvmaps, extensions, capabilities, bindingStates, clipping );
@@ -29676,6 +29719,13 @@ class WebGLRenderer {
 		}
 
 		// Buffer rendering
+		this.geometryBufferBytes = ( geometry, reloadableOnly = false ) => geometries.bufferBytes( geometry, reloadableOnly );
+		this.evictGeometryBuffers = geometry => {
+
+			geometries.release( geometry, true );
+			objects.forget( geometry );
+
+		};
 
 		this.renderBufferDirect = function ( camera, scene, geometry, material, object, group ) {
 

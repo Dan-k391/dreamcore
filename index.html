@@ -17,7 +17,7 @@
        padding: 14px 18px 10px; background: rgba(0,0,0,.45); border: 1px solid rgba(243,234,216,.18); color: #f3ead8;
        font: 13px/1.6 Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif; letter-spacing: .12em; text-shadow: 0 0 8px #000 }
   @media (max-width: 700px) { #p { top: calc(50% + 112px) } } /* the start line wraps to three lines */
-  #o[style*="none"] ~ #p { display: none } /* the panel shows only while paused, with the start overlay */
+  #menu:not([data-boot]) #o[style*="none"] ~ #p { display: none } /* the panel shows only while paused, with the start overlay */
   #p div { display: flex; align-items: center; gap: 10px; margin-bottom: 8px }
   #p span { width: 4.6em; flex: none; opacity: .75 }
   #p input { flex: 1; min-width: 0; margin: 0; accent-color: #e9d9b4 }
@@ -27,6 +27,20 @@
   #p button:focus-visible, #p input:focus-visible, #p select:focus-visible { outline: 1px solid #e9d9b4; outline-offset: 2px }
   #p small { display: block; text-align: center; font-size: 11px; opacity: .55 }
   #p small b { font-weight: 400 }
+  #menu[data-boot] { position: fixed; inset: 0; z-index: 1; display: grid; align-content: safe center; justify-items: center; gap: 24px;
+       overflow: auto; box-sizing: border-box; padding: 24px 16px; background: #090807 }
+  #menu[data-boot] #p { position: static; transform: none; width: min(330px, 100%); padding-bottom: 6px }
+  #menu[data-boot] .play-option { display: none }
+  #boot { width: min(330px, 100%); text-align: center; color: #f3ead8;
+       font: 14px/1.6 Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif; letter-spacing: .08em }
+  #boot h1 { margin: 0 -.4em 12px 0; font-size: clamp(24px, 8vw, 42px); font-weight: 400; letter-spacing: .4em }
+  #boot p { margin: 0 0 8px; text-wrap: balance }
+  #boot progress { display: block; width: 100%; height: 4px; border: 0; background: #312b23; accent-color: #e9d9b4 }
+  #boot progress::-webkit-progress-bar { background: #312b23 }
+  #boot progress::-webkit-progress-value { background: #e9d9b4 }
+  #boot progress[hidden] { display: none }
+  #boot button { margin-top: 4px; padding: 6px 20px; border: 1px solid #84755c; background: #1a1814; color: inherit; font: inherit; cursor: pointer }
+  #boot button:focus-visible { outline: 1px solid #e9d9b4; outline-offset: 2px }
   .tip { position: fixed; left: 0; right: 0; top: calc(50% + 34px); text-align: center; white-space: pre-line; font: 14px/1.8 Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif; letter-spacing: .22em;
          color: #f2e4c4; text-shadow: 0 0 8px #000; pointer-events: none; opacity: 0 }
   #n { top: 52px; left: auto; right: 14px; text-align: right; font-size: 12px; line-height: 1.6; opacity: .5 } /* the places count, top right under the fps readout; a place just found is named in it for four seconds */
@@ -53,22 +67,43 @@
 <body>
 <div id="h" hidden data-t="free">this window won't let the page capture the mouse, so mouse look stops at its edges — Q / E turn further · click to try again, or open the page in its own browser tab · p settings</div>
 <div id="x" hidden></div>
-<button id="o"><b>dreamcore</b><span id="s" data-t="loading">loading…</span></button>
-<div id="p" role="group" aria-label="settings">
-  <div><span id="pvl" data-t="sound">sound</span><input id="pv" type="range" min="0" max="100" step="1" value="100" aria-labelledby="pvl"><button id="pm" aria-pressed="false" style="flex:none;width:4.2em" data-t="mute">mute</button></div>
-  <div><span id="pul" data-t="music">music</span><input id="pu" type="range" min="0" max="100" step="1" value="100" aria-labelledby="pul"></div>
-  <div role="group" aria-labelledby="pql"><span id="pql" data-t="quality">quality</span><button data-q="0" data-t="low">low</button><button data-q="1" data-t="medium">medium</button><button data-q="2" data-t="high">high</button></div>
+<div id="menu" data-boot>
+<button id="o" disabled hidden><b>dreamcore</b><span id="s"></span></button>
+<section id="boot" aria-labelledby="boot-title">
+  <h1 id="boot-title">dreamcore</h1>
+  <p id="boot-status" role="status" data-t="loading">starting up…</p>
+  <progress id="boot-progress" max="6" value="0" aria-labelledby="boot-status"></progress>
+  <p id="boot-advice" hidden></p>
+  <button id="boot-retry" hidden data-t="retry">retry</button>
+</section>
+<!-- Retain choices made while the small startup module is still downloading. -->
+<div id="p" role="group" aria-label="settings"
+  onclick="if (event.target.matches('[data-q]')) { this.dataset.q = event.target.dataset.q; for (const b of this.querySelectorAll('[data-q]')) b.setAttribute('aria-pressed', b === event.target); }"
+  onchange="this.dataset[event.target.id] = event.target.value">
+  <div class="play-option"><span id="pvl" data-t="sound">sound</span><input id="pv" type="range" min="0" max="100" step="1" value="100" aria-labelledby="pvl"><button id="pm" aria-pressed="false" style="flex:none;width:4.2em" data-t="mute">mute</button></div>
+  <div class="play-option"><span id="pul" data-t="music">music</span><input id="pu" type="range" min="0" max="100" step="1" value="100" aria-labelledby="pul"></div>
+  <div role="group" aria-labelledby="pql"><span id="pql" data-t="quality">quality</span><button data-q="0" data-t="low" aria-pressed="false">low</button><button data-q="1" data-t="medium" aria-pressed="false">medium</button><button data-q="2" data-t="high" aria-pressed="true">high</button></div>
   <div><span id="prl" style="width:auto" data-t="resolution">resolution</span><select id="pr" aria-labelledby="prl"><option value="0" data-t="native">native</option><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">2160p (4k)</option></select></div>
-  <div><span>fps</span><button id="pf" aria-pressed="true" data-t="showFps">show fps</button><button id="py" aria-pressed="true" data-t="vsync">vsync</button></div>
+  <div class="play-option"><span>fps</span><button id="pf" aria-pressed="true" data-t="showFps">show fps</button><button id="py" aria-pressed="true" data-t="vsync">vsync</button></div>
   <div><span id="pll" data-t="language">language</span><select id="pl" aria-labelledby="pll"><option value="auto" data-t="auto">auto</option><option value="en" lang="en">English</option><option value="zh" lang="zh-CN">中文</option></select></div>
-  <small style="opacity:.75"><b data-t="found">places found</b> <b id="pn">0 / 24</b></small>
-  <small data-t="help">p settings · f fps · g position · click the view to play</small>
+  <small class="play-option" style="opacity:.75"><b data-t="found">places found</b> <b id="pn">0 / 24</b></small>
+  <small class="play-option" data-t="help">p settings · f fps · g position · click the view to play</small>
+</div>
 </div>
 <div id="f" hidden aria-hidden="true"><b>&nbsp;</b><canvas width="90" height="28" style="width:90px;height:28px"></canvas></div>
 <div id="g" hidden aria-hidden="true"></div>
 <div id="n" class="tip" aria-live="polite"></div>
+<script>
+// A failed entry module or one of its static imports never gets to install the normal retry handler.
+addEventListener('error', e => {
+  const retry = document.getElementById('boot-retry');
+  if (retry.onclick || (e.target !== window && e.target.type !== 'module')) return;
+  document.getElementById('boot-progress').hidden = true;
+  document.getElementById('boot-status').textContent = 'Could not load the game. Check your connection and retry.';
+  retry.hidden = false;
+  retry.onclick = () => location.reload();
+}, true);
+</script>
 <script type="module" src="js/main.js"></script>
-<!-- the signs' font, drawn once now while the modules load: drawn first in the middle of building (mat.js label()), it stalled the load 2.5-5 s on most loads -->
-<script>{ const g = document.createElement('canvas').getContext('2d'); g.font = '600 150px Georgia, serif'; g.fillText('EXIT', 0, 0); }</script>
 </body>
 </html>

@@ -2,6 +2,7 @@
 // stream without changing vertex order, adding meshes or rebinding the material.
 import * as THREE from 'three';
 import { renderer } from './core.js';
+import { trackGeometry } from './residency.js';
 
 const multi = renderer.extensions.has('WEBGL_multi_draw');
 const vp = new THREE.Matrix4(), frustum = new THREE.Frustum();
@@ -14,6 +15,7 @@ export function staticMesh(mesh, bounds) {
   mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
   mesh.staticBounds = bounds.clone().expandByScalar(.005);
   const g = mesh.geometry, pos = g.attributes.position, ix = g.index?.array;
+  trackGeometry(g, mesh.userData.zone);
   const total = ix ? ix.length : pos.count;
   if (!multi || total < 16 * stride || pos.itemSize !== 3 || pos.isInterleavedBufferAttribute || pos.normalized) return;
 
@@ -87,6 +89,7 @@ export function depthShell(id, camera, material) {
   for (const o of shell.sources) if (!o.visible || !o.material.visible || !o.layers.test(camera.layers)) return;
   if (!shell.mesh) {
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(shell.positions, 3));
+    trackGeometry(g, id);
     shell.mesh = new THREE.Mesh(g, material);
     shell.mesh.layers.mask = shell.sources[0].layers.mask;
     shell.positions = null;

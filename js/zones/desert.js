@@ -15,6 +15,7 @@ import { M, P, tileFX, noLamps } from '../mat.js';
 import { flats, pools, skyOnly, add, solid, stop, onMerged, boxUV, RoundedBoxGeometry } from '../build.js';
 import { liftDoor } from '../props/metalwork.js';
 import { datePalms, spring, rng } from '../props/garden.js';
+import { breathe } from '../boot.js';
 
 const terrain = terrainModel(WY), { TS, stepAt, PI, AX, F0, DL, PCZ, PA, PB, RJ, WRAP, vn, sm, dune, fb, WU, ground0, edge, NZ } = terrain;
 const SUN = new THREE.Vector3(-.8203, .2079, .5327).normalize().toArray(); // sky.js oasis
@@ -56,13 +57,16 @@ flats.push([AX - 172, F0 + PCZ - 172, AX + 172, F0 + PCZ + 172, (x, zz) => groun
 // shadow, a change of character at the cut. So its shadows are cast here once: the height of the sun's grazing line over a 3 m grid out to
 // SG m round the pool (the highest of the ground upwind toward the sun, less the sun's slope times the distance), compared per pixel with the
 // pixel's own height in sky.js dunes() (a height, not a lit/shade bit, so the edge stays sharp between the grid's nodes)
-const { SG, GS } = shadeGrid, GN = 2 * SG / GS + 1, shade = (() => { const hz = Math.hypot(SUN[0], SUN[2]), sx = SUN[0] / hz, sz = SUN[2] / hz, tn = SUN[1] / hz, [Hg] = takeGround('shade');
+const { SG, GS } = shadeGrid, GN = 2 * SG / GS + 1, shade = await (async () => { const hz = Math.hypot(SUN[0], SUN[2]), sx = SUN[0] / hz, sz = SUN[2] / hz, tn = SUN[1] / hz, [Hg] = takeGround('shade');
   const at = (x, zl, G = Hg) => { const u = Math.min(Math.max((x + SG) / GS, 0), GN - 1.001), w = Math.min(Math.max((zl - PCZ + SG) / GS, 0), GN - 1.001), k = Math.floor(u), i = Math.floor(w), f = u - k, g = w - i, o = i * GN + k;
     return (G[o] * (1 - f) + G[o + 1] * f) * (1 - g) + (G[o + GN] * (1 - f) + G[o + GN + 1] * f) * g; };
   const L = new Uint16Array(GN * GN), Lf = new Float32Array(GN * GN);
-  for (let i = 0; i < GN; i++) for (let k = 0; k < GN; k++) { const x = -SG + k * GS, zl = PCZ - SG + i * GS; let m = -1e3;
-    for (let d = 2; d < 200; d += d < 40 ? 1 : 2.5) m = Math.max(m, at(x + d * sx, zl + d * sz) - d * tn);
-    L[i * GN + k] = THREE.DataUtils.toHalfFloat(m); Lf[i * GN + k] = m; }
+  for (let i = 0; i < GN; i++) {
+    await breathe();
+    for (let k = 0; k < GN; k++) { const x = -SG + k * GS, zl = PCZ - SG + i * GS; let m = -1e3;
+      for (let d = 2; d < 200; d += d < 40 ? 1 : 2.5) m = Math.max(m, at(x + d * sx, zl + d * sz) - d * tn);
+      L[i * GN + k] = THREE.DataUtils.toHalfFloat(m); Lf[i * GN + k] = m; }
+  }
   const t = new THREE.DataTexture(L, GN, GN, THREE.RedFormat, THREE.HalfFloatType); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
   return { tex: t, at: [AX - SG, F0 + PCZ - SG, 2 * SG + GS], h: (x, zl) => at(x, zl, Lf) }; })(); // h: the grazing line's height at local x, zl (the near sand's foot, below)
 // ---------- the sand: square tiles 48 m on a side (culled one by one), a vertex every 0.5 m wherever you can stand, 1.5 m past 172 m
@@ -204,11 +208,14 @@ const toNH = (x0, z0, st, hg, N) => { const oz = Math.round((z0 - PCZ + NR) / NS
 const heights = takeGround('tiles');
 for (let ti = -5; ti < 5; ti++) for (let tk = -5; tk < 5; tk++) {
   const st = stepAt(ti, tk); if (!st) continue;
+  await breathe();
   const dmin = terrain.tileDistance(ti, tk), x0 = ti * TS, z0 = PCZ + tk * TS, key = (ti >> 1) + ',' + (tk >> 1), g = tile(x0, z0, st, st > .5, TS, 0, [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => +(stepAt(ti + a, tk + b) !== st)), (hg, N) => toNH(x0, z0, st, hg, N), heights.shift()); // coarser with distance (skirted: no crack where two steps meet)
   chunks.has(key) || chunks.set(key, []); chunks.get(key).push(g); pic.push(dmin < 30 ? g : tile(x0, z0, dmin > 100 ? 4 : 2, true)); } // the pool's own tiles: in its pictures as they are
 chunks.get('-1,-1').push(tile(-4, DL - 4, .05, false, 8, .5), // round the casing a vertex every 5 cm, for the drift, scour and shade at its foot
   tile(-.7, DL - .1, .01, false, 1.4, .05)); // in and before the opening every centimetre: the sand in the sill's grooves and banked to its edge
-const sandEye = [...chunks.values()].map(gs => sandMesh(gs, false)), sandPic = sandMesh([...pic, tile(-4, DL - 4, .5, false, 8, .5)], false), sandBed = sandMesh([tile(-18, PCZ - 18, .5, false, 36)], false);
+const sandEye = [];
+for (const gs of chunks.values()) { await breathe(); sandEye.push(sandMesh(gs, false)); }
+const sandPic = sandMesh([...pic, tile(-4, DL - 4, .5, false, 8, .5)], false), sandBed = sandMesh([tile(-18, PCZ - 18, .5, false, 36)], false);
 // The mirror's copy keeps the sun's maps (the casters' map is never drawn for a camera under the water's plane, below). The bed's copy, seen
 // through the water from above, takes the casters' map as the eye's sand does: from the sun's distant map, whose texels this low sun stretches
 // five times along the ground, the palms' shadows on the bed were hard dark blocks that broke off at the shore
@@ -220,10 +227,11 @@ sandPic.receiveShadow = true;
 // not the mesh's triangles against it: the two disagreed by centimetres at every brink and drew its shadow edge as triangles and steps.
 // Past a top the crest is found between the nodes from ground() itself (a crest oblique to the rows otherwise lost a varying part of its
 // height row by row: a sawtooth along the edge)
-const R2 = 228, GS2 = .5, NG = 2 * R2 / GS2 + 1, SH = Math.hypot(SUN[0], SUN[2]), SX = SUN[0] / SH, SZ = SUN[2] / SH, nearShade = (() => { const tn = SUN[1] / SH, L = new Uint16Array(2 * NG * NG), T = THREE.DataUtils.toHalfFloat;
+const R2 = 228, GS2 = .5, NG = 2 * R2 / GS2 + 1, SH = Math.hypot(SUN[0], SUN[2]), SX = SUN[0] / SH, SZ = SUN[2] / SH, nearShade = await (async () => { const tn = SUN[1] / SH, L = new Uint16Array(2 * NG * NG), T = THREE.DataUtils.toHalfFloat;
   const nh = (x, zl) => { const u = Math.min(Math.max((x + NR) / NS, 0), NN - 1.001), w = Math.min(Math.max((zl - PCZ + NR) / NS, 0), NN - 1.001), k = Math.floor(u), i = Math.floor(w), f = u - k, g = w - i, o = i * NN + k;
     return (NH[o] * (1 - f) + NH[o + 1] * f) * (1 - g) + (NH[o + NN] * (1 - f) + NH[o + NN + 1] * f) * g; };
   for (let j = 0; j < NG; j++) { const b = (j - (NG - 1) / 2) * GS2; let G = -1e3, d = 0, hp = -1e3, hq = -1e3;
+    await breathe();
     for (let i = NG - 1; i >= 0; i--) { const a = (i - (NG - 1) / 2) * GS2, x = a * SX - b * SZ, zl = PCZ + a * SZ + b * SX;
       if (hp > G) { G = hp; d = 0; } G -= tn * GS2; d += GS2;
       if (Math.hypot(a, b) > RJ - 10) { const f = shade.h(x, zl); if (f > G + .05) { G = f; d = 20; } } // past the tiles' reach, the far grid's line (the ranges' shadows)
@@ -352,7 +360,9 @@ for (const [px, pz] of palms) { if (edge(px, pz) > 5) continue;
   for (const [px, pz] of palms) for (let i = 0, n = 2 + Math.floor(Rs() * 5); i < n; i++) { const a = Rs() * 6.28, r = .5 + 2.4 * Math.sqrt(Rs()), x = px + r * Math.sin(a), zl = pz + r * Math.cos(a); if (edge(x, zl) < .15) continue;
     Dg.push(new THREE.IcosahedronGeometry(1, 1).scale(.016 + .003 * Rs(), .013 + .002 * Rs(), .025 + .005 * Rs()).rotateY(Rs() * 6.28).translate(...W(x, zl)).translate(0, .008, 0)); }
   add(Dm, mergeGeometries(Dg)); }
+await breathe();
 const palmMeshes = datePalms(z, palms.map(([x, zl, H], i) => { const dx = -x, dz = PCZ - zl, d = Math.hypot(dx, dz), l = .05 + .05 * ((i * 7) % 5) / 4; return [AX + x, ground(x, zl), F0 + zl, H, dx / d * l, dz / d * l]; }), { fallen, own: true, leaf: { color: 0x7d9262, leaf: .08 } }); // the fronds grey-green toward olive (the set's blue-grey went mint under this sky); the low sun let through them at a fraction of a lit face's light (mat.js adds it undivided by pi: at .7 the backlit crowns glowed lime, brighter than the sun on their tops)
+await breathe();
 spring(z, reeds, tufts);
 // the bank: a few stones half sunk at the water's edge (the cracked mud plates read as pasted on; none)
 {   const St2 = M(z, 'limestone', { color: 0xa89480, macro: .2 }), Rk = rng(41);
@@ -367,8 +377,15 @@ spring(z, reeds, tufts);
 const ringHeights = takeGround('horizon');
 for (const [NA, gr, mine] of [[1536, 1.013, true], [512, 1.035, false]]) { const rings = terrain.radii(gr);
   const pos = new Float32Array(rings.length * NA * 3), idx = [], heights = ringHeights.shift();
-  rings.forEach((s, r) => { for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = PCZ + s * Math.cos(a); const h = heights[r * NA + i]; pos.set([AX + x, r === rings.length - 1 ? Math.max(h, 30) : h, F0 + zl], (r * NA + i) * 3); } });
-  for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < NA; i++) { const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, d = b + NA; idx.push(a, c, b, b, c, d); }
+  for (const [r, s] of rings.entries()) {
+    await breathe();
+    for (let i = 0; i < NA; i++) { const a = 2 * PI * i / NA, x = s * Math.sin(a), zl = PCZ + s * Math.cos(a); const h = heights[r * NA + i]; pos.set([AX + x, r === rings.length - 1 ? Math.max(h, 30) : h, F0 + zl], (r * NA + i) * 3); }
+  }
+  for (let r = 0; r < rings.length - 1; r++) {
+    await breathe();
+    for (let i = 0; i < NA; i++) { const a = r * NA + i, b = r * NA + (i + 1) % NA, c = a + NA, d = b + NA; idx.push(a, c, b, b, c, d); }
+  }
+  await breathe();
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.userData.sand = { box: [AX - CW, Y0 - .3, DZ + CBK, AX + CW, Y0 + CT, DZ + CF], under: true, shade, amb: [2.6, 1.75, 1.6], ambLit: [.4, .33, .1], foot: [.4, 8, 1.8, 1, .55, .3], air: [2000, .64, .95, .8, .62], dust: DUST, knee: [.2, 3], sunTint: [.6, .66, .42] }; m.frustumCulled = false; m.onBeforeRender = (r, s, cam, g) => g.setDrawRange(0, eye(cam) === mine ? Infinity : 0);

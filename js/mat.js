@@ -519,6 +519,7 @@ function libMat(name, o = {}) {
   if (o.fixR) { m.userData.envU.uFixR = { value: o.fixR * o.fixR }; m.defines = { ...m.defines, FIXR: '' }; }
   // leaf: its alpha scaled up with the mip level (in all three pictures), so the averaged mips keep a crown's density far off instead of thinning its leaflets to threads
   if (o.leaf) { m.defines = { ...m.defines, LEAF: o.leaf.toFixed(3) }; m.alphaTest = .3; m.alphaToCoverage = true; m.side = THREE.DoubleSide; m.transparent = true; m.blending = THREE.NoBlending; // transparent only so the water's depth pre-pass (and the lamps' shadow atlas) leave it out: they draw it whole, uncut (dark boxes in the pool's mirror); unblended, so the same picture
+    t.cutout = true; // the albedo's alpha is also used by raw shadow traversals on other room layers
     // leaf: the light let through (1 about as much as a thin leaf)
     const d = m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }); // its shadow cut out as it is (three gives a custom depth material no map)
     d.onBeforeCompile = s => { s.uniforms.tCut = { value: t.A.texture }; s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = uv;');
@@ -580,8 +581,10 @@ function bakeFix(z, mats) {
       void main() { vec3 bC = vec3(0.), bD = vec3(0.); float bS = 0.; ${bakeMain} bOut = uvec4(packHalf2x16(bC.rg), packHalf2x16(vec2(bC.b, bS / max(dot(bC, vec3(.2126, .7152, .0722)), 1e-9))), packHalf2x16(bD.xy), packHalf2x16(vec2(bD.z, 0.))); }` });
   const sc = new THREE.Scene(), cam = new THREE.Camera(), gl = renderer.getContext(), was = renderer.getRenderTarget(), sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false; // (a draw with shadows on would take a sun map's pending redraw)
   for (const g of geos) { const n = g.attributes.position.count, H = Math.ceil(n / W), rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.UnsignedIntType, format: THREE.RGBAIntegerFormat, internalFormat: 'RGBA32UI', depthBuffer: false });
-    if (g.index || !g.attributes.normal) throw new Error('bakeFix: a non-indexed geometry with normals (the vertex is its texel)');
-    u.uH = { value: H }; const p = new THREE.Points(g, m); p.frustumCulled = false; sc.add(p); renderer.setRenderTarget(rt); renderer.render(sc, cam); sc.remove(p);
+    if (!g.attributes.normal) throw new Error('bakeFix: a geometry with normals (the vertex is its texel)');
+    u.uH = { value: H }; const p = new THREE.Points(g, m); p.frustumCulled = false; sc.add(p); renderer.setRenderTarget(rt);
+    const index = g.index; g.setIndex(null); // gl_VertexID writes each unique vertex to its own texel
+    try { renderer.render(sc, cam); } finally { g.setIndex(index); sc.remove(p); }
     const px = new Uint32Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA_INTEGER, gl.UNSIGNED_INT, px); rt.dispose();
     const c = new Uint32Array(2 * n), d = new Uint32Array(2 * n); for (let i = 0; i < n; i++) { c[2 * i] = px[4 * i]; c[2 * i + 1] = px[4 * i + 1]; d[2 * i] = px[4 * i + 2]; d[2 * i + 1] = px[4 * i + 3]; }
     for (const [k, a] of [['fxC', c], ['fxD', d]]) g.setAttribute(k, new THREE.Float16BufferAttribute(new Uint16Array(a.buffer), 4).onUpload(function () { this.array = null; })); }
